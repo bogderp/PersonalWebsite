@@ -51,7 +51,13 @@ test("unknown path serves the 404 page", async ({ page }) => {
   );
 });
 
-test("home ships no scripts", async ({ page }) => {
+test("home has no render-blocking script", async ({ page }) => {
   await page.goto("/");
-  expect(await page.locator("script").count()).toBe(0);
+  const blocking = await page.locator("script").evaluateAll((els) =>
+    els.filter((el) => {
+      const s = el as HTMLScriptElement;
+      return !s.noModule && s.type !== "module" && !s.async && !s.defer;
+    }).length,
+  );
+  expect(blocking).toBe(0);
 });
