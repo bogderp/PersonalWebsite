@@ -13,6 +13,18 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [ "$(code "$base/")" = 200 ] || fail "/ is not 200"
 curl -fsS "$base/" | grep -q '<h1' || fail "/ has no <h1"
 pass "/ is 200 and contains <h1"
+curl -fsS "$base/" | grep -q 'data-scene="signal"' || fail '/ lacks data-scene="signal"'
+pass '/ contains data-scene="signal"'
+
+for p in /about /agents; do
+  [ "$(code "$base$p")" = 200 ] || fail "$p is not 200"
+  curl -fsS "$base$p" | grep -q '<h1' || fail "$p has no <h1"
+  pass "$p is 200 and contains <h1"
+done
+
+[ "$(code "$base/print/resume")" = 200 ] || fail "/print/resume is not 200"
+curl -fsS "$base/print/resume" | grep -qi 'noindex' || fail "/print/resume lacks noindex"
+pass "/print/resume is 200 with noindex"
 
 [ "$(code "$base/healthz")" = 200 ] || fail "/healthz is not 200"
 pass "/healthz is 200"

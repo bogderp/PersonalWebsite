@@ -1,4 +1,4 @@
-# Runbook: first dev deploy
+# Runbook: first soap deploy
 
 Owner steps, in order. Each needs root or a Portainer login, which the agents do not
 have. The dev site is `soap.pozderca.com`, served by the `site-dev` stack on host port
@@ -6,22 +6,36 @@ have. The dev site is `soap.pozderca.com`, served by the `site-dev` stack on hos
 
 ## Before you start
 
-- CI is green on `rewrite`.
-- The owner merges `rewrite` into `develop`, taking the rewrite tree wholesale: `develop`
-  has an extra legacy commit (`dbd6ea1`), so a plain merge conflicts and leaves PHP-era
-  files behind. From a clean checkout:
-
-  ```sh
-  git checkout develop && git merge --no-ff --no-commit -s ours rewrite && git read-tree -u --reset rewrite && git commit -m "Take the rewrite tree"
-  git diff rewrite develop
-  ```
-
-  `git diff rewrite develop` must print nothing. Then `git push origin develop`, and CI
-  pushes `ghcr.io/bogderp/site-web:develop` and `ghcr.io/bogderp/site-api:develop`.
-- Steps 1 and 2 can be done anytime. Steps 3 to 6 (stack, webhook, nginx block, smoke)
-  wait until phase 1 is on `develop`: phase 1 is the first version meant for
-  `soap.pozderca.com`, and step 5 replaces the old site there.
 - `free -m` on the droplet shows at least 250 MB available.
+- Steps 1 and 2 (swap, packages) can be done anytime. Steps 3 to 6 (stack, webhook,
+  nginx block, smoke) belong to the phase 1 deploy below, which replaces the old site
+  on `soap.pozderca.com`.
+
+## Phase 1 deploy
+
+Owner steps only; agents never merge, push `develop` or touch the droplet's nginx.
+
+1. Confirm CI is green on `rewrite` at the commit the lead names.
+2. Take the rewrite tree wholesale into `develop`: `develop` has an extra legacy commit
+   (`dbd6ea1`), so a plain merge conflicts and leaves PHP-era files behind. From a clean
+   checkout:
+
+   ```sh
+   git checkout develop && git merge --no-ff --no-commit -s ours rewrite && git read-tree -u --reset rewrite && git commit -m "Take the rewrite tree"
+   git diff rewrite develop
+   ```
+
+   `git diff rewrite develop` must print nothing. Then `git push origin develop`.
+3. Watch CI on `develop` publish `ghcr.io/bogderp/site-web:develop` and
+   `ghcr.io/bogderp/site-api:develop`.
+4. Do steps 1 to 6 below: swap, packages, stack, webhook secret, nginx block, smoke.
+5. Review `https://soap.pozderca.com` by hand:
+   - Every page at phone and desktop widths.
+   - System dark mode.
+   - JavaScript off in the browser.
+   - `/resume.pdf` opens as one page.
+   - The status light turns green.
+   - The response carries `X-Robots-Tag: noindex` (`curl -sI https://soap.pozderca.com`).
 
 ## 1. Add a swap file
 
@@ -105,6 +119,7 @@ Every line passes. Also open the site in a browser: the status light turns green
 - Bad image: in the `site-dev` stack set `IMAGE_TAG` to an earlier commit SHA (CI
   tags every image with its SHA) and update the stack. Set it back to `develop` once
   fixed.
+- Bad content: set `IMAGE_TAG` to the previous SHA.
 - Bad nginx block:
 
   ```sh
