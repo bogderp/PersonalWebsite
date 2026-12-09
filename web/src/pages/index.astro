@@ -1,80 +1,173 @@
 ---
 import { getCollection, getEntry } from "astro:content";
 import Base from "../layouts/Base.astro";
+import Button from "../components/ui/Button.astro";
+import Section from "../components/ui/Section.astro";
+import SignalScene from "../components/scenes/SignalScene.astro";
+import StateScene from "../components/scenes/StateScene.astro";
+import CareerScene from "../components/scenes/CareerScene.astro";
+import AgentGraph from "../components/scenes/AgentGraph.astro";
+import WorkFeature from "../components/work/WorkFeature.astro";
+import { splitName } from "../lib/format";
 
 const site = (await getEntry("site", "site"))!.data;
+const agents = (await getEntry("agents", "agents"))!.data;
 const featured = (await getCollection("work", (e) => e.data.featured)).sort(
   (a, b) => a.data.order - b.data.order,
 );
-const experience = (await getCollection("experience")).sort((a, b) =>
-  (b.data.end ?? "9999-99").localeCompare(a.data.end ?? "9999-99") ||
-  b.data.start.localeCompare(a.data.start),
-);
-
-const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const fmt = (m: string) => `${months[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
-
-const col = "lg:col-start-2 lg:col-span-7";
+const ask = await getCollection("ask");
+const experience = (await getCollection("experience")).map((e) => e.data);
+const now = new Date().toISOString().slice(0, 7);
+const [first, rest] = splitName(site.name);
 ---
 
 <Base title={`${site.name}, ${site.role}`} description={site.about_short}>
-  <div class="grid grid-cols-12 gap-x-6">
-    <section class={`col-span-12 pt-16 pb-24 ${col}`}>
-      <h1 class="text-33 leading-[1.05] font-bold tracking-tight [font-stretch:125%] wrap-break-word md:text-52 xl:text-84">
-        {site.name}
-      </h1>
-      <p class="mt-6 text-21 muted">{site.role}, {site.location}</p>
-      <p class="mt-12 max-w-[34em] text-27 leading-[1.35]">{site.tagline}</p>
-    </section>
+  <section class="hero grid-page">
+    <h1 class="t-display name">
+      <span>{first}</span>{" "}<span>{rest}</span>
+    </h1>
+    <p class="t-lead muted col-text role">{site.role} in {site.location}</p>
+    <p class="t-lead col-text tagline">{site.tagline}</p>
+    <div class="col-text actions">
+      {featured.length > 0 && <Button href="#work">See my work</Button>}
+      <Button href="/agents" variant="secondary">How I build with agents</Button>
+      <Button href="/resume.pdf" variant="secondary" download>Download resume</Button>
+    </div>
+  </section>
+  <div class="signal-gap"><SignalScene /></div>
 
-    <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="pillars">
-      <h2 id="pillars" class="text-21 font-semibold">How I work</h2>
-      <ul class="mt-8 grid gap-10 md:grid-cols-3 md:gap-x-6">
-        {
-          site.pillars.map((p) => (
-            <li class="max-w-[34ch]">
-              <h3 class="text-17 font-semibold">{p.title}</h3>
-              <p class="mt-2">{p.body}</p>
-            </li>
-          ))
-        }
-      </ul>
-    </section>
+  <Section id="pillars" heading="What I work on">
+    <ul class="col-text pillars">
+      {
+        site.pillars.map((p) => (
+          <li>
+            <h3 class="t-subhead">{p.title}</h3>
+            <p>{p.body}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </Section>
 
-    {
-      featured.length > 0 && (
-        <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="work">
-          <h2 id="work" class="text-21 font-semibold">Selected work</h2>
-          <ul class="mt-8 grid max-w-[34em] gap-10">
-            {featured.map((w) => (
-              <li>
-                <h3 class="text-17 font-semibold">{w.data.title}</h3>
-                <p class="mt-2">{w.data.summary}</p>
-                <p class="mt-2 text-14 muted">{w.data.stack.join(", ")}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )
-    }
+  <Section id="state" heading="From signal to state">
+    <div class="col-wide fig"><StateScene /></div>
+  </Section>
 
-    <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="experience">
-      <h2 id="experience" class="text-21 font-semibold">Experience</h2>
-      <ul class="mt-8 grid max-w-[34em] gap-8">
-        {
-          experience.map((r) => (
-            <li>
-              <h3 class="text-17 font-semibold">
-                {r.data.title}, {r.data.company}
-              </h3>
-              <p class="text-14 muted">
-                {fmt(r.data.start)} to {r.data.end ? fmt(r.data.end) : "present"}, {r.data.location}
-              </p>
-              {r.data.summary && <p class="mt-2">{r.data.summary}</p>}
-            </li>
-          ))
-        }
-      </ul>
-    </section>
-  </div>
+  <Section id="experience" heading="Experience">
+    <div class="col-wide fig"><CareerScene rows={experience} now={now} /></div>
+  </Section>
+
+  <Section id="agents" heading="How I build with agents">
+    <div class="col-wide fig"><AgentGraph stages={agents.stages} variant="compact" /></div>
+    <p class="col-text more"><a href="/agents">Read how I build with agents</a></p>
+  </Section>
+
+  {
+    featured.length > 0 && (
+      <Section id="work" heading="Selected work">
+        <div class="features">
+          {featured.map((w) => (
+            <WorkFeature
+              slug={w.id}
+              title={w.data.title}
+              summary={w.data.summary}
+              stack={w.data.stack}
+              visual={w.data.visual}
+              alt={w.data.visual_alt}
+            />
+          ))}
+        </div>
+      </Section>
+    )
+  }
+
+  {
+    ask.length > 0 && (
+      <Section id="ask" heading="Ask about my work">
+        <div class="col-text asks">
+          <p class="muted">Common questions, answered by me.</p>
+          {ask.map((q) => (
+            <details>
+              <summary class="t-subhead">{q.data.question}</summary>
+              <p>{q.data.answer}</p>
+            </details>
+          ))}
+        </div>
+      </Section>
+    )
+  }
 </Base>
+
+<style>
+  .hero {
+    padding-top: 48px;
+  }
+  @media (min-width: 768px) {
+    .hero {
+      padding-top: 80px;
+    }
+  }
+  .name span {
+    display: block;
+  }
+  @media (min-width: 1024px) {
+    .hero > .name {
+      grid-column: 2 / 13;
+    }
+  }
+  .role {
+    margin-top: 24px;
+  }
+  .tagline {
+    margin-top: 16px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 32px;
+  }
+  .signal-gap {
+    margin-top: 64px;
+  }
+  .pillars {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 32px;
+  }
+  @media (min-width: 768px) {
+    .pillars {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px;
+    }
+  }
+  .pillars p {
+    margin: 8px 0 0;
+  }
+  .fig {
+    margin-top: 32px;
+  }
+  .more {
+    margin-top: 24px;
+  }
+  .features {
+    display: grid;
+    gap: 96px;
+    margin-top: 48px;
+  }
+  .asks {
+    margin-top: 16px;
+  }
+  .asks details {
+    margin-top: 24px;
+  }
+  .asks summary {
+    cursor: pointer;
+  }
+  .asks details p {
+    margin: 8px 0 0;
+    max-width: 68ch;
+  }
+</style>
