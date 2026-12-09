@@ -5,7 +5,12 @@ export default defineConfig({
   output: "static",
   site: process.env.PUBLIC_SITE_URL ?? "https://bogdan.pozderca.com",
   devToolbar: { enabled: false },
-  vite: { plugins: [tailwindcss()] },
+  vite: {
+    plugins: [tailwindcss()],
+    server: {
+      proxy: { "/api": process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8000" },
+    },
+  },
   fonts: [
     {
       provider: fontProviders.local(),

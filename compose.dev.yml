@@ -1,0 +1,37 @@
+name: site-dev
+
+services:
+  web:
+    image: node:24-alpine
+    working_dir: /app/web
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 4321"
+    environment:
+      API_PROXY_TARGET: http://api:8000
+      CONTENT_SET: ${CONTENT_SET:-example}
+    volumes:
+      - ./web:/app/web
+      - ./content:/app/content
+      - web-node-modules:/app/web/node_modules
+    ports:
+      - "127.0.0.1:4321:4321"
+
+  api:
+    image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
+    working_dir: /app
+    entrypoint: []
+    command: uv run --frozen --no-dev uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+    environment:
+      SITE_ENV: local
+      DATA_DIR: /data
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+      UV_LINK_MODE: copy
+    volumes:
+      - ./api:/app
+      - ./content/${CONTENT_SET:-example}:/app/content:ro
+      - dev-api-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  web-node-modules:
+  dev-api-data:
