@@ -2,31 +2,32 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { htmlRoutes, reachableChunks, scriptsInHtml } from "./budget-lib.mjs";
 
-const BUDGET_KB = 90;
+const BUDGET_KB = Number(process.env.BUDGET_KB ?? 90);
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-const html = readFileSync(join(dist, "index.html"), "utf8");
+const read = (p) => {
+  try {
+    return readFileSync(join(dist, p), "utf8");
+  } catch {
+    return undefined;
+  }
+};
 
-const sources = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
-const preloads = [...html.matchAll(/<link\b[^>]*rel="modulepreload"[^>]*href="([^"]+)"/g)].map(
-  (m) => m[1],
-);
-const files = [...new Set([...sources, ...preloads])];
-const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
-  (m) => m[1],
-);
-
-let total = 0;
-for (const f of files) {
-  const bytes = gzipSync(readFileSync(join(dist, f.split("?")[0]))).length;
-  console.log(`${f}  ${(bytes / 1024).toFixed(1)} KB gzip`);
-  total += bytes;
+const over = [];
+for (const route of htmlRoutes(dist).sort()) {
+  const html = read(route.endsWith("/") ? `${route}index.html` : route);
+  const files = reachableChunks(scriptsInHtml(html), read);
+  const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+    (m) => m[1],
+  );
+  let total = inline.reduce((n, code) => n + gzipSync(code).length, 0);
+  for (const f of files) total += gzipSync(readFileSync(join(dist, f))).length;
+  const kb = total / 1024;
+  console.log(`${route}  ${kb.toFixed(1)} KB gzip`);
+  if (kb > BUDGET_KB) over.push(`${route} ${kb.toFixed(1)} KB`);
 }
-for (const code of inline) total += gzipSync(code).length;
-
-const kb = total / 1024;
-console.log(`home JS total: ${kb.toFixed(1)} KB gzip (budget ${BUDGET_KB} KB)`);
-if (kb > BUDGET_KB) {
-  console.error(`Over budget by ${(kb - BUDGET_KB).toFixed(1)} KB`);
+if (over.length) {
+  console.error(`Over the ${BUDGET_KB} KB budget: ${over.join(", ")}`);
   process.exit(1);
 }

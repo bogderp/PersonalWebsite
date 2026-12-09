@@ -15,6 +15,7 @@ concurrency:
 jobs:
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
@@ -30,16 +31,19 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
-      - run: npm run build
+      - run: npx playwright test
         env:
           CONTENT_SET: real
-      - run: npm run budget
-      - run: npm run build
+          E2E_PORT: "4322"
+      - name: Budget and Lighthouse, example set
+        run: npm run build && npm run budget && npm run lhci
         env:
           CONTENT_SET: example
-      - run: npm run budget
-      - run: npm run lhci
+          CHROME_PATH: /usr/bin/google-chrome
+      - name: Budget and Lighthouse, real set
+        run: npm run build && npm run budget && npm run lhci
         env:
+          CONTENT_SET: real
           CHROME_PATH: /usr/bin/google-chrome
 
   api:

@@ -7,6 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: "list",
+  ...(process.env.CONTENT_SET === "real" ? { grep: /@real|@both/ } : { grepInvert: /@real/ }),
   use: { baseURL: `http://127.0.0.1:${port}` },
   projects: [375, 768, 1440].map((width) => ({
     name: `w${width}`,
