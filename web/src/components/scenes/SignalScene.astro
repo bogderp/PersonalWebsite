@@ -1,0 +1,57 @@
+---
+import { samplesToPath, signalSamples } from "../../lib/signal";
+
+interface Props {
+  seed?: number;
+}
+
+const { seed = 2026 } = Astro.props;
+const d = samplesToPath(signalSamples({ seed, count: 320 }), { width: 1600, height: 160 });
+const ticks = Array.from({ length: 33 }, (_, i) => ({ x: i * 50, h: i % 4 === 0 ? 8 : 4 }));
+---
+
+<figure class="bleed signal" data-scene="signal" data-frame="final">
+  <svg viewBox="0 0 1600 160" preserveAspectRatio="none" aria-hidden="true" class="trace">
+    <path d={d}></path>
+  </svg>
+  <svg viewBox="0 0 1600 8" preserveAspectRatio="none" aria-hidden="true" class="axis">
+    {ticks.map((t) => <line x1={t.x} y1="0" x2={t.x} y2={t.h}></line>)}
+  </svg>
+</figure>
+
+<style>
+  .signal {
+    margin-block: 0;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .trace {
+    height: 96px;
+    color: var(--fg);
+  }
+  .trace path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .axis {
+    height: 8px;
+    color: var(--color-spindle);
+  }
+  .axis line {
+    stroke: currentColor;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+  @media (min-width: 768px) {
+    .trace {
+      height: 160px;
+    }
+  }
+</style>

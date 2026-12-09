@@ -1,0 +1,152 @@
+---
+import { formatRange } from "../../lib/format";
+import { careerBands, type Row } from "../../lib/timeline";
+
+interface Props {
+  rows: Row[];
+  now: string;
+}
+
+const { rows, now } = Astro.props;
+const { bands, years } = careerBands(rows, { now });
+const pct = (f: number) => `${(f * 100).toFixed(3)}%`;
+const range = (b: (typeof bands)[number]) => {
+  const current = rows.some((r) => r.kind !== "student" && r.company === b.company && r.end === null && b.end === now);
+  return formatRange(b.start, current ? null : b.end);
+};
+---
+
+<figure class="career" data-scene="career" data-frame="final">
+  <div class="wide">
+    <div class="strip">
+      {bands.map((b, i) => (
+        <a
+          class="band"
+          href={`/about#${b.slug}`}
+          style={`left:${pct(b.startFrac)};width:calc(${pct(b.endFrac - b.startFrac)} - 2px);margin-left:2px`}
+        >
+          <span class="sr">{b.company}, {range(b)}</span>
+          <span
+            class={`label t-small${b.startFrac > 0.8 ? " end" : ""}`}
+            style={`top:${-(54 - (i % 2) * 21)}px`}
+            aria-hidden="true">{b.company}</span>
+          {b.promotions.map((p) => (
+            <span class="promo" style={`left:${((p.frac - b.startFrac) / (b.endFrac - b.startFrac)) * 100}%`} aria-hidden="true"></span>
+          ))}
+        </a>
+      ))}
+    </div>
+    <div class="years t-small tnum muted" aria-hidden="true">
+      {years.map((y) => <span style={`left:${pct(y.frac)}`}>{y.year}</span>)}
+    </div>
+  </div>
+  <ol class="narrow">
+    {bands.map((b) => (
+      <li>
+        <a class="t-small" href={`/about#${b.slug}`}>{b.company}, {range(b)}</a>
+        <div class="track" aria-hidden="true">
+          <span class="fill" style={`left:${pct(b.startFrac)};width:${pct(b.endFrac - b.startFrac)}`}>
+            {b.promotions.map((p) => (
+              <span class="notch" style={`left:${((p.frac - b.startFrac) / (b.endFrac - b.startFrac)) * 100}%`}></span>
+            ))}
+          </span>
+        </div>
+      </li>
+    ))}
+  </ol>
+</figure>
+
+<style>
+  .career {
+    margin: 0;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .wide {
+    display: none;
+  }
+  .strip {
+    position: relative;
+    height: 28px;
+    margin-top: 66px;
+  }
+  .band {
+    position: absolute;
+    top: 0;
+    height: 28px;
+    background: var(--fg);
+    text-decoration: none;
+  }
+  .label {
+    position: absolute;
+    left: 0;
+    height: 21px;
+    white-space: nowrap;
+    font-weight: 600;
+    font-stretch: 112%;
+    color: var(--fg);
+  }
+  .label.end {
+    left: auto;
+    right: 0;
+  }
+  .promo {
+    position: absolute;
+    top: -10px;
+    width: 2px;
+    height: 10px;
+    background: var(--fg);
+  }
+  .years {
+    position: relative;
+    height: 24px;
+    margin-top: 8px;
+  }
+  .years span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+  .years span:first-child {
+    transform: none;
+  }
+  .narrow {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+  }
+  .track {
+    position: relative;
+    height: 12px;
+    margin-top: 4px;
+    background: color-mix(in srgb, var(--fg) 12%, var(--bg));
+  }
+  .fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--fg);
+  }
+  .notch {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--bg);
+  }
+  @media (min-width: 1024px) {
+    .wide {
+      display: block;
+    }
+    .narrow {
+      display: none;
+    }
+  }
+</style>
