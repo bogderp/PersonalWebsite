@@ -1,0 +1,5 @@
+- id: sample-game
+  title: Sample game
+  description: A tiny puzzle game built for a weekend jam.
+  github: https://github.com/example/sample-game
+  award: Jam runner-up

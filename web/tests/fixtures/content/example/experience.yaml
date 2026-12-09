@@ -1,0 +1,19 @@
+- id: staff-engineer-acme-industries
+  company: Acme Industries
+  title: Staff engineer
+  start: "2021-03"
+  end: null
+  location: Chicago
+  summary: Leads platform work for a small product team.
+- id: senior-engineer-acme-industries
+  company: Acme Industries
+  title: Senior engineer
+  start: "2018-02"
+  end: "2021-02"
+  location: Chicago
+- id: engineer-example-works
+  company: Example Works
+  title: Engineer
+  start: "2014-06"
+  end: "2018-01"
+  location: Remote

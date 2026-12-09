@@ -1,0 +1,5 @@
+- id: sample-tool
+  title: Sample tool
+  description: A command line helper for tidying build output.
+  stack: [Go]
+  url: https://example.com/sample-tool

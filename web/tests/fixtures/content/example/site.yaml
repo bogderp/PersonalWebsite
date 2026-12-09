@@ -1,0 +1,37 @@
+name: Bogdan Pozderca
+role: Senior software engineer
+location: Chicago
+tagline: I build dependable web systems and the tooling around them, from first sketch to steady operation.
+about_short: Engineer who likes small, well-measured systems.
+about_long: |
+  I enjoy turning vague problems into **simple, observable** software.
+
+  Outside work I tinker with hardware and cook too much pasta.
+contact:
+  email: hello@example.com
+  linkedin: https://www.linkedin.com/in/example
+  github: https://github.com/example
+pillars:
+  - id: reliability
+    title: Reliability
+    body: Systems that fail loudly, recover quickly and are easy to reason about.
+  - id: clarity
+    title: Clarity
+    body: Plain code, honest names and documentation that stays true.
+  - id: measurement
+    title: Measurement
+    body: Decisions backed by numbers collected before and after the change.
+skills:
+  - id: languages
+    group: Languages
+    items: [TypeScript, Python, SQL]
+  - id: platforms
+    group: Platforms
+    items: [Linux, Docker, PostgreSQL]
+education:
+  - id: state-university
+    school: State University
+    degrees: [BSc in computer science]
+    graduated: "2012-05"
+interests: [Cycling, Cooking]
+languages: [English, Romanian]

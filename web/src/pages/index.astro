@@ -1,0 +1,80 @@
+---
+import { getCollection, getEntry } from "astro:content";
+import Base from "../layouts/Base.astro";
+
+const site = (await getEntry("site", "site"))!.data;
+const featured = (await getCollection("work", (e) => e.data.featured)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+const experience = (await getCollection("experience")).sort((a, b) =>
+  (b.data.end ?? "9999-99").localeCompare(a.data.end ?? "9999-99") ||
+  b.data.start.localeCompare(a.data.start),
+);
+
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmt = (m: string) => `${months[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+
+const col = "lg:col-start-2 lg:col-span-7";
+---
+
+<Base title={`${site.name}, ${site.role}`} description={site.about_short}>
+  <div class="grid grid-cols-12 gap-x-6">
+    <section class={`col-span-12 pt-16 pb-24 ${col}`}>
+      <h1 class="text-33 leading-[1.05] font-bold tracking-tight [font-stretch:125%] wrap-break-word md:text-52 xl:text-84">
+        {site.name}
+      </h1>
+      <p class="mt-6 text-21 muted">{site.role}, {site.location}</p>
+      <p class="mt-12 max-w-[34em] text-27 leading-[1.35]">{site.tagline}</p>
+    </section>
+
+    <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="pillars">
+      <h2 id="pillars" class="text-21 font-semibold">How I work</h2>
+      <ul class="mt-8 grid gap-10 md:grid-cols-3 md:gap-x-6">
+        {
+          site.pillars.map((p) => (
+            <li class="max-w-[34ch]">
+              <h3 class="text-17 font-semibold">{p.title}</h3>
+              <p class="mt-2">{p.body}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    {
+      featured.length > 0 && (
+        <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="work">
+          <h2 id="work" class="text-21 font-semibold">Selected work</h2>
+          <ul class="mt-8 grid max-w-[34em] gap-10">
+            {featured.map((w) => (
+              <li>
+                <h3 class="text-17 font-semibold">{w.data.title}</h3>
+                <p class="mt-2">{w.data.summary}</p>
+                <p class="mt-2 text-14 muted">{w.data.stack.join(", ")}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    <section class={`col-span-12 pb-24 ${col}`} aria-labelledby="experience">
+      <h2 id="experience" class="text-21 font-semibold">Experience</h2>
+      <ul class="mt-8 grid max-w-[34em] gap-8">
+        {
+          experience.map((r) => (
+            <li>
+              <h3 class="text-17 font-semibold">
+                {r.data.title}, {r.data.company}
+              </h3>
+              <p class="text-14 muted">
+                {fmt(r.data.start)} to {r.data.end ? fmt(r.data.end) : "present"}, {r.data.location}
+              </p>
+              {r.data.summary && <p class="mt-2">{r.data.summary}</p>}
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
+</Base>
