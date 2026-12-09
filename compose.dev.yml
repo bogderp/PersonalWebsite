@@ -4,7 +4,7 @@ services:
   web:
     image: node:24-alpine
     working_dir: /app/web
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 4321"
+    command: sh -c "npm ci && mkdir -p .astro && { [ -f .astro/settings.json ] || echo {} > .astro/settings.json; } && npm run dev -- --host 0.0.0.0 --port 4321"
     environment:
       API_PROXY_TARGET: http://api:8000
       CONTENT_SET: ${CONTENT_SET:-example}
