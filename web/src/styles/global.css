@@ -382,15 +382,18 @@ body {
 }
 
 .site-footer {
-  margin-top: 128px;
-  padding-block: 48px;
+  margin-top: 64px;
+  padding-bottom: 48px;
 }
 
-.site-footer ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+@media (min-width: 768px) {
+  .site-footer {
+    margin-top: 96px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .site-footer {
+    margin-top: 128px;
+  }
 }

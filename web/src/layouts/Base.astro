@@ -2,6 +2,7 @@
 import { Font } from "astro:assets";
 import { getCollection, getEntry } from "astro:content";
 import AndonLight from "../components/AndonLight.astro";
+import Nameplate from "../components/Nameplate.astro";
 import "../styles/global.css";
 
 interface Props {
@@ -59,12 +60,8 @@ const nav = [
       <main id="main" tabindex="-1" class="outline-none">
         <slot />
       </main>
-      <footer class="site-footer">
-        <ul>
-          <li><a href={`mailto:${site.contact.email}`}>Email</a></li>
-          <li><a href={site.contact.linkedin}>LinkedIn</a></li>
-          <li><a href={site.contact.github}>GitHub</a></li>
-        </ul>
+      <footer class="site-footer grid-page">
+        <Nameplate plate={site.nameplate} contact={site.contact} />
       </footer>
     </div>
   </body>

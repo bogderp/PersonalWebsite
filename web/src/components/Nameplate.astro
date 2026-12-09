@@ -1,0 +1,97 @@
+---
+import type { Contact, Nameplate } from "../content/schemas";
+
+interface Props {
+  plate: Nameplate;
+  contact: Contact;
+}
+
+const { plate, contact } = Astro.props;
+const fields = [
+  ["Model", plate.model],
+  ["Serial", plate.serial],
+  ["Rated", plate.rated],
+  ["Location", plate.location],
+] as const;
+const links = [
+  ["Email", `mailto:${contact.email}`],
+  ["LinkedIn", contact.linkedin],
+  ["GitHub", contact.github],
+  ["Resume", "/resume.pdf"],
+] as const;
+---
+
+<section data-nameplate aria-labelledby="contact" class="nameplate col-wide">
+  <h2 id="contact" class="sr-only">Contact</h2>
+  <div class="plate">
+    <svg class="rivet tl" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.25"></circle></svg>
+    <svg class="rivet tr" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.25"></circle></svg>
+    <svg class="rivet bl" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.25"></circle></svg>
+    <svg class="rivet br" viewBox="0 0 8 8" aria-hidden="true"><circle cx="4" cy="4" r="3.25"></circle></svg>
+    <dl>
+      {
+        fields.map(([label, value]) => (
+          <div>
+            <dt class="t-label muted">{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <ul class="plate-links">
+      {links.map(([label, href]) => <li><a href={href}>{label}</a></li>)}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .plate {
+    position: relative;
+    border: 2px solid var(--fg);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  @media (min-width: 768px) {
+    .plate {
+      padding: 32px;
+    }
+  }
+  .rivet {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    fill: none;
+    stroke: var(--color-spindle);
+    stroke-width: 1.5;
+  }
+  .tl { top: 12px; left: 12px; }
+  .tr { top: 12px; right: 12px; }
+  .bl { bottom: 12px; left: 12px; }
+  .br { bottom: 12px; right: 12px; }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 16px;
+    margin: 0;
+  }
+  @media (min-width: 768px) {
+    dl {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  dd {
+    margin: 4px 0 0;
+    font-size: 21px;
+    font-weight: 700;
+    font-stretch: 125%;
+    overflow-wrap: anywhere;
+  }
+  .plate-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    margin: 32px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+</style>
