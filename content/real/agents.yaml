@@ -1,0 +1,70 @@
+title: How I build with agents
+intro: >-
+  One person can run a small team of AI agents on a production codebase, if
+  the work is split well and every agent's output can be checked. A lead
+  agent plans and delegates, cheaper agents do the mechanical work in their
+  own worktrees, and nothing merges until a reviewer that did not write it
+  has read it.
+guardrail: >-
+  Hooks written as code, not prompts, enforce delegation contracts, token
+  budgets and context rotation around the whole loop.
+stages:
+  - id: task
+    title: Task
+    body: >-
+      A task starts as an issue or a plan with a goal, the files it touches,
+      and what would show it is done.
+  - id: plan
+    title: Plan
+    body: >-
+      The lead agent reads the task, splits it into independent pieces, and
+      writes a contract for each one: what to produce and how it is checked.
+  - id: fan-out
+    title: Fan out
+    body: >-
+      Workers on faster, cheaper models take the pieces in parallel, each in
+      its own git worktree with its own files, so they never collide.
+  - id: review
+    title: Review
+    body: >-
+      A reviewer that did not write the change checks it against the contract,
+      and findings go back to the same worker until they are fixed.
+  - id: merge
+    title: Merge
+    body: >-
+      The lead merges the reviewed pieces, runs the full test suite on the
+      result, and sends the whole branch through one more review.
+  - id: ship
+    title: Ship
+    body: >-
+      The pull request goes through CI and a scheduled review bot, then my
+      own review, before anything reaches production.
+practices:
+  - id: models-by-tier
+    title: Models by tier
+    body: >-
+      The strongest model handles judgment: design, planning and final review.
+      Faster, cheaper models handle mechanical work, and each delegation says
+      what to produce, how it is consumed and how it could be proven wrong.
+  - id: skills
+    title: Skills
+    body: >-
+      Reusable instructions cover the recurring jobs, such as review loops,
+      test writing, release prep and worklogs, so every session does them the
+      same way.
+  - id: hooks
+    title: Hooks
+    body: >-
+      Rules that matter are enforced by code rather than by asking nicely:
+      delegation contracts, token budgets, and a forced handoff before a
+      session grows too long to stay accurate.
+  - id: tools
+    title: Tools over MCP
+    body: >-
+      Agents read pull requests, CI runs, logs, docs and design files
+      directly, so they work from the source instead of my summary of it.
+  - id: memory
+    title: Memory
+    body: >-
+      Decisions and lessons go into durable project memory, so the next
+      session starts from what the last one learned instead of from zero.

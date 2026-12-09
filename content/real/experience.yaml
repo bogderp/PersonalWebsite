@@ -53,6 +53,7 @@
   end: "2017-08"
   location: Chicago, IL
 - id: matrix-senior-student
+  kind: student
   company: "Matrix: Center for Digital Humanities & Social Sciences"
   title: Senior Student Full-stack Developer
   start: "2016-08"
@@ -62,12 +63,14 @@
     Built Mbira, a platform for web and native mobile heritage experiences,
     and helped create and maintain online digital resources.
 - id: matrix-intern
+  kind: student
   company: "Matrix: Center for Digital Humanities & Social Sciences"
   title: Website Development Intern
   start: "2016-05"
   end: "2016-08"
   location: East Lansing, MI
 - id: matrix-student
+  kind: student
   company: "Matrix: Center for Digital Humanities & Social Sciences"
   title: Student Full-stack Developer
   start: "2014-12"

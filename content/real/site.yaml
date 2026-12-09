@@ -66,3 +66,17 @@ education:
     graduated: "2018-05"
 interests: [Fitness, Hockey, Piano, Snowboarding]
 languages: [English, Romanian, French]
+nameplate:
+  model: Bogdan Pozderca
+  serial: MSU 2018
+  rated: Senior
+  location: Chicago
+activities:
+  - id: spartan-hackers
+    title: President
+    org: Spartan Hackers
+    years: 2014 to 2016
+  - id: autodrive
+    title: Team member
+    org: Michigan State AutoDrive
+    years: 2017 to 2018

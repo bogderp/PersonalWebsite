@@ -54,8 +54,8 @@ languages:
   - French
 nameplate:
   model: Bogdan Pozderca
-  serial: SN-2026-0412
-  rated: 24/7 duty
+  serial: MSU 2018
+  rated: Senior
   location: Chicago
 activities:
   - id: robotics-mentor
