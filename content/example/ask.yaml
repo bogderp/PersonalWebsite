@@ -1,9 +1,12 @@
 - id: what-do-you-do
+  order: 0
   question: What do you do?
   answer: I build agents and full-stack tools for manufacturing teams, and the platform pieces that keep them running.
 - id: favorite-project
+  order: 1
   question: What is your favorite project?
   answer: The factory briefing agent. It replaced a forty minute chore with a two minute read, and the people using it told me exactly what to fix next.
 - id: new-role
+  order: 2
   question: Are you looking for a new role?
   answer: Not right now, but I am always happy to talk about interesting problems. Email is the best way to reach me.

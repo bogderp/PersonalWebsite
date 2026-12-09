@@ -60,7 +60,7 @@ export const projectSchema = z.object({
   url: z.url().optional(),
 });
 
-export const askSchema = z.object({ id, question: text, answer: text });
+export const askSchema = z.object({ id, question: text, answer: text, order: z.number().int().min(0).optional() });
 
 export const workSchema = z.object({
   title: text,

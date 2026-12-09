@@ -71,3 +71,14 @@ test("no horizontal overflow", async ({ page }) => {
   await page.goto("/agents");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("stage list stays inside the content column at 768", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/agents");
+  const { list, column } = await page.evaluate(() => {
+    const ol = document.querySelector('[data-scene="agents"] ol')!.getBoundingClientRect();
+    const gutter = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gutter"));
+    return { list: ol.right, column: document.body.clientWidth - gutter };
+  });
+  expect(list).toBeLessThanOrEqual(column + 0.5);
+});

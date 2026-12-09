@@ -6,13 +6,21 @@ interface Props {
 }
 
 const { seed = 2026 } = Astro.props;
-const d = samplesToPath(signalSamples({ seed, count: 320 }), { width: 1600, height: 160 });
+const samples = signalSamples({ seed, count: 320 });
+const box = { width: 1600, height: 160 };
+const d = samplesToPath(samples, box);
+// Every third sample keeps the same shape but reads calmer at phone width.
+const dSparse = samplesToPath(
+  samples.filter((_, i) => i % 3 === 0 || i === samples.length - 1),
+  box,
+);
 const ticks = Array.from({ length: 33 }, (_, i) => ({ x: i * 50, h: i % 4 === 0 ? 8 : 4 }));
 ---
 
 <figure class="bleed signal" data-scene="signal" data-frame="final">
   <svg viewBox="0 0 1600 160" preserveAspectRatio="none" aria-hidden="true" class="trace">
-    <path d={d}></path>
+    <path class="dense" d={d}></path>
+    <path class="sparse" d={dSparse}></path>
   </svg>
   <svg viewBox="0 0 1600 8" preserveAspectRatio="none" aria-hidden="true" class="axis">
     {ticks.map((t) => <line x1={t.x} y1="0" x2={t.x} y2={t.h}></line>)}
@@ -39,6 +47,17 @@ const ticks = Array.from({ length: 33 }, (_, i) => ({ x: i * 50, h: i % 4 === 0 
     stroke-linejoin: round;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
+  }
+  .sparse {
+    display: none;
+  }
+  @media (max-width: 767.98px) {
+    .dense {
+      display: none;
+    }
+    .sparse {
+      display: inline;
+    }
   }
   .axis {
     height: 8px;

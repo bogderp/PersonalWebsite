@@ -150,6 +150,10 @@ const views = [
   figcaption {
     margin-top: 24px;
   }
+  .full .stages,
+  .full figcaption {
+    margin-right: calc(var(--gutter) + max(0px, (100cqw - 1600px) / 2));
+  }
   @media (min-width: 768px) {
     .graph.h {
       display: block;

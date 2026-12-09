@@ -40,6 +40,17 @@ describe("scene still frames", () => {
     expect(html).toMatch(/<figure[^>]*class="[^"]*\bbleed\b/);
   });
 
+  it("signal scene draws a sparser trace for small screens from the same data", async () => {
+    const html = await c.renderToString(SignalScene, { props: {} });
+    const dense = html.match(/<path[^>]*class="dense"[^>]*d="([^"]+)"|<path[^>]*d="([^"]+)"[^>]*class="dense"/);
+    const sparse = html.match(/<path[^>]*class="sparse"[^>]*d="([^"]+)"|<path[^>]*d="([^"]+)"[^>]*class="sparse"/);
+    expect(dense).not.toBeNull();
+    expect(sparse).not.toBeNull();
+    const pts = (m: RegExpMatchArray) => (m[1] ?? m[2]!).split("L").length;
+    expect(pts(sparse!)).toBeLessThan(pts(dense!) / 2);
+    expect(html.match(/<svg[^>]*aria-hidden="true"[^>]*class="trace"/g) ?? html.match(/<svg[^>]*class="trace"[^>]*aria-hidden="true"/g)).toHaveLength(1);
+  });
+
   it("state scene labels every state in text", async () => {
     const html = await c.renderToString(StateScene, { props: {} });
     for (const l of ["Running", "Idle", "Down"]) expect(html).toContain(`>${l}<`);

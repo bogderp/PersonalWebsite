@@ -8,6 +8,7 @@ import StateScene from "../components/scenes/StateScene.astro";
 import CareerScene from "../components/scenes/CareerScene.astro";
 import AgentGraph from "../components/scenes/AgentGraph.astro";
 import WorkFeature from "../components/work/WorkFeature.astro";
+import { sortAsk } from "../lib/ask";
 import { splitName } from "../lib/format";
 
 const site = (await getEntry("site", "site"))!.data;
@@ -15,7 +16,7 @@ const agents = (await getEntry("agents", "agents"))!.data;
 const featured = (await getCollection("work", (e) => e.data.featured)).sort(
   (a, b) => a.data.order - b.data.order,
 );
-const ask = await getCollection("ask");
+const ask = sortAsk(await getCollection("ask"));
 const experience = (await getCollection("experience")).map((e) => e.data);
 const now = new Date().toISOString().slice(0, 7);
 const [first, rest] = splitName(site.name);

@@ -119,6 +119,13 @@ test("ask section appears only with questions", async ({ page }) => {
   await expect(page.locator("#ask-section details")).toHaveCount(ask?.length ?? 0);
 });
 
+test("ask questions follow ask.yaml order", async ({ page }) => {
+  test.skip(!ask?.length, "no questions in this set");
+  await page.goto("/");
+  const texts = (await page.locator("#ask-section summary").allTextContents()).map((t) => t.trim());
+  expect(texts).toEqual(ask!.map((q) => q.question));
+});
+
 test("suggested questions open without JavaScript", async ({ browser }) => {
   test.skip(!ask?.length, "no questions in this set");
   const context = await browser.newContext({ javaScriptEnabled: false });
