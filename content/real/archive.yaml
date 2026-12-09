@@ -1,0 +1,54 @@
+- id: spartahack-api
+  title: "SpartaHack API"
+  description: "Designed as a solution to yearly team turnover and changing developer tool stacks. This api serves as an endpoint for user registration, authentication, and application processing as well as managing content for mobile applications and website regardless of their tool stack."
+  github: https://github.com/SpartaHack/SpartaHack-API
+- id: embedded-emulation
+  title: "Embedded Emulation"
+  description: "By modifying a Playstation 3 controller to also supply power to a Raspberry Pi Zero, it was possible to embed the Pi inside the controller and emulate SNES, NES, Gameboy, and N64 Games using the buttons of the controller. This essentially created a plug and play console."
+- id: spartahack-2017
+  title: "SpartaHack 2017"
+  description: "Redesigned from the bottom up, the 2017 SpartaHack website is more robust than the 2016 variant. It interfaces with the SpartaHack API and is a better user experience over all."
+  github: https://github.com/bogderp/SpartaHack-Website
+- id: spartahack-2016
+  title: "SpartaHack 2016"
+  description: "Designed the server to handle user registration and authentication, as well as application processing. In addition, developed the front end using assets and wireframes created by the design team and myself."
+  github: https://github.com/SpartaHack/SpartaHack2016-Website
+- id: audiolyze
+  title: "Audiolyze"
+  description: "Using Facebook’s Graph API, gathered music data to calculate statistics and design a stacked area chart representing a user’s music preferences for data visualization."
+  github: https://github.com/bogderp/Audiolyze
+- id: tactile
+  title: "Tactile"
+  description: "The project was a hardware solution for allowing visually impaired people to visualize data. Tactile translates the graphs displayed on a screen into tangible movements to be used to gain a better understanding of the data. The project was presented by & run on a Node.js server on an Intel Edison."
+  demo: https://devpost.com/software/tactile
+  award: "Best Data Visualization and Most Socially Innovative, WildHacks 2015"
+- id: web-roast
+  title: "Web Roast"
+  description: "Developed a Google Chrome extension to allow users to critique the content of a webpage and convey it to the developers or others."
+  demo: https://devpost.com/software/web-roast
+  award: "Top Ten, Boilermake 2015"
+- id: cash-only
+  title: "Cash Only"
+  description: "Developed an application using the Venmo payment API to connect people with cash to people that need cash to avoid atm fees."
+  github: https://github.com/bogderp/CashOnly-Rails
+  demo: https://devpost.com/software/cash-only
+  award: "Staff Pick, Devpost Hack the Planet 2015"
+- id: city-scope
+  title: "City Scope"
+  description: "CityScope unifies and visualizes previously disparate pieces of information for any county in the United States. From poverty rates to natural disaster trends to farmers market densities, we provide a multifaceted resource for travelers as well as a locus of realtime information for residents."
+  github: https://github.com/bogderp/CityScope
+  demo: https://cityscope.pozderca.com
+- id: mbira-halifax-template
+  title: "Mbira Halifax Template"
+  description: "Halifax is one of two mobile-first front end web templates for Mbira, a platform to build, serve, and manage native and web-based mobile heritage experiences."
+  github: https://github.com/matrix-msu/mbira-halifax-template
+- id: kora-3
+  title: "Kora 3"
+  description: "Kora 3 is an open-source, database-driven, online digital repository application for complex multimedia objects such as text, images, audio, and video."
+  github: https://github.com/matrix-msu/Kora3
+- id: spartan-hackers
+  title: "President, Spartan Hackers"
+  description: "Led an 11-member team planning workshops, tech talks, small hackathons and hackathon trips for the Michigan State computer science community, 2014 to 2016."
+- id: msu-autodrive
+  title: "MSU AutoDrive"
+  description: "Worked on simultaneous localization and mapping with a team of 20 building an autonomous passenger vehicle for the SAE AutoDrive Challenge, 2017 to 2018."

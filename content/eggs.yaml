@@ -1,0 +1,10 @@
+- { id: konami, name: Konami code }
+- { id: gamepad, name: Game controller }
+- { id: terminal, name: Terminal }
+- { id: goal, name: Goal horn }
+- { id: piano, name: Piano roll }
+- { id: off-piste, name: Off-piste }
+- { id: genome, name: Genome }
+- { id: salut, name: Salut }
+- { id: console, name: Console nameplate }
+- { id: soapbox, name: Soap box }

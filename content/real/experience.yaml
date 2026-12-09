@@ -1,0 +1,75 @@
+- id: popular-pays-senior
+  company: Popular Pays by Lightricks
+  title: Senior Software Engineer
+  start: "2023-01"
+  end: "2025-11"
+  location: Chicago, IL
+  summary: >-
+    Introduced A/B testing and a self-documenting API client, redesigned the
+    subscription and permission models, led architecture and performance work
+    on the creator-brand platform, and mentored engineers.
+- id: hunt-club-senior-ii
+  company: Hunt Club
+  title: Senior Software Engineer II
+  start: "2022-02"
+  end: "2022-11"
+  location: Chicago, IL
+  summary: >-
+    Optimized and scaled the relationship engine behind a referral network of
+    thousands of subject matter experts, and built role and permission
+    management for its SaaS version on the platform team.
+- id: yello-senior
+  company: Yello
+  title: Senior Software Engineer
+  start: "2020-06"
+  end: "2022-02"
+  location: Chicago, IL
+  summary: >-
+    Full-stack enterprise SaaS in Ruby on Rails and React for campus
+    recruiting and event management. Designed the architectures for candidate
+    data privacy and candidate application matching.
+- id: yello-ii
+  company: Yello
+  title: Software Engineer II
+  start: "2019-05"
+  end: "2020-06"
+  location: Chicago, IL
+- id: yello-i
+  company: Yello
+  title: Software Engineer I
+  start: "2018-05"
+  end: "2019-05"
+  location: Chicago, IL
+- id: yello-part-time
+  company: Yello
+  title: Part-time Software Engineer
+  start: "2017-09"
+  end: "2018-05"
+  location: Chicago, IL
+- id: yello-intern
+  company: Yello
+  title: Software Engineer Intern
+  start: "2017-05"
+  end: "2017-08"
+  location: Chicago, IL
+- id: matrix-senior-student
+  company: "Matrix: Center for Digital Humanities & Social Sciences"
+  title: Senior Student Full-stack Developer
+  start: "2016-08"
+  end: "2018-05"
+  location: East Lansing, MI
+  summary: >-
+    Built Mbira, a platform for web and native mobile heritage experiences,
+    and helped create and maintain online digital resources.
+- id: matrix-intern
+  company: "Matrix: Center for Digital Humanities & Social Sciences"
+  title: Website Development Intern
+  start: "2016-05"
+  end: "2016-08"
+  location: East Lansing, MI
+- id: matrix-student
+  company: "Matrix: Center for Digital Humanities & Social Sciences"
+  title: Student Full-stack Developer
+  start: "2014-12"
+  end: "2016-05"
+  location: East Lansing, MI

@@ -1,0 +1,68 @@
+name: Bogdan Pozderca
+role: Senior software engineer
+location: Chicago
+tagline: >-
+  I build production AI agents and the full-stack software around them, from
+  the tools and evaluations behind a model to the interfaces people use every day.
+about_short: >-
+  I'm a senior software engineer in Chicago with eight years of full-stack
+  experience. I've built creator-marketing, recruiting and referral platforms
+  at Popular Pays, Hunt Club and Yello. I studied Computer Science &
+  Engineering and Genomics at Michigan State.
+about_long: |
+  I started writing software at Michigan State, building heritage-mapping apps
+  at the Matrix lab and running Spartan Hackers, the university's hacker club.
+
+  After graduating I spent four years at Yello building enterprise recruiting
+  software in Rails and React, including its candidate data privacy
+  architecture. At Hunt Club I scaled the relationship engine behind a referral
+  network of thousands of experts, and at Popular Pays I introduced A/B
+  testing, redesigned subscriptions and permissions, and mentored engineers.
+
+  Outside work: hockey, snowboarding, piano and fitness. I speak Romanian and
+  French.
+contact:
+  email: bogdan.pozderca@gmail.com
+  linkedin: https://www.linkedin.com/in/bogdanpozderca
+  github: https://github.com/bogderp
+pillars:
+  - id: agentic-ai
+    title: Agentic AI
+    body: >-
+      Production LLM agents with tracing and evaluations, and a multi-agent
+      engineering workflow built on Claude Code.
+  - id: full-stack-product
+    title: Full-stack product
+    body: >-
+      Angular, React, TypeScript, Python, Django and FastAPI, from hardware
+      pairing in the browser to real-time data on screen.
+  - id: platform
+    title: Platform
+    body: >-
+      Database and framework major upgrades, security cleanup, performance
+      work, CI and infrastructure as code.
+skills:
+  - id: ai
+    group: AI and LLM
+    items: [Claude API, Claude Code, MCP, Mastra, Langfuse, LLM evaluations]
+  - id: languages
+    group: Languages
+    items: [TypeScript, JavaScript, Python, Ruby, SQL]
+  - id: frameworks
+    group: Frameworks
+    items: [Angular, React, Node.js, Django, FastAPI, Ruby on Rails]
+  - id: cloud-data
+    group: Cloud and data
+    items: [AWS, Terraform, CloudFormation, Docker, PostgreSQL, TimescaleDB, GCP]
+  - id: tooling
+    group: Tooling
+    items: [PostHog, Storybook, Playwright, Vitest, GitHub Actions, CircleCI, Azure DevOps]
+education:
+  - id: msu
+    school: Michigan State University
+    degrees:
+      - B.S. Computer Science & Engineering
+      - B.S. Genomics & Molecular Genetics
+    graduated: "2018-05"
+interests: [Fitness, Hockey, Piano, Snowboarding]
+languages: [English, Romanian, French]

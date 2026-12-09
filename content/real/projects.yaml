@@ -1,0 +1,12 @@
+- id: homebridge-tv
+  title: Homebridge TV plugin
+  description: >-
+    Exposes a smart TV to HomeKit through Homebridge on a Raspberry Pi, so it
+    can take part in HomeKit automations.
+  stack: [JavaScript, Homebridge, Raspberry Pi]
+- id: this-site
+  title: This site
+  description: >-
+    Built with agents, from one content source that also generates my resume.
+  stack: [Astro, TypeScript, FastAPI, Docker]
+  url: https://github.com/bogderp/PersonalWebsite
