@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { careerBands } from "../../src/lib/timeline";
+
+const rows = [
+  { company: "Globex", title: "Lead", start: "2022-01", end: null },
+  { company: "Acme", title: "Engineer", start: "2018-05", end: "2020-05" },
+  { company: "Acme", title: "Senior engineer", start: "2020-06", end: "2021-12" },
+  { company: "State University", title: "Student", start: "2014-09", end: "2018-04", kind: "student" as const },
+];
+const now = "2026-12";
+
+describe("careerBands", () => {
+  it("groups consecutive rows of a company into one band with promotion ticks", () => {
+    const { bands } = careerBands(rows, { now });
+    expect(bands).toHaveLength(2);
+    expect(bands[0]!).toMatchObject({ company: "Acme", slug: "acme", start: "2018-05", end: "2021-12", titles: ["Engineer", "Senior engineer"] });
+    expect(bands[0]!.promotions).toHaveLength(1);
+    expect(bands[0]!.promotions[0]).toMatchObject({ month: "2020-06", title: "Senior engineer" });
+    expect(bands[0]!.promotions[0]!.frac).toBeGreaterThan(bands[0]!.startFrac);
+    expect(bands[0]!.promotions[0]!.frac).toBeLessThan(bands[0]!.endFrac);
+  });
+  it("leaves student rows off the scene", () =>
+    expect(careerBands(rows, { now }).bands.map(b => b.company)).not.toContain("State University"));
+  it("ends a current role at now", () => {
+    const g = careerBands(rows, { now }).bands.at(-1)!;
+    expect(g.company).toBe("Globex");
+    expect(g.end).toBe("2026-12");
+    expect(g.endFrac).toBe(1);
+  });
+  it("starts the axis in January of the first year", () => {
+    const { bands } = careerBands(rows, { now });
+    expect(bands[0]!.startFrac).toBeCloseTo(4 / 107);
+  });
+  it("lists one year tick per January within the axis", () => {
+    const { years } = careerBands(rows, { now });
+    expect(years.map(y => y.year)).toEqual([2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]);
+    expect(years[0]!.frac).toBe(0);
+    years.forEach((y, i) => {
+      expect(y.frac).toBeGreaterThanOrEqual(0);
+      expect(y.frac).toBeLessThanOrEqual(1);
+      if (i) expect(y.frac).toBeGreaterThan(years[i - 1]!.frac);
+    });
+  });
+  it("splits a company left and rejoined into two bands", () => {
+    const r = [
+      { company: "Acme", title: "Engineer", start: "2018-01", end: "2019-12" },
+      { company: "Globex", title: "Engineer", start: "2020-01", end: "2021-12" },
+      { company: "Acme", title: "Principal", start: "2022-01", end: null },
+    ];
+    const { bands } = careerBands(r, { now });
+    expect(bands.map(b => b.slug)).toEqual(["acme", "globex", "acme-2"]);
+  });
+});
