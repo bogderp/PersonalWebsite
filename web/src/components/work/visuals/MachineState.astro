@@ -1,0 +1,21 @@
+---
+import { stateSegments } from "../../../lib/signal";
+
+const color = {
+  running: "var(--color-andon-green)",
+  idle: "var(--color-amber)",
+  down: "var(--color-red)",
+};
+const segs = stateSegments({ seed: 11, count: 16 });
+const ticks = Array.from({ length: 9 }, (_, i) => 40 + i * 50);
+---
+
+<rect x="160" y="60" width="160" height="120" rx="8"></rect>
+<circle cx="300" cy="80" r="10" fill="var(--color-andon-green)" stroke="var(--color-andon-green)"></circle>
+{
+  segs.map((s) => (
+    <rect x={40 + s.start * 400} y="220" width={(s.end - s.start) * 400} height="24" fill={color[s.state]} stroke="none" />
+  ))
+}
+<path d="M40,264 H440"></path>
+{ticks.map((x) => <path d={`M${x},264 V274`} />)}

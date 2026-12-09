@@ -1,0 +1,17 @@
+---
+const widths = [368, 352, 260];
+const blocks = [0, 1, 2].map((b) => widths.map((w, i) => ({ w, y: 100 + b * 78 + i * 22 })));
+---
+
+<rect x="24" y="24" width="432" height="312" rx="8"></rect>
+<rect x="56" y="56" width="200" height="14" rx="3" fill="currentColor" stroke="none"></rect>
+{
+  blocks.map((bars) => (
+    <>
+      {bars.map((bar) => (
+        <rect x="56" y={bar.y} width={bar.w} height="8" rx="3" fill="currentColor" fill-opacity="0.28" stroke="none" />
+      ))}
+      <rect x={56 + bars[2]!.w + 8} y={bars[2]!.y - 3} width="28" height="14" rx="3" stroke="var(--accent-ink)" />
+    </>
+  ))
+}

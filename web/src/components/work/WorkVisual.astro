@@ -1,0 +1,40 @@
+---
+import type { Work } from "../../content/schemas";
+import Briefing from "./visuals/Briefing.astro";
+import MachineState from "./visuals/MachineState.astro";
+import Pairing from "./visuals/Pairing.astro";
+import Pipeline from "./visuals/Pipeline.astro";
+
+interface Props {
+  visual: Work["visual"];
+  alt: string;
+}
+
+const { visual, alt } = Astro.props;
+---
+
+<svg
+  viewBox="0 0 480 360"
+  role="img"
+  aria-label={alt}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  preserveAspectRatio="xMinYMid meet"
+  class="work-visual"
+>
+  {visual === "briefing" && <Briefing />}
+  {visual === "pairing" && <Pairing />}
+  {visual === "machine-state" && <MachineState />}
+  {visual === "pipeline" && <Pipeline />}
+</svg>
+
+<style>
+  .work-visual {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+</style>

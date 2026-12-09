@@ -1,0 +1,47 @@
+---
+import type { Work } from "../../content/schemas";
+import WorkVisual from "./WorkVisual.astro";
+
+interface Props {
+  slug: string;
+  title: string;
+  summary: string;
+  stack: string[];
+  visual: Work["visual"];
+  alt: string;
+}
+
+const { slug, title, summary, stack, visual, alt } = Astro.props;
+---
+
+<article class="feature grid-page">
+  <div class="text">
+    <h3 class="t-subhead"><a href={`/work/${slug}`}>{title}</a></h3>
+    <p>{summary}</p>
+    <p class="t-small muted">{stack.join(", ")}</p>
+  </div>
+  <div class="visual bleed-right">
+    <WorkVisual visual={visual} alt={alt} />
+  </div>
+</article>
+
+<style>
+  .feature {
+    row-gap: 24px;
+  }
+  .visual {
+    max-width: 480px;
+  }
+  @media (min-width: 1024px) {
+    .text {
+      grid-column: 2 / 7;
+    }
+    .visual {
+      grid-column: 8 / 13;
+      max-width: none;
+    }
+    .visual :global(svg) {
+      max-height: 360px;
+    }
+  }
+</style>

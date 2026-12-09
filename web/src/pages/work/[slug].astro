@@ -1,0 +1,80 @@
+---
+import { getCollection, getEntry } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import Prose from "../../components/ui/Prose.astro";
+import WorkVisual from "../../components/work/WorkVisual.astro";
+
+export async function getStaticPaths() {
+  const entries = (await getCollection("work")).sort((a, b) => a.data.order - b.data.order);
+  return entries.map((entry, i) => ({
+    params: { slug: entry.id },
+    props: { entry, next: entries[(i + 1) % entries.length]! },
+  }));
+}
+
+const { entry, next } = Astro.props;
+const { title, summary, stack, visual, visual_alt, result } = entry.data;
+const site = (await getEntry("site", "site"))!.data;
+const html = entry.rendered?.html;
+if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendered body`);
+---
+
+<Base title={`${title}, ${site.name}`} description={summary}>
+  <article class="grid-page work-page">
+    <h1 class="t-title head">{title}</h1>
+    <p class="t-lead lead">{summary}</p>
+    <p class="t-small muted stack">{stack.join(", ")}</p>
+    <div class="visual bleed-right">
+      <WorkVisual visual={visual} alt={visual_alt} />
+    </div>
+    <div class="body">
+      <Prose html={html} />
+      {result && <p class="t-lead result">{result}</p>}
+      <p class="links">
+        <a href={`/work/${next.id}`}>Next case study</a>
+        <span class="t-small muted">{next.data.title}</span>
+      </p>
+      <p class="links"><a href="/#work">Back to all work</a></p>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .work-page {
+    padding-top: var(--section-top);
+    row-gap: 24px;
+  }
+  .visual {
+    max-width: 480px;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 32px;
+  }
+  .result {
+    margin-top: 48px;
+  }
+  @media (min-width: 1024px) {
+    .head {
+      grid-column: 2 / 10;
+    }
+    .lead,
+    .stack {
+      grid-column: 2 / 9;
+    }
+    .body {
+      grid-column: 2 / 8;
+      grid-row: 4;
+    }
+    .visual {
+      grid-column: 8 / 13;
+      grid-row: 4;
+      max-width: none;
+      align-self: start;
+      position: sticky;
+      top: 96px;
+    }
+  }
+</style>
