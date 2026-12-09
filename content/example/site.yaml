@@ -52,3 +52,17 @@ languages:
   - English
   - Romanian
   - French
+nameplate:
+  model: Bogdan Pozderca
+  serial: SN-2026-0412
+  rated: 24/7 duty
+  location: Chicago
+activities:
+  - id: robotics-mentor
+    title: Mentor
+    org: Community robotics club
+    years: 2019 to 2022
+  - id: hackathon-judge
+    title: Judge
+    org: Regional student hackathon
+    years: 2021 to 2024

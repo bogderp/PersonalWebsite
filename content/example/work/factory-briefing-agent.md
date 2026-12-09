@@ -4,6 +4,8 @@ summary: An agent that writes the start of shift briefing for plant supervisors 
 order: 1
 featured: true
 stack: [Python, TypeScript, Postgres, FastAPI, React]
+visual: briefing
+visual_alt: A page of short briefing lines, each linked by a thin line to its source record.
 ---
 
 ## Problem

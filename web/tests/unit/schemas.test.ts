@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentsSchema,
   archiveSchema,
   askSchema,
   eggSchema,
@@ -28,6 +29,8 @@ const validSite = {
   ],
   interests: ["Cycling"],
   languages: ["English"],
+  nameplate: { model: "Model", serial: "Serial", rated: "Rated", location: "Chicago" },
+  activities: [{ id: "club", title: "Chair", org: "Robotics club", years: "2014 to 2016" }],
 };
 
 const validRole = {
@@ -37,6 +40,26 @@ const validRole = {
   start: "2019-01",
   end: "2021-06",
   location: "Chicago",
+};
+
+const validWork = {
+  title: "T",
+  summary: "S",
+  order: 1,
+  featured: true,
+  stack: [],
+  visual: "briefing",
+  visual_alt: "A page of briefing lines.",
+  result: "Cut a task from forty minutes to five.",
+};
+
+const stage = (n: number) => ({ id: `stage-${n}`, title: `Stage ${n}`, body: "Body." });
+const validAgents = {
+  title: "How I build with agents",
+  intro: "Intro.",
+  guardrail: "Hooks run on every change.",
+  stages: [1, 2, 3, 4, 5, 6].map(stage),
+  practices: [{ id: "small-tasks", title: "Small tasks", body: "Keep tasks small." }],
 };
 
 const validArchive = { id: "old-project", title: "Old project", description: "An early build." };
@@ -72,9 +95,27 @@ describe("schemas", () => {
     ).toBe(true);
     expect(askSchema.safeParse({ id: "q", question: "Q?", answer: "A." }).success).toBe(true);
     expect(eggSchema.safeParse({ id: "konami", name: "Konami" }).success).toBe(true);
-    expect(
-      workSchema.safeParse({ title: "T", summary: "S", order: 1, featured: true, stack: [] })
-        .success,
-    ).toBe(true);
+    expect(workSchema.safeParse(validWork).success).toBe(true);
   });
+
+  it("rejects a site entry without a nameplate", () => {
+    const { nameplate, ...rest } = validSite;
+    expect(siteSchema.safeParse(rest).error!.issues[0]?.path).toEqual(["nameplate"]);
+  });
+
+  it("defaults an experience row's kind to role", () =>
+    expect(experienceSchema.parse(validRole).kind).toBe("role"));
+
+  it("rejects an unknown work visual", () =>
+    expect(workSchema.safeParse({ ...validWork, visual: "hologram" }).success).toBe(false));
+
+  it("requires exactly six agent stages", () => {
+    expect(
+      agentsSchema.safeParse({ ...validAgents, stages: validAgents.stages.slice(0, 5) }).success,
+    ).toBe(false);
+    expect(agentsSchema.safeParse(validAgents).success).toBe(true);
+  });
+
+  it("accepts a work entry without a result", () =>
+    expect(workSchema.safeParse({ ...validWork, result: undefined }).success).toBe(true));
 });

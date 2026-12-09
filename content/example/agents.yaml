@@ -1,0 +1,39 @@
+title: How I build with agents
+intro: I run a small team of coding agents the way I would run a small team of people. Each gets a narrow task, a clear definition of done, and its own branch. I stay responsible for the plan and the merge, and I let automated checks catch the mistakes that tired eyes miss.
+guardrail: Hooks run the same checks on every agent branch, so nothing reaches review without passing them first.
+stages:
+  - id: task
+    title: Task
+    body: I write the task as a short brief with a goal, the files involved, and a test that proves it is done.
+  - id: plan
+    title: Plan
+    body: An orchestrating agent drafts a plan and splits it into independent pieces, and I read it before any code is written.
+  - id: fan-out
+    title: Fan out
+    body: Each piece goes to its own agent on its own branch, with a narrow scope and no knowledge of the others.
+  - id: review
+    title: Review
+    body: Hooks run tests, types and lint on each branch, then a reviewing agent and I read the diff against the brief.
+  - id: merge
+    title: Merge
+    body: Branches that pass review are merged in order, and the orchestrator reruns the full suite after every merge.
+  - id: ship
+    title: Ship
+    body: The merged change goes through the normal deploy pipeline, and I watch the first minutes of real traffic myself.
+practices:
+  - id: write-the-test-first
+    title: Write the test first
+    body: An agent that can run a failing test knows when it is finished. I write or approve the test before the agent starts, so done means something measurable instead of a feeling.
+  - id: keep-tasks-small
+    title: Keep tasks small
+    body: A task that fits in one reviewable diff gets better work than a sprawling one. If I cannot describe it in a short paragraph, I split it before handing it out.
+  - id: separate-the-branches
+    title: Separate the branches
+    body: Every agent works on its own branch in its own checkout, so one mistake never blocks the others and a bad branch can be thrown away without ceremony.
+  - id: let-hooks-enforce-the-rules
+    title: Let hooks enforce the rules
+    body: Style, tests and safety checks run automatically on every change. Rules written only in a prompt get forgotten, and rules enforced by a hook do not.
+  - id: stay-the-reviewer
+    title: Stay the reviewer
+    body: Agents propose and I decide. I read every diff before it merges, because the cost of a wrong merge is mine, and reading is faster than debugging later.
+result: Agent branches that reach review pass every automated check on the first try more often than not.

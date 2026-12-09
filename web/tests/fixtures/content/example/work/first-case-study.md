@@ -4,5 +4,7 @@ summary: Cut a slow nightly job from hours to minutes by measuring first.
 order: 1
 featured: true
 stack: [Python, PostgreSQL]
+visual: briefing
+visual_alt: A page of briefing lines.
 ---
 Body text for the first case study.

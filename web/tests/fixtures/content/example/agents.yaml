@@ -1,0 +1,12 @@
+title: How I build with agents
+intro: Intro text for the fixture agents page.
+guardrail: Hooks check every change before it moves on.
+stages:
+  - { id: task, title: Task, body: Write the task down. }
+  - { id: plan, title: Plan, body: Plan the change. }
+  - { id: fan-out, title: Fan out, body: Split the work across agents. }
+  - { id: review, title: Review, body: Review each branch. }
+  - { id: merge, title: Merge, body: Merge the reviewed branches. }
+  - { id: ship, title: Ship, body: Ship the result. }
+practices:
+  - { id: small-tasks, title: Small tasks, body: Keep each task small enough to review. }

@@ -4,6 +4,8 @@ summary: A staged upgrade path that moved a dozen services onto a shared runtime
 order: 3
 featured: false
 stack: [Docker, Terraform, GitHub Actions, Python, Postgres]
+visual: pipeline
+visual_alt: A row of service boxes passing through one shared deploy pipeline, one box at a time.
 ---
 
 ## Problem

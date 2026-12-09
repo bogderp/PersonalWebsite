@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineCollection } from "astro:content";
 import { file, glob } from "astro/loaders";
 import {
+  agentsSchema,
   archiveSchema,
   askSchema,
   eggSchema,
@@ -26,6 +27,10 @@ const site = defineCollection({
   loader: glob({ pattern: "site.yaml", base: dir }),
   schema: siteSchema,
 });
+const agents = defineCollection({
+  loader: glob({ pattern: "agents.yaml", base: dir }),
+  schema: agentsSchema,
+});
 const experience = defineCollection({
   loader: file(`${dir}/experience.yaml`),
   schema: experienceSchema,
@@ -39,4 +44,4 @@ const work = defineCollection({
 });
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
 
-export const collections = { site, experience, archive, projects, ask, work, eggs };
+export const collections = { site, agents, experience, archive, projects, ask, work, eggs };

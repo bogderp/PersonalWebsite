@@ -4,6 +4,9 @@ summary: A guided install flow that let plant teams commission new monitoring ha
 order: 2
 featured: true
 stack: [TypeScript, React, Go, Postgres, Terraform]
+visual: pairing
+visual_alt: A gateway and a phone joined by a line that turns from red to green as the checks pass.
+result: Plant teams commissioned new gateways on their own, with no field visit.
 ---
 
 ## Problem

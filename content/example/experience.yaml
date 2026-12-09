@@ -25,3 +25,11 @@
   start: "2018-07"
   end: "2019-07"
   location: Detroit
+- id: example-university-lab-assistant
+  company: Example University Lab
+  title: Undergraduate research assistant
+  start: "2016-09"
+  end: "2018-05"
+  location: East Lansing
+  kind: student
+  summary: Wrote analysis scripts for a bioinformatics research group.
