@@ -1,0 +1,11 @@
+---
+interface Props {
+  href: string;
+  variant?: "primary" | "secondary";
+  download?: boolean;
+}
+
+const { href, variant = "primary", download = false } = Astro.props;
+---
+
+<a href={href} class:list={["btn", `btn-${variant}`]} download={download || undefined}><slot /></a>

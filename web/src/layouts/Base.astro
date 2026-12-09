@@ -1,16 +1,26 @@
 ---
 import { Font } from "astro:assets";
-import { getEntry } from "astro:content";
+import { getCollection, getEntry } from "astro:content";
+import AndonLight from "../components/AndonLight.astro";
 import "../styles/global.css";
 
 interface Props {
   title: string;
   description: string;
+  noindex?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, noindex = false } = Astro.props;
 const site = (await getEntry("site", "site"))!.data;
+const hasWork = (await getCollection("work", (e) => e.data.featured)).length > 0;
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const nav = [
+  ...(hasWork ? [{ label: "Work", href: "/#work" }] : []),
+  { label: "Agents", href: "/agents" },
+  { label: "About", href: "/about" },
+  { label: "Resume", href: "/resume.pdf" },
+];
 ---
 
 <!doctype html>
@@ -23,24 +33,34 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
     <Font cssVariable="--font-archivo" preload />
   </head>
   <body class="font-sans">
     <a class="skip-link" href="#main">Skip to content</a>
-    <div class="mx-auto max-w-400 px-6">
-      <header class="grid grid-cols-12 gap-x-6 py-6">
-        <p class="col-span-8 text-17 font-semibold lg:col-start-2 lg:col-span-5">
-          <a href="/" class="no-underline">{site.name}</a>
-        </p>
-        <div class="col-span-4 flex justify-end lg:col-span-5">
-          <slot name="status" />
-        </div>
+    <div class="page">
+      <header class="site-header">
+        <a href="/" class="site-name">{site.name}</a>
+        <nav aria-label="Main" class="site-nav t-small">
+          <ul>
+            {
+              nav.map((item) => (
+                <li>
+                  <a href={item.href} aria-current={item.href === path ? "page" : undefined}>
+                    {item.label}
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+        <AndonLight />
       </header>
       <main id="main" tabindex="-1" class="outline-none">
         <slot />
       </main>
-      <footer class="rule mt-32 grid grid-cols-12 gap-x-6 border-t py-12 text-17">
-        <ul class="col-span-12 flex flex-wrap gap-x-8 gap-y-2 lg:col-start-2 lg:col-span-7">
+      <footer class="site-footer">
+        <ul>
           <li><a href={`mailto:${site.contact.email}`}>Email</a></li>
           <li><a href={site.contact.linkedin}>LinkedIn</a></li>
           <li><a href={site.contact.github}>GitHub</a></li>
