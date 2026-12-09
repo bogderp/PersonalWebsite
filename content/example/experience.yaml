@@ -1,0 +1,27 @@
+- id: northwind-tooling-agents
+  company: Northwind Tooling
+  title: Senior software engineer, agents
+  start: "2023-03"
+  end: null
+  location: Chicago
+  summary: Leads the agent work for plant operations, from briefing tools to evaluation.
+- id: northwind-tooling-senior
+  company: Northwind Tooling
+  title: Senior software engineer
+  start: "2021-06"
+  end: "2023-02"
+  location: Chicago
+  summary: Built the customer install flow and moved shared services onto a common platform.
+- id: example-robotics-engineer
+  company: Example Robotics
+  title: Software engineer
+  start: "2019-08"
+  end: "2021-05"
+  location: Detroit
+  summary: Full-stack work on fleet monitoring for robotic cells.
+- id: example-robotics-associate
+  company: Example Robotics
+  title: Associate software engineer
+  start: "2018-07"
+  end: "2019-07"
+  location: Detroit

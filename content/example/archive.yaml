@@ -1,0 +1,21 @@
+- id: shiftnote
+  title: Shiftnote
+  description: Command line tool that turns a day of machine logs into a plain text handover note.
+  github: https://github.com/example-user/shiftnote
+- id: toolcrib-tracker
+  title: Toolcrib tracker
+  description: Barcode based check-out app for a shared tool crib, built over a weekend.
+  github: https://github.com/example-user/toolcrib-tracker
+  demo: https://example.com/toolcrib
+- id: gcode-diff
+  title: G-code diff
+  description: Side by side diff viewer for machine programs that highlights feed and speed changes.
+  github: https://github.com/example-user/gcode-diff
+- id: sensor-sim
+  title: Sensor sim
+  description: Generates realistic noisy sensor streams for testing dashboards and alert rules.
+  github: https://github.com/example-user/sensor-sim
+- id: hack-the-floor
+  title: Hack the floor
+  description: Hackathon project that scheduled maintenance windows around production runs.
+  award: First place, example manufacturing hackathon

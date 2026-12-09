@@ -1,0 +1,54 @@
+name: Bogdan Pozderca
+role: Senior software engineer
+location: Chicago
+tagline: I build AI agents and full-stack software for factories. My work turns scattered shop floor data into tools that people on the line actually use, from briefing agents to install flows, and keeps the platforms underneath them boring and reliable.
+about_short: Senior engineer building agents and full-stack tools for manufacturing teams.
+about_long: |
+  I am a senior software engineer who works where software meets the shop floor. Most of my days go to building agents that read machine, quality and scheduling data, and to the web apps that put their answers in front of supervisors and technicians.
+
+  I like projects that start with a messy, specific problem. A supervisor who spends forty minutes assembling a shift report is a better brief than a vague wish for automation. I build the smallest thing that removes that pain, measure it, and then widen it.
+
+  Outside of work I lift, play piano, and snowboard when the snow allows. I also play hockey in a local rec league, badly and with enthusiasm.
+contact:
+  email: bogdan.pozderca@gmail.com
+  linkedin: https://www.linkedin.com/in/bogdanpozderca
+  github: https://github.com/bogderp
+pillars:
+  - id: agentic-ai
+    title: Agentic AI
+    body: Agents that read real plant data, call the right tools, and show their sources, so people can trust the answer and check it fast.
+  - id: full-stack-product
+    title: Full-stack product
+    body: End to end delivery from database to interface, with the people who will use it in the room from the first week.
+  - id: platform
+    title: Platform
+    body: Shared services, upgrades and deploy pipelines that let product teams ship without worrying about what runs underneath.
+skills:
+  - id: languages
+    group: Languages
+    items: [Python, TypeScript, SQL, Go]
+  - id: ai-and-data
+    group: AI and data
+    items: [Tool-calling agents, Retrieval, Evaluation harnesses, Postgres, Time series]
+  - id: web
+    group: Web
+    items: [React, Astro, FastAPI, Tailwind]
+  - id: platform-ops
+    group: Platform
+    items: [Docker, Terraform, GitHub Actions, Observability]
+education:
+  - id: michigan-state-university
+    school: Michigan State University
+    degrees:
+      - B.S. Computer Science & Engineering
+      - B.S. Genomics & Molecular Genetics
+    graduated: "2018-05"
+interests:
+  - fitness
+  - hockey
+  - piano
+  - snowboarding
+languages:
+  - English
+  - Romanian
+  - French

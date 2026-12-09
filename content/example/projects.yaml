@@ -1,0 +1,9 @@
+- id: home-lab-dashboard
+  title: Home lab dashboard
+  description: A small dashboard that tracks power, temperature and uptime for the machines in my apartment closet.
+  stack: [Python, FastAPI, SQLite, Astro]
+  url: https://example.com/home-lab
+- id: piano-practice-log
+  title: Piano practice log
+  description: A minimal app that records practice sessions and shows which pieces I keep avoiding.
+  stack: [TypeScript, React, Postgres]
