@@ -1,0 +1,157 @@
+name: ci
+
+on:
+  push:
+    branches: [rewrite, develop, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run build
+        env:
+          CONTENT_SET: example
+      - run: npm run build
+        env:
+          CONTENT_SET: real
+      - run: npm run budget
+      - run: npm run lhci
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
+
+  images:
+    needs: [web, api]
+    runs-on: ubuntu-latest
+    env:
+      CONTENT_SET: ${{ github.ref == 'refs/heads/master' && 'real' || 'example' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: web/Dockerfile
+          build-args: CONTENT_SET=${{ env.CONTENT_SET }}
+          load: true
+          tags: ghcr.io/bogderp/site-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Build api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: api/Dockerfile
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            GIT_SHA=${{ github.sha }}
+          load: true
+          tags: ghcr.io/bogderp/site-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Smoke test
+        env:
+          IMAGE_TAG: ci
+          WEB_PORT: "8081"
+          SITE_ENV: local
+        run: |
+          docker compose -f deploy/site.compose.yml up -d --wait
+          deploy/smoke.sh http://127.0.0.1:8081
+      - if: failure()
+        run: docker compose -f deploy/site.compose.yml logs
+        env:
+          IMAGE_TAG: ci
+          WEB_PORT: "8081"
+          SITE_ENV: local
+
+  # Separate job: `permissions` takes no expressions, so write access stays off pull requests.
+  publish:
+    needs: images
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      CONTENT_SET: ${{ github.ref == 'refs/heads/master' && 'real' || 'example' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: web/Dockerfile
+          build-args: CONTENT_SET=${{ env.CONTENT_SET }}
+          push: true
+          tags: |
+            ghcr.io/bogderp/site-web:${{ github.sha }}
+            ghcr.io/bogderp/site-web:${{ github.ref_name }}
+          cache-from: type=gha,scope=web
+      - name: Push api image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: api/Dockerfile
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            GIT_SHA=${{ github.sha }}
+          push: true
+          tags: |
+            ghcr.io/bogderp/site-api:${{ github.sha }}
+            ghcr.io/bogderp/site-api:${{ github.ref_name }}
+          cache-from: type=gha,scope=api
+      - name: Trigger deploy
+        if: github.ref_name == 'develop' || github.ref_name == 'master'
+        env:
+          HOOK: ${{ github.ref_name == 'master' && secrets.PORTAINER_WEBHOOK_MASTER || secrets.PORTAINER_WEBHOOK_DEVELOP }}
+        run: |
+          if [ -n "$HOOK" ]; then
+            curl -fsS -X POST "$HOOK" >/dev/null
+          else
+            echo "No webhook secret set; skipping."
+          fi
