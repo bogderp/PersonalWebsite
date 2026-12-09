@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/render-resume.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview --ignore-lock --host 127.0.0.1 --port ${E2E_PORT:-4321}",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
     "test": "vitest run",
@@ -26,6 +26,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.65.2",
+    "pdf-lib": "^1.17.1",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"

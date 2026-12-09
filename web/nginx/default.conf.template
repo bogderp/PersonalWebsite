@@ -25,6 +25,7 @@ server {
         return 200 "ok\n";
     }
 
+    location = /resume { return 301 /resume.pdf; }
     location = /resume.html { return 301 /resume.pdf; }
     location = /Bogdan-Pozderca-Resume.pdf { return 301 /resume.pdf; }
     location = /index.php { return 301 /; }
