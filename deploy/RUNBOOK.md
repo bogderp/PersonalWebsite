@@ -26,14 +26,12 @@ echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swappiness.conf
 
 Check: `swapon --show` lists `/swapfile` at 1G.
 
-## 2. Make both GHCR packages public
+## 2. Confirm both GHCR packages are public
 
-GitHub, your profile, Packages: open `site-web`, then Package settings, Change
-visibility, Public. Repeat for `site-api`. Portainer then pulls without registry
-credentials.
-
-Check: `docker pull ghcr.io/bogderp/site-web:develop` works on the droplet while
-logged out of ghcr.io.
+Both packages were already public after the first CI push from `rewrite`. Confirm
+`docker pull ghcr.io/bogderp/site-web:develop` works on the droplet while logged out
+of ghcr.io. If it is denied: GitHub, your profile, Packages, open `site-web`, Package
+settings, Change visibility, Public; repeat for `site-api`.
 
 ## 3. Create the `site-dev` stack in Portainer
 
