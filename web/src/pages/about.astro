@@ -1,0 +1,170 @@
+---
+import { getCollection, getEntry } from "astro:content";
+import { Image } from "astro:assets";
+import portrait from "../assets/bogdan.png";
+import Base from "../layouts/Base.astro";
+import Prose from "../components/ui/Prose.astro";
+import Section from "../components/ui/Section.astro";
+import CareerScene from "../components/scenes/CareerScene.astro";
+import { formatRange, uniqueSlugs } from "../lib/format";
+import { renderMarkdown } from "../lib/markdown";
+import { groupByCompany } from "../lib/resume";
+
+const site = (await getEntry("site", "site"))!.data;
+const rows = (await getCollection("experience")).map((e) => e.data);
+const projects = (await getCollection("projects")).map((e) => e.data);
+const archive = (await getCollection("archive")).map((e) => e.data);
+
+const now = new Date().toISOString().slice(0, 7);
+const groups = groupByCompany(rows);
+const order = [
+  ...new Set([...rows].sort((a, b) => a.start.localeCompare(b.start)).map((r) => r.company)),
+];
+const slugs = uniqueSlugs(order);
+const idOf = (company: string) => slugs[order.indexOf(company)]!;
+
+const list = (xs: string[]) =>
+  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+---
+
+<Base title={`About, ${site.name}`} description={site.about_short}>
+  <div class="grid-page intro">
+    <div class="col-visual portrait">
+      <Image
+        src={portrait}
+        widths={[240, 480]}
+        sizes="(min-width: 1024px) 240px, 50vw"
+        alt={`Portrait of ${site.name}`}
+        loading="eager"
+      />
+    </div>
+    <div class="col-text">
+      <h1 class="t-title">About</h1>
+      <p class="t-lead mt-6">{site.about_short}</p>
+      <div class="mt-8"><Prose html={renderMarkdown(site.about_long)} /></div>
+    </div>
+  </div>
+
+  <Section id="experience" heading="Experience">
+    <div class="col-wide mt-8"><CareerScene rows={rows} now={now} /></div>
+    <div class="col-text mt-12">
+      {groups.map((g) => (
+        <div id={idOf(g.company)} class="company">
+          <h3 class="t-subhead">{g.company}</h3>
+          {g.roles.map((r) => (
+            <div class="role">
+              <p class="mt-4"><strong>{r.title}</strong></p>
+              <p class="t-small tnum muted">{formatRange(r.start, r.end)}</p>
+              {r.summary && <p class="mt-1">{r.summary}</p>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  </Section>
+
+  <Section id="education" heading="Education">
+    <ul class="col-text mt-8 stack">
+      {site.education.map((e) => (
+        <li>
+          <p><strong>{e.school}</strong></p>
+          <p>{e.degrees.join(", ")}</p>
+        </li>
+      ))}
+    </ul>
+  </Section>
+
+  <Section id="projects" heading="Projects">
+    <ul class="col-text mt-8 stack">
+      {projects.map((p) => (
+        <li>
+          <h3 class="t-subhead">{p.url ? <a href={p.url}>{p.title}</a> : p.title}</h3>
+          <p class="mt-1">{p.description}</p>
+          <p class="t-small muted mt-1">{p.stack.join(", ")}</p>
+        </li>
+      ))}
+    </ul>
+  </Section>
+
+  <Section id="archive" heading="Archive">
+    <ul class="col-text mt-8 stack-tight">
+      {archive.map((a) => (
+        <li>
+          <strong>{a.title}</strong>. {a.description}
+          {a.award && <span class="t-small muted block">{a.award}</span>}
+          {(a.github || a.demo) && (
+            <span class="t-small block">
+              {a.github && <a href={a.github}>Code</a>}
+              {a.github && a.demo && " and "}
+              {a.demo && <a href={a.demo}>Demo</a>}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  </Section>
+
+  <Section id="skills" heading="Skills">
+    <dl class="col-text mt-8 stack-tight">
+      {site.skills.map((s) => (
+        <div>
+          <dt><strong>{s.group}</strong></dt>
+          <dd>{s.items.join(", ")}</dd>
+        </div>
+      ))}
+    </dl>
+  </Section>
+
+  <Section id="activities" heading="Activities">
+    <ul class="col-text mt-8 stack-tight">
+      {site.activities.map((a) => (
+        <li>
+          <strong>{a.title}</strong>, {a.org}
+          <span class="t-small tnum muted block">{a.years}</span>
+        </li>
+      ))}
+    </ul>
+  </Section>
+
+  <Section id="outside-work" heading="Outside work">
+    <div class="col-text mt-8">
+      <p>{site.interests.join(", ")}.</p>
+      <p class="mt-2">I speak {list(site.languages)}.</p>
+    </div>
+  </Section>
+</Base>
+
+<style>
+  .intro {
+    padding-top: var(--section-top);
+  }
+  .portrait img {
+    display: block;
+    width: 100%;
+    max-width: 240px;
+    height: auto;
+    margin-bottom: 2rem;
+  }
+  @media (min-width: 1024px) {
+    .intro > .col-text,
+    .intro > .col-visual {
+      grid-row: 1;
+    }
+    .portrait img {
+      margin-bottom: 0;
+    }
+  }
+  .company + .company {
+    margin-top: 3rem;
+  }
+  .stack > li + li {
+    margin-top: 2.5rem;
+  }
+  .stack-tight > li + li,
+  .stack-tight > div + div {
+    margin-top: 1rem;
+  }
+  .block {
+    display: block;
+  }
+</style>
