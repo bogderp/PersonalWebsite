@@ -19,7 +19,7 @@ quiet type and space. Quality and performance come before feature count.
 - Every page is static HTML first. It is complete and readable with JS off.
 - Lighthouse 95+ mobile, LCP under 1.5s, zero font layout shift, WCAG AA.
 - One content source feeds the site, the resume PDF and the ask-agent.
-- Deploys are GitOps through the existing Portainer; rollback is one reverted line.
+- Deploys go through the existing Portainer; rollback is one stack variable.
 - The site keeps working when the API is down. The andon light reports it.
 
 ## Non-goals
@@ -63,12 +63,12 @@ The lead agent has shell access to the droplet (Docker, read access to the nginx
 blocks and the database) but no root and no Portainer login.
 
 - Lead agent: exports the archive rows, writes the real nginx blocks from the live
-  ones, runs the tag-pin spike with plain `docker compose` on the droplet.
-- Owner: creates the two Portainer stacks and their variables, makes the two GHCR
-  packages public after the first push, applies nginx and swap changes, sets up the
+  ones, smoke-tests the compose file with plain `docker compose` on the droplet.
+- Owner: creates the two Portainer stacks and their variables, adds each stack's
+  webhook URL as a repository secret, makes the two GHCR packages public after the
+  first push, applies nginx and swap changes, sets up the
   uptime check.
-- CI: pushes images and commits tag pins with `GITHUB_TOKEN` (`contents: write`,
-  `packages: write`). Neither branch is protected today.
+- CI: pushes images with `GITHUB_TOKEN` (`packages: write`) and calls the webhook.
 
 ## Decisions
 
@@ -79,7 +79,7 @@ Each is the designer's call unless marked (owner).
 | Branch | Role | Hostname | Host port |
 | --- | --- | --- | --- |
 | `rewrite` | build branch; CI runs tests and builds, no deploy | none | none |
-| `develop` | dev; CI pushes images and pins the tag | `soap.pozderca.com` | 8081 |
+| `develop` | dev; CI pushes images and calls the stack webhook | `soap.pozderca.com` | 8081 |
 | `master` | prod; same | `bogdan.pozderca.com` | 8080 |
 
 The old PHP site stays untouched on `master` until cutover. First dev deploy merges
@@ -88,10 +88,10 @@ The old PHP site stays untouched on `master` until cutover. First dev deploy mer
 ### Repo layout
 
 ```
-content/    YAML + Markdown, the only place copy lives
-web/        React Router app, Dockerfile
+content/    example/ and real/ sets, YAML + Markdown, the only place copy lives
+web/        Astro app, Dockerfile
 api/        FastAPI app, Dockerfile
-deploy/     site.compose.yml, per-env tag pins, host nginx blocks, cutover runbook
+deploy/     site.compose.yml, host nginx blocks, cutover runbook
 .github/    workflows
 compose.dev.yml
 ```
@@ -101,8 +101,11 @@ PHP, Composer, Ruby, Compass and the Ubuntu webfonts are deleted on `rewrite`.
 
 ### Frontend
 
-React 19 + TypeScript on Vite, React Router framework mode, `ssr: false`, prerender
-all routes. Tailwind v4 with the brief's tokens as CSS variables. Package manager: npm.
+Astro with TypeScript, static output (owner approved, replacing the brief's React
+Router). Pages ship no JS by default. React is used only for the two stateful
+widgets, the ask box and the terminal, as lazily hydrated islands. Scroll scenes are
+plain TypeScript modules with GSAP and canvas. Tailwind v4 with the brief's tokens
+as CSS variables. Package manager: npm.
 
 Overrides to the brief's library list, all for the performance floor:
 
@@ -115,7 +118,8 @@ Overrides to the brief's library list, all for the performance floor:
   eggs are separate lazy chunks behind one small key listener.
 - **Fonts are self-hosted.** Archivo variable (`wght` + `wdth`), subset to Latin and
   Latin Extended, preloaded, with a size-adjusted fallback. No third-party requests.
-- **Budgets enforced in CI.** Home route initial JS at most 95 KB gzip; Lighthouse CI
+- **Budgets enforced in CI.** No render-blocking JS; home route total JS at most
+  90 KB gzip before any egg or the ask box loads; Lighthouse CI
   asserts performance, accessibility and best-practices at 95+ on mobile emulation.
 
 Scene rules from the brief stand: animate only `transform`, `opacity` and `wdth`;
@@ -127,20 +131,34 @@ only, inside a box sized for the widest setting with `contain: layout paint`, so
 nothing else on the page moves. If it drops frames on a mid-range phone, the phone
 gets the final width without the animation.
 
-**Prerendering.** `prerender` is a function that returns the static paths plus one
-`/work/<slug>` per content file. The 404 page is prerendered at an explicit path and
-wired with `error_page` in the container nginx.
+**Routes.** Every route builds to static HTML. `/work/<slug>` pages come from the
+work collection. The 404 page builds to `404.html` and is wired with `error_page`
+in the container nginx. An empty collection hides its section instead of failing.
+
+**View transitions** use the browser's cross-document view transitions in CSS, with
+no client-side router. Browsers without support get a normal page load.
 
 **Dark mode** is in scope. It follows the system setting, with no toggle. Tests add
 one dark pass at 1440 and a contrast check of both themes.
 
 ### Content
 
-`content/` holds `site.yaml` (identity, contact, pillars, skills), `experience.yaml`,
-`archive.yaml`, `projects.yaml`, `eggs.yaml`, and `work/<slug>.md` with front matter.
-A Zod schema in `web/` validates all of it at build and fails the build on error. A
-build step emits one `content.json`, which the site, the resume template and the API
-image all consume.
+Content is files, not a database (owner approved). An edit is a commit; CI has it
+live in minutes.
+
+There are two sets with one schema: `content/example/` and `content/real/` (owner:
+dev shows example data). The `CONTENT_SET` build argument picks one; `develop`
+defaults to `example` and `master` to `real`. Employer case studies are deferred
+(owner), so `real` starts with public material only: bio, experience at resume
+level, archive, personal projects. `example` carries placeholder case studies so
+every page and scene can be built now.
+
+Each set holds `site.yaml` (identity, contact, pillars, skills), `experience.yaml`,
+`archive.yaml`, `projects.yaml`, `ask.yaml`, and `work/<slug>.md` with front matter.
+`content/eggs.yaml` is shared. Astro content collections load the chosen set and
+validate it with Zod schemas; a schema error fails the build. The API image copies
+the same set and reads the files directly, so the two images share a source but
+not a build step.
 
 `archive.yaml` takes titles, descriptions and links from the production database
 rows and awards from the brief; where they differ on wording, the database wins.
@@ -157,7 +175,7 @@ in the untracked `.handoff/open-items.md`.
 
 ### Resume PDF
 
-A print-only route renders the resume from `content.json`. The web image build runs
+A print-only route renders the resume from the content collections. The web image build runs
 headless Chromium (Playwright) against the built site and writes `resume.pdf` into
 the static output. The public PDF carries no phone number and no street or ZIP.
 GitHub links use `bogderp`.
@@ -178,20 +196,21 @@ named volume.
 - `GET /api/eggs`, `POST /api/eggs/{id}`: anonymous counts; ids validated against
   `eggs.yaml`; per-IP rate limit.
 - `POST /api/ask`: SSE stream from the Anthropic API. System prompt is built from
-  `content.json` and nothing else; no tools. Question length capped, response capped
+  the content files and nothing else; no tools. Question length capped, response capped
   near 400 tokens, per-IP rate limit, daily spend cap computed from reported token
   usage and stored in SQLite, answers to the suggested questions cached. Model is
   set by `ASK_MODEL`, default a Haiku-class model. With no key or with the cap hit,
   the endpoint returns a typed refusal and the UI shows the cached suggested answers.
-- OpenAPI at `/api/docs`; the web client is generated from the schema and checked in
-  CI for drift.
+- OpenAPI at `/api/docs`. The web side uses one small hand-typed client; four
+  endpoints do not justify a generator (owner approved).
 
 The client IP comes from `X-Forwarded-For` as set by the host nginx; the API trusts
 that header only from the stack's internal network.
 
 ### Containers and deploy
 
-Images are built in GitHub Actions and pushed to GHCR, tagged with the commit SHA.
+Images are built in GitHub Actions and pushed to GHCR, tagged with the commit SHA
+and with the branch name.
 
 | Image | Runtime | Memory limit |
 | --- | --- | --- |
@@ -200,14 +219,16 @@ Images are built in GitHub Actions and pushed to GHCR, tagged with the commit SH
 
 Only `web` publishes a port, bound to `127.0.0.1`. Every service has a healthcheck,
 `restart: unless-stopped` and rotated `json-file` logs. Stack variables in Portainer:
-`SITE_ENV`, `PUBLIC_HOST`, `WEB_PORT`, `ANTHROPIC_API_KEY`, `ASK_DAILY_SPEND_CAP`.
+`SITE_ENV`, `PUBLIC_HOST`, `WEB_PORT`, `IMAGE_TAG`, `ANTHROPIC_API_KEY`,
+`ASK_DAILY_SPEND_CAP`.
 
-**Tag pinning.** The brief loads `IMAGE_TAG` through a service `env_file`, but that
-sets container environment only; Compose does not interpolate `image:` from it. So
-each environment has a tracked pin that CI rewrites and commits with `[skip ci]`
-after pushing images. The exact form (a per-env compose file that extends
-`site.compose.yml`, or a `.env` beside the compose file) is settled by a short spike
-against Portainer in phase 0, and the choice is written back here.
+**Deploy trigger** (owner approved, replacing the brief's tag commits). The compose
+file reads `image: ...:${IMAGE_TAG}`. Each stack sets `IMAGE_TAG` to its branch
+name. After pushing images, CI calls that stack's Portainer webhook, which re-pulls
+and redeploys. CI never commits to the repo. Rollback is setting `IMAGE_TAG` to an
+earlier commit SHA in the stack and redeploying. Phase 0 confirms the webhook
+re-pull on the live Portainer; if it does not behave, the fallback is Portainer's
+polling with re-pull enabled.
 
 **Host nginx.** Prepared files in `deploy/nginx/`. Each block keeps its existing
 certificate lines and proxies to the web container. `/api/ask` gets
@@ -221,12 +242,13 @@ block adds `X-Robots-Tag: noindex`.
 current nginx block. Rolling back is restoring that block and reloading nginx.
 
 **Memory.** Both stacks together are limited to 320 MB and should idle near 150 MB.
-The runbook asks the owner to add a swap file before the first deploy and to stop
-PostgreSQL after cutover, once a final dump is taken.
+The runbook asks the owner to add a swap file before the first deploy. At cutover,
+once a final dump is taken, PostgreSQL is stopped and uninstalled; nothing else on
+the droplet uses it.
 
 ### Tests
 
-Vitest for components and content schema. Playwright at 375, 768 and 1440 widths,
+Vitest for the React islands and scene logic; the build itself validates content. Playwright at 375, 768 and 1440 widths,
 plus a reduced-motion pass and a JS-disabled pass that asserts every scene's still
 frame and all copy are present. axe checks in Playwright. pytest for the API with
 the Anthropic client faked. Lighthouse CI as above.
@@ -238,10 +260,11 @@ phase's deploy.
 
 0. **Foundation.** Scaffold `web/`, `api/`, `content/` with schema and real copy,
    tokens and fonts, `/api/status`, both Dockerfiles, compose files, CI through to
-   GHCR, the Portainer tag-pin spike. Exit: `docker compose -f compose.dev.yml up`
+   GHCR, the Portainer webhook check. Exit: `docker compose -f compose.dev.yml up`
    serves a prerendered home page with a live andon light, CI is green.
 1. **Static site.** Every page and every scene as its still final frame. Work pages,
-   `/agents`, `/about`, 404, footer nameplate, resume PDF pipeline. No scroll JS.
+   `/agents`, `/about`, 404, footer nameplate, resume PDF pipeline, built against
+   the example set. No scroll JS.
    Exit: budgets pass, JS-disabled pass is green. **This is the first version that
    goes to `soap.pozderca.com`.**
 2. **Motion.** A shared scene harness first (lazy loader, ScrollTrigger setup,
