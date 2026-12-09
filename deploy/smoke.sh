@@ -25,9 +25,14 @@ pass '/api/status is 200 with "status":"ok"'
 curl -s "$base/no-such-page" | grep -q 'off-piste' || fail "404 body lacks off-piste"
 pass "/no-such-page is 404 with off-piste body"
 
-for p in /resume.html /index.php; do
+# Behind the host proxy an absolute Location would carry the internal port.
+for pair in /resume.html:/resume.pdf /Bogdan-Pozderca-Resume.pdf:/resume.pdf /index.php:/; do
+  p="${pair%%:*}"; want="${pair#*:}"
   [ "$(code "$base$p")" = 301 ] || fail "$p is not 301"
-  pass "$p is 301"
+  loc="$(curl -sI "$base$p" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"
+  case "$loc" in *:8080*) fail "$p redirects to internal port: $loc" ;; esac
+  [ "$(printf '%s' "$loc" | sed -E 's#^https?://[^/]+##')" = "$want" ] || fail "$p Location is $loc, want $want"
+  pass "$p is 301 to $want"
 done
 
 asset="$(curl -fsS "$base/" | grep -oE '/_astro/[^"'"'"' )]+\.(css|js|woff2)' | head -n1 || true)"

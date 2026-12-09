@@ -6,8 +6,21 @@ have. The dev site is `soap.pozderca.com`, served by the `site-dev` stack on hos
 
 ## Before you start
 
-- CI is green on `rewrite`, and `rewrite` has been merged into `develop` and pushed, so
-  CI has pushed `ghcr.io/bogderp/site-web:develop` and `ghcr.io/bogderp/site-api:develop`.
+- CI is green on `rewrite`.
+- The owner merges `rewrite` into `develop`, taking the rewrite tree wholesale: `develop`
+  has an extra legacy commit (`dbd6ea1`), so a plain merge conflicts and leaves PHP-era
+  files behind. From a clean checkout:
+
+  ```sh
+  git checkout develop && git merge --no-ff --no-commit -s ours rewrite && git read-tree -u --reset rewrite && git commit -m "Take the rewrite tree"
+  git diff rewrite develop
+  ```
+
+  `git diff rewrite develop` must print nothing. Then `git push origin develop`, and CI
+  pushes `ghcr.io/bogderp/site-web:develop` and `ghcr.io/bogderp/site-api:develop`.
+- Steps 1 and 2 can be done anytime. Steps 3 to 6 (stack, webhook, nginx block, smoke)
+  wait until phase 1 is on `develop`: phase 1 is the first version meant for
+  `soap.pozderca.com`, and step 5 replaces the old site there.
 - `free -m` on the droplet shows at least 250 MB available.
 
 ## 1. Add a swap file
@@ -61,7 +74,7 @@ Check: `curl -s http://127.0.0.1:8081/healthz` on the droplet answers 200, and
 GitHub repo, Settings, Secrets and variables, Actions, New repository secret:
 name `PORTAINER_WEBHOOK_DEVELOP`, value the URL from step 3.
 
-Check: the next push to `develop` ends with a successful webhook call in the `images`
+Check: the next push to `develop` ends with a successful webhook call in the `publish`
 job, and the stack's containers restart with the new image. If the redeploy does not
 re-pull, switch the stack to Portainer's polling with re-pull enabled.
 

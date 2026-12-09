@@ -32,10 +32,11 @@ jobs:
       - run: npm run e2e
       - run: npm run build
         env:
-          CONTENT_SET: example
+          CONTENT_SET: real
+      - run: npm run budget
       - run: npm run build
         env:
-          CONTENT_SET: real
+          CONTENT_SET: example
       - run: npm run budget
       - run: npm run lhci
         env:
