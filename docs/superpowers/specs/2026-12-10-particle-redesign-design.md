@@ -84,7 +84,7 @@ change within its act's formation, plus a kicker, a heading and a short body.
 | 3 | Creator advertising, 2023–2025 | **A wall of content**: mosaic of tiles (spike). **Campaigns**: tiles flow into campaign streams. |
 | 4 | Now | **Production AI agents**: agent graph (spike). **How it's built**: the graph lights its tool-call paths in sequence. **Ask**: an invitation to ask the agent (see Ask). |
 | 5 | Off the clock | **Games**: an original pixel-art controller and d-pad that breaks into falling blocks. **Snowboarding**: a mountain ridge with a carved S-trail and a powder spray. **Music**: a ring of equalizer bars animated by a synthetic beat (no audio). |
-| 6 | Chicago | **From the lake**: a 3D map of downtown (below), default camera on Lake Michigan looking west. **Buckingham Fountain**: the camera eases to Grant Park and the fountain's tiers, with particles as the water. **Say hello**: the contact links, with the skyline behind. |
+| 6 | Chicago | **From the lake**: a 3D map of downtown (below), default camera on Lake Michigan looking west. **Buckingham Fountain**: the camera eases to Grant Park and the fountain's tiers, with particles as the water. **Say hello**: the contact form (see Contact), with the skyline behind. |
 
 Act and beat copy lives in content (below), so the owner can reword without touching
 code. The number of beats per act is data. Formations are code, registered by id.
@@ -177,9 +177,37 @@ pages are the full read:
 - `/agents` keeps its full content (intro, guardrail, stages, ask Q&A) in the new
   palette. It is the deepest technical read on the site.
 
+## Contact
+
+The owner: "i dont want my email listed. if they want to reach out then i should get an
+email from my backend. never expose my contact info".
+
+- No email address, phone number or `mailto:` appears anywhere the site ships: HTML, JS,
+  the content sets, the API image or its responses. `contact.email` leaves the site
+  schema and both content sets. A build check scans the built output and fails on any
+  email address or `mailto:`.
+- **Contact form.** It sits in the Chicago act's "Say hello" beat and on `/about#contact`,
+  and the header's "Contact" links to it. Fields: name, the visitor's email, message,
+  plus a hidden honeypot field. It works without JS: a plain `POST /api/contact` that
+  answers with a 303 redirect to a sent or error state. With JS, it posts in place and
+  shows the result inline.
+- **`POST /api/contact`** (FastAPI) validates the fields and lengths, drops honeypot
+  hits and submissions that came faster than a human could type, and rate-limits per
+  IP (lead's call: 3 per hour) with a daily global cap set by an environment variable.
+  It sends one plain-text email to the owner over SMTP with the visitor's address as
+  Reply-To. The recipient and the SMTP credentials come only from environment
+  variables, never from the repo or an image. Tests use a fake mailer.
+- **API down or SMTP failing:** the form says it cannot send right now and points to
+  LinkedIn. It never falls back to showing an address.
+- GitHub and LinkedIn stay as public profile links (lead's call: they are profiles, not
+  contact details; the owner can drop them).
+- His own resume PDF is his to edit. If it shows an email or phone number, that is
+  served as he supplies it.
+
 ## Other pages (re-skin)
 
-- **/about:** bio, the experience list, skills, the "off the clock" interests and the
+- **/about:** bio, the experience list, skills, the interests (owner: a mix: videogames, snowboarding, music (piano), hockey; this replaces
+  the current list in `site.yaml`) and the
   Romanian/US line in prose. A small static particle-style emblem is allowed; no
   WebGL is required.
 - **/work/<slug>:** the case studies keep their content and structure. The industrial
@@ -190,7 +218,7 @@ pages are the full read:
   formation if that stays within its budget.
 - Cross-document view transitions (CSS) stay for page-to-page navigation. The home canvas
   simply fades out with the page.
-- A shared header (name and nav) and footer (contact links) in the new palette. The
+- A shared header (name and nav) and footer (the contact form link, GitHub and LinkedIn) in the new palette. The
   andon light and nameplate are removed.
 
 ## Resume
@@ -308,6 +336,7 @@ the plan's tasks touch it, and the redesign's final review covers it explicitly.
 - Until the owner's PDF arrives, `real` builds leave out `/resume.pdf` and the old resume URLs go to `/about`.
 - The proposed 1–4 egg mapping.
 - Lighthouse perf ≥ 90 on `/` only.
+- Contact rate limit of 3 per IP per hour; GitHub and LinkedIn links kept.
 
 ## Left to the builder
 
