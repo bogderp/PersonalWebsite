@@ -201,3 +201,21 @@ test.describe("director hooks @both", () => {
     await expect(canvas(page)).toHaveAttribute("data-camera", withCamera.b.camera!);
   });
 });
+
+test.describe("touch-action @both", () => {
+  const touchAction = (page: Page, sel: string) => page.evaluate((q) => getComputedStyle(document.querySelector(q)!).touchAction, sel);
+
+  test("only a draggable beat claims horizontal touch, and pinch-zoom stays", async ({ page }) => {
+    await openAct(page);
+    await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(1);
+    expect(await touchAction(page, "main")).toBe("pan-y pinch-zoom");
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(0);
+    expect(await touchAction(page, "main")).toBe("auto");
+  });
+
+  test("the pointer-events none canvas carries no touch-action", async ({ page }) => {
+    await openAct(page);
+    expect(await touchAction(page, "canvas#particles")).toBe("auto");
+  });
+});

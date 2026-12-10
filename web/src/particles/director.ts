@@ -137,7 +137,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.id = "particles";
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
-    "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block;touch-action:pan-y";
+    "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
   canvas.dataset.theme = theme;
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
@@ -490,7 +490,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const stepped = beats.map(() => 0);
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
-  main.style.touchAction = "pan-y pinch-zoom";
   const input = createInput({
     signal: listeners.signal,
     canDrag: () => viewFor(activeDef, portrait).drag,
@@ -563,6 +562,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (el === lit) return;
     if (lit) delete lit.dataset.draggable;
     if (el) el.dataset.draggable = "1";
+    // pan-y alone would also disable pinch-zoom; only a draggable beat needs horizontal touch.
+    main.style.touchAction = el ? "pan-y pinch-zoom" : "";
     lit = el;
   }
 
