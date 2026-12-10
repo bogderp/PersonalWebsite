@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { parse } from "yaml";
+import { perfLevel } from "../../scripts/budget-lib.mjs";
 import { stubStatus } from "./helpers/api";
 import { layoutShift, waitForMotion } from "./helpers/motion";
 
@@ -219,7 +220,7 @@ test("widening the name moves nothing outside its box", async ({ page }, info) =
     before[k].forEach((v, i) => expect(Math.abs(v - after[k][i]!), `${k}[${i}]`).toBeLessThanOrEqual(1));
   const cls = await layoutShift(page);
   console.log(`name widening CLS ${cls}`);
-  if (process.env.PERF_GATES === "error") expect(cls).toBeLessThanOrEqual(0.02);
+  if (perfLevel(process.env.PERF_GATES) === "error") expect(cls).toBeLessThanOrEqual(0.02);
 });
 
 test("the name box contains layout and paint", async ({ page }) => {
