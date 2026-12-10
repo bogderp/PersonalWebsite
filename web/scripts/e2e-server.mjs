@@ -12,7 +12,6 @@ if (sep < 0 || !cmd.length || !Number.isInteger(watchPid) || watchPid <= 0) {
 }
 
 const child = spawn(cmd[0], cmd.slice(1), { stdio: ["inherit", "inherit", "inherit"] });
-console.log(`child ${child.pid}`);
 
 let stopping = false;
 function stop() {
@@ -37,3 +36,7 @@ setInterval(() => {
     if (e.code === "ESRCH") stop();
   }
 }, 500);
+
+// The parent may signal as soon as it reads this line, so every handler
+// must already be installed; a signal before them kills this wrapper and orphans the child.
+console.log(`child ${child.pid}`);
