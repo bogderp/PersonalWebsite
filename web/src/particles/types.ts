@@ -22,7 +22,8 @@ export interface Camera {
 }
 
 export interface BuildCtx {
-  seed: number;
+  /** Test override only: a formation module owns its seed so paired ids share particles. */
+  seed?: number;
   data?: ArrayBuffer;
   font?: string;
   focus?: number;

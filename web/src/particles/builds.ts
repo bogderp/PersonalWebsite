@@ -1,0 +1,108 @@
+import type { Formation } from "./types";
+
+export const GPU_SLOTS = 6;
+
+/**
+ * GPU formation slots. Only these are LRU (an act can hold more keys than slots); CPU buffers
+ * live in `BuildCache`. At most one upload per frame keeps scrolling smooth.
+ */
+export class GpuSlots {
+  readonly keys: (string | null)[] = Array(GPU_SLOTS).fill(null);
+  /** Last frame a slot was drawn or uploaded, for LRU. */
+  readonly used: number[] = Array(GPU_SLOTS).fill(-1);
+  /** Last frame a slot's rotation state was advanced; reset on upload so a new formation carries no delta. */
+  readonly seen: number[] = Array(GPU_SLOTS).fill(-10);
+  private frame = 0;
+  private uploaded = false;
+
+  constructor(private upload: (slot: number, f: Formation) => void) {}
+
+  begin(frame: number): void {
+    this.frame = frame;
+    this.uploaded = false;
+  }
+
+  /** Forgets `key` so the next `slotFor` uploads a fresh buffer. */
+  release(key: string): void {
+    const s = this.keys.indexOf(key);
+    if (s >= 0) this.keys[s] = null;
+  }
+
+  /** Slot holding `key`, uploading it if its CPU buffer is ready; -1 if not resident yet. Never evicts a key in `keep`. */
+  slotFor(key: string, cpu: ReadonlyMap<string, Formation>, keep: readonly (string | null)[]): number {
+    const at = this.keys.indexOf(key);
+    if (at >= 0) {
+      this.used[at] = this.frame;
+      return at;
+    }
+    const f = cpu.get(key);
+    if (!f || this.uploaded) return -1;
+    let pick = -1;
+    for (let s = 0; s < GPU_SLOTS; s++) {
+      if (this.keys[s] === null) {
+        pick = s;
+        break;
+      }
+      if (keep.includes(this.keys[s]!)) continue;
+      if (pick < 0 || this.used[s]! < this.used[pick]!) pick = s;
+    }
+    if (pick < 0) return -1;
+    this.upload(pick, f);
+    this.uploaded = true;
+    this.keys[pick] = key;
+    this.used[pick] = this.frame;
+    this.seen[pick] = -10;
+    return pick;
+  }
+}
+
+/** CPU formation buffers: built once per key, kept only for keys the current plan wants. */
+export class BuildCache {
+  readonly cpu = new Map<string, Formation>();
+  private inflight = new Set<string>();
+  private wanted: string[] = [];
+  private stopped = false;
+
+  constructor(
+    private build: (key: string) => Promise<Formation>,
+    private fallback: () => Formation,
+    private max = 2,
+  ) {}
+
+  /** Keys in priority order; anything cached but not listed is dropped. */
+  plan(keys: string[]): void {
+    this.wanted = keys;
+    const keep = new Set(keys);
+    for (const k of this.cpu.keys()) if (!keep.has(k)) this.cpu.delete(k);
+    this.pump();
+  }
+
+  isBuilding(key: string): boolean {
+    return this.inflight.has(key);
+  }
+
+  /** Drops a cached buffer so `plan` rebuilds it. */
+  invalidate(key: string): void {
+    this.cpu.delete(key);
+  }
+
+  stop(): void {
+    this.stopped = true;
+  }
+
+  private pump(): void {
+    if (this.stopped) return;
+    for (const key of this.wanted) {
+      if (this.inflight.size >= this.max) return;
+      if (this.cpu.has(key) || this.inflight.has(key)) continue;
+      this.inflight.add(key);
+      this.build(key)
+        .catch(() => this.fallback())
+        .then((f) => {
+          this.inflight.delete(key);
+          if (this.wanted.includes(key)) this.cpu.set(key, f);
+          this.pump();
+        });
+    }
+  }
+}

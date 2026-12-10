@@ -2,7 +2,9 @@
 // builds. Layout is read on resize only, never in the frame loop.
 import Lenis from "lenis";
 import type { BuildReply, BuildRequest } from "./build.worker";
+import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import { Engine, type FrameInput, type Side } from "./engine";
+import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -26,8 +28,6 @@ declare global {
   }
 }
 
-const SLOTS = 6;
-const MAX_BUILDS = 2;
 const INTRO_S = 2.6;
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
@@ -153,6 +153,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let dead = false;
   let raf = 0;
   let worker: Worker | null = null;
+  let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
   let nameFaded = false;
@@ -166,6 +167,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     ro?.disconnect();
     lenis?.destroy();
     worker?.terminate();
+    builds?.stop();
     for (const w of waiters.values()) w.rej(new Error("stopped"));
     try {
       engine.destroy();
@@ -204,8 +206,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // rebuild. Only the six GPU slots are LRU: an act can hold more keys than slots.
   const font = getComputedStyle(root).getPropertyValue("--font-archivo").trim() || "sans-serif";
   const defs = new Map<FormationId, Loaded>();
-  const cpu = new Map<string, Formation>();
-  const inflight = new Set<string>();
   // Keys last built from a fallback def, with attempts so far; plan() retries each import twice at most.
   const retry = new Map<string, number>();
   let rid = 0;
@@ -244,8 +244,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
     const focus = Number(b.el.dataset.focus) || undefined;
-    const ctx: BuildCtx = { seed: 1, font, ...(focus ? { focus } : {}) };
-    if (b.id === "name") await document.fonts.ready;
+    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}) };
+    if (b.id === "name") {
+      await document.fonts.ready;
+      // A height-neutral font swap leaves the cached h1 box stale.
+      nameBox = nameRect();
+      placeDirty = true;
+    }
     if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
     if (def.thread !== "main" && worker) {
       const id = ++rid;
@@ -262,76 +267,31 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return def.build(n, ctx);
   }
 
+  const byKey = new Map(beats.map((b) => [b.key, b]));
+  builds = new BuildCache((key) => build(byKey.get(key)!), () => placeholder.build(n, {}));
   let active = -1;
-  let wanted: BeatInfo[] = [];
   function plan() {
-    const act = beats[Math.max(0, active)]!.act;
     const here = Math.max(0, active);
+    const act = beats[here]!.act;
     const seen = new Set<string>();
-    wanted = beats
+    const keys = beats
       .filter((b) => b.act >= act - 1 && b.act <= act + 1)
       .sort((a, b) => Math.abs(a.index - here) - Math.abs(b.index - here) || a.index - b.index)
-      .filter((b) => !seen.has(b.key) && !!seen.add(b.key));
-    for (const k of cpu.keys()) if (!seen.has(k)) cpu.delete(k);
+      .filter((b) => !seen.has(b.key) && !!seen.add(b.key))
+      .map((b) => b.key);
     for (const [k, tries] of retry) {
-      if (inflight.has(k) || tries >= 2 || !cpu.has(k)) continue;
-      cpu.delete(k);
-      const s = slotKey.indexOf(k);
-      if (s >= 0) slotKey[s] = null;
+      if (tries >= 2 || !builds!.cpu.has(k) || builds!.isBuilding(k)) continue;
+      builds!.invalidate(k);
+      slots.release(k);
     }
-    pump();
-  }
-  function pump() {
-    if (dead) return;
-    for (const b of wanted) {
-      if (inflight.size >= MAX_BUILDS) return;
-      if (cpu.has(b.key) || inflight.has(b.key)) continue;
-      inflight.add(b.key);
-      build(b)
-        .catch(() => placeholder.build(n, { seed: 1 }))
-        .then((f) => {
-          inflight.delete(b.key);
-          if (wanted.some((w) => w.key === b.key)) cpu.set(b.key, f);
-          pump();
-        });
-    }
+    builds!.plan(keys);
   }
 
-  // GPU slots: key per slot, last-use frame for LRU.
-  const slotKey: (string | null)[] = Array(SLOTS).fill(null);
-  const slotUsed: number[] = Array(SLOTS).fill(-1);
-  const slotSeen: number[] = Array(SLOTS).fill(-10);
-  const prevRot = Array.from({ length: SLOTS }, () => new Float32Array(9));
-  const deltas = Array.from({ length: SLOTS }, () => new Float32Array(9));
+  const slots = new GpuSlots((slot, f) => engine.setFormation(slot, f));
+  const prevRot = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
+  const deltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   let frameNo = 0;
-  let uploaded = false;
   let shown: [number, number] | null = null;
-
-  function slotFor(key: string, keep: string[]): number {
-    const at = slotKey.indexOf(key);
-    if (at >= 0) {
-      slotUsed[at] = frameNo;
-      return at;
-    }
-    const f = cpu.get(key);
-    if (!f || uploaded) return -1;
-    let pick = -1;
-    for (let s = 0; s < SLOTS; s++) {
-      if (slotKey[s] === null) {
-        pick = s;
-        break;
-      }
-      if (keep.includes(slotKey[s]!)) continue;
-      if (pick < 0 || slotUsed[s]! < slotUsed[pick]!) pick = s;
-    }
-    if (pick < 0) return -1;
-    engine.setFormation(pick, f);
-    uploaded = true;
-    slotKey[pick] = key;
-    slotUsed[pick] = frameNo;
-    slotSeen[pick] = -10;
-    return pick;
-  }
 
   // ---- layout (resize only) ------------------------------------------------------------------
   const place: Place[] = beats.map(() => ({ off: new Float32Array(3), scale: 1, trackY: null }));
@@ -379,11 +339,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     canvas.dataset.layout = mobile ? "mobile" : "desktop";
     nameBox = nameRect();
     tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
-    actRows = actLinks.map((links) => {
-      const li = links[0]?.closest("li");
-      return li ? { top: li.offsetTop, bottom: li.offsetTop + li.offsetHeight } : null;
-    });
-    actsH = actsList?.clientHeight ?? 0;
+    timeline.measure();
     applySize();
     refreshPairs();
   }
@@ -463,35 +419,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   // ---- timeline ----------------------------------------------------------------------------
-  const nav = document.querySelector<HTMLElement>("nav.timeline");
-  const actsList = nav?.querySelector<HTMLElement>("ol.acts") ?? null;
-  const actLinks = actColors.map((_, i) => {
-    const id = document.querySelectorAll<HTMLElement>("section.act")[i]!.id;
-    return [...(nav?.querySelectorAll<HTMLElement>(`a.act-link[href="#${CSS.escape(id)}"]`) ?? [])];
-  });
-  const tickLinks = beats.map((b) => {
-    const anchor = b.el.id || b.el.closest("section")!.id;
-    return [...(nav?.querySelectorAll<HTMLElement>(`.ticks a[href="#${CSS.escape(anchor)}"]`) ?? [])];
-  });
-  let markedAct = -1;
-  let actRows: ({ top: number; bottom: number } | null)[] = [];
-  let actsH = 0;
-  function mark(beat: number) {
-    const b = beats[beat]!;
-    if (markedAct >= 0 && markedAct !== b.act) for (const a of actLinks[markedAct]!) a.removeAttribute("aria-current");
-    if (active >= 0 && active !== beat) for (const a of tickLinks[active]!) a.removeAttribute("aria-current");
-    for (const a of tickLinks[beat]!) a.setAttribute("aria-current", "step");
-    if (markedAct !== b.act) {
-      for (const a of actLinks[b.act]!) a.setAttribute("aria-current", "step");
-      markedAct = b.act;
-      // Adjust the list's own scroll; scrollIntoView would also scroll the page.
-      const row = actRows[b.act];
-      if (actsList && row && actsH) {
-        if (row.top < actsList.scrollTop) actsList.scrollTop = row.top - 8;
-        else if (row.bottom > actsList.scrollTop + actsH) actsList.scrollTop = row.bottom - actsH + 8;
-      }
-    }
-  }
+  const sections = [...document.querySelectorAll<HTMLElement>("section.act")];
+  const timeline = createMarker(
+    document.querySelector<HTMLElement>("nav.timeline"),
+    sections.map((a) => a.id),
+    beats.map((b) => ({ act: b.act, anchor: b.el.id || sections[b.act]!.id })),
+  );
+  const { mark } = timeline;
 
   // ---- scroll and jumps --------------------------------------------------------------------
   lenis = new Lenis({ autoRaf: false, lerp: 0.12 });
@@ -510,7 +444,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         target.focus({ preventScroll: true });
       },
     });
-    history.pushState(null, "", a.hash);
+    if (a.hash !== location.hash) history.pushState(null, "", a.hash);
   });
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
   on(main, "focusin", () => {
@@ -575,15 +509,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     s.index = slot;
     writeMat3(s.rot, v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time, v.tilt, v.pitch, 0);
     const d = deltas[slot]!;
-    if (slotSeen[slot] !== frameNo) {
+    if (slots.seen[slot] !== frameNo) {
       const pr = prevRot[slot]!;
-      if (slotSeen[slot] === frameNo - 1) {
+      if (slots.seen[slot] === frameNo - 1) {
         for (let col = 0; col < 3; col++)
           for (let row = 0; row < 3; row++)
             d[col * 3 + row] = s.rot[row]! * pr[col]! + s.rot[3 + row]! * pr[3 + col]! + s.rot[6 + row]! * pr[6 + col]!;
       } else d.set(IDENTITY3);
       pr.set(s.rot);
-      slotSeen[slot] = frameNo;
+      slots.seen[slot] = frameNo;
     }
     s.delta = d;
     off[0] = p.off[0]! + cam.panX;
@@ -623,7 +557,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (dead) return;
     try {
       frameNo++;
-      uploaded = false;
+      slots.begin(frameNo);
       const rawDt = (now - last) / 1000;
       last = now;
       const dt = Math.min(rawDt, 1 / 20);
@@ -664,9 +598,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       const ba = beats[i]!;
       const bb = beats[j]!;
-      const keep = [ba.key, bb.key, ...(shown ? [slotKey[shown[0]]!, slotKey[shown[1]]!] : [])];
-      const sa = slotFor(ba.key, keep);
-      const sb = slotFor(bb.key, keep);
+      const keep = [ba.key, bb.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
+      const sa = slots.slotFor(ba.key, builds!.cpu, keep);
+      const sb = slots.slotFor(bb.key, builds!.cpu, keep);
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
       let ka = ba, kb = bb, ua = -1, ub = -1;
       if (sa >= 0 && sb >= 0) {
@@ -731,7 +665,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         window.__particles = api;
         window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
       }
-      if (first.id === "name" && nameShownAt === null && slotKey.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
+      if (first.id === "name" && nameShownAt === null && slots.keys.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
       if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS: INTRO_S, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
         nameFaded = true;
         nameEl.style.transition = "opacity 0.8s ease";

@@ -41,7 +41,7 @@ function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pi
 const modes: FormationDef = {
   view: { w: 12, h: 7, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0 },
   build(n, ctx) {
-    const r = mulberry(ctx.seed);
+    const r = mulberry(ctx.seed ?? 1);
     const w = new Writer(n);
     const per = Math.floor(n / 13);
     const jit = () => (r() * 2 - 1) * 0.45;
@@ -180,7 +180,7 @@ export async function start(): Promise<void> {
   if (focus) canvas.dataset.focus = String(focus);
   const cam = def.cameras?.[q.get("camera") ?? ""];
   if (cam) canvas.dataset.camera = q.get("camera")!;
-  const form: Formation = def.build(size * size, focus ? { seed: 1, focus } : { seed: 1 });
+  const form: Formation = def.build(size * size, focus ? { focus } : {});
   engine.setFormation(0, form);
   const dispersion = Math.max(0, DISPERSIONS.indexOf((q.get("dispersion") ?? "flow") as (typeof DISPERSIONS)[number])) as 0 | 1 | 2 | 3;
 

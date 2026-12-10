@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { BuildCache, GPU_SLOTS, GpuSlots } from "../../src/particles/builds";
+import type { Formation } from "../../src/particles/types";
+
+const f = (): Formation => ({ pos: new Float32Array(4), aux: new Float32Array(4) });
+const cpuOf = (...keys: string[]) => new Map(keys.map((k) => [k, f()]));
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe("GpuSlots", () => {
+  it("has at most 6 slots and refuses to evict a protected key", () => {
+    const uploads: number[] = [];
+    const slots = new GpuSlots((s) => uploads.push(s));
+    const keys = Array.from({ length: 8 }, (_, i) => `k${i}`);
+    const cpu = cpuOf(...keys);
+    for (let i = 0; i < GPU_SLOTS; i++) {
+      slots.begin(i + 1);
+      expect(slots.slotFor(keys[i]!, cpu, [])).toBe(i);
+    }
+    slots.begin(10);
+    expect(slots.slotFor("k6", cpu, keys.slice(0, 6))).toBe(-1);
+    expect(Math.max(...uploads)).toBe(GPU_SLOTS - 1);
+  });
+  it("evicts the least recently used slot that is not kept", () => {
+    const slots = new GpuSlots(() => {});
+    const keys = ["a", "b", "c", "d", "e", "f", "g"];
+    const cpu = cpuOf(...keys);
+    for (let i = 0; i < 6; i++) {
+      slots.begin(i + 1);
+      slots.slotFor(keys[i]!, cpu, []);
+    }
+    slots.begin(20);
+    slots.slotFor("a", cpu, []); // touch a: b is now the oldest
+    slots.begin(21);
+    expect(slots.slotFor("g", cpu, ["c"])).toBe(1);
+    expect(slots.keys[1]).toBe("g");
+    expect(slots.seen[1]).toBe(-10);
+  });
+  it("uploads at most one formation per frame", () => {
+    let uploads = 0;
+    const slots = new GpuSlots(() => uploads++);
+    const cpu = cpuOf("a", "b");
+    slots.begin(1);
+    expect(slots.slotFor("a", cpu, [])).toBe(0);
+    expect(slots.slotFor("b", cpu, [])).toBe(-1);
+    expect(uploads).toBe(1);
+    slots.begin(2);
+    expect(slots.slotFor("b", cpu, [])).toBe(1);
+    expect(uploads).toBe(2);
+  });
+  it("does not upload a key whose CPU buffer is not built", () => {
+    const slots = new GpuSlots(() => {
+      throw new Error("no upload expected");
+    });
+    slots.begin(1);
+    expect(slots.slotFor("a", new Map(), [])).toBe(-1);
+  });
+});
+
+describe("BuildCache", () => {
+  it("builds each key once and caches the CPU buffer", async () => {
+    const calls: string[] = [];
+    const c = new BuildCache(async (k) => (calls.push(k), f()), f);
+    c.plan(["a", "b"]);
+    await tick();
+    c.plan(["a", "b"]);
+    await tick();
+    expect(calls.sort()).toEqual(["a", "b"]);
+    expect([...c.cpu.keys()].sort()).toEqual(["a", "b"]);
+  });
+  it("runs at most `max` builds at once, in priority order", async () => {
+    const started: string[] = [];
+    const done: (() => void)[] = [];
+    const c = new BuildCache((k) => new Promise((r) => (started.push(k), done.push(() => r(f())))), f, 2);
+    c.plan(["a", "b", "c"]);
+    expect(started).toEqual(["a", "b"]);
+    done[0]!();
+    await tick();
+    expect(started).toEqual(["a", "b", "c"]);
+  });
+  it("drops buffers outside the plan and ignores late results for dropped keys", async () => {
+    let finish!: () => void;
+    const c = new BuildCache(
+      (k) => (k === "slow" ? new Promise((r) => (finish = () => r(f()))) : Promise.resolve(f())),
+      f,
+    );
+    c.plan(["a", "slow"]);
+    await tick();
+    c.plan(["b"]);
+    finish();
+    await tick();
+    expect([...c.cpu.keys()]).toEqual(["b"]);
+  });
+  it("caches the fallback when a build throws", async () => {
+    const fb = f();
+    const c = new BuildCache(async () => {
+      throw new Error("x");
+    }, () => fb);
+    c.plan(["a"]);
+    await tick();
+    expect(c.cpu.get("a")).toBe(fb);
+  });
+});

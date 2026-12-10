@@ -1,5 +1,5 @@
 // Public entry for the particle library; consumers import from here, not from internal files.
-export type { Engine, FrameInput, Side } from "./engine";
+export { Engine, substeps, type FrameInput, type Side } from "./engine";
 export { placeholder } from "./formations/placeholder";
 export { GROUND, GROUND_HEX } from "./ground";
 export { isSoftwareRenderer, probeRenderer, rendererString } from "./gl";
@@ -24,7 +24,6 @@ export type {
 export { warmGl } from "./warm-gl";
 export { MODE, Writer } from "./writer";
 
-// Engine and director are lazy chunks. A static value export of engine.ts would stay in the
-// entry (its shader templates defeat tree-shaking) and blow the 5 KB initial budget.
+// The director (and with it the engine) is a lazy chunk; package.json `sideEffects` lets the
+// entry drop the unused engine re-export.
 export const loadDirector = () => import("./director");
-export const loadEngine = () => import("./engine");
