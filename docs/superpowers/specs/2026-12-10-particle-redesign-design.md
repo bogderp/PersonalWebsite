@@ -234,6 +234,37 @@ at `/resume.pdf` (and `/` for `/index.php`). The resume pipeline is removed: the
 `/print/resume` route, the Print layout, `scripts/render-resume.mjs`, `pdf-lib`,
 `lib/resume.ts` and the Playwright step in the image build.
 
+## Mobile
+
+The owner: "mobile compatibility is very important". Phones are a first-class target, not
+a scaled-down desktop:
+
+- **Every formation has a portrait framing.** Its camera and scale are set for a tall,
+  narrow screen, and are tested at 375×812 as well as on desktop. Text sits above the
+  formation rather than beside it. The formation stays legible, not shrunk into a
+  corner.
+- **Scrolling stays native.** Lenis never hijacks touch scrolling on phones (native touch
+  scroll, with Lenis driving progress and timeline jumps only). A vertical swipe always
+  scrolls. Rotating a formation needs a horizontal drag (axis lock).
+- **The browser chrome is stable.** When the mobile address bar shows or hides, only the
+  height changes. That must not rebuild the engine, re-layout the story or jump the
+  scroll position. Layout uses `svh`/`lvh` units, and the canvas ignores height-only
+  resizes below a threshold.
+- **Battery and heat.** A phone starts at the phone tier (about 37k particles, dpr capped
+  at 2) and steps down on slow frames. The simulation pauses when the tab is hidden or
+  the canvas is off screen. Low-power mode or a sustained slowdown drops to the next
+  tier and stays there.
+- **Browsers:** current iOS Safari and Android Chrome are the release targets. A phone
+  without WebGL2, or whose context is lost, gets the posters with no broken state, and
+  a lost context is restored on return when possible.
+- **Touch targets** are at least 44×44 px: the timeline rail, its sheet, the "go deeper"
+  links and the form controls. The timeline rail sits where a thumb can reach it.
+- **Contact form on phones:** correct input types and `autocomplete` values, no zoom on
+  focus (16 px inputs), and the result stays visible above the keyboard.
+- **Verification:** e2e at 375 for every story feature. Lighthouse mobile gates as in
+  Performance. Before release, the lead checks iOS Safari and Android Chrome on real
+  devices or a device lab (owner-assisted if needed).
+
 ## Fallbacks
 
 - **JS off:** every beat's text is in the HTML, the timeline anchors work, and every
