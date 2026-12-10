@@ -18,6 +18,7 @@ export const MODE = {
   FOUNTAIN: 11,
   SPRAY: 12,
   FIELD: 13,
+  SKY: 14,
 } as const;
 
 export class Writer {

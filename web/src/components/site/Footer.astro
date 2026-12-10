@@ -5,9 +5,9 @@ import { usesFormation } from "../../lib/build-log";
 
 const { contact } = (await getEntry("site", "site"))!.data;
 const hasBuildLog = !!(await getEntry("buildLog", "build-log"));
-// /making-of carries the map credit; without it the footer must.
+// /making-of carries the map credit; without it the footer must (the landing skyline is Chicago map data).
 const pages = [(await getEntry("story", "story"))?.data, (await getEntry("me", "me"))?.data];
-const footerCredit = !hasBuildLog && pages.some((s) => usesFormation(s, "chicago"));
+const footerCredit = !hasBuildLog && pages.some((s) => usesFormation(s, "chicago") || usesFormation(s, "name"));
 const links = [
   { label: "Contact", href: "/about#contact" },
   { label: "GitHub", href: contact.github },

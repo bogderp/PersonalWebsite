@@ -114,21 +114,33 @@ vec3 fieldPos(float id) {
   return vec3((hash1(id * 1.9) * 2.0 - 1.0) * uField.x * grow * 1.05, y, z);
 }
 
+// Skyline: spans the viewport width along the landing's bottom edge, height capped at 36% of the view;
+// it rises at 0.8x the page scroll so it lags the copy slightly.
+vec3 skyPos(vec4 t, vec4 x) {
+  float hs = min(uField.x * x.x, uField.y * 0.72);
+  return vec3(t.x * uField.x * 0.99, -uField.y * 0.97 + t.y * hs + uField.w * 0.8, t.z);
+}
+
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
   float bA, bB;
   vec4 xA = texelFetch(uXA, c, 0), xB = texelFetch(uXB, c, 0);
+  vec4 pA = texelFetch(uTA, c, 0), pB = texelFetch(uTB, c, 0);
   float dA = float(floor(xA.w + 0.0001) == 13.0), dB = float(floor(xB.w + 0.0001) == 13.0);
+  float sA = float(floor(xA.w + 0.0001) == 14.0), sB = float(floor(xB.w + 0.0001) == 14.0);
   vec3 field = fieldPos(id);
   float keep = hash1(id * 8.3 + 0.41);
-  vec3 a = uRotA * shape(texelFetch(uTA, c, 0), xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
-  a = mix(a, field, dA);
+  vec3 a = uRotA * shape(pA, xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
+  a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
-  vec3 b = uRotB * shape(texelFetch(uTB, c, 0), xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
-  b = mix(b, field, dB);
+  vec3 b = uRotB * shape(pB, xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
+  b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   vec4 tB = gTint;
   float h = hash1(id * 0.731 + 0.17);
-  float m = smoothstep(h * 0.4, h * 0.4 + 0.6, uMorph);
+  // The skyline lifts off after the rest has started to move, so the two groups migrate in turn.
+  float sky = max(sA, sB);
+  float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
+  float m = smoothstep(m0, m0 + mix(0.6, 0.3, sky), uMorph);
   vec3 p = mix(a, b, m);
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
