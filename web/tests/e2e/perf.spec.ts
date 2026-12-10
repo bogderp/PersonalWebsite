@@ -37,7 +37,8 @@ test("@both the LCP element is prerendered hero text", async ({ page }) => {
               : null;
           const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
           const src = hero ? new DOMParser().parseFromString(html, "text/html").querySelector(hero) : null;
-          const same = !!src && !!el && norm(src.textContent) === norm((el.closest(hero) ?? el).textContent);
+          const live = hero && el ? (el.closest(hero) ?? el).textContent : null;
+          const same = src?.textContent != null && live != null && norm(src.textContent) === norm(live);
           res({ hero: same ? hero : null, tag: el?.tagName ?? "none" });
         }, 300);
       }),
