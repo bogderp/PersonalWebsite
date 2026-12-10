@@ -13,6 +13,8 @@ export interface EngineLike {
   resize(w: number, h: number, dpr: number): void;
   frame(f: FrameInput): void;
   destroy(): void;
+  /** Resolves once the last frame passed to `frame` is on screen; absent when `frame` draws synchronously. */
+  drawn?(): Promise<void>;
 }
 
 /**
@@ -30,6 +32,9 @@ export function remoteEngine(
     const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), { type: "module" });
     const post = (m: EngineCall, t: Transferable[] = []) => worker.postMessage(m, t);
     let cssH = 1;
+    let sent = 0;
+    let shown = 0;
+    const waits: { seq: number; done: () => void }[] = [];
     let dead = false;
     let ready = false;
     const stop = () => {
@@ -48,7 +53,8 @@ export function remoteEngine(
         cssH = h;
         if (!dead) post({ op: "resize", w, h, dpr });
       },
-      frame: (f) => !dead && post({ op: "frame", f }),
+      frame: (f) => !dead && post({ op: "frame", f, seq: ++sent }),
+      drawn: () => new Promise<void>((done) => (shown >= sent ? done() : waits.push({ seq: sent, done }))),
       destroy() {
         if (dead) return;
         post({ op: "destroy" });
@@ -62,7 +68,11 @@ export function remoteEngine(
       else reject(e);
     };
     worker.onmessage = ({ data: m }: MessageEvent<EngineReply>) => {
-      if (m.op === "frame") hooks.onFrame(m.ms);
+      if (m.op === "frame") {
+        shown = m.seq;
+        for (let i = waits.length - 1; i >= 0; i--) if (waits[i]!.seq <= shown) waits.splice(i, 1)[0]!.done();
+        hooks.onFrame(m.ms);
+      }
       else if (m.op === "ready") {
         ready = true;
         resolve(Object.assign(api, { simulated: m.simulated }));

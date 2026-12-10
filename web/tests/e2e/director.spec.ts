@@ -17,6 +17,22 @@ const FIRST = 60_000;
 
 const canvas = (page: Page) => page.locator("canvas#particles");
 const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+// "on" can land while the GPU still settles the first formations; timing checks wait for steady frames.
+const steady = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let n = 0;
+        let last = performance.now();
+        const f = (t: number) => {
+          n = t - last < 50 ? n + 1 : 0;
+          last = t;
+          if (n >= 5) done();
+          else requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+      }),
+  );
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
 async function actLink(page: Page, id: string) {
@@ -60,6 +76,7 @@ test.describe("story director @both", () => {
   test("a timeline jump is a smooth Lenis scroll that lands on the target", async ({ page }) => {
     await page.goto("/");
     await ready(page);
+    await steady(page);
     const id = story.acts.at(-1)!.id;
     const link = await actLink(page, id);
     await link.click();
@@ -145,6 +162,7 @@ test.describe("story director @both", () => {
   test("a timeline jump moves focus to the target", async ({ page }) => {
     await page.goto("/");
     await ready(page);
+    await steady(page);
     const id = story.acts.at(-1)!.id;
     await (await actLink(page, id)).click();
     await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 8000 }).toBe(id);
@@ -235,6 +253,7 @@ test.describe("story director @both", () => {
     test.skip(!isPhone(page), "phone sheet");
     await page.goto("/");
     await ready(page);
+    await steady(page);
     const id = story.acts.at(-1)!.id;
     await (await actLink(page, id)).click();
     await expect(page.locator("#story-sheet")).toBeHidden();

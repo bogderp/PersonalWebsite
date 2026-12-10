@@ -9,14 +9,14 @@ export type EngineCall =
   | { op: "theme"; theme: Theme }
   | { op: "formation"; slot: number; f: Formation }
   | { op: "resize"; w: number; h: number; dpr: number }
-  | { op: "frame"; f: FrameInput }
+  | { op: "frame"; f: FrameInput; seq: number }
   | { op: "destroy" };
 export type EngineReply =
   | { op: "ready"; simulated: boolean }
   | { op: "error"; message: string }
   | { op: "lost" }
   | { op: "fail"; message: string }
-  | { op: "frame"; ms: number };
+  | { op: "frame"; ms: number; seq: number };
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<EngineCall>) => void) | null;
@@ -29,6 +29,7 @@ let engine: Engine | null = null;
 let pending: FrameInput | null = null;
 let scheduled = false;
 let last = 0;
+let seq = 0;
 let dead = false;
 
 function fail(e: unknown) {
@@ -47,7 +48,7 @@ function render(now: number) {
   } catch (e) {
     return fail(e);
   }
-  if (last) scope.postMessage({ op: "frame", ms: now - last });
+  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq });
   last = now;
 }
 
@@ -72,6 +73,7 @@ scope.onmessage = ({ data: m }) => {
         return;
       case "frame":
         pending = pending ? fold(pending, m.f) : m.f;
+        seq = m.seq;
         return schedule();
       case "fraction":
         return engine?.setFraction(m.frac);

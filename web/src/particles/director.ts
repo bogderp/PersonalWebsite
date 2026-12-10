@@ -769,9 +769,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       if (ua >= 0 && !ready) {
         ready = true;
-        root.dataset.gl = "on";
-        window.__particles = api;
-        window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
+        // "on" hides the posters, so it waits until the worker has actually drawn a formation.
+        void (engine.drawn?.() ?? Promise.resolve()).then(() => {
+          if (dead) return;
+          root.dataset.gl = "on";
+          window.__particles = api;
+          window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
+        });
       }
       if (first.id === "name" && nameShownAt === null && slots.keys.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
       if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS: INTRO_S, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
