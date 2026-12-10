@@ -21,6 +21,14 @@ describe("tier", () => {
   it("judges the last 60 frames by their median", () => {
     expect(stepDown("high", [...frames(40, 100), ...frames(60, 12)])).toBe("high");
     expect(stepDown("high", [...frames(10, 12), ...frames(40, 25), ...frames(10, 12)])).toBe("mid");
-    expect(stepDown("high", frames(59, 25))).toBe("high");
+    expect(stepDown("high", [...frames(59, 12), 240])).toBe("high");
+  });
+  it("judges only the last 1 s when 60 frames would span longer", () => {
+    expect(stepDown("mid", frames(15, 70))).toBe("low");
+    expect(stepDown("high", [...frames(60, 12), ...frames(15, 70)])).toBe("mid");
+  });
+  it("waits for 60 frames or 1 s of frames before judging", () => {
+    expect(stepDown("high", frames(39, 25))).toBe("high");
+    expect(stepDown("mid", frames(14, 70))).toBe("mid");
   });
 });

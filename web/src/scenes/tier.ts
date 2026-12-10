@@ -1,7 +1,8 @@
 export type Tier = "high" | "mid" | "low";
 
 const ORDER: Tier[] = ["high", "mid", "low"];
-const WINDOW = 60;
+export const WINDOW = 60;
+const WINDOW_MS = 1000;
 const SLOW_MS = 20;
 
 export const TIERS: Record<Tier, { gl: boolean; afterglow: boolean; maxDpr: number; fps: number }> = {
@@ -15,11 +16,17 @@ export function pickTier(o: { cores: number; saveData: boolean; mobile: boolean 
   return o.mobile ? "mid" : "high";
 }
 
-// A full window is required so one hitch at load cannot demote the tier.
+// A full window is required so one hitch at load cannot demote the tier. The 1 s cap keeps
+// slow devices, whose 60 frames would take seconds, from waiting that long to step down.
 export function stepDown(t: Tier, frameMs: number[]): Tier {
-  const recent = frameMs.slice(-WINDOW);
-  if (recent.length < WINDOW) return t;
-  const median = [...recent].sort((a, b) => a - b)[WINDOW >> 1]!;
+  const recent: number[] = [];
+  let span = 0;
+  for (let i = frameMs.length - 1; i >= 0 && recent.length < WINDOW && span < WINDOW_MS; i--) {
+    recent.push(frameMs[i]!);
+    span += frameMs[i]!;
+  }
+  if (recent.length < WINDOW && span < WINDOW_MS) return t;
+  const median = recent.sort((a, b) => a - b)[recent.length >> 1]!;
   if (median <= SLOW_MS) return t;
   return ORDER[Math.min(ORDER.indexOf(t) + 1, ORDER.length - 1)]!;
 }

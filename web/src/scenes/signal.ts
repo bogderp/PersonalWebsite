@@ -1,7 +1,7 @@
 import { SplitText } from "gsap/SplitText";
 import { signalStream } from "../lib/signal";
 import { createScope, type Renderer } from "./signal-gl";
-import { pickTier, stepDown, TIERS, type Tier } from "./tier";
+import { pickTier, stepDown, TIERS, WINDOW, type Tier } from "./tier";
 import type { SceneModule } from "./types";
 
 const RATE = 30; // new samples per second
@@ -162,10 +162,11 @@ export const scene: SceneModule = {
       const now = performance.now();
       if (lastNow >= 0 && now - lastNow < 250 && tier !== "low") {
         frameMs.push(now - lastNow);
-        if (frameMs.length >= 60) {
-          const to = stepDown(tier, frameMs);
+        if (frameMs.length > WINDOW) frameMs.shift();
+        const to = stepDown(tier, frameMs);
+        if (to !== tier) {
           frameMs = [];
-          if (to !== tier) install(to);
+          install(to);
         }
       } else frameMs = [];
       lastNow = now;
