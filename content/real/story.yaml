@@ -1,0 +1,218 @@
+accent: now
+acts:
+  - id: hello
+    title: "Hello"
+    colors:
+      dark: ["#ff7a59", "#8a6bff"]
+      light: ["#c14221", "#8a6bff"]
+    beats:
+      - id: name
+        kicker: "Hello"
+        heading: "Senior software engineer"
+        body: "I build production AI agents and the full-stack software around them."
+        formation: name
+      - id: roots
+        kicker: "Roots"
+        heading: "Romania to Michigan"
+        body: "I moved from Romania to Michigan at age 2, and I am a US and Romanian citizen."
+        formation: roots
+  - id: msu
+    title: "Michigan State"
+    years: "2014 to 2018"
+    colors:
+      dark: ["#2ee6a8", "#3aa8ff"]
+      light: ["#007e48", "#128ee4"]
+    beats:
+      - id: genome
+        kicker: "Michigan State · 2014 to 2018"
+        heading: "Code and the genome"
+        body: "I studied Computer Science & Engineering and Genomics at Michigan State."
+        formation: helix
+        more:
+          href: "/about#education"
+          label: "Education"
+      - id: research
+        kicker: "Matrix and Spartan Hackers"
+        heading: "Building while studying"
+        body: "At the Matrix lab I built Mbira, a platform for web and native mobile heritage experiences. I was also president of Spartan Hackers, the university's hacker club."
+        formation: helix-unwind
+        more:
+          href: "/about#experience"
+          label: "Experience"
+  - id: recruiting
+    title: "Recruiting software"
+    years: "2017 to 2022"
+    colors:
+      dark: ["#ffb547", "#5d6bff"]
+      light: ["#a15c00", "#5d6bff"]
+    beats:
+      - id: connecting
+        kicker: "Recruiting software · 2017 to 2022"
+        heading: "Four years at Yello"
+        body: "I built enterprise recruiting software in Rails and React. I designed its candidate data privacy architecture."
+        formation: network
+        more:
+          href: "/about#experience"
+          label: "Experience"
+      - id: scale
+        kicker: "Hunt Club"
+        heading: "Scaling a referral network"
+        body: "I optimized and scaled the relationship engine behind a referral network of thousands of experts."
+        formation: network-web
+        more:
+          href: "/about#experience"
+          label: "Experience"
+  - id: creators
+    title: "Creator advertising"
+    years: "2023 to 2025"
+    colors:
+      dark: ["#ff4f9a", "#ffa04a"]
+      light: ["#d11975", "#cd7203"]
+    beats:
+      - id: content
+        kicker: "Creator advertising · 2023 to 2025"
+        heading: "Popular Pays by Lightricks"
+        body: "I led architecture and performance work on the creator-brand platform and mentored engineers."
+        formation: mosaic
+        more:
+          href: "/about#experience"
+          label: "Experience"
+      - id: campaigns
+        kicker: "Product work"
+        heading: "Tests and subscriptions"
+        body: "I introduced A/B testing and redesigned the subscription and permission models."
+        formation: mosaic-streams
+        more:
+          href: "/about#experience"
+          label: "Experience"
+  - id: now
+    title: "Now"
+    colors:
+      dark: ["#36e0ff", "#9c6bff"]
+      light: ["#007794", "#9c6bff"]
+    beats:
+      - id: agents
+        kicker: "Now"
+        heading: "Production AI agents"
+        body: "I build agents with tracing and evaluations, and the full-stack software around them."
+        formation: agents
+      - id: task
+        kicker: "Task"
+        heading: "Start with a clear task"
+        body: "A task starts as an issue or a plan with a goal, the files it touches and what would show it is done."
+        formation: agent-paths
+        focus: 1
+      - id: plan
+        kicker: "Plan"
+        heading: "Split it into contracts"
+        body: "A lead agent splits the task into independent pieces. Each gets a contract: what to produce and how it is checked."
+        formation: agent-paths
+        focus: 2
+      - id: fan-out
+        kicker: "Fan out"
+        heading: "Workers in parallel"
+        body: "Faster, cheaper models take the pieces in parallel, each in its own git worktree so they never collide."
+        formation: agent-paths
+        focus: 3
+      - id: review
+        kicker: "Review"
+        heading: "A second reader"
+        body: "A reviewer that did not write the change checks it against the contract. Findings go back to the same worker."
+        formation: agent-paths
+        focus: 4
+      - id: merge
+        kicker: "Merge"
+        heading: "Merge, then test again"
+        body: "The lead merges the reviewed pieces and runs the full test suite on the result."
+        formation: agent-paths
+        focus: 5
+      - id: ship
+        kicker: "Ship"
+        heading: "Review before production"
+        body: "The pull request goes through CI and a review bot, then my own review, before anything reaches production."
+        formation: agent-paths
+        focus: 6
+      - id: built
+        kicker: "Built"
+        heading: "How I build with agents"
+        body: "One person can run a small team of AI agents on a production codebase, if every agent's output can be checked."
+        formation: agent-paths
+        more:
+          href: "/agents"
+          label: "How I build with agents"
+      - id: ask
+        kicker: "Ask"
+        heading: "Ask the agent"
+        body: "Ask it a question about my work."
+        formation: agents
+        camera: ask
+        action: ask
+  - id: how-i-work
+    title: "How I work"
+    colors:
+      dark: ["#ff8fb0", "#5ce1a6"]
+      light: ["#b24a6c", "#009d67"]
+    beats:
+      - id: agentic-ai
+        kicker: "How I work"
+        heading: "Agents you can check"
+        body: "Production LLM agents with tracing and evaluations, plus a multi-agent engineering workflow on Claude Code."
+        formation: pillars
+        focus: 1
+      - id: full-stack-product
+        kicker: "How I work"
+        heading: "Full-stack product"
+        body: "Angular, React, TypeScript, Python, Django and FastAPI, from hardware pairing in the browser to real-time data on screen."
+        formation: pillars
+        focus: 2
+      - id: platform
+        kicker: "How I work"
+        heading: "Solid foundations"
+        body: "Database and framework major upgrades, security cleanup, performance work, CI and infrastructure as code."
+        formation: pillars
+        focus: 3
+  - id: off-the-clock
+    title: "Off the clock"
+    colors:
+      dark: ["#b8f35a", "#ff6bd6"]
+      light: ["#487a00", "#e14eba"]
+    beats:
+      - id: games
+        kicker: "Games"
+        heading: "Videogames"
+        body: "Away from work, I play videogames."
+        formation: games
+      - id: snowboarding
+        kicker: "Snowboarding"
+        heading: "Snowboarding"
+        body: "Snowboarding is one of the things I love most."
+        formation: snowboard
+      - id: music
+        kicker: "Music"
+        heading: "Music and piano"
+        body: "I love music, and I play piano."
+        formation: music
+  - id: chicago
+    title: "Chicago"
+    colors:
+      dark: ["#ffc46b", "#4a6cff"]
+      light: ["#986200", "#4a6cff"]
+    beats:
+      - id: lake
+        kicker: "Chicago"
+        heading: "Based in Chicago"
+        body: "I live and work in Chicago."
+        formation: chicago
+      - id: fountain
+        kicker: "Chicago"
+        heading: "Buckingham Fountain"
+        body: "Buckingham Fountain sits in Grant Park, by the lake."
+        formation: chicago
+        camera: fountain
+      - id: hello
+        kicker: "Say hello"
+        heading: "Come say hello"
+        body: "Send me a message through the form."
+        formation: chicago
+        camera: skyline
+        action: contact
