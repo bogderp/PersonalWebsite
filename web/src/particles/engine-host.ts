@@ -1,6 +1,7 @@
-import { VIEW_H, type FrameInput } from "./engine";
+import type { FrameInput } from "./engine";
 import type { EngineCall, EngineReply } from "./engine.worker";
 import type { Formation, Theme } from "./types";
+import { VIEW_H } from "./view";
 
 /** The part of Engine the director drives, so a worker proxy can stand in for it. */
 export interface EngineLike {

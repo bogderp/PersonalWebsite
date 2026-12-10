@@ -3,7 +3,7 @@
 import Lenis from "lenis";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
-import { Engine, type FrameInput, type Side } from "./engine";
+import type { FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
@@ -161,6 +161,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     canvas.replaceWith(fresh);
     canvas = fresh;
     try {
+      // Lazy: the worker carries its own copy, so only this rare path pays for a second one.
+      const { Engine } = await import("./engine");
       engine = new Engine(canvas, engineOpts);
     } catch (e) {
       canvas.remove();

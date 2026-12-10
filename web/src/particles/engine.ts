@@ -1,5 +1,6 @@
 import { rendererString } from "./gl";
 import { GROUND } from "./ground";
+import { VIEW_H } from "./view";
 import { mulberry } from "./rand";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { Formation, Theme } from "./types";
@@ -46,7 +47,6 @@ const MAX_STEP = 1 / 110;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-export const VIEW_H = 10;
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
