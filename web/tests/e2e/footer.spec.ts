@@ -37,3 +37,14 @@ test("footer plate fields sit two per row on mobile", async ({ page }) => {
   expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
   expect(c!.y).toBeGreaterThan(a!.y);
 });
+
+test("footer rivets keep clear of the plate text", async ({ page }) => {
+  await page.goto("/");
+  const gap = await page.locator("footer [data-nameplate]").evaluate((plate) => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const near = (a: DOMRect, b: DOMRect) => Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
+    const text = [...plate.querySelectorAll("dt, dd, a")].map(box);
+    return Math.min(...[...plate.querySelectorAll(".rivet")].flatMap((r) => text.map((t) => near(box(r), t))));
+  });
+  expect(gap).toBeGreaterThanOrEqual(6);
+});
