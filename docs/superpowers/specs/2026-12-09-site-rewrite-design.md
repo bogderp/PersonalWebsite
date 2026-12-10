@@ -109,7 +109,8 @@ as CSS variables. Package manager: npm.
 
 Overrides to the brief's library list, all for the performance floor:
 
-- **One animation library.** GSAP (ScrollTrigger, SplitText, Flip) only. Motion is
+- **One animation library.** GSAP and its plugins (ScrollTrigger, SplitText, Flip,
+  DrawSVG, MorphSVG, MotionPath; all free on npm since 3.13), loaded lazily. Motion is
   dropped; small interactions use CSS transitions.
 - **Lenis is deferred.** Start with native scroll and ScrollTrigger's scrub smoothing.
   Add Lenis on desktop only if scrubbing measurably needs it.
@@ -122,9 +123,12 @@ Overrides to the brief's library list, all for the performance floor:
   90 KB gzip before any egg or the ask box loads; Lighthouse CI
   asserts performance, accessibility and best-practices at 95+ on mobile emulation.
 
-Scene rules from the brief stand: animate only `transform`, `opacity` and `wdth`;
-every scene has a still final frame; no pinning under 768px; `prefers-reduced-motion`
-gets the final frames with the signal stopped.
+Scene rules from the brief stand, with one owner relaxation (2026-12-09): animate
+`transform`, `opacity` and `wdth`, plus SVG stroke drawing, path morphing and canvas
+redraws where an effect needs them; never animate a property that changes layout
+outside the hero name's contained box. Every scene has a still final frame; no
+pinning under 768px; `prefers-reduced-motion` gets the final frames with the signal
+stopped.
 
 `wdth` is the one animated property that relayouts. It is allowed on the hero name
 only, inside a box sized for the widest setting with `contain: layout paint`, so
@@ -189,7 +193,7 @@ redirect (301) to their new homes in the container nginx.
 
 ### API
 
-FastAPI on Python 3.12, uv, one uvicorn worker, non-root. SQLite in WAL mode on a
+FastAPI on Python 3.15, uv, one uvicorn worker, non-root. SQLite in WAL mode on a
 named volume.
 
 - `GET /api/status`: version, deploy time, uptime.
@@ -215,7 +219,7 @@ and with the branch name.
 | Image | Runtime | Memory limit |
 | --- | --- | --- |
 | `site-web` | `nginx:alpine`, static files, proxies `/api/` to `api` | 32 MB |
-| `site-api` | `python:3.12-slim`, uvicorn | 128 MB |
+| `site-api` | `python:3.15-slim`, uvicorn | 128 MB |
 
 Only `web` publishes a port, bound to `127.0.0.1`. Every service has a healthcheck,
 `restart: unless-stopped` and rotated `json-file` logs. Stack variables in Portainer:
