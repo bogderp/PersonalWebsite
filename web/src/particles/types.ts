@@ -1,3 +1,5 @@
+import type { FlightSpec } from "./flight";
+
 // pos = (x, y, z, 15 * brightness + hue) and aux = (x, y, z, mode + u); see shaders.ts `shape()`.
 export interface Formation {
   pos: Float32Array;
@@ -23,6 +25,8 @@ export interface Camera {
   pivot?: [number, number, number];
   /** 0..1 fraction of brightness removed, e.g. to quiet particles behind a button. Default 0. */
   dim?: number;
+  /** Fly the formation's `flight` route instead of holding this framing (which stays the reduced-motion poster). */
+  fly?: boolean;
 }
 
 export interface BuildCtx {
@@ -62,6 +66,8 @@ export interface FormationDef {
   thread?: "worker" | "main";
   /** Three flag tones (rgb, 9 floats) for TRAVEL points, toned for the theme. */
   alt?(theme: Theme): Float32Array;
+  /** Landmarks a `fly` camera tours. */
+  flight?: FlightSpec;
   /** Beat level 0..1 at time `t` seconds, fed to `uPulse` for PULSE bars. */
   pulse?(t: number): number;
 }

@@ -1,6 +1,6 @@
 import { rendererString } from "./gl";
 import { GROUND } from "./ground";
-import { VIEW_H } from "./view";
+import { FOV, VIEW_H } from "./view";
 import { mulberry } from "./rand";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { Formation, Theme } from "./types";
@@ -39,6 +39,22 @@ export interface FrameInput {
   dim?: number;
   /** Page scroll in world units, for the page dust's parallax; default 0. */
   scroll?: number;
+  fly?: FlyView | undefined;
+}
+
+/** A free camera that replaces yaw/pitch; `w` is how far the blend into it has gone (fades the page dust). */
+export interface FlyView {
+  view: Float32Array;
+  /** NDC shift of the image centre, so the aim lands in the formation's region, not behind the copy. */
+  lens: Float32Array;
+  /** Distance at which points draw at their nominal size, and the depth-fog scale relative to the preset's. */
+  ref: number;
+  fog: number;
+  /** Distance over which points fade in from the near plane, and a gain boost for sparse close-ups. */
+  near: number;
+  gain: number;
+  maxPoint: number;
+  w: number;
 }
 
 type GL = WebGL2RenderingContext;
@@ -78,7 +94,7 @@ export class Engine {
   readonly renderer: string;
   readonly size: number;
   readonly viewH = VIEW_H;
-  readonly fov = (35 * Math.PI) / 180;
+  readonly fov = FOV;
   readonly camZ: number;
   private gl: GL;
   private rows: number;
@@ -98,6 +114,7 @@ export class Engine {
   private cssH = 1;
   private dpr = 1;
   private proj = new Float32Array(16);
+  private projLens = new Float32Array(16);
   private viewM = new Float32Array(16);
   private drawBufs: number[];
   private onLost = (e: Event) => {
@@ -262,14 +279,26 @@ export class Engine {
     gl.uniform3fv(this.u(p, "uHot"), f.hot);
     gl.uniform1f(this.u(p, "uLight"), light ? 1 : 0);
     gl.uniform1i(this.u(p, "uSize"), this.size);
-    gl.uniformMatrix4fv(this.u(p, "uProj"), false, this.proj);
-    this.writeView(f.yaw, f.pitch);
+    const fly = f.fly;
+    if (fly) {
+      // Off-axis projection: clip.x += lens.x * clip.w.
+      this.projLens.set(this.proj);
+      this.projLens[8] = -fly.lens[0]!;
+      this.projLens[9] = -fly.lens[1]!;
+    }
+    gl.uniformMatrix4fv(this.u(p, "uProj"), false, fly ? this.projLens : this.proj);
+    if (fly) this.viewM.set(fly.view);
+    else this.writeView(f.yaw, f.pitch);
     gl.uniformMatrix4fv(this.u(p, "uView"), false, this.viewM);
     const density = this.count / (this.cssW * this.cssH);
     gl.uniform1f(this.u(p, "uPoint"), 2.3 * this.dpr * (this.cssW < 700 ? 0.85 : 1));
-    gl.uniform1f(this.u(p, "uCamZ"), this.camZ);
+    gl.uniform1f(this.u(p, "uCamZ"), fly?.ref ?? this.camZ);
+    gl.uniform1f(this.u(p, "uFog"), fly?.fog ?? 1);
+    gl.uniform1f(this.u(p, "uMaxPoint"), fly?.maxPoint ?? 64);
+    gl.uniform1f(this.u(p, "uFly"), fly?.w ?? 0);
     gl.uniform1f(this.u(p, "uDim"), f.dim ?? 0);
-    gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)));
+    gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)) * (fly?.gain ?? 1));
+    gl.uniform1f(this.u(p, "uNear"), fly?.near ?? 0.25);
     gl.enable(gl.BLEND);
     if (light) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     else gl.blendFunc(gl.ONE, gl.ONE);

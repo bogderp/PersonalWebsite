@@ -4,8 +4,9 @@ import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
-import type { FrameInput, Side } from "./engine";
+import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
+import { flightPose, lookAt, startFlight, type Flight, type V3 } from "./flight";
 import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -14,6 +15,7 @@ import { createInput, dragStep, type DragState } from "./input";
 import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
+import { VIEW_H, FOV } from "./view";
 import { beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
 import type {
   BuildCtx,
@@ -40,6 +42,12 @@ const HOT = new Float32Array([1, 0.93, 0.88]);
 const DEFAULT_ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
 const DISPERSION: Record<DispersionId, 0 | 1 | 2 | 3> = { flow: 0, ripple: 1, scatter: 2, orbit: 3 };
 const GROUND_RGB: Record<Theme, number[]> = { dark: [8 / 255, 8 / 255, 12 / 255], light: [245 / 255, 243 / 255, 238 / 255] };
+const CAM_Z = VIEW_H / 2 / Math.tan(FOV / 2);
+/** Flight, in local units per unit of formation scale: nominal-size distance, fog scale, near fade. */
+const FLY_REF = 4;
+const FLY_FOG = 2;
+const FLY_NEAR = 0.4;
+const FLY_DIM = 0.3;
 
 interface BeatInfo {
   el: HTMLElement;
@@ -340,6 +348,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let sizedH = 0;
   let sizedDpr = 0;
   const dragRegion = new Float32Array(4);
+  const regionNdc = new Float32Array(2);
 
   function nameRect(): { x: number; y: number; w: number; h: number } | null {
     if (!nameEl) return null;
@@ -394,6 +403,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     dragRegion[1] = region.y - region.h / 2;
     dragRegion[2] = region.x + region.w / 2;
     dragRegion[3] = region.y + region.h / 2;
+    regionNdc[0] = (region.x - cw / 2) / (cw / 2);
+    regionNdc[1] = (ch / 2 - region.y) / (ch / 2);
     const box = nameBox;
     for (const b of beats) {
       const def = (defs.get(b.id)?.def ?? placeholder);
@@ -528,7 +539,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.dataset.yaw = "0";
   const input = createInput({
     signal: listeners.signal,
-    canDrag: () => viewFor(activeDef, portrait).drag,
+    canDrag: () => dragOn(active),
     inRegion: (x, y) => x >= dragRegion[0]! && x <= dragRegion[2]! && y >= dragRegion[1]! && y <= dragRegion[3]!,
     onUse: () => (root.dataset.dragUsed = "1"),
   });
@@ -562,6 +573,68 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   };
   let altCache: Float32Array | null = null;
   let activeDef = placeholder;
+
+  // ---- flight: a free camera blended over the preset one ------------------------------------
+  let flight: Flight | null = null;
+  let flightKey = "";
+  let flyT0 = 0;
+  let flyW = 0;
+  const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
+  const eyeL: V3 = [0, 0, 0];
+  const aimL: V3 = [0, 0, 0];
+  const v3: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  const toWorld = (s: Side, p: V3, o: V3, scale: number) => {
+    for (let i = 0; i < 3; i++) o[i] = (s.rot[i]! * p[0] + s.rot[3 + i]! * p[1] + s.rot[6 + i]! * p[2]) * scale + s.off[i]!;
+  };
+  const toLocal = (s: Side, p: V3): V3 => {
+    const d = [p[0] - s.off[0]!, p[1] - s.off[1]!, p[2] - s.off[2]!];
+    return [0, 1, 2].map((c) => (s.rot[c * 3]! * d[0]! + s.rot[c * 3 + 1]! * d[1]! + s.rot[c * 3 + 2]! * d[2]!) / s.scale) as V3;
+  };
+  /** The yaw/pitch camera as eye, aim and up: the eye sits CAM_Z back along the view's +z row. */
+  function presetPose(eye: V3, aim: V3, up: V3) {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cx = Math.cos(cam.pitch), sx = Math.sin(cam.pitch);
+    eye[0] = -cx * sy * CAM_Z; eye[1] = sx * CAM_Z; eye[2] = cx * cy * CAM_Z;
+    aim[0] = aim[1] = aim[2] = 0;
+    up[0] = sx * sy; up[1] = cx; up[2] = -sx * cy;
+  }
+  function flyFrame(want: Side | null, shownFly: Side | null, time: number, dt: number): FlyView | undefined {
+    flyW += ((want ? 1 : 0) - flyW) * damp(want ? 1.6 : 2, dt);
+    const s = want ?? shownFly;
+    if (!s || flyW < 0.002) {
+      flyW = 0;
+      flight = null;
+      return undefined;
+    }
+    const [eP, aP, uP, eF, aF] = v3 as [V3, V3, V3, V3, V3];
+    presetPose(eP, aP, uP);
+    if (!flight) {
+      // Enter from wherever the preset camera is, aimed at the formation's centre so the lens shift lines up.
+      flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random);
+      flyT0 = time;
+    }
+    flightPose(flight, time - flyT0, eyeL, aimL);
+    const route = flight.route.join(",");
+    if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
+    toWorld(s, eyeL, eF, s.scale);
+    toWorld(s, aimL, aF, s.scale);
+    const w = flyW * flyW * (3 - 2 * flyW);
+    for (let i = 0; i < 3; i++) {
+      eP[i] = eP[i]! + (eF[i]! - eP[i]!) * w;
+      aP[i] = aP[i]! + (aF[i]! - aP[i]!) * w;
+      // Formation up is the rotation's y column, so the horizon stays level with the city.
+      uP[i] = uP[i]! + (s.rot[3 + i]! - uP[i]!) * w;
+    }
+    lookAt(fly.view, eP, aP, uP);
+    fly.lens[0] = regionNdc[0]! * w;
+    fly.lens[1] = regionNdc[1]! * w;
+    fly.ref = CAM_Z + (FLY_REF * s.scale - CAM_Z) * w;
+    fly.fog = 1 + (FLY_FOG * s.scale - 1) * w;
+    fly.near = 0.25 + (FLY_NEAR * s.scale - 0.25) * w;
+    fly.gain = 1 + w;
+    fly.maxPoint = 64 - 57 * w;
+    fly.w = w;
+    return fly;
+  }
 
   function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
@@ -603,9 +676,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     s.c1 = pair[1]!;
   }
 
+  // A flight beat takes no drags: the camera, not the city, is what moves there.
+  function dragOn(idx: number) {
+    const b = beats[idx];
+    if (!b) return false;
+    const def = defs.get(b.id)?.def ?? placeholder;
+    return viewFor(def, portrait).drag && !(b.camera && def.cameras?.[b.camera]?.fly);
+  }
+
   let lit: HTMLElement | null = null;
   function markDraggable() {
-    const el = viewFor(activeDef, portrait).drag ? beats[active]!.el : null;
+    const el = dragOn(active) ? beats[active]!.el : null;
     if (el === lit) return;
     if (lit) delete lit.dataset.draggable;
     if (el) el.dataset.draggable = "1";
@@ -629,7 +710,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const b = beats[idx]!;
     const v: View = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
     const s = drags[idx]!;
-    const live = idx === active && v.drag;
+    const live = idx === active && dragOn(idx);
     const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
     if (!rest) {
       drags[idx] = dragStep(
@@ -749,6 +830,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         fillSide(sideB, kb, ub, time, offB);
         frame.morph = ua === ub ? 0 : p.t;
       }
+      // The flight runs while its beat is active; on leaving, it blends out over whichever side still shows it.
+      const flyOn = !!preset?.fly && !!activeDef.flight && ua >= 0 && !reduceMq.matches;
+      if (flyOn && !flight) flightKey = nb.key;
+      const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
+      frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
 
       // pointer
       const tx = (rawX - cw / 2) * k;
@@ -782,10 +868,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.time = time;
       frame.dt = dt;
       frame.intro = Math.min(1, time / INTRO_S);
-      frame.mouseOn = mouseOn;
+      frame.mouseOn = mouseOn * (1 - flyW);
       frame.yaw = cam.yaw;
       frame.pitch = cam.pitch;
-      frame.dim = cam.dim;
+      // The overview's dim fights additive pile-up; up close points stand alone, so only a light dim keeps the form legible.
+      frame.dim = cam.dim + (FLY_DIM - cam.dim) * flyW;
       frame.dispersion = dispersion;
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;

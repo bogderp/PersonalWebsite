@@ -3,6 +3,7 @@
 // Towers: Wikipedia "List of tallest buildings in Chicago", pinnacle table, retrieved 2026-12-10.
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
 import binUrl from "../data/chicago.bin?url&no-inline";
+import type { FlightSpec } from "../flight";
 import type { FormationId } from "../ids";
 import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
@@ -65,6 +66,11 @@ export const FOUNTAIN = {
 // Plan metres from OSM outlines: Cloud Gate; Pritzker's stage front faces south onto the Great Lawn.
 export const BEAN = { center: [370, 76] as Pt };
 export const PRITZKER = { stage: [490, 157] as Pt };
+/** Traffic: share of all points, segment length and lane offset in metres. */
+const CAR_SHARE = 0.05;
+const CAR_SEG = 240;
+const LANE_M = 7;
+const CAR_MAX_N = 2100;
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
 /** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
@@ -529,12 +535,78 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     }
   }
 
+  // ---- traffic: two lanes per street, cut into short dry segments that cars loop along ----
+  const segs: { e: number; n: number; de: number; dn: number }[] = [];
+  const street = (e0: number, n0: number, de: number, dn: number, len: number, ok: (e: number, nn: number) => boolean) => {
+    let start = -1;
+    for (let d = 0; d <= len; d += 10) {
+      const dry = d < len && ok(e0 + de * d, n0 + dn * d);
+      if (dry && start < 0) start = d;
+      if (!dry && start >= 0) {
+        for (let a = start; d - a >= 80; a += CAR_SEG) {
+          const l = Math.min(CAR_SEG, d - a);
+          segs.push({ e: e0 + de * a, n: n0 + dn * a, de: de * l, dn: dn * l });
+        }
+        start = -1;
+      }
+    }
+  };
+  // Bright enough to count as structure, so traffic stops at the framed north edge, unlike the faint grid.
+  for (let line = 0; line < 24 && -1500 + line * 201 <= CAR_MAX_N; line++) {
+    street(-820, -1500 + line * 201, 1, 0, 2000, (e, nn) => !onWater(e, nn));
+    const e = -780 + line * 100;
+    if (e < 1300) street(e, -1500, 0, 1, 3500, (ee, nn) => nn <= CAR_MAX_N && !onWater(ee, nn) && !(ee > 220 && nn < 400 && nn > -1400));
+  }
+  const carEnd = w.i + Math.floor(n * CAR_SHARE);
+  while (w.i < carEnd && !w.full && segs.length) {
+    const g = segs[Math.floor(r() * segs.length)]!;
+    const len = Math.hypot(g.de, g.dn);
+    const fwd = r() < 0.5;
+    // Keep right: the lane sits to the right of the heading.
+    const [ue, un] = [(g.de / len) * (fwd ? 1 : -1), (g.dn / len) * (fwd ? 1 : -1)];
+    const e0 = (fwd ? g.e : g.e + g.de) + un * LANE_M;
+    const n0 = (fwd ? g.n : g.n + g.dn) - ue * LANE_M;
+    const [x0, y0, z0] = planToWorld(e0, n0, 1.5);
+    const [x1, , z1] = planToWorld(e0 + ue * len, n0 + un * len, 1.5);
+    w.put(x0, y0, z0, fwd ? 0.2 : 0.8, 0.55 + r() * 0.35, MODE.CAR, r(), x1 - x0, 0, z1 - z0);
+  }
+
   // ---- everything else by weight ----
   while (!w.full) prims[pick(cdf, r)]!.sample();
   return w.finish();
 }
 
 const FOCUS = (yaw: number, pitch: number, zoom: number) => ({ yaw, pitch, zoom, pan: [0, 0, 0] as [number, number, number] });
+
+/** Plan centroids of tower outlines 0-2 and the Ferris wheel's hub (pier centroid + 35 m east); a test checks them against the data. */
+export const LANDMARK_PLAN = {
+  willis: [-674.6, -364.4],
+  hancock: [398.3, 1867.0],
+  trump: [111.3, 767.2],
+  wheel: [2152, 1090.7],
+} as const;
+
+// Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
+const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number) => ({
+  key,
+  at: planToWorld(e, nn, aimM),
+  eyeY: planToWorld(e, nn, eyeM)[1],
+  reach: reachM * WM,
+});
+
+export const FLIGHT: FlightSpec = {
+  landmarks: [
+    flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500),
+    flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540),
+    flyBy("wheel", LANDMARK_PLAN.wheel[0], LANDMARK_PLAN.wheel[1], 34, 150, 330),
+    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
+    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
+    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
+  ],
+  cruise: GROUND_Y + 520 * VM,
+  floor: GROUND_Y + 25 * VM,
+  perRoute: 3,
+};
 
 export const chicago: FormationDef = {
   data: binUrl,
@@ -545,11 +617,14 @@ export const chicago: FormationDef = {
   cameras: {
     // The whole map packs every point into a small area; additive blending saturates without this.
     overview: { ...FOCUS(0, 0, 1), dim: 0.72 },
+    // Starts from the overview framing, then tours FLIGHT behind the contact form.
+    fly: { ...FOCUS(0, 0, 1), dim: 0.72, fly: true },
     fountain: FOCUS(0.45, 0.45, 4.5),
     skyline: FOCUS(1.15, 0.12, 1.5),
     // High over the lawn's south end looking north at the stage, like the aerial postcard.
     park: { ...FOCUS(1.2, 0.85, 10), pivot: [planToWorld(470, 60, 0)[0], -0.6, planToWorld(470, 60, 0)[2]] },
   },
+  flight: FLIGHT,
   build,
 };
 

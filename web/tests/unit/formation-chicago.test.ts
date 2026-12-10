@@ -3,7 +3,9 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
 import {
+  FLIGHT,
   FOUNTAIN,
+  LANDMARK_PLAN,
   GROUND_Y,
   TOWERS,
   VM,
@@ -98,7 +100,33 @@ describe("chicago formation", () => {
     const west = planToWorld(Math.min(...plan.river[1]!.map((p) => p[0]!)), plan.river[1]![0]![1]!, 0);
     expect(lake[2]).toBeGreaterThan(west[2]);
     for (const c of Object.values(real.cameras!)) expect(Math.abs(c.yaw)).toBeLessThan(Math.PI / 2 + 0.01);
-    expect(Object.keys(real.cameras!).sort()).toEqual(["fountain", "overview", "park", "skyline"]);
+    expect(Object.keys(real.cameras!).sort()).toEqual(["fly", "fountain", "overview", "park", "skyline"]);
+  });
+
+  it("anchors the fly-by landmarks on the packed outlines", () => {
+    const pc = centroid(plan.pier);
+    expect(dist(LANDMARK_PLAN.wheel as unknown as number[], [pc[0]! + 35, pc[1]!])).toBeLessThan(1);
+    for (const [k, i] of [["willis", 0], ["hancock", 1], ["trump", 2]] as const)
+      expect(dist(LANDMARK_PLAN[k] as unknown as number[], centroid(plan.towers[i]!))).toBeLessThan(1);
+    expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(["fountain", "hancock", "park", "trump", "wheel", "willis"]);
+  });
+
+  it("drives about 5% of points as two-way traffic on dry street segments", () => {
+    let cars = 0;
+    let fwd = 0;
+    for (let k = 0; k < N; k++) {
+      if (Math.floor(built.aux[k * 4 + 3]!) !== MODE.CAR) continue;
+      cars++;
+      const len = Math.hypot(built.aux[k * 4]!, built.aux[k * 4 + 2]!) / WM;
+      expect(len).toBeGreaterThan(79);
+      expect(len).toBeLessThan(241);
+      expect(built.aux[k * 4 + 1]).toBe(0);
+      if ((built.pos[k * 4 + 3]! % 1) < 0.5) fwd++;
+    }
+    expect(cars / N).toBeGreaterThan(0.045);
+    expect(cars / N).toBeLessThan(0.055);
+    expect(fwd / cars).toBeGreaterThan(0.4);
+    expect(fwd / cars).toBeLessThan(0.6);
   });
 
   it("keeps the packed data in sync with its sources and within budget", () => {

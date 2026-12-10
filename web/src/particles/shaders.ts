@@ -1,4 +1,5 @@
 import { fall } from "./modes/fall";
+import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
 import { pulse } from "./modes/pulse";
 import { sequence } from "./modes/sequence";
@@ -27,6 +28,7 @@ ${fall}
 ${pulse}
 ${fountain}
 ${spray}
+${car}
 
 vec3 bezier(vec3 a, vec3 b, float s) {
   vec3 d = b - a;
@@ -92,6 +94,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeFountain(t, x, id, u, hue, bright);
   } else if (mode == 12.0) {
     p = modeSpray(t, x, id, u, hue, bright);
+  } else if (mode == 15.0) {
+    p = modeCar(t, x, id, u, hue, bright);
   }
   return p;
 }
@@ -299,17 +303,18 @@ vec3 pairMix(vec3 a, vec3 b, float t) { vec3 x = mix(sqrt(a), sqrt(b), t); retur
 // Dark ground adds light (vCol carries the gain); light ground inks with the pair colour and vA as opacity.
 const renderTail = /* glsl */ `
   vec4 clip = uProj * uView * vec4(pos, 1.0);
-  gl_Position = clip;
+  // A free camera can put points behind or right at the eye; drop them outside the clip volume.
+  gl_Position = clip.w < 0.1 ? vec4(0.0, 0.0, 2.0, 1.0) : clip;
   float h = hash1(id * 2.11);
-  float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / clip.w);
-  gl_PointSize = clamp(sz, 1.0, 64.0);
+  float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / max(clip.w, 0.1));
+  gl_PointSize = clamp(sz, 1.0, uMaxPoint);
   float sp = smoothstep(0.5, 9.0, speed);
   vec3 base = mix(pairMix(uA0, uA1, hA), pairMix(uB0, uB1, hB), m);
   // depth tint: the far side of 3D shapes cools toward the chapter's second colour
-  float far = clamp((clip.w - uCamZ) / 6.0, 0.0, 1.0);
+  float far = clamp((clip.w - uCamZ) / (6.0 * uFog), 0.0, 1.0);
   base = mix(base, mix(uA1, uB1, m) * 0.8, far * 0.45);
   base = base * (1.0 - tint.a) + tint.rgb;
-  float depth = clamp(1.0 - (clip.w - uCamZ) / 14.0, 0.25, 1.0);
+  float depth = clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0) * smoothstep(0.1, uNear, clip.w);
   if (uLight > 0.5) {
     vCol = base;
     vA = clamp((0.2 + 0.9 * bright) * depth * min(1.0, uGain * 1.5) + sp * 0.25, 0.0, 0.95);
@@ -320,8 +325,10 @@ const renderTail = /* glsl */ `
     vCol = col * depth * uGain;
     vA = 1.0;
   }
-  vCol *= (1.0 - uDim * float(uLight < 0.5)) * gVis;
-  vA *= (1.0 - uDim * float(uLight > 0.5)) * gVis;
+  // Page dust is laid out for the preset camera, so it would read as noise from a free one.
+  float vis = gVis * (1.0 - gDust * uFly);
+  vCol *= (1.0 - uDim * float(uLight < 0.5)) * vis;
+  vA *= (1.0 - uDim * float(uLight > 0.5)) * vis;
 `;
 
 export const renderVert = /* glsl */ `#version 300 es
@@ -330,7 +337,7 @@ precision highp int;
 uniform highp sampler2D uPos, uVel;
 uniform int uSize;
 uniform mat4 uProj, uView;
-uniform float uPoint, uCamZ, uGain, uDim;
+uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
 out float vA;
 ${common}
@@ -360,7 +367,7 @@ precision highp float;
 precision highp int;
 uniform int uSize;
 uniform mat4 uProj, uView;
-uniform float uPoint, uCamZ, uGain, uDim;
+uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
 out float vA;
 ${common}
