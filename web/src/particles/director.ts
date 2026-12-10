@@ -233,7 +233,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (hit) return hit;
     const l = await loadFormation(id);
     rememberDef(defs, id, l);
-    layoutDirty = true;
+    // Outside the frame loop: re-read only the h1 box (fonts may have moved it), then place from cache.
+    if (id === "name") nameBox = nameRect();
+    placeDirty = true;
     return l;
   };
 
@@ -334,6 +336,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // ---- layout (resize only) ------------------------------------------------------------------
   const place: Place[] = beats.map(() => ({ off: new Float32Array(3), scale: 1, trackY: null }));
   let layoutDirty = true;
+  let placeDirty = false;
+  let sizeDirty = false;
+  let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
   let vw = innerWidth;
   let vh = innerHeight;
@@ -361,6 +366,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return Number.isFinite(l) ? { x: (l + r) / 2, y: (t + b) / 2 + scrollY, w: r - l, h: b - t } : null;
   }
 
+  // Resize only: the one place that measures the page. Everything else works from this cache.
   function layout() {
     layoutDirty = false;
     vw = innerWidth;
@@ -370,18 +376,35 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     cw = canvas.clientWidth || vw;
     ch = canvas.clientHeight || vh;
     mobile = mobileMq.matches;
+    canvas.dataset.layout = mobile ? "mobile" : "desktop";
+    nameBox = nameRect();
+    tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
+    actRows = actLinks.map((links) => {
+      const li = links[0]?.closest("li");
+      return li ? { top: li.offsetTop, bottom: li.offsetTop + li.offsetHeight } : null;
+    });
+    actsH = actsList?.clientHeight ?? 0;
+    applySize();
+    refreshPairs();
+  }
+
+  function applySize() {
+    sizeDirty = false;
     if (cw !== sizedW || ch !== sizedH || dprCap !== sizedDpr) {
       [sizedW, sizedH, sizedDpr] = [cw, ch, dprCap];
       engine.resize(cw, ch, dprCap);
     }
     k = engine.worldPerPx;
-    canvas.dataset.layout = mobile ? "mobile" : "desktop";
+    placeBeats();
+  }
+
+  function placeBeats() {
+    placeDirty = false;
     const copyEnd = Math.min(720, vw * 0.48);
     const region = mobile
       ? { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5 }
       : { x: (copyEnd + vw) / 2, y: vh / 2, w: vw - copyEnd - 40, h: vh - 120 };
-    const box = nameRect();
-    tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
+    const box = nameBox;
     for (const b of beats) {
       const def = (defs.get(b.id)?.def ?? placeholder);
       const p = place[b.index]!;
@@ -395,7 +418,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : region.y)) * k;
       p.trackY = anchored ? box.y : null;
     }
-    refreshPairs();
   }
 
   let pairsFull: Float32Array[][] = [];
@@ -435,7 +457,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
     if (dpr !== dprCap) {
       dprCap = dpr;
-      layoutDirty = true;
+      sizeDirty = true;
     }
     canvas.dataset.level = String(level);
   }
@@ -452,6 +474,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return [...(nav?.querySelectorAll<HTMLElement>(`.ticks a[href="#${CSS.escape(anchor)}"]`) ?? [])];
   });
   let markedAct = -1;
+  let actRows: ({ top: number; bottom: number } | null)[] = [];
+  let actsH = 0;
   function mark(beat: number) {
     const b = beats[beat]!;
     if (markedAct >= 0 && markedAct !== b.act) for (const a of actLinks[markedAct]!) a.removeAttribute("aria-current");
@@ -461,12 +485,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       for (const a of actLinks[b.act]!) a.setAttribute("aria-current", "step");
       markedAct = b.act;
       // Adjust the list's own scroll; scrollIntoView would also scroll the page.
-      const li = actLinks[b.act]![0]?.closest("li");
-      if (actsList && li && actsList.clientHeight) {
-        const top = li.offsetTop;
-        const bottom = top + li.offsetHeight;
-        if (top < actsList.scrollTop) actsList.scrollTop = top - 8;
-        else if (bottom > actsList.scrollTop + actsList.clientHeight) actsList.scrollTop = bottom - actsList.clientHeight + 8;
+      const row = actRows[b.act];
+      if (actsList && row && actsH) {
+        if (row.top < actsList.scrollTop) actsList.scrollTop = row.top - 8;
+        else if (row.bottom > actsList.scrollTop + actsH) actsList.scrollTop = row.bottom - actsH + 8;
       }
     }
   }
@@ -611,6 +633,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       }
       lenis!.raf(now);
       if (layoutDirty) layout();
+      else if (sizeDirty) applySize();
+      else if (placeDirty) placeBeats();
       const time = (now - t0) / 1000;
       const y = scrollY;
       const p = beatProgress(y, tops, vh);

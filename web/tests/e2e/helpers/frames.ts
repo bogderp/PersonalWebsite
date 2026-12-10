@@ -1,0 +1,158 @@
+import type { Page } from "@playwright/test";
+
+export interface Frames {
+  layoutReads: number;
+  uploads: number;
+  loads: number;
+  mutations: number;
+  frames: number;
+  loafP95: number;
+  loafMax: number;
+  tickMsMedian: number;
+  /** Largest simulated time per frame (sum of the sim's uDt steps), seconds. */
+  maxSimDt: number;
+  /** Longest wall gap between two frames, ms. */
+  maxGapMs: number;
+}
+
+interface Probe {
+  layoutReads: number;
+  uploads: number;
+  loads: number;
+  mutations: number;
+  frames: number;
+  loaf: number[];
+  tick: number[];
+  maxSimDt: number;
+  /** Longest wall gap between two frames, ms. */
+  maxGapMs: number;
+  reset(): void;
+  read(): Frames;
+}
+
+/** Call before `goto`. Counts work done inside rAF callbacks; DOM writes are counted anywhere under main and the timeline. */
+export async function instrumentFrames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let mo: MutationObserver | null = null;
+    const p: Probe = {
+      layoutReads: 0, uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
+      reset() {
+        mo?.takeRecords();
+        this.layoutReads = this.uploads = this.loads = this.mutations = this.frames = 0;
+        this.loaf = [];
+        this.tick = [];
+        this.maxSimDt = 0;
+        this.maxGapMs = 0;
+      },
+      read() {
+        this.mutations += mo?.takeRecords().length ?? 0;
+        const s = [...this.tick].sort((a, b) => a - b);
+        const l = [...this.loaf].sort((a, b) => a - b);
+        return {
+          layoutReads: this.layoutReads, uploads: this.uploads, loads: this.loads, mutations: this.mutations,
+          frames: this.frames,
+          loafP95: l[Math.floor(l.length * 0.95)] ?? 0,
+          loafMax: l.at(-1) ?? 0,
+          tickMsMedian: s[Math.floor(s.length / 2)] ?? 0,
+          maxSimDt: this.maxSimDt, maxGapMs: this.maxGapMs,
+        };
+      },
+    };
+    (window as unknown as { __frames: Probe }).__frames = p;
+    let inRaf = false;
+    let frameUploads = 0;
+    let frameDt = 0;
+    let lastT = 0;
+
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) =>
+      raf((t) => {
+        inRaf = true;
+        if (lastT) p.maxGapMs = Math.max(p.maxGapMs, t - lastT);
+        lastT = t;
+        frameUploads = 0;
+        frameDt = 0;
+        const t0 = performance.now();
+        try {
+          cb(t);
+        } finally {
+          inRaf = false;
+          p.frames++;
+          p.tick.push(performance.now() - t0);
+          if (frameUploads) p.loads++;
+          p.maxSimDt = Math.max(p.maxSimDt, frameDt);
+        }
+      });
+
+    const wrap = (proto: object, name: string, hit: () => void) => {
+      const orig = (proto as Record<string, (...a: unknown[]) => unknown>)[name];
+      if (!orig) return;
+      (proto as Record<string, unknown>)[name] = function (this: unknown, ...a: unknown[]) {
+        if (inRaf) hit();
+        return orig.apply(this, a);
+      };
+    };
+    const read = () => {
+      p.layoutReads += inRaf ? 1 : 0;
+    };
+    wrap(Element.prototype, "getBoundingClientRect", read);
+    wrap(Range.prototype, "getBoundingClientRect", read);
+    wrap(Element.prototype, "getClientRects", read);
+    wrap(window, "getComputedStyle", read);
+    for (const prop of ["offsetTop", "offsetHeight", "offsetWidth", "offsetLeft"]) {
+      const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop);
+      if (!d?.get) continue;
+      const get = d.get;
+      Object.defineProperty(HTMLElement.prototype, prop, {
+        ...d,
+        get(this: HTMLElement) {
+          read();
+          return get.call(this);
+        },
+      });
+    }
+    const upload = () => {
+      p.uploads++;
+      frameUploads++;
+    };
+    for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+      wrap(C.prototype, "texImage2D", upload);
+      wrap(C.prototype, "texSubImage2D", upload);
+      wrap(C.prototype, "bufferData", upload);
+    }
+    // Locations carry their uniform name so the sim step (uDt) can be summed per frame.
+    const glp = WebGL2RenderingContext.prototype;
+    const getLoc = glp.getUniformLocation;
+    glp.getUniformLocation = function (prog, name) {
+      const l = getLoc.call(this, prog, name);
+      if (l) (l as unknown as { n: string }).n = name;
+      return l;
+    };
+    const u1f = glp.uniform1f;
+    glp.uniform1f = function (loc, v) {
+      if (inRaf && (loc as unknown as { n?: string } | null)?.n === "uDt") frameDt += v;
+      return u1f.call(this, loc, v);
+    };
+
+    document.addEventListener("DOMContentLoaded", () => {
+      mo = new MutationObserver((r) => (p.mutations += r.length));
+      for (const sel of ["main", "nav.timeline"]) {
+        const el = document.querySelector(sel);
+        if (el) mo.observe(el, { attributes: true, subtree: true });
+      }
+    });
+    try {
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) p.loaf.push(e.duration);
+      }).observe({ type: "long-animation-frame", buffered: true });
+    } catch {
+      /* unsupported */
+    }
+  });
+}
+
+export const resetFrames = (page: Page): Promise<void> =>
+  page.evaluate(() => (window as unknown as { __frames: Probe }).__frames.reset());
+
+export const readFrames = (page: Page): Promise<Frames> =>
+  page.evaluate(() => (window as unknown as { __frames: Probe }).__frames.read());

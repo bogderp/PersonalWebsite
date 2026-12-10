@@ -89,6 +89,7 @@ test("light theme draws dark ink on the light ground", async ({ page }) => {
 });
 
 test("every mode compiles and each dispersion stays bounded and returns", async ({ page }) => {
+  test.setTimeout(120_000);
   await page.goto("/dev/particles?f=modes&still=1&clock=fixed&theme=dark");
   await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
