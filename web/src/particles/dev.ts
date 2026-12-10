@@ -6,7 +6,7 @@ import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATION_IDS, type FormationId } from "./ids";
 import { loadFormation } from "./registry";
 import { LEVELS, startQuality } from "./quality";
-import type { Formation, FormationDef, Theme } from "./types";
+import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
 import { MODE, Writer, gauss, mulberry } from "./writer";
 
 const STILL_FRAMES = 200;
@@ -180,7 +180,11 @@ export async function start(): Promise<void> {
   if (focus) canvas.dataset.focus = String(focus);
   const cam = def.cameras?.[q.get("camera") ?? ""];
   if (cam) canvas.dataset.camera = q.get("camera")!;
-  const form: Formation = def.build(size * size, focus ? { focus } : {});
+  await document.fonts.ready;
+  const font = getComputedStyle(document.documentElement).getPropertyValue("--font-archivo").trim() || "sans-serif";
+  const ctx: BuildCtx = { font, ...(focus ? { focus } : {}) };
+  if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
+  const form: Formation = def.build(size * size, ctx);
   engine.setFormation(0, form);
   const dispersion = Math.max(0, DISPERSIONS.indexOf((q.get("dispersion") ?? "flow") as (typeof DISPERSIONS)[number])) as 0 | 1 | 2 | 3;
 
