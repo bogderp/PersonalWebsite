@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.message import EmailMessage
 from typing import Protocol
 
@@ -21,6 +22,6 @@ class SmtpMailer:
         msg["Reply-To"] = reply_to
         msg.set_content(body)
         with smtplib.SMTP(self._s.smtp_host, self._s.smtp_port, timeout=10) as smtp:
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())
             smtp.login(self._s.smtp_user, self._s.smtp_password)
             smtp.send_message(msg)

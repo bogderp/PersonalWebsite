@@ -1,6 +1,12 @@
+import ssl
+import threading
+import time
+
 import pytest
 
+from app.config import Settings
 from app.contact import client_ip
+from app.mailer import SmtpMailer
 from app.main import create_app
 from tests.conftest import OWNER
 
@@ -101,19 +107,19 @@ def test_empty_elapsed_is_treated_as_absent(client, mailer):
 
 def test_fourth_message_from_one_ip_in_an_hour_is_limited(client, mailer):
     for _ in range(3):
-        assert post_json(client, headers={"X-Forwarded-For": "203.0.113.5"}).status_code == 200
-    r = post_json(client, headers={"X-Forwarded-For": "203.0.113.5"})
+        assert post_json(client, headers={"X-Forwarded-For": "8.8.8.5"}).status_code == 200
+    r = post_json(client, headers={"X-Forwarded-For": "8.8.8.5"})
     assert (r.status_code, r.json()) == (429, {"status": "limited"})
-    assert post_json(client, headers={"X-Forwarded-For": "203.0.113.6"}).status_code == 200
+    assert post_json(client, headers={"X-Forwarded-For": "8.8.8.6"}).status_code == 200
     assert len(mailer.sent) == 4
 
 
 def test_daily_cap_limits_everyone(make_client, mailer, monkeypatch):
     monkeypatch.setenv("CONTACT_DAILY_CAP", "2")
     client = make_client()
-    for ip in ("203.0.113.1", "203.0.113.2"):
+    for ip in ("8.8.8.1", "8.8.8.2"):
         assert post_json(client, headers={"X-Forwarded-For": ip}).status_code == 200
-    r = post_json(client, headers={"X-Forwarded-For": "203.0.113.3"})
+    r = post_json(client, headers={"X-Forwarded-For": "8.8.8.3"})
     assert (r.status_code, r.json()) == (429, {"status": "limited"})
 
 
@@ -160,9 +166,96 @@ def test_never_echoes_the_recipient(client, mailer, caplog, case):
 
 
 def test_trusts_forwarded_for_only_from_private_peers():
-    assert client_ip("10.0.0.1", "203.0.113.9, 10.0.0.2") == "203.0.113.9"
-    assert client_ip("172.18.0.4", "203.0.113.9") == "203.0.113.9"
-    assert client_ip("1.1.1.1", "198.51.100.7") == "1.1.1.1"
+    assert client_ip("10.0.0.1", "9.9.9.9, 10.0.0.2") == "9.9.9.9"
+    assert client_ip("172.18.0.4", "9.9.9.9") == "9.9.9.9"
+    assert client_ip("1.1.1.1", "8.8.4.4") == "1.1.1.1"
     assert client_ip("10.0.0.1", None) == "10.0.0.1"
     assert client_ip("10.0.0.1", "not-an-ip") == "10.0.0.1"
-    assert client_ip("testclient", "198.51.100.7") == "testclient"
+    assert client_ip("10.0.0.1", "192.168.1.5, 127.0.0.1") == "10.0.0.1"
+    assert client_ip("testclient", "8.8.4.4") == "testclient"
+
+
+def test_rightmost_public_forwarded_entry_wins():
+    assert client_ip("10.0.0.1", "6.6.6.6, 9.9.9.9, 10.0.0.2") == "9.9.9.9"
+
+
+def test_spoofed_first_forwarded_entry_does_not_change_the_bucket(client, mailer):
+    for i in range(3):
+        h = {"X-Forwarded-For": f"6.6.6.{i}, 9.9.9.9"}
+        assert post_json(client, headers=h).status_code == 200
+    r = post_json(client, headers={"X-Forwarded-For": "6.6.6.9, 9.9.9.9"})
+    assert r.status_code == 429
+
+
+def test_absent_forwarded_for_uses_the_peer_bucket(client, mailer):
+    for _ in range(3):
+        assert post_json(client).status_code == 200
+    assert post_json(client).status_code == 429
+
+
+@pytest.mark.parametrize("elapsed", ["inf", "nan", "1e999"])
+def test_non_finite_elapsed_is_treated_as_absent(client, mailer, elapsed):
+    assert post_form(client, elapsed=elapsed).headers["location"] == "/about#contact-sent"
+    raw = (
+        '{"name":"Ada","email":"ada@example.com","message":"Long enough message.","elapsed":1e999}'
+    )
+    r = client.post(
+        "/api/contact", content=raw, headers={**JSON, "Content-Type": "application/json"}
+    )
+    assert (r.status_code, r.json()) == (200, {"status": "sent"})
+    assert len(mailer.sent) == 2
+
+
+@pytest.mark.parametrize(
+    "email",
+    [
+        "a,b@example.com",
+        "a@example.com,b@example.org",
+        "a;b@example.com",
+        "<a@example.com>",
+        '"a"@example.com',
+        "a b@example.com",
+    ],
+)
+def test_rejects_reply_to_redirecting_emails(client, mailer, email):
+    r = post_json(client, email=email)
+    assert (r.status_code, r.json()["fields"]) == (422, ["email"])
+    assert mailer.sent == []
+
+
+def test_blocking_send_does_not_stall_other_requests(client, mailer):
+    mailer.delay = 1.0
+    t = threading.Thread(target=post_json, args=(client,))
+    t.start()
+    time.sleep(0.2)
+    start = time.monotonic()
+    assert client.get("/api/status").status_code == 200
+    assert time.monotonic() - start < 0.5
+    t.join()
+    assert len(mailer.sent) == 1
+
+
+def test_starttls_gets_a_verifying_context(monkeypatch):
+    calls = {}
+
+    class Smtp:
+        def __init__(self, *a, **k): ...
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def starttls(self, context=None):
+            calls["ctx"] = context
+
+        def login(self, *a): ...
+
+        def send_message(self, *a): ...
+
+    monkeypatch.setattr("app.mailer.smtplib.SMTP", Smtp)
+    monkeypatch.setenv("SMTP_PORT", "587")
+    SmtpMailer(Settings()).send("s", "b", "a@example.com")
+    assert calls["ctx"].verify_mode == ssl.CERT_REQUIRED
+    assert calls["ctx"].check_hostname is True

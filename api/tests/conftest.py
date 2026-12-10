@@ -1,3 +1,4 @@
+import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
@@ -14,8 +15,10 @@ class FakeMailer:
     def __init__(self) -> None:
         self.sent: list[dict[str, str]] = []
         self.error: Exception | None = None
+        self.delay = 0.0
 
     def send(self, subject: str, body: str, reply_to: str) -> None:
+        time.sleep(self.delay)
         if self.error:
             raise self.error
         self.sent.append({"subject": subject, "body": body, "reply_to": reply_to})

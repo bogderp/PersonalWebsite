@@ -5,6 +5,7 @@ from typing import Any
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from app.config import Settings
@@ -17,18 +18,21 @@ DEFAULT_RETURN = "/about"
 
 
 def client_ip(peer: str, forwarded_for: str | None) -> str:
-    """The first X-Forwarded-For entry, trusted only when the peer is a private address."""
+    """Right-most public X-Forwarded-For entry, read only behind a private peer; else the peer."""
     try:
         private = ipaddress.ip_address(peer).is_private
     except ValueError:
         return peer
     if not private or not forwarded_for:
         return peer
-    first = forwarded_for.split(",")[0].strip()
-    try:
-        return str(ipaddress.ip_address(first))
-    except ValueError:
-        return peer
+    for entry in reversed(forwarded_for.split(",")):
+        try:
+            ip = ipaddress.ip_address(entry.strip())
+        except ValueError:
+            continue
+        if not (ip.is_private or ip.is_loopback or ip.is_link_local):
+            return str(ip)
+    return peer
 
 
 def _has_control(value: str) -> bool:
@@ -36,7 +40,8 @@ def _has_control(value: str) -> bool:
 
 
 def _valid_email(value: str) -> bool:
-    if not 3 <= len(value) <= 254 or _has_control(value) or " " in value:
+    # Reply-To takes the address verbatim, so list and display-name syntax is refused.
+    if not 3 <= len(value) <= 254 or _has_control(value) or any(c in value for c in ' \t,;<>"'):
         return False
     local, sep, domain = value.partition("@")
     return bool(
@@ -71,7 +76,7 @@ def _elapsed_ms(value: str) -> int | None:
     # Empty or non-numeric counts as absent: the honeypot and rate limits still apply.
     try:
         return int(float(value.strip()))
-    except ValueError:
+    except ValueError, OverflowError:
         return None
 
 
@@ -111,12 +116,12 @@ async def post_contact(request: Request) -> Response:
 
     peer = request.client.host if request.client else "unknown"
     ip = client_ip(peer, request.headers.get("x-forwarded-for"))
-    if not request.app.state.limiter.allow(ip):
+    if not await run_in_threadpool(request.app.state.limiter.allow, ip):
         return reply("limited", 429)
 
     body = f"From: {f['name']} <{f['email']}>\n\n{f['message']}\n"
     try:
-        mailer.send(f"Site message from {f['name']}", body, f["email"])
+        await run_in_threadpool(mailer.send, f"Site message from {f['name']}", body, f["email"])
     except Exception as exc:
         # Type only: exception text can carry the recipient or credentials.
         log.warning("contact send failed: %s", type(exc).__name__)
