@@ -20,7 +20,7 @@ const { slug, title, summary, stack, visual, alt, animate = false } = Astro.prop
     <h3
       class="t-subhead"
       style={`view-transition-name: work-title-${slug}`}
-      {...(animate ? { "data-scene": "title", "data-frame": "final", "data-animate": "" } : {})}
+      {...(animate ? { "data-scene": "title", "data-frame": "final" } : {})}
     ><a href={`/work/${slug}`}>{title}</a></h3>
     <p>{summary}</p>
     <p class="t-small muted">{stack.join(", ")}</p>
