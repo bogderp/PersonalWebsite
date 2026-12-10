@@ -33,6 +33,7 @@ export function attribute(map, gzipBytes) {
     bytes: total === 0 ? (weights.size === 1 ? gzipBytes : 0) : Math.round((gzipBytes * w) / total),
   }));
   if (!rows.length) return [{ pkg: "(unmapped)", bytes: gzipBytes }];
+  if (total === 0 && rows.length > 1) return [{ pkg: "(no sourcesContent)", bytes: gzipBytes }];
   const drift = gzipBytes - rows.reduce((n, r) => n + r.bytes, 0);
   if (drift && total !== 0) rows.reduce((a, b) => (b.bytes > a.bytes ? b : a)).bytes += drift;
   return rows;

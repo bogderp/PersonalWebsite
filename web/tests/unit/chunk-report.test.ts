@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { attribute, packageName } from "../../scripts/chunk-report.mjs";
 
 describe("chunk report", () => {
+  it("keeps the whole chunk in one row when a multi-source map has no sourcesContent", () =>
+    expect(attribute({ sources: ["../src/a.ts", "../src/b.ts"] }, 500)).toEqual([
+      { pkg: "(no sourcesContent)", bytes: 500 },
+    ]));
   it("splits a chunk by source length", () =>
     expect(
       attribute(

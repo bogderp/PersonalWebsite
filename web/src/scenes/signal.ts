@@ -63,7 +63,6 @@ export const scene: SceneModule = {
 
     const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
     let tier: Tier = pickTier({
-      dpr: window.devicePixelRatio || 1,
       cores: navigator.hardwareConcurrency || 4,
       saveData: nav.connection?.saveData === true,
       mobile: ctx.mode !== "desktop",

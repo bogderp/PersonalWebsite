@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsThread, observeRoots, scenesToLoad, whenIdle } from "../../src/scenes/boot";
+import { memoLoader, needsThread, observeRoots, scenesToLoad, whenIdle } from "../../src/scenes/boot";
 
 const el = (scene: string, animate = true) => ({
   getAttribute: (n: string) => (n === "data-scene" ? scene : n === "data-animate" && animate ? "" : null),
@@ -61,5 +61,18 @@ describe("boot", () => {
     expect(needsThread(["agents"])).toBe(false);
     expect(needsThread(["signal", "title"])).toBe(false);
     expect(needsThread(["work"])).toBe(false);
+  });
+});
+
+describe("memoLoader", () => {
+  it("shares one in-flight import, and retries after a rejection", async () => {
+    let calls = 0;
+    const load = memoLoader({ a: () => (++calls === 1 ? Promise.reject(new Error("net")) : Promise.resolve("ok")) });
+    const first = load("a");
+    expect(load("a")).toBe(first);
+    await expect(first).rejects.toThrow("net");
+    await Promise.resolve();
+    await expect(load("a")).resolves.toBe("ok");
+    expect(calls).toBe(2);
   });
 });

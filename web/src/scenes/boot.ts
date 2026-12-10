@@ -37,8 +37,19 @@ const loaders: Record<SceneName, () => Promise<SceneModule>> = {
   title: () => import("./title").then((m) => m.scene),
 };
 
-const loading = new Map<SceneName, Promise<SceneModule>>();
-const load = (n: SceneName) => loading.get(n) ?? loading.set(n, loaders[n]()).get(n)!;
+// A rejected import is dropped so a later start can retry it.
+export function memoLoader<K extends string, V>(fns: Record<K, () => Promise<V>>): (k: K) => Promise<V> {
+  const loading = new Map<K, Promise<V>>();
+  return (k) => {
+    const hit = loading.get(k);
+    if (hit) return hit;
+    const p = fns[k]();
+    loading.set(k, p);
+    p.catch(() => loading.delete(k));
+    return p;
+  };
+}
+const load = memoLoader<SceneName, SceneModule>(loaders);
 
 export function observeRoots(
   roots: Element[],

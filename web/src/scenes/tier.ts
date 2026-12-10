@@ -10,7 +10,7 @@ export const TIERS: Record<Tier, { gl: boolean; afterglow: boolean; maxDpr: numb
   low: { gl: false, afterglow: false, maxDpr: 1, fps: 30 },
 };
 
-export function pickTier(o: { dpr: number; cores: number; saveData: boolean; mobile: boolean }): Tier {
+export function pickTier(o: { cores: number; saveData: boolean; mobile: boolean }): Tier {
   if (o.saveData || o.cores <= 2) return "low";
   return o.mobile ? "mid" : "high";
 }

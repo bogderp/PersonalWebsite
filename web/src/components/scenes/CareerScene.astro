@@ -47,8 +47,7 @@ const range = (b: (typeof bands)[number]) => {
       <li>
         <a class="t-small" href={`/about#${b.slug}`}>{b.company}, {range(b)}</a>
         <div class="track" aria-hidden="true">
-          {/* calc(): Flip reads a plain inline % width instead of the computed one */}
-          <span class="fill" data-order={i} style={`left:${pct(b.startFrac)};width:calc(${pct(b.endFrac - b.startFrac)});--i:${i}`}>
+          <span class="fill" data-order={i} style={`left:${pct(b.startFrac)};width:${pct(b.endFrac - b.startFrac)};--i:${i}`}>
             {b.promotions.map((p) => (
               <span class="notch" style={`left:${promoOffset(p.frac, b)}%`}></span>
             ))}
