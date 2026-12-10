@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { jsResources } from "./helpers/motion";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(
@@ -27,7 +28,14 @@ const works = readdirSync(dir + "work")
     return { id: f.replace(/\.md$/, ""), ...data };
   });
 
+const motionPieces = "canvas, svg.thread, .char, .word";
 const routes = ["/", "/about", "/agents", ...works.map((w) => `/work/${w.id}`), "/no-such-page"];
+
+// Rendered text has no inline markdown, so compare against the stripped source.
+const plain = (md: string) =>
+  md
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|[*_`])/g, "");
 
 function copyFor(route: string): string[] {
   if (route === "/")
@@ -40,7 +48,7 @@ function copyFor(route: string): string[] {
   if (route === "/about")
     return site.about_long
       .split(/\n\s*\n/)
-      .map((p) => p.trim().slice(0, 40))
+      .map((p) => plain(p).trim().slice(0, 40))
       .filter(Boolean);
   if (route === "/agents") return agents.stages.map((s) => s.body);
   const work = works.find((w) => route === `/work/${w.id}`);
@@ -64,10 +72,29 @@ test.describe("every route @both", () => {
         for (const text of copyFor(r))
           await expect(page.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });
+
+    for (const r of routes)
+      test(`${r} keeps the hero name at 125% and draws no canvas`, async ({ page }) => {
+        await page.goto(r);
+        if (r === "/") await expect(page.locator("h1.name")).toHaveCSS("font-stretch", "125%");
+        await expect(page.locator(motionPieces)).toHaveCount(0);
+      });
   });
 
   test.describe("reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
+    for (const r of routes)
+      test(`${r} starts no harness and loads no motion code`, async ({ page }) => {
+        await page.goto("/about");
+        await page.waitForTimeout(2500);
+        const about = await jsResources(page);
+        await page.goto(r);
+        await page.waitForTimeout(2500);
+        await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+        await expect(page.locator("html")).not.toHaveClass(/lenis/);
+        await expect(page.locator(`.pin-spacer, ${motionPieces}`)).toHaveCount(0);
+        expect(await jsResources(page)).toEqual(about);
+      });
     for (const r of routes)
       test(`${r} runs no animation`, async ({ page }) => {
         await page.goto(r);
