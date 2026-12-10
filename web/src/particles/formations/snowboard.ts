@@ -26,6 +26,7 @@ const APEX = [1 / 6, 1 / 2, 5 / 6];
 
 const snowboard: FormationDef = {
   view: { w: 8.6, h: 6.8, spin: 0.05, tilt: 0.03, pitch: 0.08, drag: true, swing: 0 },
+  portrait: { w: 9.4 },
   build(n) {
     const r = mulberry(SEED);
     const w = new Writer(n);

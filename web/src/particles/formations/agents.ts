@@ -48,6 +48,7 @@ export function pathPoint(a: V, b: V, s: number): V {
 }
 
 const view = { w: 8.2, h: 7, spin: 0, tilt: 0, pitch: 0.1, drag: true, swing: 0.35 };
+const portrait = { h: 7.4 };
 
 function buildGraph(n: number, paths: boolean, focus: number | undefined): Formation {
   const rn = mulberry(5);
@@ -123,12 +124,14 @@ function buildGraph(n: number, paths: boolean, focus: number | undefined): Forma
 
 const agents: FormationDef = {
   view,
+  portrait,
   build: (n) => buildGraph(n, false, undefined),
   cameras: { ask: { yaw: 0, pitch: 0, zoom: 0.62, pan: [0, 0, 0] } },
 };
 
 const agentPaths: FormationDef = {
   view,
+  portrait,
   build: (n, ctx) => buildGraph(n, true, ctx.focus),
 };
 

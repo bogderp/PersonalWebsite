@@ -95,8 +95,10 @@ function mosaicBuild(n: number, streams: boolean): Formation {
 }
 
 const view = { w: 6.8, h: 7.4, spin: 0, tilt: 0, pitch: -0.08, drag: false, swing: 0 };
+// The stream lanes reach x = 3.72, past the landscape half-width.
+const portrait = { w: 7.6 };
 
 export const formations: Partial<Record<FormationId, FormationDef>> = {
-  mosaic: { view, build: (n) => mosaicBuild(n, false) },
-  "mosaic-streams": { view, build: (n) => mosaicBuild(n, true) },
+  mosaic: { view, portrait, build: (n) => mosaicBuild(n, false) },
+  "mosaic-streams": { view, portrait, build: (n) => mosaicBuild(n, true) },
 };

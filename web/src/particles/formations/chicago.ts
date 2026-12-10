@@ -453,6 +453,7 @@ export const chicago: FormationDef = {
   data: binUrl,
   thread: "worker",
   view: { w: 14, h: 8.5, spin: 0, tilt: 0, pitch: 0.12, drag: false, swing: 0.05 },
+  portrait: { w: 14.8 },
   // Cameras zoom about the fountain, which sits at the origin.
   cameras: {
     fountain: FOCUS(0.45, 0.45, 4.5),
