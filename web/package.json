@@ -14,6 +14,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "budget": "node scripts/check-budget.mjs",
+    "report:chunks": "node scripts/chunk-report.mjs",
     "lhci": "lhci autorun"
   },
   "dependencies": {
