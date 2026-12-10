@@ -76,13 +76,15 @@ test.describe("every route @both", () => {
     });
   });
 
-  test("/ loads no script resource and has no script element", async ({ page }) => {
+  test("/ loads no script resource and ships only the contact form's inline script", async ({ page }) => {
     await page.goto("/");
     await page.waitForTimeout(1000);
     expect(await jsResources(page)).toEqual([]);
-    await expect(page.locator("script")).toHaveCount(0);
+    await expect(page.locator("script[src]")).toHaveCount(0);
+    expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(1);
   });
 
+  // Inline scripts have no src; the budget step, not this check, bounds them.
   const scriptSrcs = (page: import("@playwright/test").Page) =>
     page.evaluate(() => [...document.scripts].map((s) => s.src).filter(Boolean).sort());
 

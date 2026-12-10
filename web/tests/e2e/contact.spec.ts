@@ -62,7 +62,7 @@ for (const { path, skip } of PAGES) {
       const url = page.url();
       await fill(page);
       await page.getByRole("button", { name: "Send message" }).click();
-      await expect(page.getByText("Thanks, your message is on its way.").and(page.locator("[data-state=sent]"))).toBeVisible();
+      await expect(page.locator("form#contact [data-status]")).toHaveText("Thanks, your message is on its way.");
       expect(page.url()).toBe(url);
       expect(sent).toMatchObject({ ...FILL, return: path });
       expect(typeof sent.elapsed).toBe("number");
@@ -74,13 +74,34 @@ for (const { path, skip } of PAGES) {
       await page.goto(path);
       await fill(page);
       await page.getByRole("button", { name: "Send message" }).click();
-      const offline = page.locator("[data-state=offline]");
+      const offline = page.locator("form#contact [data-status]");
       await expect(offline).toBeVisible();
       await expect(offline).toContainText("I can't send messages right now.");
       await expect(offline.getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", /linkedin\.com/);
       const html = await page.content();
       expect(html).not.toContain("mailto:");
       expect(html.replace(FILL.email, "")).not.toMatch(ADDRESS);
+    });
+
+    test("keeps focus on the send button while sending", async ({ page }) => {
+      await page.route("**/api/contact", async (route) => {
+        await new Promise((r) => setTimeout(r, 300));
+        return route.fulfill({ json: { status: "sent" } });
+      });
+      await page.goto(path);
+      await fill(page);
+      const send = page.getByRole("button", { name: "Send message" });
+      await send.focus();
+      await page.keyboard.press("Enter");
+      await expect(send).toHaveAttribute("aria-disabled", "true");
+      await expect(send).toBeFocused();
+      await expect(page.locator("form#contact [data-status]")).toHaveText(/Thanks/);
+      await expect(send).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    test("the message field asks for at least 10 characters", async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByLabel("Message")).toHaveAttribute("minlength", "10");
     });
 
     test("the honeypot is hidden from people and skipped by keyboard", async ({ page }) => {

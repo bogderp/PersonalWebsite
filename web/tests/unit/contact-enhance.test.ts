@@ -10,12 +10,11 @@ const FORM = `
   <input name="website" value="" />
   <input type="hidden" name="return" value="/about" />
   <input type="hidden" name="elapsed" value="" />
-  <div aria-live="polite">
-    <p data-state="sent" hidden>Sent</p>
-    <p data-state="invalid" hidden>Check the highlighted fields.</p>
-    <p data-state="limited" hidden>Too many</p>
-    <p data-state="offline" hidden>Offline <a href="https://www.linkedin.com/in/x">LinkedIn</a></p>
-  </div>
+  <div id="contact-status" aria-live="polite" data-status></div>
+  <template data-state="sent"><p>Sent</p></template>
+  <template data-state="invalid"><p>Check the fields.</p></template>
+  <template data-state="limited"><p>Too many</p></template>
+  <template data-state="offline"><p>Offline <a href="https://www.linkedin.com/in/x">LinkedIn</a></p></template>
   <button type="submit">Send</button>
 </form>`;
 
@@ -27,17 +26,14 @@ const reply = (status: number, body: unknown) =>
     }),
   );
 
-const visible = (form: HTMLFormElement) =>
-  [...form.querySelectorAll<HTMLElement>("[data-state]")]
-    .filter((e) => !e.hidden)
-    .map((e) => e.dataset.state);
+const text = (form: HTMLFormElement) => form.querySelector("[data-status]")!.textContent!.trim();
 
 const fire = (form: HTMLFormElement) =>
   form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
 async function submit(form: HTMLFormElement) {
   fire(form);
-  await vi.waitFor(() => expect(form.querySelector("button")!.disabled).toBe(false));
+  await vi.waitFor(() => expect(form.querySelector("button")!.hasAttribute("aria-disabled")).toBe(false));
 }
 
 let form: HTMLFormElement;
@@ -58,7 +54,7 @@ describe("contact enhance", () => {
     const body = JSON.parse(init.body as string);
     expect(body).toMatchObject({ name: "Ada Example", email: "ada@example.com", return: "/about" });
     expect(typeof body.elapsed).toBe("number");
-    expect(visible(form)).toEqual(["sent"]);
+    expect(text(form)).toBe("Sent");
   });
 
   it("marks invalid fields", async () => {
@@ -67,41 +63,47 @@ describe("contact enhance", () => {
     expect(form.querySelector("[name=email]")!.getAttribute("aria-invalid")).toBe("true");
     expect(form.querySelector("[name=message]")!.getAttribute("aria-invalid")).toBe("true");
     expect(form.querySelector("[name=name]")!.hasAttribute("aria-invalid")).toBe(false);
-    expect(visible(form)).toEqual(["invalid"]);
+    expect(form.querySelector("[name=email]")!.getAttribute("aria-describedby")).toBe("contact-status");
+    expect(text(form)).toBe("Check the fields.");
   });
 
   it("shows offline on a network error and on 503", async () => {
     enhance(form, (() => Promise.reject(new TypeError("fetch failed"))) as never);
     await submit(form);
-    expect(visible(form)).toEqual(["offline"]);
+    expect(text(form)).toContain("Offline");
 
     mount();
     enhance(form, (() => reply(503, { status: "unavailable" })) as never);
     await submit(form);
-    expect(visible(form)).toEqual(["offline"]);
+    expect(text(form)).toContain("Offline");
   });
 
   it("shows offline when the reply is not JSON", async () => {
     enhance(form, (() => reply(200, "<html>proxy</html>")) as never);
     await submit(form);
-    expect(visible(form)).toEqual(["offline"]);
+    expect(text(form)).toContain("Offline");
   });
 
   it("shows limited on 429", async () => {
     enhance(form, (() => reply(429, { status: "limited" })) as never);
     await submit(form);
-    expect(visible(form)).toEqual(["limited"]);
+    expect(text(form)).toBe("Too many");
   });
 
-  it("disables the button while sending and clears stale invalid marks", async () => {
+  it("marks the button aria-disabled while sending, ignores a second submit, clears stale marks", async () => {
     let release!: (r: Response) => void;
     const pending = new Promise<Response>((r) => (release = r));
+    const fetchFn = vi.fn(() => pending);
     form.querySelector("[name=email]")!.setAttribute("aria-invalid", "true");
-    enhance(form, (() => pending) as never);
+    enhance(form, fetchFn as never);
     fire(form);
-    expect(form.querySelector("button")!.disabled).toBe(true);
+    fire(form);
+    const button = form.querySelector("button")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.disabled).toBe(false);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
     expect(form.querySelector("[name=email]")!.hasAttribute("aria-invalid")).toBe(false);
     release(new Response('{"status":"sent"}', { headers: { "content-type": "application/json" } }));
-    await vi.waitFor(() => expect(form.querySelector("button")!.disabled).toBe(false));
+    await vi.waitFor(() => expect(button.hasAttribute("aria-disabled")).toBe(false));
   });
 });

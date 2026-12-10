@@ -6,10 +6,14 @@ export function enhance(form: HTMLFormElement, fetchFn: typeof fetch = fetch): v
   const start = performance.now();
   const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
 
+  const region = form.querySelector<HTMLElement>("[data-status]")!;
+  let busy = false;
+
+  // Text is written into the persistent live region; un-hiding static nodes announces unreliably.
   const show = (state: State | null) => {
-    for (const el of form.querySelectorAll<HTMLElement>("[data-state]")) {
-      el.hidden = el.dataset.state !== state;
-    }
+    region.replaceChildren();
+    const tpl = state && form.querySelector<HTMLTemplateElement>(`template[data-state="${state}"]`);
+    if (tpl) region.append(tpl.content.cloneNode(true));
   };
 
   async function send(): Promise<void> {
@@ -37,9 +41,14 @@ export function enhance(form: HTMLFormElement, fetchFn: typeof fetch = fetch): v
       const marked = data.fields
         .map((name) => form.querySelector<HTMLElement>(`[name="${name}"]`))
         .filter((el): el is HTMLElement => !!el && el.getAttribute("type") !== "hidden");
-      for (const el of marked) el.setAttribute("aria-invalid", "true");
-      marked[0]?.focus();
-      return show("invalid");
+      for (const el of marked) {
+        el.setAttribute("aria-invalid", "true");
+        el.setAttribute("aria-describedby", region.id);
+      }
+      show("invalid");
+      // After a tick so the status is queued before focus moves.
+      setTimeout(() => marked[0]?.focus(), 0);
+      return;
     }
     if (res.ok && data.status === "sent") {
       form.reset();
@@ -50,11 +59,18 @@ export function enhance(form: HTMLFormElement, fetchFn: typeof fetch = fetch): v
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    for (const el of form.querySelectorAll("[aria-invalid]")) el.removeAttribute("aria-invalid");
+    if (busy) return;
+    for (const el of form.querySelectorAll("[aria-invalid]")) {
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("aria-describedby");
+    }
     show(null);
-    button.disabled = true;
+    busy = true;
+    // aria-disabled, not disabled: the button keeps keyboard focus while sending.
+    button.setAttribute("aria-disabled", "true");
     void send().finally(() => {
-      button.disabled = false;
+      busy = false;
+      button.removeAttribute("aria-disabled");
     });
   });
 }
