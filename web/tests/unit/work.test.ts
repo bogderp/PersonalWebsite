@@ -36,33 +36,18 @@ describe("work visuals", () => {
     expect(html).not.toContain("<script");
   });
 
-  it("only the state visuals use andon colors", async () => {
-    const andon = /andon|#2e9e5b|#e0a21b|#d64541/i;
-    for (const v of ["briefing", "pipeline"] as const) expect(await draw(v)).not.toMatch(andon);
-    for (const v of ["pairing", "machine-state"] as const) expect(await draw(v)).toMatch(andon);
+  it.each(visuals)("%s is static: no step, scene or animate hooks", async (visual) => {
+    expect(await draw(visual)).not.toMatch(/data-step|data-scene|data-animate/);
   });
 
-  it.each([["briefing", 4], ["pairing", 4], ["machine-state", 4], ["pipeline", 5]] as const)(
-    "%s has steps 1 to %i",
-    async (visual, n) => {
-      const steps = [...(await draw(visual)).matchAll(/data-step="(\d+)"/g)].map((m) => +m[1]!);
-      expect(new Set(steps)).toEqual(new Set(Array.from({ length: n }, (_, i) => i + 1)));
-    },
-  );
-
-  it("crossfades the machine lamp from amber to green", async () => {
-    const html = await draw("machine-state");
-    const out = [...html.matchAll(/<circle[^>]*data-step-out="4"[^>]*>/g)];
-    expect(out).toHaveLength(1);
-    expect(out[0]![0]).toContain('fill="var(--color-amber)"');
-    expect(out[0]![0]).toContain('class="lamp-amber');
-    expect(source("visuals/MachineState.astro")).toMatch(/\.lamp-amber\s*\{\s*opacity:\s*0/);
-    expect(html).toMatch(/<g[^>]*data-step="4"[^>]*>\s*<circle[^>]*fill="var\(--color-andon-green\)"/);
+  it.each(visuals)("%s carries no retired industrial colors", async (visual) => {
+    expect(await draw(visual)).not.toMatch(/andon|amber|\bred\b|signal-blue|#2e9e5b|#e0a21b|#d64541/i);
   });
 
-  it("flags amber and red outside the state visuals", async () => {
-    for (const v of ["briefing", "pipeline"] as const)
-      expect(await draw(v)).not.toMatch(/andon|amber|red|#2e9e5b|#e0a21b|#d64541/i);
+  it.each(visuals)("%s paints with the accent pair", async (visual) => {
+    const html = await draw(visual);
+    expect(html).toContain("var(--c1)");
+    expect(html).toContain("var(--c2)");
   });
 
   it("keeps strokes at 2px at any width", async () => {

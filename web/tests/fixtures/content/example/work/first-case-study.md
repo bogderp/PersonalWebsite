@@ -8,3 +8,7 @@ visual: briefing
 visual_alt: A page of briefing lines.
 ---
 Body text for the first case study.
+
+## What changed
+
+A second paragraph under a heading so the spacing check has something to measure.
