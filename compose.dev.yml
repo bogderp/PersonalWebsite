@@ -2,7 +2,7 @@ name: site-dev
 
 services:
   web:
-    image: node:24-alpine
+    image: node:26-alpine
     working_dir: /app/web
     command: sh -c "npm ci && mkdir -p .astro && { [ -f .astro/settings.json ] || echo {} > .astro/settings.json; } && npm run dev -- --host 0.0.0.0 --port 4321"
     environment:
@@ -16,7 +16,7 @@ services:
       - "127.0.0.1:4321:4321"
 
   api:
-    image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
+    image: ghcr.io/astral-sh/uv:python3.15-trixie-slim
     working_dir: /app
     entrypoint: []
     command: uv run --frozen --no-dev uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

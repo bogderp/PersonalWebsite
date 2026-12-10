@@ -1,5 +1,5 @@
 # Build context is the repo root; web/ and content/ must stay siblings.
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 ARG CONTENT_SET=example
 ENV CONTENT_SET=${CONTENT_SET}
 WORKDIR /src/web
