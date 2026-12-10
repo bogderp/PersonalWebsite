@@ -114,18 +114,38 @@ export function startHarness(
         viewportHeight: window.innerHeight,
         ...(motion.length !== undefined && { length: motion.length }),
       });
+    // Same outcome as a failed chunk load: the still frames, with nothing half-built left behind.
+    const fail = (err: unknown) => {
+      failed = true;
+      cleanups.forEach((fn) => fn());
+      cleanups.length = 0;
+      smooth?.destroy();
+      smooth = undefined;
+      html.dataset.motion = "off";
+      console.warn("Scene motion failed to start; showing still frames.", err);
+    };
     try {
-      html.dataset.motion = mode;
       document.addEventListener("pointerdown", press, true);
       document.addEventListener("pointerup", lift, true);
       for (const t of releaseEvents) document.addEventListener(t, release, true);
       if (desktop && matchMedia("(pointer: fine)").matches) smooth = startSmooth(gsap, ScrollTrigger);
-      for (const root of roots) {
-        const name = root.getAttribute("data-scene") as SceneName | null;
-        const mod = name && modules[name];
-        if (!name || !mod) continue;
-        const motion = mod.mount(root, ctx);
-        if (motion.cleanup) cleanups.push(motion.cleanup);
+    } catch (err) {
+      fail(err);
+      return;
+    }
+
+    const motions: { name: SceneName; root: HTMLElement; motion: Motion }[] = [];
+    const mountScene = (root: HTMLElement) => () => {
+      const name = root.getAttribute("data-scene") as SceneName | null;
+      const mod = name && modules[name];
+      if (!name || !mod) return;
+      const motion = mod.mount(root, ctx);
+      if (motion.cleanup) cleanups.push(motion.cleanup);
+      motions.push({ name, root, motion });
+    };
+    const attach = () => {
+      html.dataset.motion = mode;
+      for (const { name, root, motion } of motions) {
         const pinTarget = motion.pinTarget ?? root.closest("section") ?? root;
         const cfg = vars(motion, pinTarget);
         const st = ScrollTrigger.create({
@@ -156,15 +176,31 @@ export function startHarness(
         const target = docTop(anchor.el, mounted) - anchor.offset;
         if (Math.abs(target - window.scrollY) > 1) ctx.scrollTo(Math.max(0, target));
       }
-    } catch (err) {
-      // Same outcome as a failed chunk load: the still frames, with nothing half-built left behind.
-      failed = true;
-      cleanups.forEach((fn) => fn());
-      smooth?.destroy();
-      html.dataset.motion = "off";
-      console.warn("Scene motion failed to start; showing still frames.", err);
-      return;
-    }
+    };
+
+    // One step per frame keeps a slow device from mounting the whole page in a single long frame;
+    // data-motion is set only once the last step has attached every scene.
+    const steps = [...roots.map(mountScene), attach];
+    let frame: number | undefined;
+    let task: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      try {
+        mq.add(steps.shift()!);
+      } catch (err) {
+        fail(err);
+        // Inside build, launch kills the context; afterwards the kill's cleanup clears data-motion.
+        if (!sync) {
+          mm?.kill(true);
+          html.dataset.motion = "off";
+        }
+        return;
+      }
+      if (steps.length) frame = requestAnimationFrame(() => (task = setTimeout(run, 0)));
+    };
+    let sync = true;
+    run();
+    sync = false;
+    if (failed) return;
 
     // MEDIA reacts only to width; a height change can flip a section between pinned and inline.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,6 +216,8 @@ export function startHarness(
     window.addEventListener("resize", onResize);
 
     return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      clearTimeout(task);
       clearTimeout(timer);
       window.removeEventListener("resize", onResize);
       cleanups.forEach((fn) => fn());
