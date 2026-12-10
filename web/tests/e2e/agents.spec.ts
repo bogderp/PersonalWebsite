@@ -20,17 +20,19 @@ const flat = (s: string) => s.trim().replace(/\s+/g, " ");
 const askFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask.yaml`, import.meta.url));
 const ask = (parse(readFileSync(askFile, "utf8")) ?? []) as { question: string; answer: string }[];
 
-test("keeps the intro, guardrail, stages and ask Q&A in order", async ({ page }) => {
+test("keeps the intro, guardrail, stages, graph and ask in order", async ({ page }) => {
   await page.goto("/agents");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(agents.title);
   await expect(page.getByText(flat(agents.intro))).toBeVisible();
-  const ys = await page.evaluate(() => {
+  const sels = ["[data-intro]", "[data-guardrail]", "[data-stages]", ...(ask.length > 0 ? ["#ask-section"] : [])];
+  const ys = await page.evaluate((all) => {
+    const graph = [...document.querySelectorAll("[data-agent-graph]")].find((g) => g.getBoundingClientRect().height > 0);
     const top = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().top ?? NaN;
-    return [top("[data-intro]"), top("[data-guardrail]"), top("[data-stages]"), top("#ask-section")];
-  });
-  expect(ys.every((y) => !Number.isNaN(y)) || ask.length === 0).toBe(true);
-  const known = ys.filter((y) => !Number.isNaN(y));
-  expect(known).toEqual([...known].sort((a, b) => a - b));
+    const list = [...all.slice(0, 3).map(top), graph ? graph.getBoundingClientRect().top : NaN];
+    return all.length > 3 ? [...list, top(all[3]!)] : list;
+  }, sels);
+  expect(ys.every((y) => !Number.isNaN(y))).toBe(true);
+  expect(ys).toEqual([...ys].sort((a, b) => a - b));
   await expect(page.locator("[data-guardrail]")).toHaveText(flat(agents.guardrail));
 });
 
@@ -40,10 +42,6 @@ test("graph is a static SVG in the accent colours", async ({ page }) => {
   await expect(graph).toHaveAttribute("aria-hidden", "true");
   await expect(page.locator("canvas")).toHaveCount(0);
   await expect(page.locator("[data-animate]")).toHaveCount(0);
-  const strokes = await graph.locator("[stroke], path, circle").evaluateAll((els) =>
-    els.map((e) => (e.getAttribute("stroke") ?? "") + getComputedStyle(e).stroke),
-  );
-  expect(strokes.some((v) => v.includes("var(--c1)") || v.includes("var(--c2)") || /rgb/.test(v))).toBe(true);
   const src = await graph.evaluate((el) => el.outerHTML);
   expect(src).toMatch(/var\(--c1\)/);
   expect(src).toMatch(/var\(--c2\)/);
@@ -79,12 +77,10 @@ test("shows the suggested questions when the set has any", async ({ page }) => {
   }
 });
 
-// Base still ships the legacy scene boot until Task 6 removes it; the page itself adds none.
 test("loads no JavaScript", async ({ page }) => {
   await page.goto("/agents");
   await page.waitForLoadState("networkidle");
-  const js = (await jsResources(page)).filter((p) => !/Base\.astro_astro_type_script/.test(p));
-  expect(js).toEqual([]);
+  expect(await jsResources(page)).toEqual([]);
   expect(await page.locator("main script").count()).toBe(0);
 });
 
@@ -132,3 +128,48 @@ test("graph fits and stays readable at 375", async ({ page }) => {
   expect(box!.width).toBeGreaterThanOrEqual(240);
   expect(box!.x + box!.width).toBeLessThanOrEqual(375);
 });
+
+test("no duplicate ids", async ({ page }) => {
+  await page.goto("/agents");
+  const dupes = await page.evaluate(() => {
+    const seen = new Map<string, number>();
+    for (const el of document.querySelectorAll("[id]")) seen.set(el.id, (seen.get(el.id) ?? 0) + 1);
+    return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
+  });
+  expect(dupes).toEqual([]);
+});
+
+test("question summaries show an expand cue that changes when open", async ({ page }) => {
+  test.skip(ask.length === 0, "no ask entries in this set");
+  await page.goto("/agents");
+  const summary = page.locator("#ask-section summary").first();
+  const cue = () =>
+    summary.evaluate((el) => {
+      const cs = getComputedStyle(el, "::after");
+      return { content: cs.content, transform: cs.transform, width: parseFloat(cs.width), height: parseFloat(cs.height) };
+    });
+  const closed = await cue();
+  expect(closed.content).not.toBe("none");
+  expect(closed.content).not.toBe("normal");
+  expect(closed.width).toBeGreaterThan(0);
+  expect(closed.height).toBeGreaterThan(0);
+  await summary.click();
+  await expect.poll(async () => (await cue()).transform).not.toBe(closed.transform);
+  expect(await cue()).not.toEqual(closed);
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`expand cue contrasts with the ground in ${colorScheme} mode`, async ({ page }) => {
+    test.skip(ask.length === 0, "no ask entries in this set");
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/agents");
+    const { content, color, bg } = await page.locator("#ask-section summary").first().evaluate((el) => ({
+      content: getComputedStyle(el, "::after").content,
+      color: getComputedStyle(el, "::after").borderRightColor,
+      bg: getComputedStyle(document.body).backgroundColor,
+    }));
+    expect(content).not.toBe("none");
+    expect(color).not.toBe(bg);
+    expect(color).not.toBe("rgba(0, 0, 0, 0)");
+  });
+}

@@ -116,7 +116,30 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
     cursor: pointer;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 16px;
     min-height: 44px;
+  }
+  .asks summary::-webkit-details-marker {
+    display: none;
+  }
+  .asks summary::after {
+    content: "";
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-right: 2px solid var(--c1);
+    border-bottom: 2px solid var(--c1);
+    transform: rotate(45deg);
+    transition: transform 0.2s;
+  }
+  .asks details[open] summary::after {
+    transform: rotate(-135deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .asks summary::after {
+      transition: none;
+    }
   }
   .asks details p {
     margin: 8px 0 0;

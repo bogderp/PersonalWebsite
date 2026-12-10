@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { jsResources } from "./helpers/motion";
 
 const set = process.env.CONTENT_SET ?? "example";
 const root = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/work/`, import.meta.url));
@@ -89,14 +90,10 @@ test("visuals are static palette SVGs", async ({ page }) => {
   }
 });
 
-test("loads no scene or animation JavaScript", async ({ page }) => {
-  const js: string[] = [];
-  page.on("response", (r) => {
-    if (r.url().endsWith(".js")) js.push(r.url());
-  });
+test("loads no JavaScript", async ({ page }) => {
   await page.goto(`/work/${works[0]!.id}`);
   await page.waitForLoadState("networkidle");
-  expect(js.filter((u) => /signal|state|career|agents|work|title|gsap|lenis|engine/i.test(u))).toEqual([]);
+  expect(await jsResources(page)).toEqual([]);
 });
 
 test("keeps the view-transition names", async ({ page }) => {
