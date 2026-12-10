@@ -1,0 +1,46 @@
+// pos = (x, y, z, 15 * brightness + hue) and aux = (x, y, z, mode + u); see shaders.ts `shape()`.
+export interface Formation {
+  pos: Float32Array;
+  aux: Float32Array;
+}
+
+export interface View {
+  w: number;
+  h: number;
+  spin: number;
+  tilt: number;
+  pitch: number;
+  drag: boolean;
+  swing: number;
+}
+
+export interface Camera {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+  pan: [number, number, number];
+}
+
+export interface BuildCtx {
+  seed: number;
+  data?: ArrayBuffer;
+  font?: string;
+  focus?: number;
+}
+
+export type Theme = "dark" | "light";
+export type DispersionId = "flow" | "ripple" | "scatter" | "orbit";
+export type PaletteId = "story" | "night";
+
+export interface FormationDef {
+  build(n: number, ctx: BuildCtx): Formation;
+  view: View;
+  cameras?: Record<string, Camera>;
+  /** `.bin` URL fetched on the main thread and handed to `build` as `ctx.data`. */
+  data?: string;
+  thread?: "worker" | "main";
+  /** Three flag tones (rgb, 9 floats) for TRAVEL points, toned for the theme. */
+  alt?(theme: Theme): Float32Array;
+  /** Beat level 0..1 at time `t` seconds, fed to `uPulse` for PULSE bars. */
+  pulse?(t: number): number;
+}

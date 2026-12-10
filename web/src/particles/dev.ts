@@ -1,0 +1,262 @@
+// Dev page driver (/dev/particles, built only with DEV_PAGES=1): renders one formation with the real
+// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed.
+import { Engine, type FrameInput, type Side } from "./engine";
+import { placeholder } from "./formations/placeholder";
+import { isSoftwareRenderer, probeRenderer } from "./gl";
+import { LEVELS, startQuality } from "./quality";
+import type { Formation, FormationDef, Theme } from "./types";
+import { MODE, Writer, gauss, mulberry } from "./writer";
+
+const STILL_FRAMES = 200;
+const FIXED_DT = 1 / 120;
+const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const DISPERSIONS = ["flow", "ripple", "scatter", "orbit"] as const;
+const PAIRS: Record<Theme, string[]> = { dark: ["#ff7a59", "#8a6bff"], light: ["#c2410c", "#4c2fb8"] };
+const ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
+
+const rgb = (hex: string) => {
+  const v = parseInt(hex.slice(1), 16);
+  return new Float32Array([((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]);
+};
+
+// Rx(pitch) * Rz(tilt) * Rx(sway) * Ry(spin), column-major, as in the spike.
+function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pitch: number) {
+  const cy = Math.cos(spin), sy = Math.sin(spin);
+  const cz = Math.cos(tilt), sz = Math.sin(tilt);
+  const cx = Math.cos(sway), sx = Math.sin(sway);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const a00 = cy, a01 = 0, a02 = sy;
+  const a10 = sx * sy, a11 = cx, a12 = -sx * cy;
+  const a20 = -cx * sy, a21 = sx, a22 = cx * cy;
+  const b00 = cz * a00 - sz * a10, b01 = cz * a01 - sz * a11, b02 = cz * a02 - sz * a12;
+  const b10 = sz * a00 + cz * a10, b11 = sz * a01 + cz * a11, b12 = sz * a02 + cz * a12;
+  o[0] = b00; o[3] = b01; o[6] = b02;
+  o[1] = cp * b10 - sp * a20; o[4] = cp * b11 - sp * a21; o[7] = cp * b12 - sp * a22;
+  o[2] = sp * b10 + cp * a20; o[5] = sp * b11 + cp * a21; o[8] = sp * b12 + cp * a22;
+}
+
+// One cell per mode (5 x 3 grid), each with a plausible parameterisation of its aux fields.
+const modes: FormationDef = {
+  view: { w: 12, h: 7, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0 },
+  build(n, ctx) {
+    const r = mulberry(ctx.seed);
+    const w = new Writer(n);
+    const per = Math.floor(n / 13);
+    const jit = () => (r() * 2 - 1) * 0.45;
+    for (let m = 0; m < 13; m++) {
+      const cx = ((m % 5) - 2) * 2.3;
+      const cy = (1 - Math.floor(m / 5)) * 2.2;
+      const count = m === 12 ? n - per * 12 : per;
+      for (let k = 0; k < count; k++) {
+        const u = r();
+        const hue = r();
+        const b = 0.4 + r() * 0.5;
+        const px = cx + jit() * 2;
+        const py = cy + jit() * 2;
+        switch (m) {
+          case MODE.STATIC: {
+            const g = [gauss(r), gauss(r), gauss(r)].map((v) => v * 0.35) as [number, number, number];
+            w.put(cx + g[0], cy + g[1], g[2], hue, b, m);
+            break;
+          }
+          case MODE.FLOW:
+            w.put(cx - 0.9, cy + jit(), 0, hue, b, m, u, cx + 0.9, cy + jit(), 0);
+            break;
+          case MODE.DRAW:
+            w.put(cx - 0.9, cy - 0.5, 0, hue, b, m, u, cx + 0.9, cy + 0.5, 0);
+            break;
+          case MODE.TILE:
+            w.put(px, py, 0, hue, b, m, u, cx, cy, 0);
+            break;
+          case MODE.CURVE:
+            w.put(cx - 0.9, cy - 0.5, 0, hue, b, m, u, cx + 0.9, cy + 0.5, 0);
+            break;
+          case MODE.ORBIT: {
+            const a = r() * 6.2832;
+            w.put(cx + Math.cos(a) * 0.8, cy, Math.sin(a) * 0.8, hue, b, m, u, cx, cy, 0);
+            break;
+          }
+          case MODE.SHIMMER:
+            w.put(px, py, 0, hue, b, m, u);
+            break;
+          case MODE.TRAVEL:
+            w.put(cx - 0.9, cy + jit(), 0, (k % 3) / 3 + 0.05, b, m, u, cx + 0.9, cy + jit(), 0);
+            break;
+          case MODE.SEQUENCE:
+            w.put(cx - 0.95 + 1.9 * u, cy + 0.4 * Math.sin(u * 6.28), 0, hue, 0.5, m, u);
+            break;
+          case MODE.FALL:
+            w.put(px, cy + 0.9, 0, hue, b, m, u, 0, 1.8, 0);
+            break;
+          case MODE.PULSE: {
+            const bar = Math.floor(r() * 12);
+            const bx = cx - 0.9 + bar * 0.16;
+            w.put(bx, cy - 0.9 + r() * 1.8, 0, hue, b, m, (bar * 2 + 0.5) / 24, bx, cy - 0.9, 0);
+            break;
+          }
+          case MODE.FOUNTAIN:
+            w.put(cx, cy - 0.9, 0, hue, b, m, u, gauss(r) * 0.3, 3.2 + r() * 0.8, gauss(r) * 0.3);
+            break;
+          default:
+            w.put(cx - 0.8, cy - 0.5, 0, hue, b, m, u, 1.4 * r(), 1.2 * gauss(r), 0.5 * gauss(r));
+        }
+      }
+    }
+    return w.finish();
+  },
+};
+
+const DEFS: Record<string, FormationDef> = { placeholder, modes };
+
+export async function start(): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const root = document.documentElement;
+  const canvas = document.querySelector<HTMLCanvasElement>("#particles")!;
+  const media = matchMedia("(prefers-color-scheme: light)");
+  const forced = q.get("theme");
+  const pick = (): Theme => (forced === "light" || forced === "dark" ? forced : media.matches ? "light" : "dark");
+  let theme = pick();
+  canvas.dataset.theme = theme;
+  root.dataset.theme = theme;
+
+  const renderer = probeRenderer();
+  if (renderer === null) {
+    root.dataset.gl = "off";
+    return;
+  }
+  const software = isSoftwareRenderer(renderer);
+  const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+  const quality = startQuality({
+    software,
+    saveData: !!conn?.saveData,
+    cores: navigator.hardwareConcurrency || 4,
+    small: Math.min(innerWidth, innerHeight) < 700,
+    coarse: matchMedia("(pointer: coarse)").matches,
+  });
+  const size = q.get("size") === "192" ? 192 : q.get("size") === "320" ? 320 : quality.size;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let engine: Engine;
+  try {
+    engine = new Engine(canvas, { size, simulate: !reduced, theme, preserve: true });
+  } catch {
+    root.dataset.gl = "off";
+    return;
+  }
+  root.dataset.gl = "on";
+  media.addEventListener("change", () => {
+    if (forced) return;
+    theme = pick();
+    canvas.dataset.theme = theme;
+    engine.setTheme(theme);
+  });
+  const level = quality.level;
+  const L = LEVELS[level]!;
+  engine.setFraction(L.frac);
+  canvas.dataset.sim = engine.simulated ? "gpu" : "static";
+  canvas.dataset.level = String(level);
+  canvas.dataset.renderer = software ? "software" : "hardware";
+
+  const id = q.get("f") ?? "placeholder";
+  const def = DEFS[id] ?? placeholder;
+  const focus = Number(q.get("focus")) || undefined;
+  canvas.dataset.formation = DEFS[id] ? id : "placeholder";
+  if (focus) canvas.dataset.focus = String(focus);
+  const cam = def.cameras?.[q.get("camera") ?? ""];
+  if (cam) canvas.dataset.camera = q.get("camera")!;
+  const form: Formation = def.build(size * size, focus ? { seed: 1, focus } : { seed: 1 });
+  engine.setFormation(0, form);
+  const dispersion = Math.max(0, DISPERSIONS.indexOf((q.get("dispersion") ?? "flow") as (typeof DISPERSIONS)[number])) as 0 | 1 | 2 | 3;
+
+  const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
+  let scale = 1;
+  const layout = () => {
+    engine.resize(innerWidth, innerHeight, dpr);
+    const fitW = (0.85 * engine.viewH * engine.aspect) / def.view.w;
+    const fitH = (0.85 * engine.viewH) / def.view.h;
+    scale = Math.min(fitW, fitH) * (cam?.zoom ?? 1);
+  };
+  layout();
+  addEventListener("resize", layout);
+
+  const pairs = { dark: PAIRS.dark.map(rgb), light: PAIRS.light.map(rgb) } as Record<Theme, [Float32Array, Float32Array]>;
+  const side = (): Side => ({
+    index: 0,
+    rot: new Float32Array(9),
+    delta: IDENTITY3,
+    off: new Float32Array(cam?.pan ?? [0, 0, 0]),
+    scale: 1,
+    draw: 1,
+    c0: new Float32Array(3),
+    c1: new Float32Array(3),
+  });
+  const a = side();
+  const b = side();
+  const prev = new Float32Array(9);
+  const delta = new Float32Array(9);
+  const frame: FrameInput = {
+    a,
+    b,
+    morph: 0,
+    time: 0,
+    dt: 0,
+    intro: 0,
+    mouse: new Float32Array([99, 99, 0]),
+    mouseVel: new Float32Array(3),
+    mouseOn: 0,
+    yaw: cam?.yaw ?? 0,
+    pitch: cam?.pitch ?? 0,
+    hot: new Float32Array([1, 0.93, 0.88]),
+    beat: 0,
+    dispersion,
+    alt: def.alt?.(theme) ?? ALT,
+    pulse: 0,
+  };
+  const fixed = q.get("clock") === "fixed";
+  const still = q.get("still") === "1";
+  let t = 0;
+  let n = 0;
+  let last = performance.now();
+
+  const advance = (dt: number) => {
+    t += dt;
+    const v = def.view;
+    writeMat3(a.rot, reduced ? 0 : t * v.spin, v.tilt, v.pitch, 0);
+    b.rot.set(a.rot);
+    for (let col = 0; col < 3; col++)
+      for (let row = 0; row < 3; row++)
+        delta[col * 3 + row] =
+          a.rot[row]! * prev[col]! + a.rot[3 + row]! * prev[3 + col]! + a.rot[6 + row]! * prev[6 + col]!;
+    const fresh = n === 0;
+    a.delta = fresh ? IDENTITY3 : delta;
+    b.delta = a.delta;
+    prev.set(a.rot);
+    for (const s of [a, b]) {
+      s.scale = scale;
+      [s.c0, s.c1] = pairs[theme];
+    }
+    frame.time = t;
+    frame.dt = dt;
+    frame.intro = still || reduced ? 1 : Math.min(1, t / 2.6);
+    frame.beat = (t % 6) / 6;
+    frame.pulse = def.pulse?.(t) ?? 0.5 + 0.5 * Math.sin(t * 12.566);
+    engine.frame(frame);
+    canvas.dispatchEvent(new Event("frame"));
+    canvas.dataset.frames = String(++n);
+  };
+  const tick = (now: number) => {
+    advance(reduced ? 0 : fixed ? FIXED_DT : Math.min((now - last) / 1000, 1 / 20));
+    last = now;
+    if (still && n >= STILL_FRAMES) canvas.dataset.settled = "1";
+    else if (!reduced) requestAnimationFrame(tick);
+  };
+  // Lets e2e step the sim deterministically and switch dispersion without waiting on frame rate.
+  (window as unknown as { __dev: unknown }).__dev = {
+    engine,
+    run(frames: number, dt: number, d?: 0 | 1 | 2 | 3) {
+      if (d !== undefined) frame.dispersion = d;
+      for (let k = 0; k < frames; k++) advance(dt);
+    },
+  };
+  requestAnimationFrame(tick);
+}

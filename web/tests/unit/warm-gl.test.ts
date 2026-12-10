@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { warmGl } from "../../src/scenes/signal-gl";
+import { warmGl } from "../../src/particles/warm-gl";
 
 class SilentWorker {
   static last: SilentWorker | undefined;

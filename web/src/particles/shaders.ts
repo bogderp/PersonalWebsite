@@ -1,0 +1,356 @@
+import { fall } from "./modes/fall";
+import { fountain } from "./modes/fountain";
+import { pulse } from "./modes/pulse";
+import { sequence } from "./modes/sequence";
+import { spray } from "./modes/spray";
+import { travel } from "./modes/travel";
+
+// Shared target maths: both the GPGPU sim and the static (reduced-motion) renderer call target().
+// Mode modules write gTint (rgb premultiplied by its weight in .a) when a point wears a tone off the pair.
+const common = /* glsl */ `
+uniform highp sampler2D uTA, uXA, uTB, uXB;
+uniform mat3 uRotA, uRotB;
+uniform vec3 uOffA, uOffB;
+uniform float uScaleA, uScaleB, uDrawA, uDrawB;
+uniform float uMorph, uTime, uIntro, uBeat, uPulse;
+uniform vec3 uAlt[3];
+vec4 gTint;
+
+float hash1(float n) { return fract(sin(n) * 43758.5453123); }
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+
+${travel}
+${sequence}
+${fall}
+${pulse}
+${fountain}
+${spray}
+
+vec3 bezier(vec3 a, vec3 b, float s) {
+  vec3 d = b - a;
+  vec3 side = normalize(cross(d, vec3(0.0, 0.0, 1.0)) + vec3(0.0, 0.0, 0.0001));
+  vec3 c = (a + b) * 0.5 + side * length(d) * 0.18 + vec3(0.0, 0.0, length(d) * 0.12);
+  float t = 1.0 - s;
+  return t * t * a + 2.0 * t * s * c + s * s * b;
+}
+
+mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+
+// Returns world position; writes hue and brightness.
+vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright) {
+  float mode = floor(x.w + 0.0001);
+  float u = fract(x.w);
+  hue = fract(t.w);
+  bright = floor(t.w) / 15.0;
+  vec3 p = t.xyz;
+  gTint = vec4(0.0);
+  if (mode == 1.0) {
+    float sp = 0.16 + 0.12 * hash1(id * 1.7);
+    float s = fract(u + uTime * sp);
+    p = bezier(t.xyz, x.xyz, s);
+    // comet head brightens, tail fades
+    bright *= 0.3 + 1.1 * hash1(id * 5.3) * smoothstep(0.0, 0.08, s) * smoothstep(1.0, 0.92, s);
+    p += (vec3(hash1(id), hash1(id + 3.1), hash1(id + 7.3)) - 0.5) * 0.06;
+  } else if (mode == 4.0) {
+    p = bezier(t.xyz, x.xyz, u) + (vec3(hash1(id), hash1(id + 3.1), hash1(id + 7.3)) - 0.5) * 0.02;
+  } else if (mode == 2.0) {
+    float delay = hash3(x.xyz + t.xyz);
+    float d = clamp(draw * 1.9 - delay * 0.9, 0.0, 1.0);
+    float uu = min(u, d);
+    p = mix(t.xyz, x.xyz, uu);
+    float pulse = smoothstep(0.06, 0.0, abs(fract(u - uTime * 0.35 + delay) - 0.5) - 0.0);
+    bright = bright * (u < d ? 1.0 : 0.0) + pulse * 0.9 * step(u, d);
+    // a bright tip while the link is still drawing
+    bright += smoothstep(0.04, 0.0, abs(u - d)) * (1.0 - step(1.0, d)) * 1.2;
+  } else if (mode == 3.0) {
+    vec3 c = x.xyz;
+    float ph = hash3(c);
+    float f = clamp((fract(uTime / 12.0 + ph) - 0.9) / 0.1, 0.0, 1.0);
+    float ang = 6.2831853 * f * f * (3.0 - 2.0 * f);
+    vec3 l = rotY(ang) * (p - c);
+    p = c + l;
+    p.z += 0.12 * sin(uTime * 1.1 + ph * 6.2831);
+    bright *= 1.0 + 0.8 * sin(3.14159 * f);
+  } else if (mode == 5.0) {
+    vec3 c = x.xyz;
+    float sp = 0.5 + 0.5 * hash3(c);
+    p = c + rotY(uTime * sp) * (p - c);
+  } else if (mode == 6.0) {
+    p.x += 0.04 * sin(uTime * 1.6 + p.y * 16.0 + p.z * 9.0) + 0.015 * sin(uTime * 3.1 + p.y * 41.0);
+    bright *= 0.7 + 0.3 * sin(uTime * 2.3 + p.y * 30.0 + p.x * 3.0 + p.z * 11.0);
+  } else if (mode == 7.0) {
+    p = modeTravel(t, x, id, u, hue, bright);
+  } else if (mode == 8.0) {
+    p = modeSequence(t, x, id, u, hue, bright);
+  } else if (mode == 9.0) {
+    p = modeFall(t, x, id, u, hue, bright);
+  } else if (mode == 10.0) {
+    p = modePulse(t, x, id, u, hue, bright);
+  } else if (mode == 11.0) {
+    p = modeFountain(t, x, id, u, hue, bright);
+  } else if (mode == 12.0) {
+    p = modeSpray(t, x, id, u, hue, bright);
+  }
+  return p;
+}
+
+vec3 noiseHome(float id) {
+  float a = hash1(id * 3.3) * 6.2831853;
+  float z = hash1(id * 5.1) * 2.0 - 1.0;
+  float r = pow(hash1(id * 9.7), 0.33) * 11.0;
+  return vec3(cos(a) * sqrt(1.0 - z * z) * r * 1.5, z * r * 0.7, sin(a) * sqrt(1.0 - z * z) * r * 0.5 - 2.0);
+}
+
+// Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
+vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
+  float bA, bB;
+  vec3 a = uRotA * shape(texelFetch(uTA, c, 0), texelFetch(uXA, c, 0), uDrawA, id, hA, bA) * uScaleA + uOffA;
+  vec4 tA = gTint;
+  vec3 b = uRotB * shape(texelFetch(uTB, c, 0), texelFetch(uXB, c, 0), uDrawB, id, hB, bB) * uScaleB + uOffB;
+  vec4 tB = gTint;
+  float h = hash1(id * 0.731 + 0.17);
+  float m = smoothstep(h * 0.4, h * 0.4 + 0.6, uMorph);
+  vec3 p = mix(a, b, m);
+  bright = mix(bA, bB, m);
+  tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
+  float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
+  p = mix(noiseHome(id), p, it);
+  bright *= mix(0.4, 1.0, it);
+  return vec4(p, m);
+}
+`;
+
+export const quadVert = /* glsl */ `#version 300 es
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+export const simFrag = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uPos, uVel;
+uniform int uSize;
+uniform float uDt, uTurb;
+uniform int uDispersion;
+uniform mat3 uDeltaA, uDeltaB;
+uniform vec3 uMouse, uMouseVel;
+uniform float uMouseOn, uRadius;
+layout(location = 0) out vec4 oPos;
+layout(location = 1) out vec4 oVel;
+${common}
+
+// Ashima 3D simplex noise
+vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
+vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
+float snoise(vec3 v) {
+  const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + 2.0 * C.xxx;
+  vec3 x3 = x0 - 1.0 + 3.0 * C.xxx;
+  i = mod(i, 289.0);
+  vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 1.0 / 7.0;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+}
+vec3 snoise3(vec3 p) {
+  return vec3(snoise(p), snoise(p + vec3(31.4, -12.7, 7.1)), snoise(p + vec3(-9.2, 47.3, 19.9)));
+}
+vec3 curl(vec3 p) {
+  const float e = 0.1;
+  vec3 dx = vec3(e, 0.0, 0.0), dy = vec3(0.0, e, 0.0), dz = vec3(0.0, 0.0, e);
+  vec3 px0 = snoise3(p - dx), px1 = snoise3(p + dx);
+  vec3 py0 = snoise3(p - dy), py1 = snoise3(p + dy);
+  vec3 pz0 = snoise3(p - dz), pz1 = snoise3(p + dz);
+  float x = py1.z - py0.z - pz1.y + pz0.y;
+  float y = pz1.x - pz0.x - px1.z + px0.z;
+  float z = px1.y - px0.y - py1.x + py0.x;
+  return vec3(x, y, z) / (2.0 * e);
+}
+
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  float id = float(c.y * uSize + c.x);
+  vec4 P = texelFetch(uPos, c, 0);
+  vec4 V = texelFetch(uVel, c, 0);
+  float hA, hB, bright;
+  vec4 tint;
+  vec4 T = target(c, id, hA, hB, bright, tint);
+  float h = hash1(id * 1.37);
+  vec3 ctr = mix(uOffA, uOffB, T.w);
+
+  // Carry particles rigidly with this frame's rotation so drags and spins don't lag behind the springs.
+  vec3 pa = uOffA + uDeltaA * (P.xyz - uOffA);
+  vec3 pb = uOffB + uDeltaB * (P.xyz - uOffB);
+  P.xyz = mix(pa, pb, T.w);
+  V.xyz = mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w);
+
+  // Dispersion 3 swirls each target about the formation's y axis; the others act as forces below.
+  if (uDispersion == 3) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
+
+  float k = 26.0 * (0.6 + 0.8 * h);
+  if (uDispersion == 2) k *= 0.1;
+  vec3 acc = (T.xyz - P.xyz) * k - V.xyz * (2.0 * sqrt(k) * 0.62);
+
+  // transit turbulence peaks mid-morph so shapes dissolve through a current
+  float transit = sin(3.14159 * T.w);
+  float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
+  acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
+
+  if (uDispersion == 1) {
+    vec3 rd = P.xyz - ctr;
+    float rr0 = length(rd);
+    float fall = 1.0 / (1.0 + 0.04 * rr0 * rr0);
+    acc += rd / (rr0 + 1e-3) * sin(rr0 * 2.2 - uTime * 3.0) * 8.0 * fall;
+  } else if (uDispersion == 2) {
+    acc += curl(P.xyz * 0.18 + vec3(uTime * 0.11, 0.0, 0.0)) * 7.0;
+  }
+
+  // cursor: a soft ripple and glow, not a tear; rotation is the main interaction
+  vec3 d = P.xyz - uMouse;
+  float r2 = dot(d.xy, d.xy);
+  float R = uRadius;
+  float f = exp(-r2 / (R * R)) * uMouseOn;
+  float rr = sqrt(r2);
+  vec2 dir = d.xy / (rr + 1e-4);
+  float wave = sin(rr * 7.0 - uTime * 5.0);
+  acc.xy += dir * f * (5.0 + 4.0 * wave);
+  acc.z += f * 9.0 * wave;
+  acc.xyz += uMouseVel * f * 0.8;
+
+  vec3 vel = V.xyz + acc * uDt;
+  vec3 pos = P.xyz + vel * uDt;
+  // pack both chapter hues and morph progress; requires RGBA32F state
+  oPos = vec4(pos, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
+  oVel = vec4(vel, floor(T.w * 63.0 + 0.5) * 8.0 + min(bright + f * 0.6, 7.9));
+}`;
+
+// Colour: each chapter is a two-colour pair; blended per particle by its morph progress.
+const colour = /* glsl */ `
+uniform vec3 uA0, uA1, uB0, uB1, uHot;
+uniform float uLight;
+vec3 pairMix(vec3 a, vec3 b, float t) { vec3 x = mix(sqrt(a), sqrt(b), t); return x * x; }
+`;
+
+// Dark ground adds light (vCol carries the gain); light ground inks with the pair colour and vA as opacity.
+const renderTail = /* glsl */ `
+  vec4 clip = uProj * uView * vec4(pos, 1.0);
+  gl_Position = clip;
+  float h = hash1(id * 2.11);
+  float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / clip.w);
+  gl_PointSize = clamp(sz, 1.0, 64.0);
+  float sp = smoothstep(0.5, 9.0, speed);
+  vec3 base = mix(pairMix(uA0, uA1, hA), pairMix(uB0, uB1, hB), m);
+  // depth tint: the far side of 3D shapes cools toward the chapter's second colour
+  float far = clamp((clip.w - uCamZ) / 6.0, 0.0, 1.0);
+  base = mix(base, mix(uA1, uB1, m) * 0.8, far * 0.45);
+  base = base * (1.0 - tint.a) + tint.rgb;
+  float depth = clamp(1.0 - (clip.w - uCamZ) / 14.0, 0.25, 1.0);
+  if (uLight > 0.5) {
+    vCol = base;
+    vA = clamp((0.2 + 0.9 * bright) * depth * min(1.0, uGain * 1.5) + sp * 0.25, 0.0, 0.95);
+  } else {
+    vec3 col = base * (0.18 + 0.95 * bright);
+    // velocity tint: fast particles flare toward the shared hot accent
+    col = mix(col, uHot, sp * 0.6) * (1.0 + sp * 1.1);
+    vCol = col * depth * uGain;
+    vA = 1.0;
+  }
+`;
+
+export const renderVert = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uPos, uVel;
+uniform int uSize;
+uniform mat4 uProj, uView;
+uniform float uPoint, uCamZ, uGain;
+out vec3 vCol;
+out float vA;
+${common}
+${colour}
+void main() {
+  int i = gl_VertexID;
+  ivec2 c = ivec2(i % uSize, i / uSize);
+  float id = float(i);
+  vec4 P = texelFetch(uPos, c, 0);
+  vec4 V = texelFetch(uVel, c, 0);
+  vec3 pos = P.xyz;
+  float hA = floor(P.w / 1024.0) / 1023.0;
+  float hB = mod(P.w, 1024.0) / 1023.0;
+  float m = floor(V.w / 8.0) / 63.0;
+  float bright = mod(V.w, 8.0);
+  float speed = length(V.xyz);
+  // Tones come from the targets, not the state texels, which have no room for them.
+  float tA, tB, tBright;
+  vec4 tint;
+  target(c, id, tA, tB, tBright, tint);
+  ${renderTail}
+}`;
+
+// Reduced motion / no float render targets: positions computed straight from targets.
+export const staticVert = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+uniform int uSize;
+uniform mat4 uProj, uView;
+uniform float uPoint, uCamZ, uGain;
+out vec3 vCol;
+out float vA;
+${common}
+${colour}
+void main() {
+  int i = gl_VertexID;
+  ivec2 c = ivec2(i % uSize, i / uSize);
+  float id = float(i);
+  float hA, hB, bright;
+  vec4 tint;
+  vec4 T = target(c, id, hA, hB, bright, tint);
+  vec3 pos = T.xyz;
+  float m = T.w;
+  float speed = 0.0;
+  ${renderTail}
+}`;
+
+export const pointFrag = /* glsl */ `#version 300 es
+precision highp float;
+uniform float uLight;
+in vec3 vCol;
+in float vA;
+out vec4 o;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  float d = dot(q, q);
+  if (d > 1.0) discard;
+  float a = exp(-d * 3.2) - 0.04;
+  o = uLight > 0.5 ? vec4(vCol, a * vA) : vec4(vCol * a, 1.0);
+}`;

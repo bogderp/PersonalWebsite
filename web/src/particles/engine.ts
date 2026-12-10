@@ -1,0 +1,396 @@
+import { rendererString } from "./gl";
+import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
+import type { Formation, Theme } from "./types";
+
+export interface Side {
+  index: number;
+  rot: Float32Array; // mat3, column-major
+  delta: Float32Array; // rotation since last frame (rot * prevRot^T)
+  off: Float32Array;
+  scale: number;
+  draw: number;
+  c0: Float32Array;
+  c1: Float32Array;
+}
+
+export interface FrameInput {
+  a: Side;
+  b: Side;
+  morph: number;
+  time: number;
+  dt: number;
+  intro: number;
+  mouse: Float32Array;
+  mouseVel: Float32Array;
+  mouseOn: number;
+  yaw: number;
+  pitch: number;
+  hot: Float32Array;
+  /** Overrides the theme's ground, e.g. for a tint. */
+  clear?: Float32Array;
+  beat: number; // 0..1 within the current beat
+  dispersion: 0 | 1 | 2 | 3;
+  alt: Float32Array; // 3 x rgb
+  pulse: number; // 0..1
+}
+
+type GL = WebGL2RenderingContext;
+
+// Sub-stepping keeps the springs stable; the 1/110 s cap holds only while dt <= 3/110,
+// past that the three steps get coarser up to the 1/20 s clamp.
+const MAX_STEP = 1 / 110;
+const MAX_SUBSTEPS = 3;
+const MAX_DT = 1 / 20;
+const IDENTITY = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const GROUND: Record<Theme, [number, number, number]> = {
+  dark: [8 / 255, 8 / 255, 12 / 255],
+  light: [245 / 255, 243 / 255, 238 / 255],
+};
+
+export function substeps(dt: number): { steps: number; h: number } {
+  const d = Math.min(dt, MAX_DT);
+  if (!(d > 0)) return { steps: 0, h: 0 };
+  const steps = Math.min(MAX_SUBSTEPS, Math.ceil(d / MAX_STEP));
+  return { steps, h: d / steps };
+}
+
+function compile(gl: GL, vs: string, fs: string): WebGLProgram {
+  const mk = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
+    return s;
+  };
+  const p = gl.createProgram()!;
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "link");
+  return p;
+}
+
+export class Engine {
+  readonly simulated: boolean;
+  readonly renderer: string;
+  readonly size: number;
+  readonly viewH = 10;
+  readonly fov = (35 * Math.PI) / 180;
+  readonly camZ: number;
+  private gl: GL;
+  private rows: number;
+  private theme: Theme;
+  private dead: "lost" | "destroyed" | null = null;
+  private targets: { pos: WebGLTexture; aux: WebGLTexture }[] = [];
+  private state: { pos: WebGLTexture; vel: WebGLTexture; fb: WebGLFramebuffer }[] = [];
+  private cur = 0;
+  private simProg?: WebGLProgram;
+  private drawProg: WebGLProgram;
+  private vao: WebGLVertexArrayObject;
+  private loc = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private cssW = 1;
+  private cssH = 1;
+  private dpr = 1;
+  private proj = new Float32Array(16);
+  private viewM = new Float32Array(16);
+  private drawBufs: number[];
+  private onLost = (e: Event) => {
+    e.preventDefault();
+    this.destroy("lost");
+  };
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    o: { size: 320 | 192; simulate: boolean; theme: Theme; preserve?: boolean },
+  ) {
+    const gl = canvas.getContext("webgl2", {
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: !!o.preserve,
+    });
+    if (!gl) throw new Error("WebGL2 unavailable");
+    this.gl = gl;
+    this.size = o.size;
+    this.rows = o.size;
+    this.theme = o.theme;
+    this.renderer = rendererString(gl);
+    this.camZ = this.viewH / 2 / Math.tan(this.fov / 2);
+    this.drawBufs = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
+    canvas.addEventListener("webglcontextlost", this.onLost);
+    // Sim state packs hues/morph into .w, which needs full float precision.
+    let sim = o.simulate && !!gl.getExtension("EXT_color_buffer_float");
+    this.vao = gl.createVertexArray()!;
+    if (sim) {
+      this.simProg = compile(gl, quadVert, simFrag);
+      const n = o.size * o.size;
+      const init = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        init[i * 4] = (Math.random() - 0.5) * 30;
+        init[i * 4 + 1] = (Math.random() - 0.5) * 18;
+        init[i * 4 + 2] = (Math.random() - 0.5) * 10 - 2;
+      }
+      for (let k = 0; k < 2; k++) {
+        const pos = this.tex(init);
+        const vel = this.tex(null);
+        const fb = gl.createFramebuffer()!;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pos, 0);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, vel, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) sim = false;
+        this.state.push({ pos, vel, fb });
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    this.simulated = sim;
+    this.drawProg = compile(gl, sim ? renderVert : staticVert, pointFrag);
+  }
+
+  get count() {
+    return this.rows * this.size;
+  }
+
+  get pixelRatio() {
+    return this.dpr;
+  }
+
+  get aspect() {
+    return this.cssW / this.cssH;
+  }
+
+  /** World units per CSS pixel on the z=0 plane. */
+  get worldPerPx() {
+    return this.viewH / this.cssH;
+  }
+
+  /** Adaptive quality: simulate and draw only the first `frac` of rows (formations are shuffled, so it's a uniform subset). */
+  setFraction(frac: number) {
+    this.live();
+    this.rows = Math.max(16, Math.round(this.size * frac));
+  }
+
+  setTheme(t: Theme) {
+    this.live();
+    this.theme = t;
+  }
+
+  setFormation(slot: number, f: Formation) {
+    this.live();
+    const gl = this.gl;
+    const old = this.targets[slot];
+    if (old) {
+      gl.deleteTexture(old.pos);
+      gl.deleteTexture(old.aux);
+    }
+    this.targets[slot] = { pos: this.tex(f.pos), aux: this.tex(f.aux) };
+  }
+
+  resize(w: number, h: number, dpr: number) {
+    this.live();
+    this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.cssW = w;
+    this.cssH = h;
+    const f = 1 / Math.tan(this.fov / 2);
+    const near = 0.1,
+      far = 100,
+      nf = 1 / (near - far);
+    this.proj.fill(0);
+    this.proj[0] = f / this.aspect;
+    this.proj[5] = f;
+    this.proj[10] = (far + near) * nf;
+    this.proj[11] = -1;
+    this.proj[14] = 2 * far * near * nf;
+  }
+
+  /** Sim positions (RGBA per point) for tests and the dev page; empty without the GPU sim. */
+  readState(): Float32Array {
+    this.live();
+    if (!this.simulated) return new Float32Array(0);
+    const gl = this.gl;
+    const out = new Float32Array(this.size * this.size * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.state[this.cur]!.fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, this.size, this.size, gl.RGBA, gl.FLOAT, out);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return out;
+  }
+
+  frame(f: FrameInput) {
+    this.live();
+    const gl = this.gl;
+    const ta = this.targets[f.a.index];
+    const tb = this.targets[f.b.index];
+    const light = this.theme === "light";
+    const ground = f.clear ?? GROUND[this.theme];
+    gl.bindVertexArray(this.vao);
+    if (ta && tb && this.simulated && this.simProg && f.dt > 0) this.simulate(f);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.clearColor(ground[0]!, ground[1]!, ground[2]!, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!ta || !tb) return;
+    const p = this.drawProg;
+    gl.useProgram(p);
+    if (this.simulated) {
+      const s = this.state[this.cur]!;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, s.pos);
+      gl.uniform1i(this.u(p, "uPos"), 0);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, s.vel);
+      gl.uniform1i(this.u(p, "uVel"), 1);
+      this.bindTargets(p, f, 2);
+    } else {
+      this.bindTargets(p, f, 0);
+    }
+    gl.uniform3fv(this.u(p, "uA0"), f.a.c0);
+    gl.uniform3fv(this.u(p, "uA1"), f.a.c1);
+    gl.uniform3fv(this.u(p, "uB0"), f.b.c0);
+    gl.uniform3fv(this.u(p, "uB1"), f.b.c1);
+    gl.uniform3fv(this.u(p, "uHot"), f.hot);
+    gl.uniform1f(this.u(p, "uLight"), light ? 1 : 0);
+    gl.uniform1i(this.u(p, "uSize"), this.size);
+    gl.uniformMatrix4fv(this.u(p, "uProj"), false, this.proj);
+    this.writeView(f.yaw, f.pitch);
+    gl.uniformMatrix4fv(this.u(p, "uView"), false, this.viewM);
+    const density = this.count / (this.cssW * this.cssH);
+    gl.uniform1f(this.u(p, "uPoint"), 2.3 * this.dpr * (this.cssW < 700 ? 0.85 : 1));
+    gl.uniform1f(this.u(p, "uCamZ"), this.camZ);
+    gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)));
+    gl.enable(gl.BLEND);
+    if (light) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArrays(gl.POINTS, 0, this.count);
+  }
+
+  destroy(why: "lost" | "destroyed" = "destroyed") {
+    if (this.dead) return;
+    this.dead = why;
+    const gl = this.gl;
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    for (const t of this.targets) {
+      if (!t) continue;
+      gl.deleteTexture(t.pos);
+      gl.deleteTexture(t.aux);
+    }
+    for (const s of this.state) {
+      gl.deleteTexture(s.pos);
+      gl.deleteTexture(s.vel);
+      gl.deleteFramebuffer(s.fb);
+    }
+    if (this.simProg) gl.deleteProgram(this.simProg);
+    gl.deleteProgram(this.drawProg);
+    gl.deleteVertexArray(this.vao);
+    if (why === "destroyed") gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+
+  private live() {
+    if (this.dead) throw new Error(`Engine is ${this.dead === "lost" ? "WebGL context lost" : "destroyed"}`);
+  }
+
+  private tex(data: Float32Array | null): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.size, this.size, 0, gl.RGBA, gl.FLOAT, data);
+    return t;
+  }
+
+  private u(p: WebGLProgram, name: string) {
+    let m = this.loc.get(p);
+    if (!m) this.loc.set(p, (m = new Map()));
+    let l = m.get(name);
+    if (l === undefined) m.set(name, (l = this.gl.getUniformLocation(p, name)));
+    return l;
+  }
+
+  private bindSide(p: WebGLProgram, side: Side, unit: number, isA: boolean) {
+    const gl = this.gl;
+    const t = this.targets[side.index]!;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t.pos);
+    gl.uniform1i(this.u(p, isA ? "uTA" : "uTB"), unit);
+    gl.activeTexture(gl.TEXTURE0 + unit + 1);
+    gl.bindTexture(gl.TEXTURE_2D, t.aux);
+    gl.uniform1i(this.u(p, isA ? "uXA" : "uXB"), unit + 1);
+    gl.uniformMatrix3fv(this.u(p, isA ? "uRotA" : "uRotB"), false, side.rot);
+    gl.uniform3fv(this.u(p, isA ? "uOffA" : "uOffB"), side.off);
+    gl.uniform1f(this.u(p, isA ? "uScaleA" : "uScaleB"), side.scale);
+    gl.uniform1f(this.u(p, isA ? "uDrawA" : "uDrawB"), side.draw);
+  }
+
+  private bindTargets(p: WebGLProgram, f: FrameInput, unit0: number) {
+    const gl = this.gl;
+    this.bindSide(p, f.a, unit0, true);
+    this.bindSide(p, f.b, unit0 + 2, false);
+    gl.uniform1f(this.u(p, "uMorph"), f.morph);
+    gl.uniform1f(this.u(p, "uTime"), f.time);
+    gl.uniform1f(this.u(p, "uIntro"), f.intro);
+    gl.uniform1f(this.u(p, "uBeat"), f.beat);
+    gl.uniform1f(this.u(p, "uPulse"), f.pulse);
+    gl.uniform3fv(this.u(p, "uAlt"), f.alt);
+  }
+
+  private simulate(f: FrameInput) {
+    const gl = this.gl;
+    const p = this.simProg!;
+    gl.useProgram(p);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, this.size, this.rows);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.state[0]!.fb);
+    gl.drawBuffers(this.drawBufs);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.state[1]!.fb);
+    gl.drawBuffers(this.drawBufs);
+    gl.uniform1i(this.u(p, "uPos"), 0);
+    gl.uniform1i(this.u(p, "uVel"), 1);
+    this.bindTargets(p, f, 2);
+    gl.uniform1i(this.u(p, "uSize"), this.size);
+    gl.uniform1f(this.u(p, "uTurb"), 0.35);
+    gl.uniform1i(this.u(p, "uDispersion"), f.dispersion);
+    gl.uniform3fv(this.u(p, "uMouse"), f.mouse);
+    gl.uniform3fv(this.u(p, "uMouseVel"), f.mouseVel);
+    gl.uniform1f(this.u(p, "uMouseOn"), f.mouseOn);
+    gl.uniform1f(this.u(p, "uRadius"), Math.max(0.75, Math.min(1.25, this.viewH * this.aspect * 0.06)));
+    const { steps, h } = substeps(f.dt);
+    for (let s = 0; s < steps; s++) this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
+  }
+
+  private simStep(f: FrameInput, h: number, time: number, first: boolean) {
+    const gl = this.gl;
+    const p = this.simProg!;
+    const src = this.state[this.cur]!;
+    const dst = this.state[1 - this.cur]!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, src.pos);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, src.vel);
+    gl.uniform1f(this.u(p, "uDt"), h);
+    gl.uniform1f(this.u(p, "uTime"), time);
+    // rigid carry only once per frame
+    gl.uniformMatrix3fv(this.u(p, "uDeltaA"), false, first ? f.a.delta : IDENTITY);
+    gl.uniformMatrix3fv(this.u(p, "uDeltaB"), false, first ? f.b.delta : IDENTITY);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.cur = 1 - this.cur;
+  }
+
+  private writeView(yaw: number, pitch: number) {
+    // Rx(pitch) * Ry(yaw), then translate by -camZ; column-major
+    const cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      cx = Math.cos(pitch),
+      sx = Math.sin(pitch);
+    const v = this.viewM;
+    v[0] = cy; v[1] = sx * sy; v[2] = -cx * sy; v[3] = 0;
+    v[4] = 0; v[5] = cx; v[6] = sx; v[7] = 0;
+    v[8] = sy; v[9] = -sx * cy; v[10] = cx * cy; v[11] = 0;
+    v[12] = 0; v[13] = 0; v[14] = -this.camZ; v[15] = 1;
+  }
+}

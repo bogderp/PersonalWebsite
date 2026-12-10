@@ -16,7 +16,7 @@ export default defineConfig({
   webServer: {
     // $PPID is the Playwright runner under sh -c; the wrapper stops the preview when it dies.
     command: `npm run build && node scripts/e2e-server.mjs --watch-pid $PPID -- node_modules/.bin/astro preview --ignore-lock --host 127.0.0.1 --port ${port}`,
-    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1" } as Record<string, string>,
+    env: { ...process.env, ASTRO_TELEMETRY_DISABLED: "1", DEV_PAGES: "1" } as Record<string, string>,
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: !process.env.CI,

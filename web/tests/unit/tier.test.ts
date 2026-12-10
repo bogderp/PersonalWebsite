@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickTier, stepDown } from "../../src/scenes/tier";
+import { pickTier, slowWindow, stepDown } from "../../src/scenes/tier";
 
 const frames = (n: number, ms: number) => Array.from({ length: n }, () => ms);
 
@@ -30,5 +30,13 @@ describe("tier", () => {
   it("waits for 60 frames or 1 s of frames before judging", () => {
     expect(stepDown("high", frames(39, 25))).toBe("high");
     expect(stepDown("mid", frames(14, 70))).toBe("mid");
+  });
+  it("slowWindow needs 60 frames or 1 s", () => {
+    expect(slowWindow(frames(39, 25), 20)).toBe(false);
+    expect(slowWindow(frames(40, 25), 20)).toBe(true);
+    expect(slowWindow(frames(60, 25), 20)).toBe(true);
+    expect(slowWindow(frames(14, 70), 20)).toBe(false);
+    expect(slowWindow(frames(15, 70), 20)).toBe(true);
+    expect(slowWindow(frames(60, 12), 20)).toBe(false);
   });
 });
