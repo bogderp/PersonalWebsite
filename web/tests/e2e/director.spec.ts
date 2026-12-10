@@ -1,0 +1,221 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { parse } from "yaml";
+import { storySchema } from "../../src/content/schemas";
+import { flattenStory } from "../../src/lib/story";
+import { stubStatus } from "./helpers/api";
+import { jsResources } from "./helpers/motion";
+
+const set = process.env.CONTENT_SET ?? "example";
+const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url));
+const story = storySchema.parse(parse(readFileSync(dir + "story.yaml", "utf8")));
+const flat = flattenStory(story);
+const firstBeat = (id: string) => flat.find((f) => f.act.id === id && f.beatIndex === 0)!.index;
+const actId = (id: string) => (story.acts.some((a) => a.id === id) ? id : story.acts.at(-1)!.id);
+const FIRST = 60_000;
+
+const canvas = (page: Page) => page.locator("canvas#particles");
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+
+async function actLink(page: Page, id: string) {
+  if (!isPhone(page)) return page.locator(`nav.timeline ol.acts a.act-link[href="#${id}"]`);
+  await page.locator("nav.timeline button[popovertarget=story-sheet]").click();
+  return page.locator(`#story-sheet a.act-link[href="#${id}"]`);
+}
+
+test.describe("story director @both", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubStatus(page);
+  });
+
+  test("starts after first paint and reports on", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await ready(page);
+    await expect(canvas(page)).toHaveAttribute("data-level", /^[0-4]$/);
+    const order = await page.evaluate(() => ({
+      fcp: performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0,
+      engine: Math.min(
+        ...performance
+          .getEntriesByType("resource")
+          .filter((e) => /director/.test(e.name))
+          .map((e) => e.startTime),
+      ),
+    }));
+    expect(order.fcp).toBeGreaterThan(0);
+    expect(order.engine).toBeGreaterThan(order.fcp);
+  });
+
+  test("scrolling to a beat morphs to its formation and marks the timeline", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    const id = actId("msu");
+    await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), id);
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
+    await expect(canvas(page)).toHaveAttribute("data-beat", String(firstBeat(id)));
+  });
+
+  test("a timeline jump is a smooth Lenis scroll that lands on the target", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    const id = story.acts.at(-1)!.id;
+    const link = await actLink(page, id);
+    await link.click();
+    const seen = new Set<number>();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 700) {
+      seen.add(await page.evaluate(() => Math.round(scrollY)));
+      await page.waitForTimeout(50);
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    await expect
+      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
+      .toBeLessThanOrEqual(2);
+  });
+
+  test("a deep link starts on that beat", async ({ page }) => {
+    const id = actId("chicago");
+    await page.goto(`/#${id}`);
+    await ready(page);
+    await expect(canvas(page)).toHaveAttribute("data-beat", String(firstBeat(id)));
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
+  });
+
+  test("posters stay hidden while pending and show when the engine fails", async ({ page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (e) => errors.push(e));
+    await page.route("**/director*.js", (r) => r.abort());
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 20_000 });
+    for (const p of await page.locator("figure.poster").all()) await expect(p).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("a stalled engine gives up after 8 s", async ({ page }) => {
+    await page.route("**/director*.js", () => {});
+    await page.goto("/");
+    await page.waitForTimeout(1500);
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "pending");
+    await expect(page.locator("figure.poster").first()).toBeHidden();
+    // idle start (up to 2 s) + 1 s warm-up + 8 s watchdog
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 12_000 });
+    await expect(page.locator("figure.poster").first()).toBeVisible();
+  });
+
+  test("reduced motion loads no engine and shows posters", async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await page.waitForTimeout(2500);
+    const js = await jsResources(page);
+    expect(js.filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
+    await expect(canvas(page)).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-gl", /.*/);
+    await expect(page.locator("figure.poster").first()).toBeVisible();
+    await ctx.close();
+  });
+
+  test("switching reduced motion on mid-session stops the engine", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off");
+    await expect(canvas(page)).toHaveCount(0);
+    await expect(page.locator("figure.poster").first()).toBeVisible();
+  });
+
+  test("theme changes apply live without a new context", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __ready: number }).__ready = 0;
+      addEventListener("particles:ready", () => (window as unknown as { __ready: number }).__ready++);
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await ready(page);
+    await expect(canvas(page)).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(canvas(page)).toHaveAttribute("data-theme", "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(canvas(page)).toHaveAttribute("data-theme", "dark");
+    expect(await page.evaluate(() => (window as unknown as { __ready: number }).__ready)).toBe(1);
+  });
+
+  test("keyboard focus in a far beat stays visible", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    const link = page.locator("article.beat a").last();
+    await link.focus();
+    await expect
+      .poll(
+        () =>
+          link.evaluate((a) => {
+            const r = a.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+          }),
+        { timeout: 1000 },
+      )
+      .toBe(true);
+  });
+
+  test("resizing across 768 moves the formation and keeps the copy readable", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await ready(page);
+    await expect(canvas(page)).toHaveAttribute("data-layout", "desktop");
+    for (const [w, layout] of [[767, "mobile"], [1024, "desktop"]] as const) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await expect(canvas(page)).toHaveAttribute("data-layout", layout);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+
+  test("the ask beat shows the API status", async ({ page }) => {
+    const ask = flat.find((f) => f.beat.action === "ask");
+    test.skip(!ask, "no ask beat in this set");
+    const goto = async () => {
+      await page.goto("/");
+      await ready(page);
+      await page.evaluate(
+        (i) => scrollTo(0, document.querySelectorAll("article.beat")[i]!.getBoundingClientRect().top + scrollY),
+        ask!.index,
+      );
+    };
+    await goto();
+    await expect(page.locator("p.api-status")).toContainText("available");
+    await page.unroute("**/api/status");
+    await page.route("**/api/status", (r) => r.abort());
+    await goto();
+    await expect(page.locator("p.api-status")).toContainText("offline");
+  });
+
+  test("setPalette and setDispersion change the frame without reloading", async ({ page }) => {
+    const errors: Error[] = [];
+    page.on("pageerror", (e) => errors.push(e));
+    await page.goto("/");
+    await ready(page);
+    await page.evaluate(() => {
+      const api = (window as unknown as { __particles: { setDispersion(i: string): void; setPalette(i: string): void } }).__particles;
+      api.setDispersion("scatter");
+      api.setDispersion("flow");
+      api.setPalette("night");
+      api.setPalette("story");
+    });
+    await page.waitForTimeout(500);
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on");
+    expect(errors).toEqual([]);
+  });
+
+  test("phones close the story sheet when a link is tapped and the jump lands", async ({ page }) => {
+    test.skip(!isPhone(page), "phone sheet");
+    await page.goto("/");
+    await ready(page);
+    const id = story.acts.at(-1)!.id;
+    await (await actLink(page, id)).click();
+    await expect(page.locator("#story-sheet")).toBeHidden();
+    await expect
+      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
+      .toBeLessThanOrEqual(2);
+  });
+});

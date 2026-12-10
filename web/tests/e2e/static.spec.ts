@@ -70,31 +70,36 @@ test.describe("every route @both", () => {
           await expect(scope.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });
 
-    test("/ has no external script with JS off", async ({ page }) => {
+    test("/ loads no engine chunk with JS off", async ({ page }) => {
       await page.goto("/");
-      await expect(page.locator("script[src]")).toHaveCount(0);
+      await page.waitForTimeout(1000);
+      expect((await jsResources(page)).filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
+      await expect(page.locator("html")).not.toHaveAttribute("data-gl", /.*/);
     });
   });
 
-  test("/ loads no script resource and ships only the contact form's inline script", async ({ page }) => {
+  // Contract: the head script and the contact form's inline script, plus one external boot module.
+  test("/ ships one external module script and loads no engine chunk under reduced motion", async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await ctx.newPage();
     await page.goto("/");
-    await page.waitForTimeout(1000);
-    expect(await jsResources(page)).toEqual([]);
-    await expect(page.locator("script[src]")).toHaveCount(0);
-    expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(1500);
+    await expect(page.locator("script[src]")).toHaveCount(1);
+    expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(2);
+    const loaded = await jsResources(page);
+    expect(loaded.filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
+    await expect(page.locator("html")).not.toHaveAttribute("data-gl", /.*/);
+    await ctx.close();
   });
 
   // Inline scripts have no src; the budget step, not this check, bounds them.
   const scriptSrcs = (page: import("@playwright/test").Page) =>
     page.evaluate(() => [...document.scripts].map((s) => s.src).filter(Boolean).sort());
 
-  for (const r of routes)
-    test(`${r} loads the same entry scripts as the home page`, async ({ page }) => {
-      await page.goto("/");
-      const home = await scriptSrcs(page);
-      expect(home.length).toBeLessThanOrEqual(2);
+  for (const r of routes.filter((x) => x !== "/"))
+    test(`${r} loads no external script`, async ({ page }) => {
       await page.goto(r);
-      expect(await scriptSrcs(page)).toEqual(home);
+      expect(await scriptSrcs(page)).toEqual([]);
     });
 
   for (const r of routes)

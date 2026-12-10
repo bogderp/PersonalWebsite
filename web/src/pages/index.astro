@@ -27,6 +27,11 @@ const beats = story ? flattenStory(story) : [];
   description={site.about_short}
   mainAttrs={{ id: "story", "data-story": "" }}
 >
+  <script
+    slot="head"
+    is:inline
+    set:html={`if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&window.WebGL2RenderingContext)document.documentElement.dataset.gl="pending"`}
+  />
   {
     story ? (
       <>
@@ -43,7 +48,16 @@ const beats = story ? flattenStory(story) : [];
   }
 </Base>
 
+<script>
+  import { bootStory } from "../scenes/boot";
+  bootStory();
+</script>
+
 <style is:global>
+  .timeline [aria-current="step"]::before {
+    background: var(--c2);
+    transform: scale(1.5);
+  }
   #story {
     outline: 0;
   }

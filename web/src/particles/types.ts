@@ -28,6 +28,20 @@ export interface BuildCtx {
   focus?: number;
 }
 
+export interface StoryOptions {
+  /** Aborting tears the story down and leaves the posters showing. */
+  signal: AbortSignal;
+  /** Resolves when the site API answers; the library has no API client of its own. */
+  status?: () => Promise<unknown>;
+}
+
+/** Handle the director exposes as `window.__particles` and in the `particles:ready` event detail. */
+export interface StoryApi {
+  setPalette(id: PaletteId): void;
+  setDispersion(id: DispersionId): void;
+  destroy(): void;
+}
+
 export type Theme = "dark" | "light";
 export type DispersionId = "flow" | "ripple" | "scatter" | "orbit";
 export type PaletteId = "story" | "night";

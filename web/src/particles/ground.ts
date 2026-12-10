@@ -9,6 +9,6 @@ const rgb = (hex: string): [number, number, number] => [
 ];
 
 export const GROUND: Record<Theme, [number, number, number]> = {
-  dark: rgb(GROUND_HEX.dark),
-  light: rgb(GROUND_HEX.light),
+  dark: /* @__PURE__ */ rgb(GROUND_HEX.dark),
+  light: /* @__PURE__ */ rgb(GROUND_HEX.light),
 };

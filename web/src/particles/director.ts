@@ -1,0 +1,707 @@
+// Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
+// builds. Layout is read on resize only, never in the frame loop.
+import Lenis from "lenis";
+import type { BuildReply, BuildRequest } from "./build.worker";
+import { Engine, type FrameInput, type Side } from "./engine";
+import { placeholder } from "./formations/placeholder";
+import { isSoftwareRenderer, probeRenderer } from "./gl";
+import { FORMATIONS, type FormationId } from "./ids";
+import { pairsFor, type ActColors } from "./palette";
+import { LEVELS, nextLevel, startQuality } from "./quality";
+import { loadFormation, type Loaded } from "./registry";
+import { beatProgress, damp, easeInOutExpo, jumpDuration, nearestBeat } from "./scroll";
+import type {
+  BuildCtx,
+  DispersionId,
+  Formation,
+  PaletteId,
+  StoryApi,
+  StoryOptions,
+  Theme,
+} from "./types";
+
+declare global {
+  interface Window {
+    __particles?: StoryApi;
+  }
+}
+
+const SLOTS = 6;
+const MAX_BUILDS = 2;
+const INTRO_S = 2.6;
+const MOBILE_DIM = 0.55;
+const HEIGHT_ONLY_PX = 120;
+const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const HOT = new Float32Array([1, 0.93, 0.88]);
+const DEFAULT_ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
+const DISPERSION: Record<DispersionId, 0 | 1 | 2 | 3> = { flow: 0, ripple: 1, scatter: 2, orbit: 3 };
+const GROUND_RGB: Record<Theme, number[]> = { dark: [8 / 255, 8 / 255, 12 / 255], light: [245 / 255, 243 / 255, 238 / 255] };
+
+interface BeatInfo {
+  el: HTMLElement;
+  index: number;
+  act: number;
+  id: FormationId;
+  key: string;
+  camera: string | undefined;
+  actionAsk: HTMLElement | null;
+}
+interface Place {
+  off: Float32Array;
+  scale: number;
+  // Document-space y of the h1 centre; the name formation follows it as the page scrolls.
+  trackY: number | null;
+}
+
+// Rx(pitch) * Rz(tilt) * Rx(sway) * Ry(spin), column-major, written in place.
+function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pitch: number) {
+  const cy = Math.cos(spin), sy = Math.sin(spin);
+  const cz = Math.cos(tilt), sz = Math.sin(tilt);
+  const cx = Math.cos(sway), sx = Math.sin(sway);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const a00 = cy, a01 = 0, a02 = sy;
+  const a10 = sx * sy, a11 = cx, a12 = -sx * cy;
+  const a20 = -cx * sy, a21 = sx, a22 = cx * cy;
+  const b00 = cz * a00 - sz * a10, b01 = cz * a01 - sz * a11, b02 = cz * a02 - sz * a12;
+  const b10 = sz * a00 + cz * a10, b11 = sz * a01 + cz * a11, b12 = sz * a02 + cz * a12;
+  o[0] = b00; o[3] = b01; o[6] = b02;
+  o[1] = cp * b10 - sp * a20; o[4] = cp * b11 - sp * a21; o[7] = cp * b12 - sp * a22;
+  o[2] = sp * b10 + cp * a20; o[5] = sp * b11 + cp * a21; o[8] = sp * b12 + cp * a22;
+}
+
+const buildKey = (id: string, focus: number | undefined) => `${id}${focus ? `--f${focus}` : ""}`;
+
+function readBeats(): BeatInfo[] {
+  const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
+  return [...document.querySelectorAll<HTMLElement>("article.beat")].map((el, index) => {
+    const raw = el.dataset.formation ?? "placeholder";
+    const id = (raw in FORMATIONS ? raw : "placeholder") as FormationId;
+    const focus = Number(el.dataset.focus) || undefined;
+    return {
+      el,
+      index,
+      act: Math.max(0, acts.indexOf(el.closest<HTMLElement>("section.act")!)),
+      id,
+      key: buildKey(id, focus),
+      camera: el.dataset.camera,
+      actionAsk: el.querySelector<HTMLElement>(".api-status"),
+    };
+  });
+}
+
+function readActColors(): ActColors[] {
+  return [...document.querySelectorAll<HTMLElement>("section.act")].map((s) => {
+    const v = (n: string) => s.style.getPropertyValue(n).trim();
+    return { dark: [v("--c1-dark"), v("--c2-dark")], light: [v("--c1-light"), v("--c2-light")] };
+  });
+}
+
+export async function startStory(opts: StoryOptions): Promise<StoryApi> {
+  const { signal } = opts;
+  const root = document.documentElement;
+  const beats = readBeats();
+  if (!beats.length) throw new Error("no beats");
+  const first = beats[0]!;
+  const actColors = readActColors();
+  const lastBeat = beats.length - 1;
+  const main = document.querySelector<HTMLElement>("main")!;
+  const nameEl = first.el.querySelector<HTMLElement>("h1");
+
+  const renderer = probeRenderer();
+  if (renderer === null) throw new Error("WebGL2 unavailable");
+  const software = isSoftwareRenderer(renderer);
+  const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+  const quality = startQuality({
+    software,
+    saveData: !!conn?.saveData,
+    cores: navigator.hardwareConcurrency || 4,
+    small: Math.min(innerWidth, innerHeight) < 700,
+    coarse: matchMedia("(pointer: coarse)").matches,
+  });
+
+  const listeners = new AbortController();
+  const on = <T extends EventTarget>(t: T, type: string, f: (e: never) => void, o: AddEventListenerOptions = {}) =>
+    t.addEventListener(type, f as EventListener, { ...o, signal: listeners.signal });
+
+  const darkMq = matchMedia("(prefers-color-scheme: dark)");
+  const reduceMq = matchMedia("(prefers-reduced-motion: reduce)");
+  const mobileMq = matchMedia("(max-width: 767.98px)");
+  let theme: Theme = darkMq.matches ? "dark" : "light";
+  let palette: PaletteId = "story";
+  let dispersion: 0 | 1 | 2 | 3 = 0;
+
+  // lvh keeps the backing store stable while the phone's address bar shows and hides.
+  const canvas = document.createElement("canvas");
+  canvas.id = "particles";
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.style.cssText =
+    "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
+  canvas.dataset.theme = theme;
+  // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
+  root.insertBefore(canvas, document.body);
+
+  let engine: Engine;
+  try {
+    engine = new Engine(canvas, { size: quality.size, simulate: true, theme });
+  } catch (e) {
+    canvas.remove();
+    throw e;
+  }
+  const waiters = new Map<number, { res: (f: Formation) => void; rej: (e: Error) => void }>();
+  const n = quality.size * quality.size;
+  let level = quality.level;
+  let dead = false;
+  let raf = 0;
+  let worker: Worker | null = null;
+  let lenis: Lenis | null = null;
+  let ro: ResizeObserver | null = null;
+  let nameFaded = false;
+
+  function teardown() {
+    if (dead) return;
+    dead = true;
+    cancelAnimationFrame(raf);
+    listeners.abort();
+    ro?.disconnect();
+    lenis?.destroy();
+    worker?.terminate();
+    for (const w of waiters.values()) w.rej(new Error("stopped"));
+    try {
+      engine.destroy();
+    } catch {
+      /* already lost */
+    }
+    canvas.remove();
+    if (nameEl) nameEl.style.opacity = "";
+    if (window.__particles === api) delete window.__particles;
+    root.dataset.gl = "off";
+  }
+  const api: StoryApi = {
+    setPalette(id) {
+      palette = id;
+      refreshPairs();
+    },
+    setDispersion(id) {
+      dispersion = DISPERSION[id];
+    },
+    destroy: teardown,
+  };
+  signal.addEventListener("abort", teardown);
+  if (signal.aborted) {
+    teardown();
+    throw new Error("aborted");
+  }
+  on(canvas, "webglcontextlost", teardown);
+  on(reduceMq, "change", () => reduceMq.matches && teardown());
+
+  // ---- builds ----------------------------------------------------------------------------
+  // CPU buffers are cached for the previous, current and next act, so a morph never waits on a
+  // rebuild. Only the six GPU slots are LRU: an act can hold more keys than slots.
+  const font = getComputedStyle(root).getPropertyValue("--font-archivo").trim() || "sans-serif";
+  const defs = new Map<FormationId, Loaded>();
+  const cpu = new Map<string, Formation>();
+  const inflight = new Set<string>();
+  let rid = 0;
+  try {
+    worker = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<BuildReply>) => {
+      const w = waiters.get(data.rid);
+      waiters.delete(data.rid);
+      if ("error" in data) w?.rej(new Error(data.error));
+      else w?.res({ pos: data.pos, aux: data.aux });
+    };
+    worker.onerror = (e) => {
+      e.preventDefault();
+      worker?.terminate();
+      worker = null;
+      for (const w of waiters.values()) w.rej(new Error("worker failed"));
+      waiters.clear();
+    };
+  } catch {
+    worker = null;
+  }
+
+  const ensureDef = async (id: FormationId): Promise<Loaded> => {
+    const hit = defs.get(id);
+    if (hit) return hit;
+    const l = await loadFormation(id);
+    defs.set(id, l);
+    layoutDirty = true;
+    return l;
+  };
+
+  async function build(b: BeatInfo): Promise<Formation> {
+    const { def } = await ensureDef(b.id);
+    const focus = Number(b.el.dataset.focus) || undefined;
+    const ctx: BuildCtx = { seed: 1, font, ...(focus ? { focus } : {}) };
+    if (b.id === "name") await document.fonts.ready;
+    if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
+    if (def.thread !== "main" && worker) {
+      const id = ++rid;
+      const req: BuildRequest = { rid: id, id: b.id, n, ctx: { ...ctx, ...(ctx.data ? { data: ctx.data.slice(0) } : {}) } };
+      try {
+        return await new Promise<Formation>((res, rej) => {
+          waiters.set(id, { res, rej });
+          worker!.postMessage(req, req.ctx.data ? [req.ctx.data] : []);
+        });
+      } catch {
+        /* the worker died or failed: build here */
+      }
+    }
+    return def.build(n, ctx);
+  }
+
+  let active = -1;
+  let wanted: BeatInfo[] = [];
+  function plan() {
+    const act = beats[Math.max(0, active)]!.act;
+    const here = Math.max(0, active);
+    const seen = new Set<string>();
+    wanted = beats
+      .filter((b) => b.act >= act - 1 && b.act <= act + 1)
+      .sort((a, b) => Math.abs(a.index - here) - Math.abs(b.index - here) || a.index - b.index)
+      .filter((b) => !seen.has(b.key) && !!seen.add(b.key));
+    for (const k of cpu.keys()) if (!seen.has(k)) cpu.delete(k);
+    pump();
+  }
+  function pump() {
+    if (dead) return;
+    for (const b of wanted) {
+      if (inflight.size >= MAX_BUILDS) return;
+      if (cpu.has(b.key) || inflight.has(b.key)) continue;
+      inflight.add(b.key);
+      build(b)
+        .catch(() => placeholder.build(n, { seed: 1 }))
+        .then((f) => {
+          inflight.delete(b.key);
+          if (wanted.some((w) => w.key === b.key)) cpu.set(b.key, f);
+          pump();
+        });
+    }
+  }
+
+  // GPU slots: key per slot, last-use frame for LRU.
+  const slotKey: (string | null)[] = Array(SLOTS).fill(null);
+  const slotUsed: number[] = Array(SLOTS).fill(-1);
+  const slotSeen: number[] = Array(SLOTS).fill(-10);
+  const prevRot = Array.from({ length: SLOTS }, () => new Float32Array(9));
+  const deltas = Array.from({ length: SLOTS }, () => new Float32Array(9));
+  let frameNo = 0;
+  let uploaded = false;
+  let shown: [number, number] | null = null;
+
+  function slotFor(key: string, keep: string[]): number {
+    const at = slotKey.indexOf(key);
+    if (at >= 0) {
+      slotUsed[at] = frameNo;
+      return at;
+    }
+    const f = cpu.get(key);
+    if (!f || uploaded) return -1;
+    let pick = -1;
+    for (let s = 0; s < SLOTS; s++) {
+      if (slotKey[s] === null) {
+        pick = s;
+        break;
+      }
+      if (keep.includes(slotKey[s]!)) continue;
+      if (pick < 0 || slotUsed[s]! < slotUsed[pick]!) pick = s;
+    }
+    if (pick < 0) return -1;
+    engine.setFormation(pick, f);
+    uploaded = true;
+    slotKey[pick] = key;
+    slotUsed[pick] = frameNo;
+    slotSeen[pick] = -10;
+    return pick;
+  }
+
+  // ---- layout (resize only) ------------------------------------------------------------------
+  const place: Place[] = beats.map(() => ({ off: new Float32Array(3), scale: 1, trackY: null }));
+  let layoutDirty = true;
+  let tops: number[] = [];
+  let vw = innerWidth;
+  let vh = innerHeight;
+  let cw = 1;
+  let ch = 1;
+  let mobile = mobileMq.matches;
+  let k = 1;
+  let lastW = innerWidth;
+  let lastH = innerHeight;
+  let dprCap = Math.min(devicePixelRatio, quality.maxDpr, LEVELS[level]!.dpr);
+  let sizedW = 0;
+  let sizedH = 0;
+  let sizedDpr = 0;
+
+  function nameRect(): { x: number; y: number; w: number; h: number } | null {
+    if (!nameEl) return null;
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    for (const span of nameEl.querySelectorAll("span")) {
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      const q = range.getBoundingClientRect();
+      if (!q.width) continue;
+      l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+    }
+    return Number.isFinite(l) ? { x: (l + r) / 2, y: (t + b) / 2 + scrollY, w: r - l, h: b - t } : null;
+  }
+
+  function layout() {
+    layoutDirty = false;
+    vw = innerWidth;
+    vh = innerHeight;
+    lastW = vw;
+    lastH = vh;
+    cw = canvas.clientWidth || vw;
+    ch = canvas.clientHeight || vh;
+    mobile = mobileMq.matches;
+    if (cw !== sizedW || ch !== sizedH || dprCap !== sizedDpr) {
+      [sizedW, sizedH, sizedDpr] = [cw, ch, dprCap];
+      engine.resize(cw, ch, dprCap);
+    }
+    k = engine.worldPerPx;
+    canvas.dataset.layout = mobile ? "mobile" : "desktop";
+    const copyEnd = Math.min(720, vw * 0.48);
+    const region = mobile
+      ? { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5 }
+      : { x: (copyEnd + vw) / 2, y: vh / 2, w: vw - copyEnd - 40, h: vh - 120 };
+    const box = nameRect();
+    tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
+    for (const b of beats) {
+      const def = (defs.get(b.id)?.def ?? placeholder);
+      const p = place[b.index]!;
+      // The stand-in sphere would sit on the real h1, so it takes the side region instead.
+      const anchored = b.index === 0 && b.id === "name" && defs.get("name")?.fallback === false && box;
+      const w = anchored ? box.w : region.w;
+      const h = anchored ? box.h : region.h;
+      const fit = Math.min((w * k) / def.view.w, (h * k) / def.view.h);
+      p.scale = anchored ? fit : Math.min(fit, 1.25);
+      p.off[0] = ((anchored ? box.x : region.x) - cw / 2) * k;
+      p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : region.y)) * k;
+      p.trackY = anchored ? box.y : null;
+    }
+    refreshPairs();
+  }
+
+  let pairsFull: Float32Array[][] = [];
+  let pairsDim: Float32Array[][] = [];
+  function refreshPairs() {
+    pairsFull = pairsFor(theme, palette, actColors);
+    const g = GROUND_RGB[theme];
+    pairsDim = pairsFull.map((pair) =>
+      pair.map((c) =>
+        c.map((v, i) => (theme === "dark" ? v * MOBILE_DIM : g[i]! + (v - g[i]!) * MOBILE_DIM)),
+      ),
+    );
+    altCache = null;
+  }
+
+  // ---- quality ---------------------------------------------------------------------------
+  const frameMs: number[] = [];
+  let refreshMs = 0;
+  let lastCheck = 0;
+  engine.setFraction(LEVELS[level]!.frac);
+  canvas.dataset.level = String(level);
+  canvas.dataset.sim = engine.simulated ? "gpu" : "static";
+  canvas.dataset.renderer = software ? "software" : "hardware";
+  function adapt(now: number) {
+    if (now - lastCheck < 500) return;
+    lastCheck = now;
+    if (frameMs.length >= 60) {
+      const p10 = [...frameMs].sort((a, b) => a - b)[Math.floor(frameMs.length * 0.1)]!;
+      refreshMs = refreshMs ? Math.min(refreshMs, p10) : p10;
+    }
+    const next = nextLevel(level, frameMs, refreshMs || 1000 / 60);
+    if (next === level) return;
+    level = next;
+    frameMs.length = 0;
+    const L = LEVELS[level]!;
+    engine.setFraction(L.frac);
+    const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
+    if (dpr !== dprCap) {
+      dprCap = dpr;
+      layoutDirty = true;
+    }
+    canvas.dataset.level = String(level);
+  }
+
+  // ---- timeline ----------------------------------------------------------------------------
+  const nav = document.querySelector<HTMLElement>("nav.timeline");
+  const actsList = nav?.querySelector<HTMLElement>("ol.acts") ?? null;
+  const actLinks = actColors.map((_, i) => {
+    const id = document.querySelectorAll<HTMLElement>("section.act")[i]!.id;
+    return [...(nav?.querySelectorAll<HTMLElement>(`a.act-link[href="#${CSS.escape(id)}"]`) ?? [])];
+  });
+  const tickLinks = beats.map((b) => {
+    const anchor = b.el.id || b.el.closest("section")!.id;
+    return [...(nav?.querySelectorAll<HTMLElement>(`.ticks a[href="#${CSS.escape(anchor)}"]`) ?? [])];
+  });
+  let markedAct = -1;
+  function mark(beat: number) {
+    const b = beats[beat]!;
+    if (markedAct >= 0 && markedAct !== b.act) for (const a of actLinks[markedAct]!) a.removeAttribute("aria-current");
+    if (active >= 0 && active !== beat) for (const a of tickLinks[active]!) a.removeAttribute("aria-current");
+    for (const a of tickLinks[beat]!) a.setAttribute("aria-current", "step");
+    if (markedAct !== b.act) {
+      for (const a of actLinks[b.act]!) a.setAttribute("aria-current", "step");
+      markedAct = b.act;
+      // Adjust the list's own scroll; scrollIntoView would also scroll the page.
+      const li = actLinks[b.act]![0]?.closest("li");
+      if (actsList && li && actsList.clientHeight) {
+        const top = li.offsetTop;
+        const bottom = top + li.offsetHeight;
+        if (top < actsList.scrollTop) actsList.scrollTop = top - 8;
+        else if (bottom > actsList.scrollTop + actsList.clientHeight) actsList.scrollTop = bottom - actsList.clientHeight + 8;
+      }
+    }
+  }
+
+  // ---- scroll and jumps --------------------------------------------------------------------
+  lenis = new Lenis({ autoRaf: false, lerp: 0.12 });
+  on(document, "click", (e: MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#']");
+    const target = a && a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
+    if (!a || !target) return;
+    e.preventDefault();
+    const y = target.getBoundingClientRect().top + scrollY;
+    lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo });
+    history.pushState(null, "", a.hash);
+  });
+  // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
+  on(main, "focusin", () => {
+    if (lenis!.isScrolling) lenis!.scrollTo(scrollY, { immediate: true, force: true });
+  });
+  on(window, "resize", () => {
+    if (innerWidth === lastW && Math.abs(innerHeight - lastH) < HEIGHT_ONLY_PX) return;
+    layoutDirty = true;
+  });
+  ro = new ResizeObserver(() => (layoutDirty = true));
+  ro.observe(main);
+  on(darkMq, "change", () => {
+    theme = darkMq.matches ? "dark" : "light";
+    canvas.dataset.theme = theme;
+    engine.setTheme(theme);
+    refreshPairs();
+  });
+  on(document, "visibilitychange", () => {
+    last = performance.now();
+  });
+
+  // ---- pointer ---------------------------------------------------------------------------
+  let rawX = 0;
+  let rawY = 0;
+  let hasPointer = false;
+  let mouseWant = 0;
+  let lastMove = 0;
+  let mouseOn = 0;
+  const mouse = new Float32Array([99, 99, 0]);
+  const mouseVel = new Float32Array(3);
+  const onPointer = (e: PointerEvent) => {
+    rawX = e.clientX;
+    rawY = e.clientY;
+    mouseWant = 1;
+    lastMove = performance.now();
+  };
+  on(window, "pointermove", onPointer, { passive: true });
+  on(document, "pointerleave", () => (mouseWant = 0));
+
+  // ---- frame state, allocated once ---------------------------------------------------------
+  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0 };
+  const offA = new Float32Array(3);
+  const offB = new Float32Array(3);
+  const mkSide = (off: Float32Array): Side => ({
+    index: 0, rot: new Float32Array(9), delta: IDENTITY3, off, scale: 1, draw: 0,
+    c0: new Float32Array(3), c1: new Float32Array(3),
+  });
+  const draw = beats.map(() => 0);
+  const sideA = mkSide(offA);
+  const sideB = mkSide(offB);
+  const frame: FrameInput = {
+    a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, mouse, mouseVel, mouseOn: 0,
+    yaw: 0, pitch: 0, hot: HOT, beat: 0, dispersion: 0, alt: DEFAULT_ALT, pulse: 0,
+  };
+  let altCache: Float32Array | null = null;
+  let activeDef = placeholder;
+
+  function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
+    const def = defs.get(b.id)?.def ?? placeholder;
+    const v = def.view;
+    const p = place[b.index]!;
+    s.index = slot;
+    writeMat3(s.rot, v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time, v.tilt, v.pitch, 0);
+    const d = deltas[slot]!;
+    if (slotSeen[slot] !== frameNo) {
+      const pr = prevRot[slot]!;
+      if (slotSeen[slot] === frameNo - 1) {
+        for (let col = 0; col < 3; col++)
+          for (let row = 0; row < 3; row++)
+            d[col * 3 + row] = s.rot[row]! * pr[col]! + s.rot[3 + row]! * pr[3 + col]! + s.rot[6 + row]! * pr[6 + col]!;
+      } else d.set(IDENTITY3);
+      pr.set(s.rot);
+      slotSeen[slot] = frameNo;
+    }
+    s.delta = d;
+    off[0] = p.off[0]! + cam.panX;
+    off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
+    off[2] = cam.panZ;
+    s.scale = p.scale * cam.zoom;
+    s.draw = draw[b.index]!;
+    const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
+    s.c0 = pair[0]!;
+    s.c1 = pair[1]!;
+  }
+
+  function onActive(next: number) {
+    mark(next);
+    active = next;
+    canvas.dataset.beat = String(next);
+    const b = beats[next]!;
+    activeDef = defs.get(b.id)?.def ?? placeholder;
+    altCache = null;
+    void ensureDef(b.id);
+    if (b.actionAsk && opts.status && !b.actionAsk.dataset.checked) {
+      b.actionAsk.dataset.checked = "1";
+      const show = (t: string) => {
+        b.actionAsk!.textContent = `Agent status: ${t}`;
+        b.actionAsk!.hidden = false;
+      };
+      opts.status().then(() => show("available"), () => show("offline"));
+    }
+    plan();
+  }
+
+  let last = performance.now();
+  const t0 = last;
+  let ready = false;
+
+  function tick(now: number) {
+    if (dead) return;
+    try {
+      frameNo++;
+      uploaded = false;
+      const rawDt = (now - last) / 1000;
+      last = now;
+      const dt = Math.min(rawDt, 1 / 20);
+      if (rawDt > 0 && rawDt < 0.25) {
+        frameMs.push(rawDt * 1000);
+        if (frameMs.length > 120) frameMs.shift();
+      }
+      lenis!.raf(now);
+      if (layoutDirty) layout();
+      const time = (now - t0) / 1000;
+      const y = scrollY;
+      const p = beatProgress(y, tops, vh);
+      const near = nearestBeat(p, beats.length);
+      if (near !== active) onActive(near);
+      const i = p.index;
+      const j = Math.min(i + 1, lastBeat);
+      const sm = p.t * p.t * (3 - 2 * p.t);
+      const pos = i + sm;
+
+      // camera preset of the beat in focus, eased
+      const nb = beats[active]!;
+      const preset = nb.camera ? activeDef.cameras?.[nb.camera] : undefined;
+      const ca = damp(3, dt);
+      cam.yaw += ((preset?.yaw ?? 0) - cam.yaw) * ca;
+      cam.pitch += ((preset?.pitch ?? 0) - cam.pitch) * ca;
+      cam.zoom += ((preset?.zoom ?? 1) - cam.zoom) * ca;
+      cam.panX += ((preset?.pan[0] ?? 0) - cam.panX) * ca;
+      cam.panY += ((preset?.pan[1] ?? 0) - cam.panY) * ca;
+      cam.panZ += ((preset?.pan[2] ?? 0) - cam.panZ) * ca;
+
+      for (let b = 0; b < draw.length; b++) {
+        const d = Math.abs(pos - b);
+        if (d < 0.6) draw[b] = Math.min(1, draw[b]! + dt / 3.2);
+        else if (d > 1.2) draw[b] = 0;
+      }
+
+      const ba = beats[i]!;
+      const bb = beats[j]!;
+      const keep = [ba.key, bb.key, ...(shown ? [slotKey[shown[0]]!, slotKey[shown[1]]!] : [])];
+      const sa = slotFor(ba.key, keep);
+      const sb = slotFor(bb.key, keep);
+      // A side whose target is not on the GPU yet holds the other formation instead of blanking.
+      let ka = ba, kb = bb, ua = -1, ub = -1;
+      if (sa >= 0 && sb >= 0) {
+        [ua, ub] = [sa, sb];
+        shown = [sa, sb];
+      } else if (sa >= 0) {
+        ua = ub = sa;
+        kb = ba;
+      } else if (sb >= 0) {
+        ua = ub = sb;
+        ka = bb;
+      }
+      if (ua >= 0) {
+        fillSide(sideA, ka, ua, time, offA);
+        fillSide(sideB, kb, ub, time, offB);
+        frame.morph = ua === ub ? 0 : p.t;
+      }
+
+      // pointer
+      const tx = (rawX - cw / 2) * k;
+      const ty = (ch / 2 - rawY) * k;
+      if (!hasPointer && mouseWant) {
+        hasPointer = true;
+        mouse[0] = tx;
+        mouse[1] = ty;
+      }
+      mouseOn += ((now - lastMove > 2500 ? 0 : mouseWant) - mouseOn) * damp(6, dt);
+      if (hasPointer && dt > 0) {
+        const px = mouse[0]!, py = mouse[1]!;
+        const a = damp(22, dt);
+        mouse[0] = px + (tx - px) * a;
+        mouse[1] = py + (ty - py) * a;
+        let vx = (mouse[0] - px) / dt;
+        let vy = (mouse[1] - py) / dt;
+        const vm = Math.hypot(vx, vy);
+        if (vm > 14) {
+          vx *= 14 / vm;
+          vy *= 14 / vm;
+        }
+        const bl = damp(20, dt);
+        mouseVel[0] = mouseVel[0]! + (vx - mouseVel[0]!) * bl;
+        mouseVel[1] = mouseVel[1]! + (vy - mouseVel[1]!) * bl;
+      }
+
+      altCache ??= activeDef.alt?.(theme) ?? DEFAULT_ALT;
+      const top = tops[i]!;
+      frame.beat = i < lastBeat ? Math.min(1, Math.max(0, (y - top) / Math.max(1, tops[i + 1]! - top))) : 0;
+      frame.time = time;
+      frame.dt = dt;
+      frame.intro = Math.min(1, time / INTRO_S);
+      frame.mouseOn = mouseOn;
+      frame.yaw = cam.yaw;
+      frame.pitch = cam.pitch;
+      frame.dispersion = dispersion;
+      frame.alt = altCache;
+      frame.pulse = activeDef.pulse?.(time) ?? 0;
+      engine.frame(frame);
+
+      if (ua >= 0 && !ready) {
+        ready = true;
+        root.dataset.gl = "on";
+        window.__particles = api;
+        window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
+      }
+      if (nameEl && !nameFaded && ready && time > INTRO_S + 0.4 && defs.get("name")?.fallback === false && beats[near]!.id === "name") {
+        nameFaded = true;
+        nameEl.style.transition = "opacity 0.8s ease";
+        nameEl.style.opacity = "0";
+      }
+      adapt(now);
+      raf = requestAnimationFrame(tick);
+    } catch (e) {
+      console.warn("particles stopped:", e);
+      teardown();
+    }
+  }
+
+  layout();
+  const start = nearestBeat(beatProgress(scrollY, tops, vh), beats.length);
+  void ensureDef(beats[start]!.id);
+  onActive(start);
+  raf = requestAnimationFrame(tick);
+  return api;
+}

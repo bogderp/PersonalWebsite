@@ -42,7 +42,7 @@ type GL = WebGL2RenderingContext;
 const MAX_STEP = 1 / 110;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
-const IDENTITY = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);

@@ -19,4 +19,4 @@ export const FORMATIONS = {
 } as const satisfies Record<string, { cameras?: readonly string[]; focus?: number }>;
 
 export type FormationId = keyof typeof FORMATIONS;
-export const FORMATION_IDS = Object.keys(FORMATIONS) as FormationId[];
+export const FORMATION_IDS = /* @__PURE__ */ Object.keys(FORMATIONS) as FormationId[];

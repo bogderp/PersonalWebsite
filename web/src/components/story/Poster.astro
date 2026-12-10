@@ -45,6 +45,11 @@ const src = (t: string, ext: string) => `/posters/${posterKey}-${t}.${ext}`;
     width: 100%;
     aspect-ratio: 4 / 3;
   }
+  /* visibility keeps the box, so the engine taking over or failing never shifts layout */
+  :global(html[data-gl="pending"]) .poster,
+  :global(html[data-gl="on"]) .poster {
+    visibility: hidden;
+  }
   .poster :global(img),
   .poster-box {
     display: block;

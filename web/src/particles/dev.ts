@@ -3,6 +3,8 @@
 import { Engine, type FrameInput, type Side } from "./engine";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
+import { FORMATION_IDS, type FormationId } from "./ids";
+import { loadFormation } from "./registry";
 import { LEVELS, startQuality } from "./quality";
 import type { Formation, FormationDef, Theme } from "./types";
 import { MODE, Writer, gauss, mulberry } from "./writer";
@@ -106,7 +108,7 @@ const modes: FormationDef = {
   },
 };
 
-const DEFS: Record<string, FormationDef> = { placeholder, modes };
+const KNOWN = ["modes", ...FORMATION_IDS];
 
 export async function start(): Promise<void> {
   const q = new URLSearchParams(location.search);
@@ -158,11 +160,14 @@ export async function start(): Promise<void> {
   canvas.dataset.renderer = software ? "software" : "hardware";
 
   const id = q.get("f") ?? "placeholder";
-  const def = DEFS[id] ?? placeholder;
+  const known = KNOWN.includes(id);
+  const loaded = id === "modes" ? { def: modes, fallback: false } : known ? await loadFormation(id as FormationId) : { def: placeholder, fallback: true };
+  const def = loaded.def;
   const focus = Number(q.get("focus")) || undefined;
-  canvas.dataset.formation = DEFS[id] ? id : "placeholder";
-  if (!DEFS[id]) {
-    const msg = `Unknown formation "${id}"; showing placeholder. Known: ${Object.keys(DEFS).join(", ")}`;
+  canvas.dataset.formation = known ? id : "placeholder";
+  if (known && loaded.fallback && id !== "placeholder") canvas.dataset.fallback = "1";
+  if (!known) {
+    const msg = `Unknown formation "${id}"; showing placeholder. Known: ${KNOWN.join(", ")}`;
     console.warn(msg);
     canvas.dataset.unknownFormation = id;
     const note = document.createElement("p");
