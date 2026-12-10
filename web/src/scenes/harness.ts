@@ -63,13 +63,26 @@ export function startHarness(
       scrollTo: smooth ? smooth.scrollTo : (y) => window.scrollTo({ top: y, behavior: "instant" }),
     };
 
-    // A press focuses the link; scrolling then would move it between mousedown and mouseup.
+    // A press focuses the link; scrolling then would cancel the click. Touch focuses after pointerup,
+    // so pointerup only starts a grace period.
     let pointerDown = false;
-    const press = () => (pointerDown = true);
-    const release = () => (pointerDown = false);
-    const pointerEvents = ["pointerup", "pointercancel", "keydown"] as const;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const press = () => {
+      clearTimeout(grace);
+      pointerDown = true;
+    };
+    const release = () => {
+      clearTimeout(grace);
+      pointerDown = false;
+    };
+    const lift = () => {
+      clearTimeout(grace);
+      grace = setTimeout(release, 500);
+    };
+    const releaseEvents = ["pointercancel", "click", "keydown"] as const;
     document.addEventListener("pointerdown", press, true);
-    for (const t of pointerEvents) document.addEventListener(t, release, true);
+    document.addEventListener("pointerup", lift, true);
+    for (const t of releaseEvents) document.addEventListener(t, release, true);
 
     const mounted: MountedScene[] = [];
     const cleanups: (() => void)[] = [];
@@ -111,8 +124,10 @@ export function startHarness(
     }
 
     cleanups.push(() => {
+      clearTimeout(grace);
       document.removeEventListener("pointerdown", press, true);
-      for (const t of pointerEvents) document.removeEventListener(t, release, true);
+      document.removeEventListener("pointerup", lift, true);
+      for (const t of releaseEvents) document.removeEventListener(t, release, true);
     });
 
     if (thread) cleanups.push(thread.mount(mounted, ctx).cleanup);

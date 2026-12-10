@@ -123,6 +123,20 @@ test("a right-click does not swallow the next keyboard focus scroll", async ({ p
   await expect.poll(async () => (await links.nth(1).boundingBox())!.y, { timeout: 5000 }).toBeLessThan(450);
 });
 
+for (const width of [1024, 375]) {
+  test(`a touch tap on a feature title link navigates at ${width}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: width < 768, baseURL: baseURL! });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await waitForMotion(page, width < 768 ? "mobile" : "desktop");
+    const link = page.locator(`${TITLE} a`).first();
+    const href = await link.getAttribute("href");
+    await link.tap();
+    await page.waitForURL(`**${href}`);
+    await ctx.close();
+  });
+}
+
 test("reduced motion and no JS leave titles unsplit", async ({
   browser,
 }, info) => {

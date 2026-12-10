@@ -93,6 +93,23 @@ test("a mouse press on a band link follows it", async ({ page }, info) => {
   await page.waitForURL(`**${href}`);
 });
 
+for (const [width, mode, sel] of [
+  [1024, "desktop", 'a.band'],
+  [375, "mobile", ".narrow a"],
+] as const) {
+  test(`a touch tap on a career link follows it at ${width}`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: true, isMobile: width < 768, baseURL: baseURL! });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await waitForMotion(page, mode);
+    const link = page.locator(`[data-scene="career"] ${sel}`).first();
+    const href = await link.getAttribute("href");
+    await link.tap();
+    await page.waitForURL(`**${href}`);
+    await ctx.close();
+  });
+}
+
 test("/about's career scene never animates", async ({ page }) => {
   await page.goto("/about");
   await page.waitForTimeout(500);
