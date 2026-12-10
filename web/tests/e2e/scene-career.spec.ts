@@ -83,6 +83,16 @@ test("a focused band link is visible at full size", async ({ page }, info) => {
   expect((await link.boundingBox())!.width).toBeGreaterThan(10);
 });
 
+test("a mouse press on a band link follows it", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  const link = page.locator('[data-scene="career"] a.band').first();
+  const href = await link.getAttribute("href");
+  await link.click();
+  await page.waitForURL(`**${href}`);
+});
+
 test("/about's career scene never animates", async ({ page }) => {
   await page.goto("/about");
   await page.waitForTimeout(500);

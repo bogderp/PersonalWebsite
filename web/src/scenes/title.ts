@@ -30,23 +30,6 @@ export const scene: SceneModule = {
         0,
       );
     }
-    // The harness scrolls a focused scene to its end; on a mouse press that shift would cancel the click.
-    let pressed = false;
-    const press = () => (pressed = true);
-    const focus = (e: Event) => {
-      if (pressed) e.stopPropagation();
-      pressed = false;
-    };
-    link.addEventListener("pointerdown", press);
-    link.addEventListener("focusin", focus);
-    return {
-      timeline: tl,
-      kind: "inline",
-      cleanup() {
-        link.removeEventListener("pointerdown", press);
-        link.removeEventListener("focusin", focus);
-        split.revert();
-      },
-    };
+    return { timeline: tl, kind: "inline", cleanup: () => split.revert() };
   },
 };

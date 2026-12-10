@@ -103,6 +103,26 @@ test("a focused title link is in view at full size", async ({ page }, info) => {
   expect(await lastWordY(page)).toBe(0);
 });
 
+test("a mouse click on a feature title link navigates", async ({ page }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  const link = page.locator(`${TITLE} a`).first();
+  const href = await link.getAttribute("href");
+  await link.click();
+  await page.waitForURL(`**${href}`);
+});
+
+test("a right-click does not swallow the next keyboard focus scroll", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  const links = page.locator(`${TITLE} a`);
+  test.skip((await links.count()) < 2, "needs two titles");
+  await links.first().click({ button: "right" });
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => (await links.nth(1).boundingBox())!.y, { timeout: 5000 }).toBeLessThan(450);
+});
+
 test("reduced motion and no JS leave titles unsplit", async ({
   browser,
 }, info) => {

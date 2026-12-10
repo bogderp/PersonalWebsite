@@ -63,6 +63,14 @@ export function startHarness(
       scrollTo: smooth ? smooth.scrollTo : (y) => window.scrollTo({ top: y, behavior: "instant" }),
     };
 
+    // A press focuses the link; scrolling then would move it between mousedown and mouseup.
+    let pointerDown = false;
+    const press = () => (pointerDown = true);
+    const release = () => (pointerDown = false);
+    const pointerEvents = ["pointerup", "pointercancel", "keydown"] as const;
+    document.addEventListener("pointerdown", press, true);
+    for (const t of pointerEvents) document.addEventListener(t, release, true);
+
     const mounted: MountedScene[] = [];
     const cleanups: (() => void)[] = [];
     const flipped: (() => boolean)[] = [];
@@ -96,11 +104,16 @@ export function startHarness(
       flipped.push(() => vars(motion, pinTarget).pin !== cfg.pin);
 
       const onFocus = () => {
-        if (window.scrollY < st.end) ctx.scrollTo(st.end);
+        if (!pointerDown && window.scrollY < st.end) ctx.scrollTo(st.end);
       };
       root.addEventListener("focusin", onFocus);
       cleanups.push(() => root.removeEventListener("focusin", onFocus));
     }
+
+    cleanups.push(() => {
+      document.removeEventListener("pointerdown", press, true);
+      for (const t of pointerEvents) document.removeEventListener(t, release, true);
+    });
 
     if (thread) cleanups.push(thread.mount(mounted, ctx).cleanup);
     ScrollTrigger.refresh();

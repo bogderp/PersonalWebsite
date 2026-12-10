@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { serveDist } from "./helpers/cdn";
 
 const slugOf = async (page: Page) =>
   (await page.locator("#work-section h3 a").first().getAttribute("href"))!
@@ -86,8 +87,8 @@ const record = () => {
   });
 };
 
-async function navigate(page: Page): Promise<Record> {
-  await page.goto("/");
+async function navigate(page: Page, base: string): Promise<Record> {
+  await page.goto(`${base}/`);
   const slug = await slugOf(page);
   await page.addInitScript(record);
   await page.locator("#work-section h3 a").first().click();
@@ -98,19 +99,18 @@ async function navigate(page: Page): Promise<Record> {
   return page.evaluate(() => (window as unknown as { __vt: Record }).__vt);
 }
 
-// Chromium skips the cross-document transition under CPU load, so the two runtime tests retry.
-// At 375 Chromium reveals the case study with no view transition once a named title is on screen (pagereveal
-// viewTransition is null; cause unfound). Desktop widths cover the behavior.
+// Served from a cache-friendly server: see helpers/cdn.ts for why `astro preview` is unfit here.
 test.describe("runtime", () => {
-  test.describe.configure({ retries: 4 });
-  test("navigating to a case study runs a view transition", async ({
-    page,
-  }, info) => {
-    test.fixme(
-      info.project.name === "w375",
-      "no pagereveal view transition at 375 in headless Chromium",
-    );
-    const vt = await navigate(page);
+  let cdn: Awaited<ReturnType<typeof serveDist>>;
+  test.beforeAll(async () => {
+    cdn = await serveDist();
+  });
+  test.afterAll(async () => {
+    await cdn.close();
+  });
+
+  test("navigating to a case study runs a view transition", async ({ page }) => {
+    const vt = await navigate(page, cdn.url);
     expect(vt.has).toBe(true);
     expect(vt.animations).toBeGreaterThan(0);
   });
@@ -118,17 +118,12 @@ test.describe("runtime", () => {
   test("reduced motion keeps the swap but runs no animation", async ({
     browser,
   }, info: TestInfo) => {
-    test.fixme(
-      info.project.name === "w375",
-      "no pagereveal view transition at 375 in headless Chromium",
-    );
     const ctx = await browser.newContext({
       reducedMotion: "reduce",
       viewport: info.project.use.viewport!,
-      baseURL: info.project.use.baseURL!,
     });
     const page = await ctx.newPage();
-    const vt = await navigate(page);
+    const vt = await navigate(page, cdn.url);
     expect(vt.has).toBe(true);
     expect(vt.animations).toBe(0);
     await ctx.close();
