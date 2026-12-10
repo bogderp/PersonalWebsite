@@ -411,6 +411,20 @@ body {
   text-underline-offset: 0.22em;
 }
 
+/* One row on phones: a wrap decided by the fallback font flips once Archivo swaps in
+   (Linux/Android have no Arial for the metric fallback), shifting the page 44px. */
+@media (max-width: 767.98px) {
+  .site-nav ul {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    margin-inline: -4px;
+  }
+
+  .site-nav a {
+    padding-inline: 4px;
+  }
+}
+
 @media (min-width: 768px) {
   .site-nav {
     order: 0;

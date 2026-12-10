@@ -56,6 +56,19 @@ test("header and footer use the shared shell on every route", async ({ page }) =
   }
 });
 
+for (const width of [320, 375])
+  test(`main nav stays one row at ${width}px once Archivo loads`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/about");
+    await page.evaluate(() => document.fonts.ready);
+    const nav = await page.evaluate(() => {
+      const items = [...document.querySelectorAll(".site-nav li")].map((li) => li.getBoundingClientRect());
+      return { rows: new Set(items.map((r) => Math.round(r.top))).size, right: Math.max(...items.map((r) => r.right)) };
+    });
+    expect(nav.rows).toBe(1);
+    expect(nav.right).toBeLessThanOrEqual(width);
+  });
+
 test("header and footer links are at least 44x44 on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const p of ["/", "/no-such-page"]) {
