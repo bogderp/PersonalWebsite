@@ -57,7 +57,7 @@ export function startHarness(
     resizeTimer = setTimeout(() => (resized = undefined), 500);
   });
 
-  // build runs synchronously inside add(), so a failure can only kill the context afterwards.
+  // A failure in build's first, synchronous step can only kill the context after add() returns.
   const launch = () => {
     mm = gsap.matchMedia().add(MEDIA, build);
     if (failed) mm.kill(true);
@@ -67,7 +67,8 @@ export function startHarness(
     const { desktop, mobile, wide } = mq.conditions as Record<string, boolean>;
     if (!desktop && !mobile) return;
     const mode: Mode = desktop ? "desktop" : "mobile";
-    const anchor = carried ?? resized ?? captureAnchor();
+    let anchor = carried ?? resized ?? captureAnchor();
+    const startY = window.scrollY;
     carried = undefined;
     let smooth: ReturnType<typeof startSmooth> | undefined;
     const ctx: SceneContext = {
@@ -134,18 +135,51 @@ export function startHarness(
       return;
     }
 
-    const motions: { name: SceneName; root: HTMLElement; motion: Motion }[] = [];
-    const mountScene = (root: HTMLElement) => () => {
+    // A rebuild's own layout changes also move scrollY, so only input marks a move as the reader's.
+    let readerScrolled = false;
+    const onIntent = () => (readerScrolled = true);
+    const intents = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+    const dropIntent = () => intents.forEach((t) => window.removeEventListener(t, onIntent, true));
+    intents.forEach((t) => window.addEventListener(t, onIntent, { capture: true, passive: true }));
+    cleanups.push(dropIntent);
+
+    const motions: ({ name: SceneName; root: HTMLElement; motion: Motion } | undefined)[] = [];
+    const inView = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
+    const mountScene = (i: number) => {
+      const root = roots[i]!;
       const name = root.getAttribute("data-scene") as SceneName | null;
       const mod = name && modules[name];
       if (!name || !mod) return;
       const motion = mod.mount(root, ctx);
       if (motion.cleanup) cleanups.push(motion.cleanup);
-      motions.push({ name, root, motion });
+      motions[i] = { name, root, motion };
+    };
+    // Until attach, a scene in view would sit at progress 0; a throwaway trigger puts it where its
+    // real trigger will, so the mount frames show the right state.
+    const hold = (i: number) => () => {
+      mountScene(i);
+      const entry = motions[i];
+      if (!entry || !inView(entry.root)) return;
+      const { root, motion } = entry;
+      const pinTarget = motion.pinTarget ?? root.closest("section") ?? root;
+      const cfg = vars(motion, pinTarget);
+      const trigger = motion.trigger ?? (cfg.pin ? pinTarget : root);
+      const probe = ScrollTrigger.create({ trigger, start: cfg.start, end: cfg.end });
+      motion.timeline.progress(probe.progress);
+      probe.kill();
     };
     const attach = () => {
       html.dataset.motion = mode;
-      for (const { name, root, motion } of motions) {
+      // The reader scrolled during the mount frames; keep them where they are, not where they were.
+      dropIntent();
+      const moved = readerScrolled && Math.abs(window.scrollY - startY) > 1;
+      if (moved) anchor = captureAnchor();
+      for (const entry of motions) {
+        if (!entry) continue;
+        const { name, root, motion } = entry;
         const pinTarget = motion.pinTarget ?? root.closest("section") ?? root;
         const cfg = vars(motion, pinTarget);
         const st = ScrollTrigger.create({
@@ -169,7 +203,7 @@ export function startHarness(
 
       if (thread) cleanups.push(thread.mount(mounted, ctx).cleanup);
       ScrollTrigger.refresh();
-      const y = first ? hashTarget(mounted) : undefined;
+      const y = first && !moved ? hashTarget(mounted) : undefined;
       first = false;
       if (y !== undefined) ctx.scrollTo(y);
       else if (anchor?.el.isConnected) {
@@ -180,9 +214,10 @@ export function startHarness(
 
     // One step per frame keeps a slow device from mounting the whole page in a single long frame;
     // data-motion is set only once the last step has attached every scene.
-    const steps = [...roots.map(mountScene), attach];
+    const steps = [...roots.map((_, i) => hold(i)), attach];
     let frame: number | undefined;
     let task: ReturnType<typeof setTimeout> | undefined;
+    let sync = true;
     const run = () => {
       try {
         mq.add(steps.shift()!);
@@ -197,7 +232,6 @@ export function startHarness(
       }
       if (steps.length) frame = requestAnimationFrame(() => (task = setTimeout(run, 0)));
     };
-    let sync = true;
     run();
     sync = false;
     if (failed) return;

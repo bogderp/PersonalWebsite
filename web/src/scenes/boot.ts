@@ -96,7 +96,7 @@ export function boot(): void {
       return;
     }
     const roots = [...document.querySelectorAll<HTMLElement>("[data-scene][data-animate]")];
-    // The harness mounts every scene in one pass, so the first root in range starts the whole page.
+    // The harness starts every scene in one build, so the first root in range starts the whole page.
     if (typeof IntersectionObserver === "undefined" || roots.length === 0) return void start();
     let started = false;
     observeRoots(roots, IntersectionObserver, (root) => {

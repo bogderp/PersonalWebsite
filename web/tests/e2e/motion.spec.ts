@@ -148,6 +148,25 @@ test("a deep link to #work keeps its target in view", async ({ page }, info) => 
   expect(top).toBeLessThan(900);
 });
 
+test("a scroll while scenes mount is not pulled back to the load position", async ({ page }, info) => {
+  test.skip(info.project.name !== "w375", "no pins or Lenis, so the reader's scroll is the only move");
+  await page.addInitScript(() => {
+    addEventListener("DOMContentLoaded", () => scrollTo(0, 600));
+    // Scroll once the hero has split its name (its mount), before the harness attaches triggers.
+    const mo = new MutationObserver(() => {
+      if (document.documentElement.dataset.motion || !document.querySelector("h1.name .char")) return;
+      mo.disconnect();
+      document.dispatchEvent(new WheelEvent("wheel", { deltaY: 1400, bubbles: true }));
+      scrollTo(0, 2000);
+    });
+    mo.observe(document, { subtree: true, childList: true });
+  });
+  await page.goto("/");
+  await waitForMotion(page, "mobile");
+  await page.waitForTimeout(300);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - 2000)).toBeLessThan(50);
+});
+
 test("a reload mid-page keeps the same content in view", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440");
   const headingAt = () =>
