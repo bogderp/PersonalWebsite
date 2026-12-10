@@ -98,7 +98,7 @@ describe("chicago formation", () => {
     const west = planToWorld(Math.min(...plan.river[1]!.map((p) => p[0]!)), plan.river[1]![0]![1]!, 0);
     expect(lake[2]).toBeGreaterThan(west[2]);
     for (const c of Object.values(real.cameras!)) expect(Math.abs(c.yaw)).toBeLessThan(Math.PI / 2 + 0.01);
-    expect(Object.keys(real.cameras!).sort()).toEqual(["fountain", "park", "skyline"]);
+    expect(Object.keys(real.cameras!).sort()).toEqual(["fountain", "overview", "park", "skyline"]);
   });
 
   it("keeps the packed data in sync with its sources and within budget", () => {

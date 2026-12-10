@@ -543,6 +543,8 @@ export const chicago: FormationDef = {
   portrait: { w: 14.8 },
   // Cameras zoom about the fountain, which sits at the origin.
   cameras: {
+    // The whole map packs every point into a small area; additive blending saturates without this.
+    overview: { ...FOCUS(0, 0, 1), dim: 0.72 },
     fountain: FOCUS(0.45, 0.45, 4.5),
     skyline: FOCUS(1.15, 0.12, 1.5),
     // High over the lawn's south end looking north at the stage, like the aerial postcard.
