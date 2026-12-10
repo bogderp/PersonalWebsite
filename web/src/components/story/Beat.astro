@@ -44,15 +44,43 @@ const id = beatIndex === 0 ? undefined : anchor;
     {name && <a class="skip-story" href="/about">Skip the story →</a>}
   </div>
   <Poster posterKey={posterKey(beat)} eager={index === 0} />
+  <p class="drag-hint t-label" aria-hidden="true">
+    <span class="fine">Drag to rotate</span><span class="touch">Swipe sideways to rotate</span>
+  </p>
 </article>
 
 <style>
   .beat {
+    position: relative;
     display: grid;
     align-content: start;
     gap: 32px;
     min-height: 100svh;
     padding-block: 32px 48px;
+  }
+  .drag-hint {
+    display: none;
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100svh - 64px);
+    margin: 0;
+    text-align: center;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .touch {
+    display: none;
+  }
+  :global(html[data-gl="on"]:not([data-drag-used])) .beat[data-draggable] .drag-hint {
+    display: block;
+  }
+  @media (pointer: coarse) {
+    .fine {
+      display: none;
+    }
+    .touch {
+      display: inline;
+    }
   }
   .beat-copy {
     max-width: 36rem;
@@ -106,6 +134,9 @@ const id = beatIndex === 0 ? undefined : anchor;
       align-items: center;
       gap: var(--col-gap);
       padding-block: 64px;
+    }
+    .drag-hint {
+      inset-inline-start: 50%;
     }
     .name {
       font-size: clamp(36px, 16cqi, 132px);
