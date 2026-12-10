@@ -8,6 +8,7 @@ import { sortAsk } from "../lib/ask";
 const site = (await getEntry("site", "site"))!.data;
 const agents = (await getEntry("agents", "agents"))!.data;
 const ask = sortAsk(await getCollection("ask"));
+const hasBuildLog = !!(await getEntry("buildLog", "build-log"));
 const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
 ---
 
@@ -52,6 +53,13 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
           ))}
         </div>
       </Section>
+    )
+  }
+  {
+    hasBuildLog && (
+      <p class="col-text more muted" data-making-of>
+        <a href="/making-of">See how this site was built</a>
+      </p>
     )
   }
 </Base>
@@ -104,6 +112,15 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
   .practices dd {
     margin: 8px 0 0;
     max-width: 68ch;
+  }
+  .more {
+    margin: 0;
+    padding-block: 32px 96px;
+  }
+  .more a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .asks {
     margin-top: 16px;

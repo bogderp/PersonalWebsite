@@ -1,0 +1,74 @@
+---
+import type { BuildLog } from "../../content/schemas";
+
+interface Props {
+  figures: BuildLog["figures"];
+}
+const { figures } = Astro.props;
+---
+
+<ul class="col-wide tiles" data-figures>
+  {figures.map((f) => (
+    <li data-figure={f.id}>
+      <span class="value tnum">{f.value}</span>
+      <span class="label muted">{f.label}</span>
+    </li>
+  ))}
+</ul>
+<div class="col-text how">
+  <h3 class="t-subhead" id="how-counted">How these are counted</h3>
+  <ul aria-labelledby="how-counted" data-how>
+    {figures.map((f) => <li><strong>{f.label}.</strong> {f.how}</li>)}
+  </ul>
+</div>
+
+<style>
+  .tiles {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 16px;
+  }
+  .value {
+    display: block;
+    color: var(--c1);
+    font-size: 40px;
+    line-height: 1;
+    font-weight: 700;
+    font-stretch: 125%;
+  }
+  .label {
+    display: block;
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .how {
+    margin-top: 40px;
+  }
+  .how ul {
+    margin: 12px 0 0;
+    padding-left: 1.1em;
+    display: grid;
+    gap: 8px;
+  }
+  .how li {
+    color: var(--muted);
+    max-width: 68ch;
+  }
+  .how strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  @media (min-width: 768px) {
+    .tiles {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 32px 24px;
+    }
+    .value {
+      font-size: 52px;
+    }
+  }
+</style>

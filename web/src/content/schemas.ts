@@ -149,6 +149,34 @@ export const storySchema = z
     if (!seen.has(s.accent)) ctx.addIssue({ code: "custom", path: ["accent"], message: `accent "${s.accent}" names no act` });
   });
 
+const unique = <T extends { id: string }>(label: string) => (list: T[], ctx: z.RefinementCtx) => {
+  const seen = new Set<string>();
+  list.forEach((x, i) => {
+    if (seen.has(x.id)) ctx.addIssue({ code: "custom", path: [i, "id"], message: `duplicate ${label} id "${x.id}"` });
+    seen.add(x.id);
+  });
+};
+
+export const buildLogSchema = z.object({
+  asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected "YYYY-MM-DD"'),
+  intro: text,
+  figures: z
+    .array(z.object({ id, label: text, value: z.number().int().min(0), unit: text.optional(), how: text }))
+    .min(4)
+    .max(10)
+    .superRefine(unique("figure")),
+  stages: z.array(stepSchema).min(5).max(12).superRefine(unique("stage")),
+  stories: z
+    .array(z.object({ id, kind: z.enum(["pivot", "caught"]), title: text, before: text, after: text, outcome: text }))
+    .min(1)
+    .max(12)
+    .superRefine(unique("story")),
+  human: text,
+  links: z.array(
+    z.object({ label: text, href: z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"') }),
+  ),
+});
+
 export const eggSchema = z.object({ id, name: text });
 
 export type Site = z.infer<typeof siteSchema>;
@@ -158,4 +186,5 @@ export type Work = z.infer<typeof workSchema>;
 export type Story = z.infer<typeof storySchema>;
 export type Act = Story["acts"][number];
 export type Beat = Act["beats"][number];
+export type BuildLog = z.infer<typeof buildLogSchema>;
 export type Agents = z.infer<typeof agentsSchema>;

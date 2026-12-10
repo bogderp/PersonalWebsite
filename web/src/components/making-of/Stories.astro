@@ -1,0 +1,56 @@
+---
+import type { BuildLog } from "../../content/schemas";
+
+interface Props {
+  stories: BuildLog["stories"];
+}
+const { stories } = Astro.props;
+const kinds = { pivot: "Pivot", caught: "Caught in review" };
+---
+
+<ol class="col-wide stories" data-stories>
+  {stories.map((s) => (
+    <li data-story={s.id} data-kind={s.kind}>
+      <p class="t-label kind">{kinds[s.kind]}</p>
+      <h3 class="t-subhead">{s.title}</h3>
+      <dl>
+        <div><dt>Before</dt><dd>{s.before}</dd></div>
+        <div><dt>What changed</dt><dd>{s.after}</dd></div>
+        <div><dt>Outcome</dt><dd>{s.outcome}</dd></div>
+      </dl>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .stories {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px 24px;
+  }
+  .kind {
+    color: var(--c1);
+    margin-bottom: 6px;
+  }
+  dl {
+    margin: 12px 0 0;
+    display: grid;
+    gap: 10px;
+  }
+  dt {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  dd {
+    margin: 2px 0 0;
+    max-width: 68ch;
+  }
+  @media (min-width: 768px) {
+    .stories {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

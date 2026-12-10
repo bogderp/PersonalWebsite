@@ -1,0 +1,105 @@
+asOf: "2026-01-15"
+intro: |
+  This sample site was built by a team of AI agents that I directed, over about three weeks. This page shows how that went, with the numbers and the mistakes left in. The point is the process: a plan I could read, work split across agents, a fresh reviewer on every task, and a lead that merged one piece at a time.
+figures:
+  - id: days
+    label: Days
+    value: 20
+    unit: days
+    how: Calendar days from the first commit on the rewrite branch to the last, inclusive.
+  - id: commits
+    label: Commits
+    value: 200
+    how: Commits on the rewrite branch that are not merges.
+  - id: plans
+    label: Plans
+    value: 3
+    how: Plan files in the plans folder of the repository.
+  - id: agent-runs
+    label: Agent runs
+    value: 150
+    how: Worker and reviewer sessions, counted as files in the lead's session folder.
+  - id: reviews
+    label: Reviews
+    value: 60
+    how: Review and re-review reports in the ledgers, final reviews included.
+  - id: sent-back
+    label: Sent back by review
+    value: 20
+    how: Review verdicts that asked for changes before the task could merge.
+  - id: fix-rounds
+    label: Fix rounds
+    value: 25
+    how: Finished rounds of fixes after a review, at most five per task.
+  - id: tests
+    label: Tests
+    value: 800
+    how: Unit and end-to-end tests passing at the last full gate run.
+stages:
+  - id: brainstorm
+    title: Brainstorm
+    body: A design conversation with me that ends in a few options and a recommendation.
+  - id: spec
+    title: Spec
+    body: A written design that I read and approve before anything is planned.
+  - id: plan
+    title: Plan
+    body: Tasks with the files they touch, the interfaces they expose, failing tests and gates.
+  - id: preflight
+    title: Pre-flight
+    body: A scan of the plan for conflicts between tasks, each one ruled on before any code.
+  - id: workers
+    title: Parallel workers
+    body: Each task goes to a worker in its own git worktree, on files no other worker owns.
+  - id: review
+    title: Review
+    body: A fresh reviewer reads each task against the spec and never sees the worker's reasoning.
+  - id: fix
+    title: Fix loop
+    body: Findings go back to the same worker, for at most five rounds.
+  - id: merge
+    title: Merge
+    body: The lead merges one task at a time and re-runs the gates after each.
+  - id: final
+    title: Final review
+    body: One more review of the whole branch before it ships.
+stories:
+  - id: too-plain
+    kind: pivot
+    title: The first design was too plain
+    before: An industrial look with a scripted scroll system was built, reviewed and tuned until it was fast.
+    after: I found it too plain for a site that is meant to show taste, so a single agent built a quick spike of a particle engine instead.
+    outcome: The first design was retired and the engine replaced it. The speed work carried over, the visuals did not.
+  - id: second-library
+    kind: pivot
+    title: A second animation library was dropped
+    before: The plan used a general animation library for the home page alongside the particle engine.
+    after: Measuring the bundle showed the page was already near its size budget, so the library was cut and the engine's own timing took over.
+    outcome: The home page shipped well under budget with one less dependency.
+  - id: stale-build
+    kind: caught
+    title: Tests passed against an old build
+    before: A worker reported every end-to-end test green.
+    after: The reviewer noticed the server was serving a build from the day before and re-ran from a clean directory, where two tests failed.
+    outcome: The fix landed, and the rule to delete the build folder before every end-to-end run went into the worker brief.
+  - id: invisible-text
+    kind: caught
+    title: Text that nobody could read
+    before: A color pair looked fine in the designer's preview.
+    after: The review measured contrast in both themes and found one pair below the readable minimum on the light background.
+    outcome: The pair was darkened and the content schema now rejects any pair below the minimum.
+  - id: overlapping-files
+    kind: caught
+    title: Two tasks that edited the same file
+    before: The plan gave two parallel tasks the same shared stylesheet.
+    after: Pre-flight flagged the overlap before any code was written, and I ruled that one task owns the file and the other asks it for changes.
+    outcome: No merge conflicts in that wave.
+human: |
+  I set the direction and the taste, approved each spec, and sent the agents back when something looked wrong. I also did the steps only a person can do, such as credentials, the deploy and checking the result on a real phone.
+links:
+  - label: Specs and plans in the repository
+    href: https://github.com/example/sample-site/tree/main/docs
+  - label: How I work with agents
+    href: /agents
+  - label: Home
+    href: /

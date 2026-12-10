@@ -4,6 +4,7 @@ import {
   agentsSchema,
   archiveSchema,
   askSchema,
+  buildLogSchema,
   eggSchema,
   experienceSchema,
   projectSchema,
@@ -42,6 +43,11 @@ const work = defineCollection({
   loader: glob({ pattern: "**/*.md", base: `${dir}/work` }),
   schema: workSchema,
 });
+// A set without build-log.yaml yields an empty collection: no /making-of page, no footer link.
+const buildLog = defineCollection({
+  loader: glob({ pattern: "build-log.yaml", base: dir }),
+  schema: buildLogSchema,
+});
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
 
-export const collections = { site, story, agents, experience, archive, projects, ask, work, eggs };
+export const collections = { site, story, agents, experience, archive, projects, ask, work, eggs, buildLog };

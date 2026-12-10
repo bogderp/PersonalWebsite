@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { jsResources } from "./helpers/motion";
@@ -173,3 +173,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(color).not.toBe("rgba(0, 0, 0, 0)");
   });
 }
+
+test("ends with a link to /making-of when the set has a build log", async ({ page }) => {
+  const hasLog = existsSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/build-log.yaml`, import.meta.url)));
+  await page.goto("/agents");
+  const line = page.locator("[data-making-of]");
+  if (!hasLog) return expect(line).toHaveCount(0);
+  await expect(line.getByRole("link", { name: "See how this site was built" })).toHaveAttribute("href", "/making-of");
+  const last = await page.locator("main").evaluate((m) => m.lastElementChild?.hasAttribute("data-making-of"));
+  expect(last).toBe(true);
+});

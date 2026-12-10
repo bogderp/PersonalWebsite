@@ -1,0 +1,85 @@
+---
+import { getEntry } from "astro:content";
+import Base from "../layouts/Base.astro";
+import Prose from "../components/ui/Prose.astro";
+import Section from "../components/ui/Section.astro";
+import Figures from "../components/making-of/Figures.astro";
+import Pipeline from "../components/making-of/Pipeline.astro";
+import Stories from "../components/making-of/Stories.astro";
+import OsmCredit from "../components/site/OsmCredit.astro";
+import { usesFormation } from "../lib/build-log";
+import { renderMarkdown } from "../lib/markdown";
+
+// A dynamic route is the only way to build /making-of conditionally: a set without a build log yields no path.
+export async function getStaticPaths() {
+  return (await getEntry("buildLog", "build-log")) ? [{ params: { making: "making-of" } }] : [];
+}
+
+const site = (await getEntry("site", "site"))!.data;
+const log = (await getEntry("buildLog", "build-log"))!.data;
+const story = (await getEntry("story", "story"))?.data;
+const credit = usesFormation(story, "chicago");
+const pivots = log.stories.filter((s) => s.kind === "pivot").length;
+const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
+---
+
+<Base title={`How this site was built, ${site.name}`} description={description}>
+  <div class="grid-page head">
+    <h1 class="t-title title">How this site was built</h1>
+    <div class="col-text" data-intro><Prose html={renderMarkdown(log.intro)} /></div>
+  </div>
+  <Section id="figures" heading="By the numbers">
+    <Figures figures={log.figures} />
+    <p class="col-text muted asof" data-as-of>Counted as of {log.asOf}.</p>
+  </Section>
+  <Section id="pipeline" heading="The pipeline">
+    <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
+  </Section>
+  <Section id="stories" heading="Pivots and caught bugs">
+    <Stories stories={log.stories} />
+  </Section>
+  <Section id="human" heading="What I did">
+    <div class="col-text"><Prose html={renderMarkdown(log.human)} /></div>
+  </Section>
+  <Section id="links" heading="Further reading">
+    <ul class="col-text links" data-links>
+      {log.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+    </ul>
+    {credit && <p class="col-text muted t-small credit"><OsmCredit /></p>}
+  </Section>
+</Base>
+
+<style>
+  .head {
+    padding-top: var(--section-top);
+    row-gap: 32px;
+  }
+  .asof {
+    margin: 24px 0 0;
+  }
+  .links {
+    list-style: none;
+    margin: 24px 0 0;
+    padding: 0;
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .credit {
+    margin: 48px 0 0;
+    padding-bottom: 96px;
+  }
+  .credit :global(a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  @media (min-width: 1024px) {
+    .title {
+      grid-column: 2 / 10;
+    }
+  }
+</style>

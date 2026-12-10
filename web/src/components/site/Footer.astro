@@ -1,11 +1,17 @@
 ---
 import { getEntry } from "astro:content";
+import OsmCredit from "./OsmCredit.astro";
+import { usesFormation } from "../../lib/build-log";
 
 const { contact } = (await getEntry("site", "site"))!.data;
+const hasBuildLog = !!(await getEntry("buildLog", "build-log"));
+// /making-of carries the map credit; without it the footer must.
+const footerCredit = !hasBuildLog && usesFormation((await getEntry("story", "story"))?.data, "chicago");
 const links = [
   { label: "Contact", href: "/about#contact" },
   { label: "GitHub", href: contact.github },
   { label: "LinkedIn", href: contact.linkedin },
+  ...(hasBuildLog ? [{ label: "About this site", href: "/making-of" }] : []),
 ];
 ---
 
@@ -13,4 +19,13 @@ const links = [
   <ul>
     {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
   </ul>
+  {footerCredit && <p class="credit"><OsmCredit /></p>}
 </footer>
+
+<style>
+  .credit {
+    margin: 0;
+    padding-inline: 12px;
+    color: var(--muted);
+  }
+</style>

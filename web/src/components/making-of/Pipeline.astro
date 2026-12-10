@@ -1,0 +1,166 @@
+---
+import type { BuildLog } from "../../content/schemas";
+
+interface Props {
+  stages: BuildLog["stages"];
+  pivots: number;
+}
+const { stages, pivots } = Astro.props;
+const n = stages.length;
+
+// The fix loop runs from review back to the stage before it.
+const review = stages.findIndex((s) => s.id === "review");
+const loop = review > 0 ? { from: review, to: review - 1 } : undefined;
+const free = stages.map((_, i) => i).filter((i) => i !== loop?.from && i !== loop?.to && i !== n - 1);
+const retired = Array.from({ length: pivots }, (_, k) =>
+  free.length === 0 ? 0 : pivots <= free.length ? free[Math.floor(((k + 0.5) * free.length) / pivots)]! : free[k % free.length]!,
+);
+
+const HW = 1200;
+const HY = 150;
+const hx = (i: number) => 60 + (i * (HW - 120)) / Math.max(1, n - 1);
+const stagger = (HW - 120) / Math.max(1, n - 1) < 115;
+const VX = 50;
+const vy = (i: number) => 40 + i * 70;
+const VH = vy(n - 1) + 60;
+---
+
+<div class="diagram">
+  <svg class="h" viewBox={`0 0 ${HW} 270`} focusable="false" aria-hidden="true">
+    <path d={`M ${hx(0)} ${HY} H ${hx(n - 1)}`} class="trunk" stroke="var(--muted)"></path>
+    <path d={`M ${hx(0)} ${HY} H ${hx(n - 1)}`} class="dash" stroke="var(--c2)"></path>
+    {loop && (
+      <path
+        class="loop"
+        stroke="var(--c2)"
+        d={`M ${hx(loop.from)} ${HY + 12} C ${hx(loop.from) - 30} ${HY + 85} ${hx(loop.to) + 30} ${HY + 85} ${hx(loop.to)} ${HY + 12}`}
+      ></path>
+    )}
+    {retired.map((i) => (
+      <g data-retired>
+        <path d={`M ${hx(i)} ${HY} V ${HY + 72}`} class="branch" stroke="var(--c2)"></path>
+        <circle cx={hx(i)} cy={HY + 80} r="8" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
+        <text x={hx(i)} y={HY + 112} text-anchor="middle" class="note">retired</text>
+      </g>
+    ))}
+    {stages.map((s, i) => (
+      <g data-stage={s.id}>
+        <circle cx={hx(i)} cy={HY} r="9" fill="var(--c1)" stroke="var(--c1)" stroke-width="2"></circle>
+        <text x={hx(i)} y={HY - (stagger && i % 2 ? 50 : 26)} text-anchor="middle" class="name">{s.title}</text>
+      </g>
+    ))}
+  </svg>
+  <svg class="v" viewBox={`0 0 360 ${VH}`} focusable="false" aria-hidden="true">
+    <path d={`M ${VX} ${vy(0)} V ${vy(n - 1)}`} class="trunk" stroke="var(--muted)"></path>
+    <path d={`M ${VX} ${vy(0)} V ${vy(n - 1)}`} class="dash" stroke="var(--c2)"></path>
+    {loop && (
+      <path class="loop" stroke="var(--c2)" d={`M ${VX} ${vy(loop.from)} C 0 ${vy(loop.from)} 0 ${vy(loop.to)} ${VX} ${vy(loop.to)}`}></path>
+    )}
+    {retired.map((i) => (
+      <g data-retired>
+        <path d={`M ${VX} ${vy(i) + 35} H 200`} class="branch" stroke="var(--c2)"></path>
+        <circle cx="210" cy={vy(i) + 35} r="8" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
+        <text x="226" y={vy(i) + 40} class="note">retired</text>
+      </g>
+    ))}
+    {stages.map((s, i) => (
+      <g data-stage={s.id}>
+        <circle cx={VX} cy={vy(i)} r="9" fill="var(--c1)" stroke="var(--c1)" stroke-width="2"></circle>
+        <text x={VX + 22} y={vy(i) + 5} class="name">{s.title}</text>
+      </g>
+    ))}
+  </svg>
+</div>
+<ol class="col-text list" data-stage-list>
+  {stages.map((s) => (
+    <li>
+      <h3 class="t-subhead">{s.title}</h3>
+      <p>{s.body}</p>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .diagram {
+    margin-top: 32px;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .v {
+    max-width: 360px;
+  }
+  .h {
+    display: none;
+  }
+  path {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .dash {
+    stroke-dasharray: 2 18;
+  }
+  .branch,
+  .loop {
+    stroke-dasharray: none;
+  }
+  text {
+    fill: var(--fg);
+    font-size: 15px;
+  }
+  .note {
+    fill: var(--muted);
+    font-size: 14px;
+  }
+  .list {
+    margin: 40px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 24px;
+    counter-reset: stage;
+  }
+  .list li {
+    counter-increment: stage;
+  }
+  .list li::before {
+    content: counter(stage);
+    display: block;
+    color: var(--c1);
+    font-size: 27px;
+    line-height: 1.1;
+    font-weight: 700;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+  }
+  .list p {
+    margin: 4px 0 0;
+    max-width: 68ch;
+  }
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -20;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dash {
+      animation: flow 1.2s linear infinite;
+    }
+  }
+  @media (min-width: 1024px) {
+    .h {
+      display: block;
+    }
+    .v {
+      display: none;
+    }
+    text {
+      font-size: 14px;
+    }
+  }
+</style>
