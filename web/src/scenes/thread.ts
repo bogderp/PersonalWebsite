@@ -78,8 +78,11 @@ export const thread: ThreadModule = {
       gsap.set(dot, { motionPath: { path, align: path, alignOrigin: [0.5, 0.5], start: head, end: head } });
     };
 
+    // Pinned triggers initialise a tick after mount; the harness refresh calls measure() again.
+    const settled = () => chain.every((s) => !s.pinned || (Number.isFinite(s.st.start) && Number.isFinite(s.st.end)));
     const ranges: { start: number; end: number }[] = lines.map(() => ({ start: 0, end: 0 }));
     const measure = () => {
+      if (!settled()) return;
       const o = svg.getBoundingClientRect();
       const origin = { x: o.left + scrollX, y: o.top + scrollY };
       const gutter = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--gutter")) || 0;

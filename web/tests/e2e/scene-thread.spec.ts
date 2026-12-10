@@ -126,6 +126,26 @@ const hiddenAll = (page: Page) =>
     [...document.querySelectorAll("svg.thread .connector, svg.thread .head")].map((e) => getComputedStyle(e).visibility),
   );
 
+// Scans for where the first connector starts drawing, then samples `frac` of the way to the state pin.
+async function sampleY(page: Page, frac = 0.6): Promise<{ y: number; pinStart: number }> {
+  const pinStart = await page.evaluate(
+    () => document.querySelector("[data-scene=state]")!.closest(".pin-spacer")!.getBoundingClientRect().top + scrollY,
+  );
+  const first = page.locator(`${THREAD} path.connector`).first();
+  let start = pinStart;
+  for (let y = 0; y < pinStart; y += 100) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(250);
+    if ((await first.evaluate((p) => getComputedStyle(p).visibility)) === "visible") {
+      start = y;
+      break;
+    }
+  }
+  await scrollAt(page, 0);
+  expect(start, "the first connector draws before the state pin").toBeLessThan(pinStart);
+  return { y: start + (pinStart - start) * frac, pinStart };
+}
+
 test("the thread is decoration on / only", async ({ page, browser }, info) => {
   await open(page, info.project.name);
   await expect(page.locator(`${THREAD} path.connector`)).toHaveCount(3);
@@ -165,6 +185,19 @@ test("switching reduced motion on removes the overlay", async ({ page }, info) =
   await expect(page.locator("svg.thread")).toHaveCount(0);
 });
 
+test("mounting logs no console errors and every connector gets a path", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page, info.project.name);
+  await scrollThrough(page);
+  const ds = await page.locator(`${THREAD} path.connector`).evaluateAll((ps) => ps.map((p) => p.getAttribute("d") ?? ""));
+  expect(ds).toHaveLength(3);
+  for (const d of ds) expect(d).toMatch(/^M-?[\d.]+,-?[\d.]+/);
+  for (const d of ds) expect(d).not.toContain("NaN");
+  expect(errors).toEqual([]);
+});
+
 test("connector ends sit on their anchors", async ({ page }, info) => {
   await open(page, info.project.name);
   await checkAnchors(page);
@@ -191,17 +224,9 @@ test("the ends follow a resize", async ({ page }, info) => {
 test("a connector draws to the next line, then retracts into it", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440", "pins only on desktop");
   await open(page, "w1440");
-  const { y70, pinStart } = await page.evaluate(() => {
-    const mid = (() => {
-      const r = document.querySelector("[data-scene=state] svg.trace")!.getBoundingClientRect();
-      return r.top + scrollY + r.height / 2;
-    })();
-    const spacer = document.querySelector("[data-scene=state]")!.closest(".pin-spacer")!;
-    // 60%, not 70%: the hero connector waits for the signal figure to leave, which ends at about 70% here.
-    return { y70: mid - innerHeight * 0.6, pinStart: spacer.getBoundingClientRect().top + scrollY };
-  });
+  const { y, pinStart } = await sampleY(page);
   const first = page.locator(`${THREAD} path.connector`).first();
-  await scrollAt(page, y70);
+  await scrollAt(page, y);
   expect(await first.evaluate((p) => getComputedStyle(p).visibility)).toBe("visible");
   expect(parseFloat(await first.evaluate((p) => getComputedStyle(p).strokeDasharray))).toBeGreaterThan(0);
   await scrollAt(page, pinStart);
@@ -211,11 +236,9 @@ test("a connector draws to the next line, then retracts into it", async ({ page 
 test("a dot rides each drawing head", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440", "pins only on desktop");
   await open(page, "w1440");
-  const y70 = await page.evaluate(() => {
-    const r = document.querySelector("[data-scene=state] svg.trace")!.getBoundingClientRect();
-    return r.top + scrollY + r.height / 2 - innerHeight * 0.6;
-  });
-  await scrollAt(page, y70);
+  // Early, while the dot still leads the head (it hides once the head reaches the turn).
+  const { y } = await sampleY(page, 0.2);
+  await scrollAt(page, y);
   const r = await page.evaluate(() => {
     const path = document.querySelector<SVGPathElement>("svg.thread path.connector")!;
     const dot = document.querySelector<SVGCircleElement>("svg.thread circle.head")!;

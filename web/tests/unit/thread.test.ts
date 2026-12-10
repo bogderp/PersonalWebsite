@@ -9,6 +9,7 @@ describe("connectorPath", () => {
     const d = connectorPath({ x: 160, y: 900 }, { x: 160, y: 1600 }, 80);
     expect(d.startsWith("M160,900")).toBe(true);
     expect(d.endsWith("H160")).toBe(true);
+    expect(d).toMatch(/,1600 H160$/);
     expect(d.match(/Q/g)).toHaveLength(2);
     // x values: M and Q end points, H targets, Q controls
     const xs = [...d.matchAll(/(?:M|H|Q)(-?[\d.]+)/g)].map((m) => Number(m[1]));
