@@ -5,6 +5,8 @@ import { MODE, Writer } from "../writer";
 // no-inline: a 1 KB file would otherwise become a data URL and never be fetched as a .bin.
 import dataUrl from "../data/roots.bin?url&no-inline";
 
+const SEED = 11;
+
 // Romania (start, east) streams west over the Atlantic and settles as Michigan (target, west).
 const SCALE = 0.62;
 const CENTRE = 4.2;
@@ -61,7 +63,7 @@ export const roots: FormationDef = {
   data: dataUrl,
   alt: (theme) => new Float32Array(TONES[theme]),
   build(n, ctx) {
-    const r = mulberry(ctx.seed);
+    const r = mulberry(ctx.seed ?? SEED);
     const w = new Writer(n);
     const [ro, mi] = parse(ctx.data!);
     const core = n - Math.floor(n * DUST);

@@ -3,6 +3,8 @@ import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
 import { Writer } from "../writer";
 
+const SEED = 10;
+
 const LINES = ["Bogdan", "Pozderca"];
 const FONT_PX = 160;
 const LINE = 0.92; // h1 line-height
@@ -15,7 +17,7 @@ export const name: FormationDef = {
   thread: "main",
   view: { w: VIEW_W, h: 4.4, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0 },
   build(n, ctx) {
-    const r = mulberry(ctx.seed);
+    const r = mulberry(ctx.seed ?? SEED);
     const w = new Writer(n);
     const cv = document.createElement("canvas");
     const c = cv.getContext("2d", { willReadFrequently: true })!;
