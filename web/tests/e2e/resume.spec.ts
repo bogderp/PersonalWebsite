@@ -17,6 +17,11 @@ test("sections follow the 2024 order", async ({ page }) => {
   await expect(page.locator("h2")).toHaveText(["Education", "Experience", "Projects", "Skills", "Activities"]);
 });
 
+test("body sits in a single main landmark", async ({ page }) => {
+  await page.goto("/print/resume");
+  await expect(page.locator("main")).toHaveCount(1);
+});
+
 test("fits one US Letter page", async ({ page }) => {
   await page.emulateMedia({ media: "print", colorScheme: "light" });
   await page.setViewportSize({ width: 720, height: 960 });

@@ -12,87 +12,89 @@ const { contact } = site;
 ---
 
 <Print title={`${site.name}, resume`} description={`One-page resume of ${site.name}.`}>
-  <header>
-    <h1>{site.name}</h1>
-    <p class="contact">
-      <span>{site.role}, {site.location}</span>
-      <a href={`mailto:${contact.email}`}>{contact.email}</a>
-      <a href={contact.linkedin}>{bare(contact.linkedin)}</a>
-      <a href={contact.github}>{bare(contact.github)}</a>
-    </p>
-  </header>
+  <main>
+    <header>
+      <h1>{site.name}</h1>
+      <p class="contact">
+        <span>{site.role}, {site.location}</span>
+        <a href={`mailto:${contact.email}`}>{contact.email}</a>
+        <a href={contact.linkedin}>{bare(contact.linkedin)}</a>
+        <a href={contact.github}>{bare(contact.github)}</a>
+      </p>
+    </header>
 
-  <section>
-    <h2>Education</h2>
-    {
-      site.education.map((e) => (
-        <div class="row">
-          <p>
-            <strong>{e.school}</strong>, {e.degrees.join("; ")}
-          </p>
-          <p class="when tnum">{formatMonth(e.graduated)}</p>
-        </div>
-      ))
-    }
-  </section>
+    <section>
+      <h2>Education</h2>
+      {
+        site.education.map((e) => (
+          <div class="row">
+            <p>
+              <strong>{e.school}</strong>, {e.degrees.join("; ")}
+            </p>
+            <p class="when tnum">{formatMonth(e.graduated)}</p>
+          </div>
+        ))
+      }
+    </section>
 
-  <section>
-    <h2>Experience</h2>
-    {
-      experience.map((c) => (
-        <div class="company">
-          <p>
-            <strong>{c.company}</strong>, {c.location}
-          </p>
-          {c.roles.map((r) => (
-            <div class="role">
-              <div class="row">
-                <p>{r.title}</p>
-                <p class="when tnum">{formatRange(r.start, r.end)}</p>
+    <section>
+      <h2>Experience</h2>
+      {
+        experience.map((c) => (
+          <div class="company">
+            <p>
+              <strong>{c.company}</strong>, {c.location}
+            </p>
+            {c.roles.map((r) => (
+              <div class="role">
+                <div class="row">
+                  <p>{r.title}</p>
+                  <p class="when tnum">{formatRange(r.start, r.end)}</p>
+                </div>
+                {r.summary && <p class="summary">{r.summary}</p>}
               </div>
-              {r.summary && <p class="summary">{r.summary}</p>}
-            </div>
-          ))}
-        </div>
-      ))
-    }
-  </section>
+            ))}
+          </div>
+        ))
+      }
+    </section>
 
-  <section>
-    <h2>Projects</h2>
-    {
-      projects.map((p) => (
-        <p>
-          <strong>{p.title}</strong>. {p.description} <span>{p.stack.join(", ")}.</span>
-        </p>
-      ))
-    }
-  </section>
-
-  <section>
-    <h2>Skills</h2>
-    {
-      site.skills.map((s) => (
-        <p>
-          <strong>{s.group}:</strong> {s.items.join(", ")}
-        </p>
-      ))
-    }
-  </section>
-
-  <section>
-    <h2>Activities</h2>
-    {
-      site.activities.map((a) => (
-        <div class="row">
+    <section>
+      <h2>Projects</h2>
+      {
+        projects.map((p) => (
           <p>
-            <strong>{a.title}</strong>, {a.org}
+            <strong>{p.title}</strong>. {p.description} <span>{p.stack.join(", ")}.</span>
           </p>
-          <p class="when tnum">{a.years}</p>
-        </div>
-      ))
-    }
-  </section>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>Skills</h2>
+      {
+        site.skills.map((s) => (
+          <p>
+            <strong>{s.group}:</strong> {s.items.join(", ")}
+          </p>
+        ))
+      }
+    </section>
+
+    <section>
+      <h2>Activities</h2>
+      {
+        site.activities.map((a) => (
+          <div class="row">
+            <p>
+              <strong>{a.title}</strong>, {a.org}
+            </p>
+            <p class="when tnum">{a.years}</p>
+          </div>
+        ))
+      }
+    </section>
+  </main>
 </Print>
 
 <style>
