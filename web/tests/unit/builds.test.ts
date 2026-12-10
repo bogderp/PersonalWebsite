@@ -47,6 +47,17 @@ describe("GpuSlots", () => {
     expect(slots.slotFor("b", cpu, [])).toBe(1);
     expect(uploads).toBe(2);
   });
+  it("re-uploads a released key", () => {
+    let uploads = 0;
+    const slots = new GpuSlots(() => uploads++);
+    const cpu = cpuOf("a");
+    slots.begin(1);
+    slots.slotFor("a", cpu, []);
+    slots.release("a");
+    slots.begin(2);
+    expect(slots.slotFor("a", cpu, [])).toBe(0);
+    expect(uploads).toBe(2);
+  });
   it("does not upload a key whose CPU buffer is not built", () => {
     const slots = new GpuSlots(() => {
       throw new Error("no upload expected");
@@ -98,5 +109,15 @@ describe("BuildCache", () => {
     c.plan(["a"]);
     await tick();
     expect(c.cpu.get("a")).toBe(fb);
+  });
+  it("rebuilds an invalidated key", async () => {
+    let calls = 0;
+    const c = new BuildCache(async () => (calls++, f()), f);
+    c.plan(["a"]);
+    await tick();
+    c.invalidate("a");
+    c.plan(["a"]);
+    await tick();
+    expect(calls).toBe(2);
   });
 });
