@@ -6,9 +6,10 @@ import Base from "../layouts/Base.astro";
 import Prose from "../components/ui/Prose.astro";
 import Section from "../components/ui/Section.astro";
 import CareerScene from "../components/scenes/CareerScene.astro";
-import { formatRange, uniqueSlugs } from "../lib/format";
+import { formatRange } from "../lib/format";
 import { renderMarkdown } from "../lib/markdown";
 import { groupByCompany } from "../lib/resume";
+import { groupAnchors } from "../lib/timeline";
 
 const site = (await getEntry("site", "site"))!.data;
 const rows = (await getCollection("experience")).map((e) => e.data);
@@ -16,12 +17,8 @@ const projects = (await getCollection("projects")).map((e) => e.data);
 const archive = (await getCollection("archive")).map((e) => e.data);
 
 const now = new Date().toISOString().slice(0, 7);
-const groups = groupByCompany(rows);
-const order = [
-  ...new Set([...rows].sort((a, b) => a.start.localeCompare(b.start)).map((r) => r.company)),
-];
-const slugs = uniqueSlugs(order);
-const idOf = (company: string) => slugs[order.indexOf(company)]!;
+const anchors = groupAnchors(rows, { now });
+const groups = groupByCompany(rows).map((g, i) => ({ ...g, ...anchors[i]! }));
 
 const list = (xs: string[]) =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
@@ -49,10 +46,10 @@ const list = (xs: string[]) =>
     <div class="col-wide mt-8"><CareerScene rows={rows} now={now} /></div>
     <div class="col-text mt-12">
       {groups.map((g) => (
-        <div id={idOf(g.company)} class="company">
+        <div id={g.id} class="company">
           <h3 class="t-subhead">{g.company}</h3>
           {g.roles.map((r) => (
-            <div class="role">
+            <div id={g.roleIds[r.start]} class="role">
               <p class="mt-4"><strong>{r.title}</strong></p>
               <p class="t-small tnum muted">{formatRange(r.start, r.end)}</p>
               {r.summary && <p class="mt-1">{r.summary}</p>}

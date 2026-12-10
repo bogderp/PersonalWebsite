@@ -1,4 +1,6 @@
+import type { Experience } from "../content/schemas";
 import { uniqueSlugs } from "./format";
+import { groupByCompany } from "./resume";
 
 export type Row = { company: string; title: string; start: string; end: string | null; kind?: "role" | "student" };
 export type CompanyBand = {
@@ -51,4 +53,16 @@ export function careerBands(rows: Row[], o: { now: string }) {
   const years: { year: number; frac: number }[] = [];
   for (let y = firstYear; y * 12 <= idx(o.now); y++) years.push({ year: y, frac: round((y * 12 - axisStart) / span) });
   return { bands, years };
+}
+
+/** Anchor ids for `groupByCompany(rows)` groups, so every `careerBands` slug lands on the about page. */
+export function groupAnchors(rows: Experience[], o: { now: string }) {
+  const bySlug = new Map(careerBands(rows, o).bands.map((b) => [`${b.company}|${b.start}`, b.slug]));
+  return groupByCompany(rows).map((g) => {
+    const hits = [...g.roles].reverse().flatMap((r) => {
+      const slug = bySlug.get(`${g.company}|${r.start}`);
+      return slug ? [{ start: r.start, slug }] : [];
+    });
+    return { id: hits[0]?.slug, roleIds: Object.fromEntries(hits.slice(1).map((h) => [h.start, h.slug])) };
+  });
 }

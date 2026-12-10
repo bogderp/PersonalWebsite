@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { careerBands } from "../../src/lib/timeline";
+import { careerBands, groupAnchors } from "../../src/lib/timeline";
 
 const rows = [
   { company: "Globex", title: "Lead", start: "2022-01", end: null },
@@ -49,5 +49,20 @@ describe("careerBands", () => {
     ];
     const { bands } = careerBands(r, { now });
     expect(bands.map(b => b.slug)).toEqual(["acme", "globex", "acme-2"]);
+  });
+});
+
+describe("groupAnchors", () => {
+  const twoStints = [
+    { company: "Acme", title: "Engineer", start: "2016-01", end: "2018-01", location: "Chicago, IL" },
+    { company: "Globex", title: "Lead", start: "2018-06", end: "2021-01", location: "Chicago, IL" },
+    { company: "Acme", title: "Principal", start: "2021-06", end: null, location: "Chicago, IL" },
+  ];
+  it("gives every career band slug a matching about id, even for a rejoined company", () => {
+    const slugs = careerBands(twoStints, { now }).bands.map((b) => b.slug);
+    expect(slugs).toEqual(["acme", "globex", "acme-2"]);
+    const ids = groupAnchors(twoStints, { now }).flatMap((g) => [g.id, ...Object.values(g.roleIds)]);
+    for (const s of slugs) expect(ids).toContain(s);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
