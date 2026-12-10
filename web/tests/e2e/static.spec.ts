@@ -68,7 +68,7 @@ test.describe("every route @both", () => {
           await expect(f).toHaveAttribute("data-frame", "final");
         }
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        await expect(page.locator("footer [data-nameplate]")).toContainText(site.nameplate.model);
+        await expect(page.locator("footer.site-footer").getByRole("link", { name: "Contact" })).toBeVisible();
         for (const text of copyFor(r))
           await expect(page.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });

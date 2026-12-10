@@ -1,8 +1,7 @@
 ---
 import { Font } from "astro:assets";
-import { getCollection, getEntry } from "astro:content";
-import AndonLight from "../components/AndonLight.astro";
-import Nameplate from "../components/Nameplate.astro";
+import Footer from "../components/site/Footer.astro";
+import Header from "../components/site/Header.astro";
 import "../styles/global.css";
 
 interface Props {
@@ -12,16 +11,7 @@ interface Props {
 }
 
 const { title, description, noindex = false } = Astro.props;
-const site = (await getEntry("site", "site"))!.data;
-const hasWork = (await getCollection("work", (e) => e.data.featured)).length > 0;
-const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const nav = [
-  ...(hasWork ? [{ label: "Work", href: "/#work" }] : []),
-  { label: "Agents", href: "/agents" },
-  { label: "About", href: "/about" },
-  { label: "Resume", href: "/resume.pdf" },
-];
 ---
 
 <!doctype html>
@@ -40,29 +30,11 @@ const nav = [
   <body class="font-sans">
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="page">
-      <header class="site-header">
-        <a href="/" class="site-name">{site.name}</a>
-        <nav aria-label="Main" class="site-nav t-small">
-          <ul>
-            {
-              nav.map((item) => (
-                <li>
-                  <a href={item.href} aria-current={item.href === path ? "page" : undefined}>
-                    {item.label}
-                  </a>
-                </li>
-              ))
-            }
-          </ul>
-        </nav>
-        <AndonLight />
-      </header>
+      <Header />
       <main id="main" tabindex="-1" class="outline-none">
         <slot />
       </main>
-      <footer class="site-footer grid-page">
-        <Nameplate plate={site.nameplate} contact={site.contact} />
-      </footer>
+      <Footer />
     </div>
     <script>
       import { boot } from "../scenes/boot";

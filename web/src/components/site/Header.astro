@@ -1,0 +1,31 @@
+---
+import { getCollection, getEntry } from "astro:content";
+
+const site = (await getEntry("site", "site"))!.data;
+const hasWork = (await getCollection("work", (e) => e.data.featured)).length > 0;
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const nav = [
+  ...(hasWork ? [{ label: "Work", href: "/about#work" }] : []),
+  { label: "Agents", href: "/agents" },
+  { label: "About", href: "/about" },
+  { label: "Resume", href: "/resume.pdf" },
+  { label: "Contact", href: "/about#contact" },
+];
+---
+
+<header class="site-header">
+  <a href="/" class="site-name">{site.name}</a>
+  <nav aria-label="Main" class="site-nav t-small">
+    <ul>
+      {
+        nav.map((item) => (
+          <li>
+            <a href={item.href} aria-current={item.href === path ? "page" : undefined}>
+              {item.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</header>

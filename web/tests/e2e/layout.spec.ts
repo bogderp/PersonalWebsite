@@ -4,20 +4,21 @@ test("main nav links every page", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
   for (const [name, href] of [
-    ["Work", "/#work"],
+    ["Work", "/about#work"],
     ["Agents", "/agents"],
     ["About", "/about"],
     ["Resume", "/resume.pdf"],
+    ["Contact", "/about#contact"],
   ] as const)
     await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
 });
 
-test("light paints aluminum and dark paints gun-metal", async ({ page }) => {
+test("light paints #f5f3ee and dark paints #08080c", async ({ page }) => {
   await page.goto("/");
   const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-  expect(await bg()).toBe("rgb(236, 238, 236)");
+  expect(await bg()).toBe("rgb(245, 243, 238)");
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await bg()).toBe("rgb(31, 40, 51)");
+  expect(await bg()).toBe("rgb(8, 8, 12)");
 });
 
 test("keyboard focus is visible", async ({ page }) => {
@@ -40,9 +41,33 @@ for (const path of ["/", "/no-such-page"]) {
   });
 }
 
-test("the andon light sits in the header on every page", async ({ page }) => {
+test("header and footer use the shared shell on every route", async ({ page }) => {
+  for (const p of ["/", "/about", "/no-such-page"]) {
+    await page.goto(p);
+    await expect(page.locator("header.site-header")).toHaveCount(1);
+    await expect(page.locator("header.site-header nav").getByRole("link", { name: "Contact" })).toHaveAttribute(
+      "href",
+      "/about#contact",
+    );
+    const footer = page.locator("footer.site-footer");
+    await expect(footer).toHaveCount(1);
+    for (const name of ["Contact", "GitHub", "LinkedIn"]) await expect(footer.getByRole("link", { name })).toHaveCount(1);
+    await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
+  }
+});
+
+test("header and footer links are at least 44x44 on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   for (const p of ["/", "/no-such-page"]) {
     await page.goto(p);
-    await expect(page.locator("header [data-andon]")).toHaveCount(1);
+    const links = page.locator("header.site-header a, footer.site-footer a");
+    const n = await links.count();
+    expect(n).toBeGreaterThan(5);
+    for (let i = 0; i < n; i++) {
+      const box = (await links.nth(i).boundingBox())!;
+      const label = await links.nth(i).innerText();
+      expect(box.width, `${label} width`).toBeGreaterThanOrEqual(44);
+      expect(box.height, `${label} height`).toBeGreaterThanOrEqual(44);
+    }
   }
 });

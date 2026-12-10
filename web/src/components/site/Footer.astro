@@ -1,0 +1,16 @@
+---
+import { getEntry } from "astro:content";
+
+const { contact } = (await getEntry("site", "site"))!.data;
+const links = [
+  { label: "Contact", href: "/about#contact" },
+  { label: "GitHub", href: contact.github },
+  { label: "LinkedIn", href: contact.linkedin },
+];
+---
+
+<footer class="site-footer t-small">
+  <ul>
+    {links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+  </ul>
+</footer>
