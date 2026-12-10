@@ -13,4 +13,7 @@ describe("format", () => {
   it("keeps a one-word name whole", () => expect(splitName("Prince")).toEqual(["Prince", ""]));
   it("suffixes repeated slugs in input order", () =>
     expect(uniqueSlugs(["Acme", "Globex", "Acme", "acme"])).toEqual(["acme", "globex", "acme-2", "acme-3"]));
+  it("never repeats a slug when a name already ends in a suffix", () =>
+    expect(new Set(uniqueSlugs(["a", "a", "a-2"])).size).toBe(3));
+  it("strips combining marks", () => expect(slugify("Café Señor")).toBe("cafe-senor"));
 });

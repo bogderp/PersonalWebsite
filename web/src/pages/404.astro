@@ -9,13 +9,13 @@ const d = `${trace} L${W * 0.64},${H + 40}`;
 ---
 
 <Base title="Page not found" description="This page does not exist." noindex>
-  <div class="grid grid-cols-12 gap-x-6">
-    <section class="col-span-12 pt-16 pb-24 lg:col-start-2 lg:col-span-7">
+  <div class="grid-page">
+    <section class="col-text lost">
       <h1 class="t-title">This page went off-piste.</h1>
-      <p class="mt-8 text-21"><a href="/">Back to the home page</a></p>
+      <p class="back"><a href="/">Back to the home page</a></p>
     </section>
-    <figure data-scene="off-piste" data-frame="final" class="bleed-right col-span-12 pb-24">
-      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" class="h-auto w-full overflow-hidden">
+    <figure data-scene="off-piste" data-frame="final" class="bleed-right off-piste">
+      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" class="trace">
         <path
           d={d}
           fill="none"
@@ -28,3 +28,23 @@ const d = `${trace} L${W * 0.64},${H + 40}`;
     </figure>
   </div>
 </Base>
+
+<style>
+  .lost {
+    padding-block: 64px 96px;
+  }
+  .back {
+    margin: 32px 0 0;
+    font-size: 21px;
+  }
+  .off-piste {
+    margin-block: 0;
+    padding-bottom: 96px;
+  }
+  .trace {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: hidden;
+  }
+</style>

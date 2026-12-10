@@ -116,6 +116,14 @@ describe("schemas", () => {
     expect(agentsSchema.safeParse(validAgents).success).toBe(true);
   });
 
+  it("requires at least one practice", () =>
+    expect(agentsSchema.safeParse({ ...validAgents, practices: [] }).success).toBe(false));
+
+  it("requires a guardrail", () => {
+    const { guardrail, ...rest } = validAgents;
+    expect(agentsSchema.safeParse(rest).success).toBe(false);
+  });
+
   it("accepts a work entry without a result", () =>
     expect(workSchema.safeParse({ ...validWork, result: undefined }).success).toBe(true));
 });

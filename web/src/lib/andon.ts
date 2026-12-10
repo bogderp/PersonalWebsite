@@ -15,10 +15,12 @@ export function startPolling(
   let inFlight = false;
   let stopped = false;
   let abort: AbortController | null = null;
+  let lastStart = -Infinity;
 
   async function poll() {
     if (inFlight || stopped || document.hidden) return;
     inFlight = true;
+    lastStart = performance.now();
     const ctrl = (abort = new AbortController());
     const started = performance.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,7 +42,7 @@ export function startPolling(
   }
 
   const onVisibility = () => {
-    if (!document.hidden) void poll();
+    if (!document.hidden && performance.now() - lastStart >= intervalMs) void poll();
   };
   document.addEventListener("visibilitychange", onVisibility);
   const id = setInterval(() => void poll(), intervalMs);

@@ -118,4 +118,26 @@ describe("startPolling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     stop();
   });
+
+  it("turns red on a 200 whose body is not ok", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "degraded" }))));
+    const states: AndonState[] = [];
+    const stop = startPolling((s) => states.push(s));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states).toEqual(["red"]);
+    stop();
+  });
+
+  it("does not poll on visibility right after an interval poll", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => okResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const stop = startPolling(() => {}, { intervalMs: 30_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    doc.setVisibility("visible");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    stop();
+  });
 });

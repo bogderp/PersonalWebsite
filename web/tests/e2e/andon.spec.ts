@@ -32,6 +32,16 @@ test("light turns red when the API is down", async ({ page }) => {
   await expect(page.getByText("API status: down")).toBeVisible();
 });
 
+test("a slow API shows amber", async ({ page }) => {
+  await page.route("**/api/status", async (route) => {
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.fulfill({ json: statusBody });
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-andon]")).toHaveAttribute("data-andon", "amber");
+  await expect(page.getByText("API status: slow")).toBeVisible();
+});
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
