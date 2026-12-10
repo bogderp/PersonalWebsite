@@ -185,7 +185,7 @@ acts:
       - id: snowboarding
         kicker: "Snowboarding"
         heading: "Snowboarding"
-        body: "Snowboarding is one of the things I love most."
+        body: "I love snowboarding."
         formation: snowboard
       - id: music
         kicker: "Music"
@@ -201,7 +201,7 @@ acts:
       - id: lake
         kicker: "Chicago"
         heading: "Based in Chicago"
-        body: "I live and work in Chicago."
+        body: "I am based in Chicago."
         formation: chicago
       - id: fountain
         kicker: "Chicago"
