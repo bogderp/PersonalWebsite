@@ -1,13 +1,20 @@
 ---
-import { stateSegments, stepPath, type MachineState } from "../../lib/signal";
+import { samplesToPath, signalSamples, stateSegments, stepPath, type MachineState } from "../../lib/signal";
 
 interface Props {
   animate?: boolean;
 }
 
 const { animate = false } = Astro.props;
+
+// Ramp the ends to the midline, where the thread's hero connector lands.
+function taper(samples: number[], edge = 16): number[] {
+  return samples.map((v, i) => v * Math.min(1, i / edge, (samples.length - 1 - i) / edge));
+}
+
 const segs = stateSegments({ seed: 7, count: 24 });
 const d = stepPath(segs, { width: 1600, height: 120 });
+const noise = samplesToPath(taper(signalSamples({ seed: 2026, count: 320 })), { width: 1600, height: 120 });
 const legend: { state: MachineState; label: string }[] = [
   { state: "running", label: "Running" },
   { state: "idle", label: "Idle" },
@@ -17,7 +24,8 @@ const legend: { state: MachineState; label: string }[] = [
 
 <figure class="bleed-right state" data-scene="state" data-frame="final" data-animate={animate || undefined}>
   <svg viewBox="0 0 1600 120" preserveAspectRatio="none" aria-hidden="true" class="trace">
-    <path d={d}></path>
+    <path class="noise" d={noise} data-motion-only></path>
+    <path class="step" d={d}></path>
   </svg>
   <div class="strip" aria-hidden="true">
     {segs.map((s) => <span class={s.state} style={`flex-basis:${((s.end - s.start) * 100).toFixed(2)}%`}></span>)}
@@ -31,7 +39,6 @@ const legend: { state: MachineState; label: string }[] = [
 <style>
   .state {
     margin-block: 0;
-    margin-left: 0;
   }
   .trace {
     display: block;
@@ -47,6 +54,9 @@ const legend: { state: MachineState; label: string }[] = [
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
   }
+  .trace .noise {
+    opacity: 0;
+  }
   .strip {
     display: flex;
     height: 16px;
@@ -55,6 +65,7 @@ const legend: { state: MachineState; label: string }[] = [
   .strip span {
     flex-grow: 0;
     flex-shrink: 0;
+    transform-origin: left center;
   }
   .running {
     background: var(--color-andon-green);
@@ -72,6 +83,7 @@ const legend: { state: MachineState; label: string }[] = [
     list-style: none;
     margin: 16px 0 0;
     padding: 0;
+    padding-right: var(--gutter);
   }
   .legend li {
     display: flex;
