@@ -60,7 +60,7 @@ test("portrait has alt text, is optimized and stays small", async ({ page }) => 
   const img = page.locator("main img").first();
   await expect(img).toHaveAttribute("alt", /\S/);
   expect(await img.getAttribute("src")).toContain("/_astro/");
-  expect((await img.boundingBox())!.width).toBeLessThanOrEqual(480);
+  expect((await img.boundingBox())!.width).toBeLessThanOrEqual(80);
 });
 
 test("no horizontal overflow", async ({ page }) => {

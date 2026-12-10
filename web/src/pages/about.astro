@@ -32,8 +32,8 @@ const list = (xs: string[]) =>
     <div class="col-visual portrait">
       <Image
         src={portrait}
-        widths={[240, 480]}
-        sizes="(min-width: 1024px) 240px, 50vw"
+        widths={[80, 150]}
+        sizes="80px"
         alt={`Portrait of ${site.name}`}
         loading="eager"
       />
@@ -141,7 +141,7 @@ const list = (xs: string[]) =>
   .portrait img {
     display: block;
     width: 100%;
-    max-width: 240px;
+    max-width: 80px;
     height: auto;
     margin-bottom: 2rem;
   }
