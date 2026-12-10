@@ -1,36 +1,20 @@
 ---
-import { stateSegments } from "../../../lib/signal";
-
-const color = {
-  running: "var(--color-andon-green)",
-  idle: "var(--color-amber)",
-  down: "var(--color-red)",
-};
-const segs = stateSegments({ seed: 11, count: 16 });
-const ticks = Array.from({ length: 9 }, (_, i) => 40 + i * 50);
+// Fixed segment lengths cycling through the accent pair and a neutral; no data, no motion.
+const lengths = [34, 52, 18, 60, 26, 44, 20, 58, 30, 38, 22, 48];
+const fills = ["var(--c1)", "var(--c2)", "currentColor"];
+let x = 40;
+const segs = lengths.map((len, i) => {
+  const seg = { x, w: len * 0.8 - 2, fill: fills[i % 3]!, neutral: i % 3 === 2 };
+  x += len * 0.8;
+  return seg;
+});
 ---
 
-<g data-step="1">
-  <rect x="160" y="60" width="160" height="120" rx="8"></rect>
-  <circle class="lamp-amber" data-step-out="4" cx="300" cy="80" r="10" fill="var(--color-amber)" stroke="var(--color-amber)"></circle>
-</g>
-<g data-step="2">
-  {
-    segs.map((s) => (
-      <rect x={40 + s.start * 400} y="220" width={(s.end - s.start) * 400} height="24" fill={color[s.state]} stroke="none" />
-    ))
-  }
-</g>
-<g data-step="3">
-  <path d="M40,264 H440"></path>
-  {ticks.map((x) => <path d={`M${x},264 V274`} />)}
-</g>
-<g data-step="4">
-  <circle cx="300" cy="80" r="10" fill="var(--color-andon-green)" stroke="var(--color-andon-green)"></circle>
-</g>
-
-<style>
-  .lamp-amber {
-    opacity: 0;
-  }
-</style>
+<rect x="160" y="60" width="160" height="120" rx="8"></rect>
+<circle cx="300" cy="80" r="10" fill="var(--c1)" stroke="var(--c1)"></circle>
+{
+  segs.map((s) => (
+    <rect x={s.x} y="220" width={s.w} height="24" rx="3" fill={s.fill} fill-opacity={s.neutral ? 0.28 : 1} stroke="none" />
+  ))
+}
+<path d="M40,264 H440"></path>

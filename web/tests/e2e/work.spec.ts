@@ -63,3 +63,48 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(violations).toEqual([]);
   });
 }
+
+test("visuals are static palette SVGs", async ({ page }) => {
+  for (const w of works) {
+    await page.goto(`/work/${w.id}`);
+    await expect(page.locator("[data-scene], [data-animate], canvas")).toHaveCount(0);
+    const paint = await page.evaluate(() => {
+      const probe = document.createElement("i");
+      const resolve = (v: string) => {
+        probe.style.color = `var(${v})`;
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      };
+      const pair = [resolve("--c1"), resolve("--c2")];
+      const svg = document.querySelector("svg.work-visual")!;
+      const used = [...svg.querySelectorAll("*")].flatMap((el) => {
+        const cs = getComputedStyle(el);
+        return [cs.stroke, cs.fill];
+      });
+      return { pair, hit: used.some((u) => pair.includes(u)) };
+    });
+    expect(paint.hit, `${w.id} uses --c1/--c2`).toBe(true);
+  }
+});
+
+test("loads no scene or animation JavaScript", async ({ page }) => {
+  const js: string[] = [];
+  page.on("response", (r) => {
+    if (r.url().endsWith(".js")) js.push(r.url());
+  });
+  await page.goto(`/work/${works[0]!.id}`);
+  await page.waitForLoadState("networkidle");
+  expect(js.filter((u) => /signal|state|career|agents|work|title|gsap|lenis|engine/i.test(u))).toEqual([]);
+});
+
+test("keeps the view-transition names", async ({ page }) => {
+  const w = works[0]!;
+  await page.goto(`/work/${w.id}`);
+  const names = await page.evaluate(() => ({
+    h1: getComputedStyle(document.querySelector("h1")!).viewTransitionName,
+    svg: getComputedStyle(document.querySelector("svg.work-visual")!).viewTransitionName,
+  }));
+  expect(names).toEqual({ h1: `work-title-${w.id}`, svg: `work-visual-${w.id}` });
+});

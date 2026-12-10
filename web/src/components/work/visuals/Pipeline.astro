@@ -3,14 +3,12 @@ const lanes = Array.from({ length: 5 }, (_, i) => 60 + i * 56);
 ---
 
 {
-  lanes.map((y, i) => (
+  lanes.map((y) => (
     <>
       <rect x="40" y={y + 10} width="120" height="8" rx="3" fill="currentColor" fill-opacity="0.28" stroke="none" />
       <rect x="200" y={y} width="64" height="28" rx="4" />
-      <path d={`M264,${y + 14} H320`} />
-      <g data-step={i + 1}>
-        <rect x="320" y={y} width="64" height="28" rx="4" fill="currentColor" />
-      </g>
+      <path d={`M264,${y + 14} H320`} stroke="var(--c2)" />
+      <rect x="320" y={y} width="64" height="28" rx="4" fill="var(--c1)" stroke="var(--c1)" />
     </>
   ))
 }
