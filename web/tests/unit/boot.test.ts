@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { needsThread, scenesToLoad, whenIdle } from "../../src/scenes/boot";
+import { needsThread, observeRoots, scenesToLoad, whenIdle } from "../../src/scenes/boot";
 
 const el = (scene: string, animate = true) => ({
   getAttribute: (n: string) => (n === "data-scene" ? scene : n === "data-animate" && animate ? "" : null),
@@ -32,6 +32,29 @@ describe("boot", () => {
     const ms: number[] = [];
     whenIdle({ setTimeout: (_cb, n) => ms.push(n) }, () => {});
     expect(ms).toEqual([200]);
+  });
+  it("imports a scene when its root nears the viewport", () => {
+    let cb!: (e: { isIntersecting: boolean; target: unknown }[]) => void;
+    let opts: { rootMargin?: string } | undefined;
+    const seen: unknown[] = [];
+    const released: unknown[] = [];
+    const fake = function (c: typeof cb, o: typeof opts) {
+      cb = c;
+      opts = o;
+      return { observe: (t: unknown) => seen.push(t), unobserve: (t: unknown) => released.push(t) };
+    } as unknown as typeof IntersectionObserver;
+    const near = { id: "near" };
+    const far = { id: "far" };
+    const started: unknown[] = [];
+    observeRoots([near, far] as unknown as Element[], fake, (r) => started.push(r));
+    expect(opts?.rootMargin).toBe("100% 0px");
+    expect(seen).toEqual([near, far]);
+    cb([
+      { isIntersecting: false, target: far },
+      { isIntersecting: true, target: near },
+    ]);
+    expect(started).toEqual([near]);
+    expect(released).toEqual([near]);
   });
   it("loads the thread only with the hero and a later line scene", () => {
     expect(needsThread(["signal", "state", "career", "agents", "title"])).toBe(true);

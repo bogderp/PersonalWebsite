@@ -37,6 +37,26 @@ const loaders: Record<SceneName, () => Promise<SceneModule>> = {
   title: () => import("./title").then((m) => m.scene),
 };
 
+const loading = new Map<SceneName, Promise<SceneModule>>();
+const load = (n: SceneName) => loading.get(n) ?? loading.set(n, loaders[n]()).get(n)!;
+
+export function observeRoots(
+  roots: Element[],
+  IO: typeof IntersectionObserver,
+  onNear: (root: Element) => void,
+): void {
+  const io = new IO(
+    (entries) =>
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        onNear(e.target);
+      }),
+    { rootMargin: "100% 0px" },
+  );
+  roots.forEach((r) => io.observe(r));
+}
+
 async function start(): Promise<void> {
   const roots = [...document.querySelectorAll<HTMLElement>("[data-scene][data-animate]")];
   const names = scenesToLoad(roots, false);
@@ -45,7 +65,7 @@ async function start(): Promise<void> {
   try {
     const [harness, modules, thread] = await Promise.all([
       import("./harness"),
-      Promise.all(names.map((n) => loaders[n]())),
+      Promise.all(names.map(load)),
       withThread ? import("./thread").then((m) => m.thread) : undefined,
     ]);
     const byName: Partial<Record<SceneName, SceneModule>> = {};
@@ -63,6 +83,16 @@ export function boot(): void {
       mq.addEventListener("change", () => !mq.matches && void start(), { once: true });
       return;
     }
-    void start();
+    const roots = [...document.querySelectorAll<HTMLElement>("[data-scene][data-animate]")];
+    // The harness mounts every scene in one pass, so the first root in range starts the whole page.
+    if (typeof IntersectionObserver === "undefined" || roots.length === 0) return void start();
+    let started = false;
+    observeRoots(roots, IntersectionObserver, (root) => {
+      const name = root.getAttribute("data-scene") as SceneName;
+      if (KNOWN.includes(name)) void load(name).catch(() => {});
+      if (started) return;
+      started = true;
+      void start();
+    });
   });
 }

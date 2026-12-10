@@ -1,4 +1,3 @@
-import { Flip } from "gsap/Flip";
 import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 import type { SceneModule } from "./types";
 
@@ -9,7 +8,7 @@ const SPREAD = 0.35;
 export const scene: SceneModule = {
   mount(root, ctx) {
     const { gsap } = ctx;
-    gsap.registerPlugin(Flip, ScrambleTextPlugin);
+    gsap.registerPlugin(ScrambleTextPlugin);
     const tl = gsap.timeline({ paused: true });
 
     const wideEl = root.querySelector<HTMLElement>(".wide");
@@ -28,10 +27,20 @@ export const scene: SceneModule = {
 
     // One synchronous block: the browser never paints the start-layout class.
     list.classList.add("as-strip");
-    const state = Flip.getState(items);
+    const from = items.map((it) => it.getBoundingClientRect());
     list.classList.remove("as-strip");
-    const flip = Flip.from(state, { scale: true, ease: "none", duration: LAND, stagger: SPREAD / n });
-    tl.add(flip, 0);
+    items.forEach((it, i) => {
+      const f = from[i]!;
+      const to = it.getBoundingClientRect();
+      const sx = to.width > 0 ? f.width / to.width : 1;
+      const sy = to.height > 0 ? f.height / to.height : 1;
+      tl.fromTo(
+        it,
+        { x: f.left - to.left, y: f.top - to.top, scaleX: sx, scaleY: sy, transformOrigin: "0 0" },
+        { x: 0, y: 0, scaleX: 1, scaleY: 1, ease: "none", duration: LAND, immediateRender: true },
+        (i * SPREAD) / n,
+      );
+    });
 
     items.forEach((_, i) => {
       const landed = (i * SPREAD) / n + LAND;

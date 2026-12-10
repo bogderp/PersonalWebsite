@@ -1,5 +1,5 @@
 import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
-import { MotionPathPlugin } from "gsap/MotionPathPlugin";
+import { placeOnPath } from "../lib/path-point";
 import type { SceneModule } from "./types";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -8,7 +8,7 @@ const STAGES = 6;
 export const scene: SceneModule = {
   mount(root, ctx) {
     const { gsap } = ctx;
-    gsap.registerPlugin(DrawSVGPlugin, MotionPathPlugin);
+    gsap.registerPlugin(DrawSVGPlugin);
     const tl = gsap.timeline({ paused: true, defaults: { ease: "none" } });
     const motion = { timeline: tl, kind: "pinned" as const, length: 3 };
 
@@ -52,9 +52,20 @@ export const scene: SceneModule = {
       added.push(token);
       tl.set(token, { opacity: 0, immediateRender: true }, 0);
       tl.to(token, { opacity: 1, duration: 0.01 }, 1);
-      tl.to(
-        token,
-        { motionPath: { path: o, align: o, alignOrigin: [0.5, 0.5] }, duration: 3.5, immediateRender: true },
+      const run = { p: 0 };
+      tl.fromTo(
+        run,
+        { p: 0 },
+        {
+          p: 1,
+          duration: 3.5,
+          immediateRender: true,
+          onUpdate() {
+            const at = placeOnPath(o, run.p);
+            token.setAttribute("cx", String(at.x));
+            token.setAttribute("cy", String(at.y));
+          },
+        },
         1,
       );
       tl.to(token, { opacity: 0, duration: 0.01 }, 4.49);

@@ -1,6 +1,6 @@
 import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
-import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { placeOnPath } from "../lib/path-point";
 import { connectorPath, connectorRange, type Pt } from "../lib/thread";
 import { SCRUB } from "./triggers";
 import type { MountedScene, SceneName, ThreadModule } from "./types";
@@ -18,7 +18,7 @@ const shown = (root: Element, sel: string) =>
 export const thread: ThreadModule = {
   mount(scenes, ctx) {
     const { gsap } = ctx;
-    gsap.registerPlugin(DrawSVGPlugin, MotionPathPlugin, ScrollTrigger);
+    gsap.registerPlugin(DrawSVGPlugin, ScrollTrigger);
 
     const chain = ORDER.map((n) => scenes.find((s) => s.name === n)).filter((s): s is MountedScene => !!s);
     if (chain.length < 2) return { cleanup() {} };
@@ -71,13 +71,15 @@ export const thread: ThreadModule = {
       const { path, dot, p, k } = line;
       const head = clamp(p.p / k);
       const tail = clamp((p.p - k) / (1 - k));
-      // Before measure() there is no geometry; motionPath throws on an empty path.
+      // Before measure() there is no geometry to place the dot on.
       const off = !line.d || !Number.isFinite(k) || head === 0 || tail === 1;
       path.style.visibility = off ? "hidden" : "visible";
       dot.style.visibility = off || head === 1 ? "hidden" : "visible";
       if (off) return;
       gsap.set(path, { drawSVG: `${tail * 100}% ${head * 100}%` });
-      gsap.set(dot, { motionPath: { path, align: path, alignOrigin: [0.5, 0.5], start: head, end: head } });
+      const at = placeOnPath(path, head);
+      dot.setAttribute("cx", String(at.x));
+      dot.setAttribute("cy", String(at.y));
     };
 
     // Pinned triggers initialise a tick after mount; the harness refresh calls measure() again.
