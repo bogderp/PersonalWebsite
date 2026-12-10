@@ -21,7 +21,8 @@ describe("portrait framing", () => {
   for (const id of FORMATION_IDS.filter((i) => !SKIP.has(i))) {
     it(`${id} fits its portrait view`, async () => {
       const def = (await LOADERS[id]()).formations[id]!;
-      const f = def.build(N, { seed: 7, data: def.data ? bin(def.data.includes("chicago") ? "chicago" : "roots") : undefined });
+      const data = def.data ? { data: bin(def.data.includes("chicago") ? "chicago" : "roots") } : {};
+      const f = def.build(N, { seed: 7, ...data });
       // A formation the user can turn shows its full radius, not just its x extent.
       const turns = def.view.spin > 0 || def.view.drag;
       let x = 0;
