@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
+import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const FIRST = 60_000;
 const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
@@ -31,6 +32,7 @@ test.describe("now and how I work formations @both", () => {
     await ready(page);
     const beat = page.locator('article.beat[data-camera="ask"]');
     await toBeat(beat);
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", "ask");
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true");
     await expectClickable(page, beat.locator(".ask-invite a"), /\/agents$/);
   });
@@ -44,15 +46,7 @@ test.describe("now and how I work formations @both", () => {
   });
 
   test("scrolling the stage beats builds each agent-paths key once", async ({ page }) => {
-    await page.addInitScript(() => {
-      const seen: string[] = [];
-      (window as unknown as { __builds: string[] }).__builds = seen;
-      const post = Worker.prototype.postMessage;
-      Worker.prototype.postMessage = function (this: Worker, m: { id?: string; ctx?: { focus?: number } }, ...rest: never[]) {
-        if (m && typeof m === "object" && m.id) seen.push(`${m.id}${m.ctx?.focus ? `--f${m.ctx.focus}` : ""}`);
-        return (post as (...a: unknown[]) => void).call(this, m, ...rest);
-      } as typeof post;
-    });
+    await trackLoads(page);
     await page.goto("/");
     await ready(page);
     const beats = page.locator('article.beat[data-formation="agent-paths"]');
@@ -62,11 +56,7 @@ test.describe("now and how I work formations @both", () => {
       await toBeat(beats.nth(i));
       await page.waitForTimeout(150);
     }
-    await expect
-      .poll(() => page.evaluate(() => (window as unknown as { __builds: string[] }).__builds), { timeout: FIRST })
-      .toEqual(expect.arrayContaining(keys));
-    const builds = await page.evaluate(() => (window as unknown as { __builds: string[] }).__builds);
-    for (const k of keys) expect(builds.filter((b) => b === k), `${k} built once`).toHaveLength(1);
+    await expectLoadedOnce(page, keys);
   });
 });
 

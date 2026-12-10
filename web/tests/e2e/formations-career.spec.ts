@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
-import { flattenStory } from "../../src/lib/story";
+import { buildKey, flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
-import { jsResources } from "./helpers/motion";
+import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url));
@@ -20,6 +20,7 @@ test.describe("career formations @both", () => {
     const errors: Error[] = [];
     page.on("pageerror", (e) => errors.push(e));
     await stubStatus(page);
+    await trackLoads(page);
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
     for (const f of beats) {
@@ -30,9 +31,7 @@ test.describe("career formations @both", () => {
       await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", String(f.index), { timeout: 15_000 });
       await page.waitForTimeout(400);
     }
-    const chunks = (await jsResources(page)).filter((p) => /\/(helix|network|mosaic)[.-][^/]*\.js$/.test(p));
-    const wanted = new Set(beats.map((b) => b.beat.formation.split("-")[0]));
-    expect(chunks.length).toBe(wanted.size);
+    await expectLoadedOnce(page, [...new Set(beats.map((b) => buildKey(b.beat)))]);
     expect(errors).toEqual([]);
   });
 });

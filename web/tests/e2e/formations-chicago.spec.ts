@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
+import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const FIRST = 60_000;
 const canvas = (page: Page) => page.locator("canvas#particles");
@@ -9,19 +10,20 @@ const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data
 test.describe("chicago formation @both", () => {
   test.beforeEach(async ({ page }) => {
     await stubStatus(page);
+    await trackLoads(page);
     // The fixture set has no Chicago act with these beats.
     await page.goto("/");
     test.skip((await page.locator("#chicago-fountain").count()) === 0, "content has no chicago fountain beat");
   });
 
-  // The canvas exposes only data-beat; the fountain beat's own data-camera selects the preset.
   test("a deep link to the fountain beat activates its camera", async ({ page }) => {
     await page.goto("/#chicago-fountain");
     await ready(page);
     const beat = page.locator("article.beat#chicago-fountain");
     await expect(beat).toHaveAttribute("data-formation", "chicago");
-    await expect(beat).toHaveAttribute("data-camera", "fountain");
+    await expect(canvas(page)).toHaveAttribute("data-camera", "fountain");
     await expect(canvas(page)).toHaveAttribute("data-beat", (await beat.getAttribute("data-beat"))!);
+    await expectLoadedOnce(page, ["chicago"]);
   });
 
   for (const scheme of ["dark", "light"] as const) {
@@ -36,6 +38,7 @@ test.describe("chicago formation @both", () => {
       await ready(page);
       const form = page.locator("form#contact");
       await form.scrollIntoViewIfNeeded();
+      await expect(canvas(page)).toHaveAttribute("data-camera", "skyline");
       await expect(canvas(page)).toHaveAttribute("data-beat", (await page.locator("article.beat[data-camera=skyline]").getAttribute("data-beat"))!);
 
       // The canvas never sits on top of a control, so every field is reachable by pointer.
