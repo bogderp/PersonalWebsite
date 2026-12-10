@@ -23,6 +23,7 @@ const [first, rest] = splitName(site.name);
 ---
 
 <Base title={`${site.name}, ${site.role}`} description={site.about_short}>
+  <noscript><style is:inline>.hero .name{--name-stretch:125 !important}</style></noscript>
   <section class="hero grid-page">
     <h1 class="t-display name">
       <span>{first}</span>{" "}<span>{rest}</span>
@@ -108,8 +109,29 @@ const [first, rest] = splitName(site.name);
       padding-top: 80px;
     }
   }
-  .name span {
+  .name > span {
     display: block;
+  }
+  /* A child inherits the parent's computed font-stretch, so each split piece needs the formula too. */
+  .name,
+  .name :global(.char) {
+    font-stretch: calc(var(--name-stretch, 125) * 1%);
+  }
+  /* Layout shift tracks a node's top-left, so a left-aligned glyph can widen inside its slot unreported. */
+  .name :global(.char) {
+    display: inline-block;
+    text-align: left;
+  }
+  /* Paint containment clips descenders at line-height 0.92; the padding gives them room. */
+  .name {
+    contain: layout paint;
+    padding-block: 0.12em;
+    margin-block: -0.12em;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(:root:not([data-motion="off"])) .name {
+      --name-stretch: 75;
+    }
   }
   @media (min-width: 1024px) {
     .hero > .name {

@@ -40,6 +40,23 @@ export function samplesToPath(samples: number[], box: Box): string {
     .join(" ");
 }
 
+// Endless counterpart of signalSamples: the same two sines (periods 320/9 and 320/23 samples) plus noise.
+export function signalStream(seed: number, o: { amplitude?: number } = {}): () => number {
+  const { amplitude = 0.8 } = o;
+  const rnd = mulberry32(seed);
+  const p1 = rnd() * Math.PI * 2;
+  const p2 = rnd() * Math.PI * 2;
+  let i = 0;
+  return () => {
+    const t = i++ / 320;
+    const raw =
+      0.5 * Math.sin(2 * Math.PI * 9 * t + p1) +
+      0.3 * Math.sin(2 * Math.PI * 23 * t + p2) +
+      0.2 * (rnd() * 2 - 1);
+    return raw * amplitude;
+  };
+}
+
 export type Segment = { state: MachineState; start: number; end: number };
 
 export function stateSegments(o: { seed: number; count: number }): Segment[] {
@@ -52,7 +69,8 @@ export function stateSegments(o: { seed: number; count: number }): Segment[] {
     cells.push(r < 0.62 ? "running" : r < 0.81 ? "idle" : "down");
   }
   // Repairs stay deterministic: running share first, then any missing state.
-  const need = Math.ceil(count * 0.6);
+  // Forcing idle and down below takes up to two running cells; keep a strict majority after that.
+  const need = Math.min(count, Math.max(Math.ceil(count * 0.6), Math.floor(count / 2) + 3));
   let running = cells.filter((c) => c === "running").length;
   for (let i = 0; i < count && running < need; i++)
     if (cells[i] !== "running") { cells[i] = "running"; running++; }

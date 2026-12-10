@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mulberry32, samplesToPath, signalSamples, stateSegments, stepPath } from "../../src/lib/signal";
+import { mulberry32, samplesToPath, signalSamples, signalStream, stateSegments, stepPath } from "../../src/lib/signal";
 
 describe("signal", () => {
   it("mulberry32 repeats per seed and stays in [0,1)", () => {
@@ -30,6 +30,19 @@ describe("signal", () => {
       expect(running).toBeGreaterThanOrEqual(0.5);
       expect(new Set(s.map(x => x.state)).size).toBe(3);
     }
+  });
+  it("streams deterministically per seed", () => {
+    const a = signalStream(5), b = signalStream(5);
+    expect(Array.from({ length: 50 }, a)).toEqual(Array.from({ length: 50 }, b));
+  });
+  it("streams within the amplitude without jumps", () => {
+    const s = signalStream(1, { amplitude: 0.8 }); let prev = s();
+    for (let i = 0; i < 5000; i++) { const v = s(); expect(Math.abs(v)).toBeLessThanOrEqual(0.8); expect(Math.abs(v - prev)).toBeLessThanOrEqual(0.5); prev = v; }
+  });
+  it.each(Array.from({ length: 37 }, (_, i) => i + 4))("state segments keep running at half or more with every state (count %i)", (count) => {
+    const s = stateSegments({ seed: 7, count });
+    expect(s.filter((x) => x.state === "running").reduce((n, x) => n + x.end - x.start, 0)).toBeGreaterThanOrEqual(0.5);
+    expect(new Set(s.map((x) => x.state)).size).toBe(3);
   });
   it("step path puts running high, idle middle, down low", () => {
     const d = stepPath([{ state: "running", start: 0, end: 0.5 }, { state: "down", start: 0.5, end: 1 }], { width: 100, height: 100 });

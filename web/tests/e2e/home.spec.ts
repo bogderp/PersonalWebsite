@@ -66,6 +66,8 @@ test("home has no render-blocking script", async ({ page }) => {
   expect(blocking).toBe(0);
 });
 
+test.describe("still name", () => {
+test.use({ reducedMotion: "reduce" });
 test("the name is a two-line expanded plate", async ({ page }, info) => {
   await page.goto("/");
   const h1 = page.getByRole("heading", { level: 1 });
@@ -74,6 +76,8 @@ test("the name is a two-line expanded plate", async ({ page }, info) => {
   const s = await h1.evaluate((e) => [getComputedStyle(e).fontStretch, getComputedStyle(e).fontSize]);
   expect(s[0]).toBe("125%");
   expect(s[1]).toBe({ w375: "52px", w768: "84px", w1440: "132px" }[info.project.name]);
+});
+
 });
 
 test("hero offers work, agents and the resume", async ({ page }) => {
