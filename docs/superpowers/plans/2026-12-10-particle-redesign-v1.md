@@ -6,9 +6,9 @@
 
 **Architecture:** The story (acts → beats) is a Zod-validated `story.yaml` per content set; `index.astro` renders every beat as static HTML with a poster slot, and a fixed `<nav>` timeline of plain anchors. After first paint an idle boot warms the GPU in a worker and dynamically imports the director, which ports the spike's raw WebGL2 engine (position/velocity ping-pong, no three.js), builds formations per act in a worker, and maps scroll progress through each beat to the morph between that beat's formation and the next. Formations are code registered by id in a fixed table (`particles/ids.ts`); per-formation shader behaviour lives in one GLSL module per mode so formation tasks never share a file. GSAP, the scene harness and the industrial components are retired.
 
-**Tech Stack:** Node 26, Astro 7 (static), TypeScript 6.0.3, Tailwind v4, raw WebGL2 (GLSL ES 3.00), Lenis 1.3, Vitest, Playwright, axe, Lighthouse CI 0.17, nginx-unprivileged, sharp (dev only, poster encoding).
+**Tech Stack:** Node 26, Python 3.15 with FastAPI and stdlib `smtplib`/`sqlite3` (contact endpoint), Astro 7 (static), TypeScript 6.0.3, Tailwind v4, raw WebGL2 (GLSL ES 3.00), Lenis 1.3, Vitest, Playwright, axe, Lighthouse CI 0.17, nginx-unprivileged, sharp (dev only, poster encoding).
 
-**Spec:** `docs/superpowers/specs/2026-12-10-particle-redesign-design.md` (THE SPEC, including its "Going deeper" section, commit 7d0a8e8). It supersedes the Frontend and Resume PDF sections of `docs/superpowers/specs/2026-12-09-site-rewrite-design.md`; the rest of that older spec (content sets, API, containers, deploy, copy rules, tests) still binds. Port source, read-only, never merged: `.claude/worktrees/agent-af83f3d5e9d22120b/web/src/lab/particles/{engine,formations,shaders,skyline,main}.ts` and `web/src/pages/lab/particles.astro` (branch `spike-particles`).
+**Spec:** `docs/superpowers/specs/2026-12-10-particle-redesign-design.md` (THE SPEC, including its "Going deeper" section, commit 7d0a8e8, and its "Contact" section, commit 32b184d). It supersedes the Frontend and Resume PDF sections of `docs/superpowers/specs/2026-12-09-site-rewrite-design.md`; the rest of that older spec (content sets, API, containers, deploy, copy rules, tests) still binds. Port source, read-only, never merged: `.claude/worktrees/agent-af83f3d5e9d22120b/web/src/lab/particles/{engine,formations,shaders,skyline,main}.ts` and `web/src/pages/lab/particles.astro` (branch `spike-particles`).
 
 ## Global Constraints
 
@@ -19,6 +19,7 @@
 - No three.js, no GSAP on `/`, no client router, no React in v1. Lenis stays. Raw WebGL2 only.
 - **Budgets, all at `error`** (`perfLevel` already defaults to `"error"`; never set `PERF_GATES=warn` in CI or to get a task green): `/` total JS ≤ 90 KB gzip and initial JS ≤ 5 KB; every other route ≤ 90 KB total and ≤ 5 KB initial (their current budget values, never raised); formation data for `/` ≤ 150 KB gzip; LCP ≤ 1500 ms; CLS ≤ 0.02; Lighthouse mobile performance ≥ 0.90 on `/` and ≥ 0.95 elsewhere; accessibility and best-practices ≥ 0.95 everywhere; axe blocking. Software GL (SwiftShader, llvmpipe) starts at the lowest quality level; gates are not loosened to pass on it.
 - Fallbacks are blocking: with JS off, with `prefers-reduced-motion: reduce`, without WebGL2, or when the engine fails, every beat's text and poster show, timeline anchors work, and nothing blanks the page. Reduced motion loads no engine code at all.
+- **No contact details ship** (spec Contact): no email address, phone number or `mailto:` in HTML, JS, JSON, the content sets, the API image or API responses. `contact.email` leaves the schema and both sets (Task 9); the build output scan fails the build and the budget step on any hit (Task 9). The owner is reached only through `POST /api/contact`; its recipient and SMTP credentials live only in environment variables. GitHub and LinkedIn stay as profile links. The owner's own `resume.pdf` is exempt from the scan.
 - Particles never make copy harder to read; all copy is HTML; the canvas is `aria-hidden`.
 - Both themes follow the system setting (no toggle). Dark ground `#08080c`, light ground `#f5f3ee`; text neutrals: dark `#ecebe6` (muted `#a3a29c`), light `#16161c` (muted `#5c5b57`). An act's `c1` must reach 4.5:1 and `c2` 3:1 against its theme's ground.
 - Frame-rate independent: integration step ≤ 1/110 s, at most 3 substeps, `dt` clamped to 1/20 s; target about 8 ms per frame at 120 Hz.
@@ -35,6 +36,7 @@
 4. The tab is hidden for minutes, or the device sleeps, then returns: the first frame integrates at most 1/20 s, particles do not explode or scatter, and the quality level does not drop because of the gap. (Tasks 2, 11)
 5. Resizing across 768px or rotating a phone mid-story: formation placement, beat tops and canvas size are recomputed once per resize (no layout reads in the frame loop), the formation sits on the correct side (desktop) or below/behind the dimmed text (phone), and nothing overflows. (Tasks 8, 11)
 6. A beat's more-link points at a page the content set does not build (a `/work/<slug>` only the example set has, an `/about#id` the page no longer renders, a misspelt beat anchor): the build fails and names the act, beat and href instead of shipping a dead link; external `https://` links are not checked. (Tasks 1, 6, 12)
+7. A contact detail leaks into the shipped output (an address in content, a `mailto:` in a component, an API error that echoes the recipient, the form's offline state "helpfully" showing an address): the output scan fails the build, API tests assert the recipient never appears in any response, and with the API down the form points to LinkedIn only. (Tasks 9, 22, 23)
 
 ---
 
@@ -49,7 +51,7 @@
 | `now` | Now | `agents` → `agents`; one beat per `agents.yaml` stage, ids = stage ids → `agent-paths` (focus = stage number, 1…); `built` → `agent-paths` (no focus: every stage lit), more → `/agents`; `ask` → `agents` (`ask`), action `ask` | `#36e0ff` `#9c6bff` |
 | `how-i-work` | How I work | one beat per `site.yaml` pillar, ids = pillar ids → `pillars` (focus = pillar number, 1…3), copy from the pillar | `#ff8fb0` `#5ce1a6` |
 | `off-the-clock` | Off the clock | `games` → `games`; `snowboarding` → `snowboard`; `music` → `music` | `#b8f35a` `#ff6bd6` |
-| `chicago` | Chicago | `lake` → `chicago`; `fountain` → `chicago` (`fountain`); `hello` → `chicago` (`skyline`), action `contact` | `#ffc46b` `#4a6cff` |
+| `chicago` | Chicago | `lake` → `chicago`; `fountain` → `chicago` (`fountain`); `hello` → `chicago` (`skyline`), action `contact` (the contact form) | `#ffc46b` `#4a6cff` |
 
 More-links (`more: { href, label }`, a quiet text link under the body): `msu` beats → `/about#education` and `/about#experience`; `recruiting` and `creators` beats → their case study `/work/<slug>` where the set has one (example: `self-serve-install`, `factory-briefing-agent`), else `/about#experience` (real has no case studies yet); `now`/`built` → `/agents`; others optional.
 
@@ -77,7 +79,10 @@ web/src/particles/{registry,build.worker,scroll,palette,director,input}.ts  runt
 web/src/particles/dev.ts, web/src/pages/dev/[tool].astro               dev page, built only with DEV_PAGES=1 (Task 2)
 web/src/scenes/{boot,tier}.ts              kept phase 2 infrastructure (boot gains bootStory, tier gains slowWindow)
 web/src/components/site/{Header,Footer}.astro                            shared shell (Task 3)
-web/src/components/story/{Timeline,Act,Beat,Poster,AskInvite,ContactLinks}.astro   story HTML (Task 6)
+web/src/components/story/{Timeline,Act,Beat,Poster,AskInvite,SayHello}.astro   story HTML (Task 6)
+web/src/components/contact/ContactForm.astro, web/src/contact/enhance.ts         contact form, progressive enhancement (Task 23)
+web/scripts/{contact-scan-lib,check-contact}.mjs   build output scan for addresses and mailto: (Task 9)
+api/app/{contact,mailer,ratelimit}.py, api/tests/test_contact.py                POST /api/contact (Task 22)
 web/src/integrations/resume-pdf.ts         copies content/<set>/resume.pdf into dist (Task 9)
 web/scripts/capture-posters.mjs            dev poster capture (Task 20)
 web/public/posters/                        committed posters (Task 20)
@@ -87,14 +92,16 @@ web/public/posters/                        committed posters (Task 20)
 
 Claims inside a wave are disjoint; the lead merges a wave's tasks one at a time and CI must pass after each.
 
-- Wave 1: Tasks 1, 2, 3, 4.
+- Wave 1: Tasks 1, 2, 3, 4, 22.
 - Wave 2: Tasks 5, 6, 7.
-- Wave 3: Tasks 8, 9, 10.
+- Wave 3: Tasks 8, 9, 10, 23.
 - Wave 4: Tasks 11, 12. (Formations wait for the scroll fix.)
 - Wave 5: Tasks 13, 14, 15, 16, 17.
 - Wave 6: Tasks 18, 19.
 - Wave 7: Task 20.
 - Wave 8: Task 21.
+
+Tasks 22 (contact API) and 23 (contact form) are numbered after Task 21 so earlier numbers stay stable; they run in waves 1 and 3.
 
 ## Shared Interfaces
 
@@ -128,7 +135,7 @@ export function checkMoreLinks(story: Story, routes: { work: string[]; about: re
   // one message per unresolved internal href, "<act>/<beat>: <href> does not resolve": "/work/<slug>" ∉ work, "/about#<id>" ∉ about,
   // "#<anchor>" ∉ flattenStory anchors, any other path except "/", "/about", "/agents"; https:// links skipped
 // lib/about.ts (Task 1)
-export const ABOUT_SECTIONS = ["summary", "pillars", "experience", "work", "education", "skills", "projects", "archive", "activities", "interests"] as const;
+export const ABOUT_SECTIONS = ["summary", "pillars", "experience", "work", "education", "skills", "projects", "archive", "activities", "interests", "contact"] as const;
 export function pairStyle(colors: Act["colors"]): string;      // "--c1-dark:#…;--c2-dark:#…;--c1-light:#…;--c2-light:#…"
 export function contrast(a: string, b: string): number;        // WCAG 2 ratio of two #rrggbb
 
@@ -307,9 +314,9 @@ test("light theme draws dark ink on the light ground", ...);   // colorScheme li
 
 **Interfaces:**
 - Consumes: `THEME` (Task 1).
-- Produces: CSS custom properties `--ground`, `--text`, `--muted`, `--c1`, `--c2` (default to the `now` dark/light pair until Task 6 sets the story accent), `--c1-dark`/`--c2-dark`/`--c1-light`/`--c2-light` resolved to `--c1`/`--c2` by `prefers-color-scheme`; `Header` (name link plus nav Work/Agents/About/Resume as today and Contact → `#contact`, always shown), `Footer` (`id="contact"`, contact links from `site.contact`, no nameplate). Task 9 makes Resume conditional on the PDF. Archivo stays the only font.
+- Produces: CSS custom properties `--ground`, `--text`, `--muted`, `--c1`, `--c2` (default to the `now` dark/light pair until Task 6 sets the story accent), `--c1-dark`/`--c2-dark`/`--c1-light`/`--c2-light` resolved to `--c1`/`--c2` by `prefers-color-scheme`; `Header` (name link plus nav Work/Agents/About/Resume as today and Contact → `/about#contact`, always shown), `Footer` (a Contact link to `/about#contact`, GitHub and LinkedIn from `site.contact`; never the email, no nameplate). Task 9 makes Resume conditional on the PDF. Archivo stays the only font.
 
-- [ ] **Step 1: Write failing tests.** `theme.test.ts`: `global.css` declares `--ground` with `THEME.dark.ground` under `prefers-color-scheme: dark` and `THEME.light.ground` otherwise, and the same for `--text` and `--muted`. `layout.spec.ts`: replace the aluminum/gun-metal test with `test("light paints #f5f3ee and dark paints #08080c", …)`; drop the andon test; add `test("header and footer use the shared shell on every route", …)` (one `header.site-header` whose nav has Contact → `#contact`, one `footer#contact.site-footer` with the three contact links). `footer.spec.ts`: drop nameplate, rivet and plate tests; keep "footer links resolve".
+- [ ] **Step 1: Write failing tests.** `theme.test.ts`: `global.css` declares `--ground` with `THEME.dark.ground` under `prefers-color-scheme: dark` and `THEME.light.ground` otherwise, and the same for `--text` and `--muted`. `layout.spec.ts`: replace the aluminum/gun-metal test with `test("light paints #f5f3ee and dark paints #08080c", …)`; drop the andon test; add `test("header and footer use the shared shell on every route", …)` (one `header.site-header` whose nav has Contact → `/about#contact`, one `footer.site-footer` with Contact, GitHub and LinkedIn links and no `mailto:`). `footer.spec.ts` drops the Email link assertion. `footer.spec.ts`: drop nameplate, rivet and plate tests; keep "footer links resolve".
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/theme.test.ts && E2E_PORT=4603 npx playwright test tests/e2e/layout.spec.ts tests/e2e/footer.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** tokens, `Header`, `Footer`, and swap them into `Base.astro`. Keep focus outlines visible in `--c1`. Body text stays neutral.
 - [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4603/4653. Expected: all pass, axe clean in both themes.
@@ -352,26 +359,26 @@ it("keeps accessibility, best-practices, CLS and LCP blocking everywhere", ...);
 
 **Files:**
 - Create: `content/real/story.yaml`
-- Modify: `content/real/site.yaml` (add `origin`)
+- Modify: `content/real/site.yaml` (add `origin`; replace `interests`)
 
 **Interfaces:**
 - Consumes: `storySchema`, `checkMoreLinks` (Task 1), `content/real/{site,experience,agents}.yaml`.
 - Produces: real copy for every v1 beat, structure exactly as the v1 table: one `now` beat per `content/real/agents.yaml` stage (focus 1…n, copy condensed from that stage), the `built` beat with more → `/agents`, one `how-i-work` beat per real pillar (copy from the pillar), and career more-links to `/about#education` or `/about#experience` (real has no case studies).
 
-- [ ] **Step 1:** Draft from `site.yaml`, `experience.yaml` and `agents.yaml` only, plus the owner facts: moved from Romania to Michigan at age 2; loves videogames, snowboarding and music. Rules: sentence case; headings 2–6 words; body 1–3 short sentences; kicker `"<Act title> · <years>"` style as in the spike; employer names only Yello, Hunt Club, Popular Pays by Lightricks, Matrix, Michigan State, Spartan Hackers, and only for the act they belong to; the `now` act names no employer and states nothing beyond `site.yaml`'s tagline and pillars; no numbers that `content/real` does not already state; the `ask` beat is one line; the `chicago`/`hello` beat invites contact. `origin`: one sentence for `/about` on Romania and Michigan. Colours: copy the example pairs.
+- [ ] **Step 1:** Draft from `site.yaml`, `experience.yaml` and `agents.yaml` only, plus the owner facts: moved from Romania to Michigan at age 2; loves videogames, snowboarding and music. Rules: sentence case; headings 2–6 words; body 1–3 short sentences; kicker `"<Act title> · <years>"` style as in the spike; employer names only Yello, Hunt Club, Popular Pays by Lightricks, Matrix, Michigan State, Spartan Hackers, and only for the act they belong to; the `now` act names no employer and states nothing beyond `site.yaml`'s tagline and pillars; no numbers that `content/real` does not already state; the `ask` beat is one line; the `chicago`/`hello` beat invites contact. `origin`: one sentence for `/about` on Romania and Michigan. `interests` becomes `[Videogames, Snowboarding, Music (piano), Hockey]` (owner). Colours: copy the example pairs.
 - [ ] **Step 2:** Run `cd web && CONTENT_SET=real npm run build && npm test -- tests/unit/story.test.ts`. Expected: build succeeds; the story tests pass, including the stage and pillar coverage case for `real`; no more-link points at `/work/`. Then run the lead's banned-terms grep on the two files.
 - [ ] **Step 3:** Commit: `Draft the real story copy for owner review`. Body: list every beat heading and say the copy awaits the owner's read, like `ask.yaml`. Report the full copy to the lead, flagged **owner review**.
 
 ### Task 6: Static story home and retirement of the scene motion
 
 **Files:**
-- Create: `web/src/components/story/{Timeline,Act,Beat,Poster,AskInvite,ContactLinks}.astro`, `web/tests/e2e/story.spec.ts`
+- Create: `web/src/components/story/{Timeline,Act,Beat,Poster,AskInvite,SayHello}.astro`, `web/tests/e2e/story.spec.ts`
 - Modify: `web/src/pages/index.astro` (rewrite), `web/src/layouts/Base.astro` (story accent pair on `<html>`; `<slot name="head" />`; remove the boot `<script>`), `web/src/scenes/boot.ts` (keep `whenIdle` and `memoLoader` only), `web/src/scenes/tier.ts` (drop `TIERS`, `pickTier`, `Tier`, `stepDown`; keep `WINDOW` and `slowWindow`), `web/scripts/budget-lib.mjs` (drop `mountedScenes`, `pruneEntry`, `dropLazy`, `SCENES`; `routeChunks` = `reachableChunks`), `web/package.json` + lock (remove `gsap`), `web/tests/unit/{boot,tier,budget}.test.ts`, `web/tests/e2e/{static,perf,transitions,sets}.spec.ts`, `web/tests/e2e/helpers/motion.ts` (keep `jsResources`, `scrollThrough`, `layoutShift`), `deploy/smoke.sh` (home marker `id="story"`), `.github/workflows/ci.yml` (fixture story step)
 - Delete: `web/src/scenes/{harness,triggers,smooth,types,signal,signal-gl,state,career,agents,work,title,thread}.ts`, `web/src/lib/{thread,path-point}.ts`, `web/tests/unit/{triggers,scene-state,scene-career,scene-agents,thread,path-point}.test.ts` (`warm-gl.test.ts` stays; Task 2 pointed it at `particles/warm-gl`), `web/tests/e2e/{home,motion,perf-motion,scene-hero,scene-state,scene-career,scene-agents,scene-work,scene-thread,scene-title,scene-failure}.spec.ts`
 
 **Interfaces:**
 - Consumes: `story` collection, `flattenStory`, `beatAnchor`, `posterKey`, `pairStyle`, `checkMoreLinks`, `ABOUT_SECTIONS` (Task 1); shell (Task 3); `renderMarkdown`.
-- Produces: the DOM contract above with no JS. `Poster` renders a `<picture>` (dark sources under `media="(prefers-color-scheme: dark)"`, AVIF then WebP, `loading="lazy"` except the first beat, explicit `width`/`height`, `alt=""`) when `web/public/posters/<key>-{dark,light}.{avif,webp}` all exist at build time, else an empty sized box with `data-poster="missing"`. `AskInvite`: one line, a button-styled link to `/agents`, and `<p class="api-status" hidden>`. `ContactLinks`: `site.contact` links. `Beat` renders `more` as a quiet `a.more` under the body. `index.astro` calls `checkMoreLinks(story, { work: <work collection ids>, about: ABOUT_SECTIONS })` at build time and throws with every message joined, so an unresolved link fails the build. The first screen carries `a.skip-story` "Skip the story →" to `/about`. Phones (< 768px): formation slot below the copy, rail plus popover sheet; desktop: timeline fixed left, copy left, formation slot right. `/agents` and work pages keep their phase 1 still frames (leftover `data-animate` attributes are inert). The old home sections (pillars, career, agents compact, features, ask) leave `/`; Tasks 7 and 12 rehome them. The stacked name uses Archivo's `wdth` and `wght` axes. With no story entry (a set without `story.yaml`) the home renders the name `h1` and the shell, and `Base` keeps the CSS default pair.
+- Produces: the DOM contract above with no JS. `Poster` renders a `<picture>` (dark sources under `media="(prefers-color-scheme: dark)"`, AVIF then WebP, `loading="lazy"` except the first beat, explicit `width`/`height`, `alt=""`) when `web/public/posters/<key>-{dark,light}.{avif,webp}` all exist at build time, else an empty sized box with `data-poster="missing"`. `AskInvite`: one line, a button-styled link to `/agents`, and `<p class="api-status" hidden>`. `SayHello` (action `contact`): a "Send me a message" link to `/about#contact` plus GitHub and LinkedIn; never an address (Task 23 puts the form here). `Beat` renders `more` as a quiet `a.more` under the body. `index.astro` calls `checkMoreLinks(story, { work: <work collection ids>, about: ABOUT_SECTIONS })` at build time and throws with every message joined, so an unresolved link fails the build. The first screen carries `a.skip-story` "Skip the story →" to `/about`. Phones (< 768px): formation slot below the copy, rail plus popover sheet; desktop: timeline fixed left, copy left, formation slot right. `/agents` and work pages keep their phase 1 still frames (leftover `data-animate` attributes are inert). The old home sections (pillars, career, agents compact, features, ask) leave `/`; Tasks 7 and 12 rehome them. The stacked name uses Archivo's `wdth` and `wght` axes. With no story entry (a set without `story.yaml`) the home renders the name `h1` and the shell, and `Base` keeps the CSS default pair.
 
 - [ ] **Step 1: Write failing `story.spec.ts`** (all `@both` unless noted; read `story.yaml` from the active `CONTENT_DIR`/`CONTENT_SET` like `static.spec.ts`):
 
@@ -383,7 +390,7 @@ test("timeline scrolls itself when acts overflow the viewport", ...);   // 1440�
 test("phones get a rail and a sheet listing the acts", ...);      // w375: rail visible, desktop list hidden; clicking the rail opens #story-sheet with every act link; without JS too (popover)
 test("each act carries its colour pair", ...);                    // computed --c1 on section#msu equals the theme's c1 in dark and in light
 test("every beat has a poster slot that keeps its box", ...);    // figure.poster count === beat count; each has nonzero height
-test("the ask beat invites to /agents and the last act lists contact links", ...);
+test("the ask beat invites to /agents and the contact beat offers a way to write without an address", ...);   // no mailto: and no "@" text in the beat
 test("beats with a more-link render it under the body and it resolves", ...);   // each beat with `more` has one a.more with its href and label; each internal href answers 200 (anchors: the target id exists)
 test("the first screen offers Skip the story to /about", ...);   // a.skip-story visible above the fold at w375 and w1440, href "/about", works with JS off
 test("works with 12 acts and a 6-beat act", ...);                 // run only when the fixture is active (skip otherwise): 12 section.act, one with 6 article.beat
@@ -458,7 +465,7 @@ test("a stalled engine gives up after 8 s", ...);   // route director chunk neve
 test("reduced motion loads no engine and shows posters", ...);   // reducedMotion reduce: no director or engine chunk in jsResources, no canvas drawing, data-gl absent
 test("switching reduced motion on mid-session stops the engine", ...);
 test("theme changes apply live without a new context", ...);   // emulateMedia colorScheme flip: canvas data-theme flips, particles:ready fired once
-test("keyboard focus in a far beat stays visible", ...);   // Tab into the contact links: focused element within the viewport within 1 s
+test("keyboard focus in a far beat stays visible", ...);   // Tab into the last beat's links: focused element within the viewport within 1 s
 test("resizing across 768 moves the formation and keeps the copy readable", ...);   // 1440 → 767 → 1024: no horizontal overflow; data-layout "mobile" then "desktop"
 test("the ask beat shows the API status", ...);   // stubStatus → "available"; route /api/status abort → "offline"
 test("setPalette and setDispersion change the frame without reloading", ...);   // await particles:ready api; setDispersion("scatter") then ("flow"); setPalette("night"); no pageerror
@@ -467,22 +474,31 @@ test("setPalette and setDispersion change the frame without reloading", ...);   
 - [ ] **Step 6:** Run `E2E_PORT=4608 npx playwright test tests/e2e/director.spec.ts tests/e2e/story.spec.ts`, then **Gates** with ports 4608/4658. Expected: all pass; `/` initial ≤ 5 KB, total ≤ 90 KB, lhci `/` performance ≥ 0.90; report all three numbers.
 - [ ] **Step 7:** Commit: `Drive the particle story from scroll with a lazy director`.
 
-### Task 9: Resume as a static PDF
+### Task 9: Resume as a static PDF, and no contact details in the output
 
 **Files:**
-- Create: `web/src/integrations/resume-pdf.ts`, `web/src/lib/experience.ts` (moved `groupByCompany`), `web/tests/unit/experience.test.ts` (moved cases), `web/tests/unit/resume-pdf.test.ts`, `content/example/resume.pdf`, `web/tests/fixtures/content/example/resume.pdf`
-- Modify: `web/astro.config.ts` (integration), `web/package.json` + lock (`build` is `astro build` only; remove `pdf-lib`), `web/Dockerfile` (drop `npx playwright install …`), `web/nginx/default.conf.template`, `web/src/components/site/Header.astro` (Resume link only when `hasResumePdf()`; Contact stays), `web/src/pages/about.astro` (import line only), `web/tests/e2e/resume.spec.ts` (rewrite), `deploy/smoke.sh`, `web/lighthouserc.cjs` (drop the `/print/` filter)
+- Create: `web/src/integrations/resume-pdf.ts`, `web/src/lib/experience.ts` (moved `groupByCompany`), `web/tests/unit/experience.test.ts` (moved cases), `web/tests/unit/resume-pdf.test.ts`, `content/example/resume.pdf`, `web/tests/fixtures/content/example/resume.pdf`, `web/scripts/contact-scan-lib.mjs`, `web/scripts/check-contact.mjs`, `web/tests/unit/contact-scan.test.ts`
+- Modify: `web/astro.config.ts` (integration), `web/package.json` + lock (`build` is `astro build && node scripts/check-contact.mjs`; remove `pdf-lib`), `web/scripts/check-budget.mjs` (runs the scan too), `web/src/content/schemas.ts` (drop `contact.email`), `web/tests/unit/schemas.test.ts`, `content/{example,real}/site.yaml` and `web/tests/fixtures/content/{example,real}/site.yaml` (drop `contact.email`), `web/tests/e2e/footer.spec.ts` (site type only), `web/Dockerfile` (drop `npx playwright install …`), `web/nginx/default.conf.template`, `web/src/components/site/Header.astro` (Resume link only when `hasResumePdf()`; Contact stays), `web/src/pages/about.astro` (import line only), `web/tests/e2e/resume.spec.ts` (rewrite), `deploy/smoke.sh`, `web/lighthouserc.cjs` (drop the `/print/` filter)
 - Delete: `web/scripts/render-resume.mjs`, `web/src/pages/print/resume.astro`, `web/src/layouts/Print.astro`, `web/src/lib/resume.ts`, `web/tests/unit/render-resume.test.ts`, `web/tests/unit/resume.test.ts`
 
 **Interfaces:**
 - Consumes: `contentSetDir()` (Task 1).
-- Produces: `resumePdf(): AstroIntegration` — on `astro:build:done` copies `<contentSetDir()>/resume.pdf` to `dist/resume.pdf`, else logs `warn: content/<set>/resume.pdf is missing; /resume.pdf is left out and resume links are hidden`; `hasResumePdf(): boolean` for components. nginx: `/resume`, `/resume.html`, `/Bogdan-Pozderca-Resume.pdf` → 301 `/resume.pdf` when `$document_root/resume.pdf` exists, else 301 `/about`; `/index.php` → 301 `/`.
+- Produces: `resumePdf(): AstroIntegration` — on `astro:build:done` copies `<contentSetDir()>/resume.pdf` to `dist/resume.pdf`, else logs `warn: content/<set>/resume.pdf is missing; /resume.pdf is left out and resume links are hidden`; `hasResumePdf(): boolean` for components. `findContactLeaks(text: string): string[]` (email-address pattern and `mailto:`; ignores asset names like `icon@2x.png` whose "TLD" is a file extension) and `scanDist(dist: string): { file: string; hit: string }[]` (every `.html`, `.js`, `.mjs`, `.json`, `.xml`, `.txt`, `.webmanifest` under `dist`; `resume.pdf` and binaries skipped); `check-contact.mjs` prints each hit and exits 1. nginx: `/resume`, `/resume.html`, `/Bogdan-Pozderca-Resume.pdf` → 301 `/resume.pdf` when `$document_root/resume.pdf` exists, else 301 `/about`; `/index.php` → 301 `/`.
 
-- [ ] **Step 1: Write failing tests.** `resume-pdf.test.ts`: copies the file when present; warns and copies nothing when absent (temp dirs, fake logger). `resume.spec.ts`: untagged tests (example set): "`/resume.pdf` is a PDF" (200, `application/pdf`, body starts with `%PDF-`), "the header links the resume"; `@real` (real has no PDF yet): "`/resume.pdf` is 404 and no page links it" across every route. Keep `findPrivateData` on the example PDF's extracted text only if it is plain; otherwise drop it with a one-line reason in the commit body.
+- [ ] **Step 1: Write failing tests.** `resume-pdf.test.ts`: copies the file when present; warns and copies nothing when absent (temp dirs, fake logger). `resume.spec.ts`: untagged tests (example set): "`/resume.pdf` is a PDF" (200, `application/pdf`, body starts with `%PDF-`), "the header links the resume"; `@real` (real has no PDF yet): "`/resume.pdf` is 404 and no page links it" across every route. Keep `findPrivateData` on the example PDF's extracted text only if it is plain; otherwise drop it with a one-line reason in the commit body. `contact-scan.test.ts`:
+
+```ts
+it("finds a planted address and a mailto", () => expect(findContactLeaks('x <a href="mailto:someone@example.org">')).toEqual(["mailto:", "someone@example.org"]));
+it("ignores retina asset names and CSS at-rules", () => expect(findContactLeaks('url(icon@2x.png) @media (x){}')).toEqual([]));
+it("scans html, js and json in dist and skips the resume", ...);   // temp dist: planted address in a.js and data.json → two hits; resume.pdf containing one → none
+it("the site schema has no email field", ...);   // siteSchema.shape.contact has keys linkedin and github only
+```
+
+Red proof: before the content edit, `CONTENT_SET=example npm run build` must fail on the scan if any address still renders; afterwards it passes.
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/resume-pdf.test.ts tests/unit/experience.test.ts && E2E_PORT=4609 npx playwright test tests/e2e/resume.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The example PDF is a one-page US Letter placeholder ("Example resume" plus the example site name), under 10 KB, made with any local tool and committed as a binary. nginx uses `if (-f $document_root/resume.pdf) { return 301 /resume.pdf; } return 301 /about;` inside each exact-match location (only `return` inside `if`). `smoke.sh`: remove the `/print/resume` check; the redirect check expects `/resume.pdf` when `/resume.pdf` is 200, else `/about`, and `/index.php` → `/`.
-- [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4609/4659. Then the image smoke for both sets: `docker build -f web/Dockerfile --build-arg CONTENT_SET=<set> -t ghcr.io/bogderp/site-web:local .` (and the api image), `IMAGE_TAG=local WEB_PORT=8093 SITE_ENV=local docker compose -p t9smoke -f deploy/site.compose.yml up -d --wait && deploy/smoke.sh http://127.0.0.1:8093`, then `down`. Expected: every line `ok`; example redirects to `/resume.pdf`, real to `/about`; the build log has no Playwright download; `git grep -n "pdf-lib\|render-resume\|print/resume" -- web deploy .github` is empty.
-- [ ] **Step 5:** Commit: `Serve the owner's resume PDF from the content set and drop the render pipeline`.
+- [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4609/4659. Then the image smoke for both sets: `docker build -f web/Dockerfile --build-arg CONTENT_SET=<set> -t ghcr.io/bogderp/site-web:local .` (and the api image), `IMAGE_TAG=local WEB_PORT=8093 SITE_ENV=local docker compose -p t9smoke -f deploy/site.compose.yml up -d --wait && deploy/smoke.sh http://127.0.0.1:8093`, then `down`. Expected: every line `ok`; example redirects to `/resume.pdf`, real to `/about`; the build log has no Playwright download; `git grep -n "pdf-lib\|render-resume\|print/resume" -- web deploy .github` is empty; `git grep -nE "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}" -- content web/src` is empty; both image builds run the scan and pass.
+- [ ] **Step 5:** Commit: `Serve the owner's resume PDF, drop the render pipeline and keep addresses out of the build`.
 
 ### Task 10: Re-skin /work/<slug>
 
@@ -531,8 +547,8 @@ test("report frame cost", ...);                                       // attach 
 - Modify: `web/src/pages/about.astro`, `web/src/components/site/Header.astro` (Work link only), `web/tests/e2e/about.spec.ts`, `web/tests/e2e/layout.spec.ts` (nav assertion only), `web/tests/e2e/transitions.spec.ts` (feature-to-page tests from `/about`)
 
 **Interfaces:**
-- Consumes: `site` (incl. `origin`, `interests`, `pillars`), `experience`, `projects`, `archive`, featured `work`; `groupByCompany` (Task 9, `lib/experience.ts`); `WorkFeature` (Task 10).
-- Produces: `/about` as the full profile in reading order, one `section` per `ABOUT_SECTIONS` id in that order: `summary` (`about_short`, `about_long`, and the Romanian/US `site.origin` line, omitted when absent), `pillars` ("What I work on", moved from the old home), `experience` (static list grouped by company, no `CareerScene`), `work` (featured case studies via `WorkFeature`; with none, a one-line pointer to the experience so `/about#work` never dangles), `education`, `skills`, `projects`, `archive`, `activities`, `interests` ("Off the clock" from `site.interests`, left unchanged); an optional small static SVG emblem; no WebGL, no JS. Nav "Work" points to `/about#work` when featured work exists.
+- Consumes: `site` (incl. `origin`, `interests`, `pillars`), `experience`, `projects`, `archive`, featured `work`; `ContactForm` (Task 23); `groupByCompany` (Task 9, `lib/experience.ts`); `WorkFeature` (Task 10).
+- Produces: `/about` as the full profile in reading order, one `section` per `ABOUT_SECTIONS` id in that order: `summary` (`about_short`, `about_long`, and the Romanian/US `site.origin` line, omitted when absent), `pillars` ("What I work on", moved from the old home), `experience` (static list grouped by company, no `CareerScene`), `work` (featured case studies via `WorkFeature`; with none, a one-line pointer to the experience so `/about#work` never dangles), `education`, `skills`, `projects`, `archive`, `activities`, `interests` ("Off the clock" from `site.interests`), `contact` (`ContactForm` from Task 23); an optional small static SVG emblem; no WebGL, no JS. Nav "Work" points to `/about#work` when featured work exists.
 
 - [ ] **Step 1: Write failing tests** in `about.spec.ts`: "renders every ABOUT_SECTIONS id as a section, in order" (section ids === `ABOUT_SECTIONS`, so more-links to them resolve), "has no career scene or canvas", "shows the origin line when the set has one", "lists pillars and featured work", "loads no JavaScript"; `transitions.spec.ts`: "a feature title on /about and its page heading share a transition name"; `layout.spec.ts`: the Work link points to `/about#work` when featured work exists.
 - [ ] **Step 2:** Run `cd web && E2E_PORT=4612 npx playwright test tests/e2e/about.spec.ts tests/e2e/transitions.spec.ts`. Expected: FAIL.
@@ -650,7 +666,7 @@ it("default view looks west from the lake", ...);   // view and camera yaw put t
 
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/formation-chicago.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Data script reads the cited tables and outlines committed under `web/scripts/data/` (small, attributed), writes `chicago.bin`; `chicago.ts` decodes it and builds points. Camera `fountain` eases to Grant Park; `skyline` frames the towers behind the contact links.
-- [ ] **Step 4:** `formations-chicago.spec.ts`: deep link `/#chicago-fountain` reaches the fountain camera (canvas `data-camera` "fountain"); the contact links stay readable over it in both themes (axe clean). Run with `E2E_PORT=4617`, then **Gates** with ports 4617/4667; report the formation data KB.
+- [ ] **Step 4:** `formations-chicago.spec.ts`: deep link `/#chicago-fountain` reaches the fountain camera (canvas `data-camera` "fountain"); the contact form stays readable and usable over it in both themes (axe clean). Run with `E2E_PORT=4617`, then **Gates** with ports 4617/4667; report the formation data KB.
 - [ ] **Step 5:** Commit: `Model downtown Chicago with the river, shoreline, Navy Pier and Buckingham Fountain`.
 
 ### Task 18: Off the clock formations
@@ -718,14 +734,82 @@ it("keeps posters small", ...);   // each file ≤ 120 KB
   - Kept phase 2 infrastructure, reviewed explicitly (this replaces the separate 2b review): `scenes/boot.ts` (idle import, reduced-motion listener, memoised retry), `scenes/tier.ts` (`slowWindow` window and 1 s cap; levels never step up), the GPU warm-up (`particles/warm-gl.ts`: 1 s cut-off, worker errors suppressed, blob URL revoked), `budget-lib.mjs` and `check-budget.mjs` (worker chunks counted, formation data counted, `/dev/` skipped, `PERF_GATES` default `error`), `chunk-report.mjs`, `e2e-server.mjs`, `lighthouserc.cjs` matrix.
   - Gates: all at `error`, no `warn` in CI, no threshold raised anywhere in the diff.
   - Fallbacks: JS off, reduced motion (including mid-session), no WebGL2, engine failure, stalled chunk, lost context: each covered by a passing test.
+  - Contact: the output scan runs in the build, the budget step and both image builds; no address or `mailto:` in content, `web/src`, `dist` or API responses; `CONTACT_TO` and `SMTP_*` appear only as names in compose, docs and settings; the form degrades to LinkedIn when the API is down.
   - Going deeper: every more-link resolves in both sets, Skip the story and header Contact/Resume behave, `/about` follows `ABOUT_SECTIONS`, `/agents` keeps intro, guardrail, stages and ask Q&A.
   - Engine API: `setPalette` and `setDispersion` exist, have no key listener, and return the formation intact.
   - Public-repo hygiene: banned-terms grep on files, added lines and commit messages; no employer-confidential detail; employer names only where `content/real` used them before this branch.
   - Code comments within the limits; no dead code from the spike (`?debug` HUD only on the dev page or removed).
 - [ ] **Step 3:** Fix every finding the lead accepts, re-run Step 1, then report: test counts, budgets, Lighthouse scores, the real story copy still awaiting owner review, and that `content/real/resume.pdf` is still missing (real builds redirect old resume URLs to `/about`).
 
+### Task 22: Contact API
+
+Wave 1 (claims `api/**`, `deploy/site.compose.yml`, `deploy/RUNBOOK.md`, `web/nginx/default.conf.template`, `deploy/smoke.sh`; no other wave-1 task touches them).
+
+**Files:**
+- Create: `api/app/contact.py` (router), `api/app/mailer.py`, `api/app/ratelimit.py`, `api/tests/test_contact.py`
+- Modify: `api/app/config.py`, `api/app/main.py` (include the router; mailer on `app.state`), `api/tests/conftest.py` (fake mailer fixture), `deploy/site.compose.yml` (env names), `deploy/RUNBOOK.md` (owner-only env list), `web/nginx/default.conf.template` (`location = /api/contact` with `client_max_body_size 16k`, same proxy headers as `/api/`), `deploy/smoke.sh` (one honeypot POST)
+
+**Interfaces:**
+- Consumes: the `config.py`/`main.py`/`status.py` patterns and `api/tests/conftest.py` (`make_client`).
+- Produces: `POST /api/contact`, accepting `application/x-www-form-urlencoded` (parsed with stdlib `urllib.parse.parse_qs` from the raw body; no new dependency) and `application/json`. Fields: `name` (1–100 chars), `email` (3–254, one `@`, a dot in the domain), `message` (10–5000), `website` (honeypot, must be empty), `elapsed` (optional ms since the form rendered; JS fills it), `return` (optional, `/` or `/about` only; default `/about`). Settings (env only, no defaults that look real): `CONTACT_TO`, `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `CONTACT_DAILY_CAP` (50), `CONTACT_MIN_MS` (3000). `Mailer` protocol `send(subject: str, body: str, reply_to: str) -> None`; `SmtpMailer` uses `smtplib.SMTP` + `starttls` + `login`; tests inject `FakeMailer` (records messages, can be told to raise). `RateLimiter(db: Path)` on stdlib `sqlite3` (WAL) in `data_dir`: 3 per IP per rolling hour, `CONTACT_DAILY_CAP` per UTC day. Client IP: the first `X-Forwarded-For` entry when the peer is a private address, else the peer.
+- Responses: JSON callers (`Accept: application/json`) get `{"status": "sent"}` 200, `{"status": "invalid", "fields": [...]}` 422, `{"status": "limited"}` 429, `{"status": "unavailable"}` 503 (SMTP unconfigured or failing). Form callers get `303` to `<return>#contact-sent` or `<return>#contact-error`. Honeypot hits and `elapsed` < `CONTACT_MIN_MS` answer exactly like a success and send nothing. No response body, header or log line ever contains `CONTACT_TO`, `SMTP_*` values or the visitor's message.
+
+- [ ] **Step 1: Write failing tests** in `test_contact.py` (settings via env with `CONTACT_TO=owner@test.invalid`, fake mailer):
+
+```python
+def test_json_send_mails_once_with_reply_to(client, mailer): ...      # 200 {"status": "sent"}; one message; reply_to == visitor email; body has name and message
+def test_form_post_redirects_303_to_sent(client, mailer): ...          # form-encoded, return=/ → 303, Location "/#contact-sent"
+def test_invalid_fields_422_json_and_303_error_for_forms(client): ...  # short message → 422 fields ["message"]; same as form → 303 "/about#contact-error"
+def test_rejects_foreign_return_paths(client): ...                     # return=https://evil.example → Location "/about#contact-error"
+def test_honeypot_looks_sent_and_sends_nothing(client, mailer): ...
+def test_too_fast_looks_sent_and_sends_nothing(client, mailer): ...    # elapsed=500
+def test_fourth_message_from_one_ip_in_an_hour_is_limited(client, mailer): ...   # three 200s then 429; another IP still 200
+def test_daily_cap_limits_everyone(client, mailer, monkeypatch): ...   # CONTACT_DAILY_CAP=2
+def test_smtp_failure_is_unavailable(client, mailer): ...              # mailer raises → 503 {"status": "unavailable"}
+def test_unconfigured_smtp_is_unavailable(make_client, monkeypatch): ...
+@pytest.mark.parametrize("case", ["sent", "invalid", "limited", "unavailable", "form"])
+def test_never_echoes_the_recipient(client, mailer, case): ...         # "owner@test.invalid" not in body, headers or caplog
+def test_trusts_forwarded_for_only_from_private_peers(): ...           # client_ip unit test
+```
+
+- [ ] **Step 2:** Run `cd api && uv run pytest tests/test_contact.py`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Check FastAPI's current `Request.body()` and response docs through Context7. Subject: `Site message from <name>`; plain-text body; no HTML. Compose adds `CONTACT_TO: ${CONTACT_TO:-}`, `SMTP_HOST: ${SMTP_HOST:-}` and the rest by name only; the runbook's stack-variable table adds each as owner-only ("set in Portainer, never in the repo"). `smoke.sh` posts a honeypot-filled JSON message and expects 200 `{"status":"sent"}` with no `@` in the body.
+- [ ] **Step 4:** Run `cd api && uv run ruff check && uv run ruff format --check && uv run pytest`. Expected: all pass. Then the image smoke as in Task 9 Step 4 with the current images (example set). Expected: every line `ok`.
+- [ ] **Step 5:** Commit: `Add a rate-limited contact endpoint that mails the owner`.
+
+### Task 23: Contact form
+
+Wave 3 (claims `web/src/components/contact/**`, `web/src/contact/**`, `web/src/components/story/SayHello.astro`, `web/tests/e2e/contact.spec.ts`).
+
+**Files:**
+- Create: `web/src/components/contact/ContactForm.astro`, `web/src/contact/enhance.ts`, `web/tests/unit/contact-enhance.test.ts`, `web/tests/e2e/contact.spec.ts`
+- Modify: `web/src/components/story/SayHello.astro` (render `ContactForm` with `return="/"`)
+
+**Interfaces:**
+- Consumes: `POST /api/contact` contract (Task 22); `site.contact.linkedin`.
+- Produces: `ContactForm` (props `returnTo: "/" | "/about"`): `<form id="contact" method="post" action="/api/contact">` with labelled `name`, `email` (`type="email"`), `message` (`maxlength` 5000), visually hidden `website` honeypot (`tabindex="-1"`, `autocomplete="off"`, label "Leave this empty"), hidden `return` and `elapsed`; `#contact-sent` and `#contact-error` messages shown by `:target` for the no-JS 303; an offline message ("I can't send messages right now. Reach me on LinkedIn.") linking LinkedIn. `enhance(form: HTMLFormElement, fetchFn = fetch): void` — fills `elapsed` on submit, posts JSON, shows sent / invalid (per-field) / limited / offline inline in an `aria-live="polite"` region, disables the button while sending; network error, 5xx or non-JSON → offline. Never renders an address. Script is a small module on the pages that render the form.
+
+- [ ] **Step 1: Write failing tests**. `contact-enhance.test.ts` (jsdom, fake fetch): "sends JSON with elapsed and shows sent", "marks invalid fields", "shows offline on a network error and on 503", "shows limited on 429". `contact.spec.ts` (`@both`, on `/about` and the last beat of `/`):
+
+```ts
+test("works without JS: posts the form natively", ...);   // javaScriptEnabled false: form method post, action /api/contact; #contact-sent shows when the URL hash is #contact-sent
+test("sends in place with JS", ...);                        // route /api/contact fulfil {status:"sent"}: sent message visible, URL unchanged
+test("with the API dead it says so and points to LinkedIn, never an address", async ({ page }) => {
+  await page.route("**/api/contact", (r) => r.continue({ url: "http://127.0.0.1:59999/api/contact" }));   // nothing listens on 59999
+  // fill and submit; expect the offline message and a LinkedIn link; page HTML has no "mailto:" and no address pattern
+});
+test("the honeypot is hidden from people and skipped by keyboard", ...);
+test("the header Contact link lands on the form", ...);     // from /agents: click Contact → /about#contact, form in view
+test("axe is clean on the form in both themes", ...);
+```
+
+- [ ] **Step 2:** Run `cd web && npm test -- tests/unit/contact-enhance.test.ts && E2E_PORT=4623 npx playwright test tests/e2e/contact.spec.ts`. Expected: FAIL (the `/about` cases stay skipped until Task 12 places the form there; they run from wave 4 on).
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4623/4673 (the scan from Task 9 must pass on both sets).
+- [ ] **Step 5:** Commit: `Add a progressively enhanced contact form that degrades to LinkedIn`.
+
 ---
 
 ## Exit
 
-On the merged branch: every gate at `error` passes for both content sets and the 12-act fixture; CI is green on `rewrite`; the lead views `/` at 1440 and 375 in both themes, with motion, with reduced motion and with JS off, checks the scroll feels smooth on a 120 Hz display, and checks Chicago, the fountain and the roots beat by eye. Phase 3 (the ask UI and the eggs) gets its own plan.
+On the merged branch: every gate at `error` passes for both content sets and the 12-act fixture; CI is green on `rewrite`; the lead views `/` at 1440 and 375 in both themes, with motion, with reduced motion and with JS off, checks the scroll feels smooth on a 120 Hz display, and checks Chicago, the fountain and the roots beat by eye. With SMTP configured on staging, one real message reaches the owner with the visitor as Reply-To. Phase 3 (the ask UI and the eggs) gets its own plan.
