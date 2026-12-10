@@ -46,6 +46,13 @@ export function startHarness(
   let mm: gsap.MatchMedia | undefined;
   let carried: Anchor | undefined;
   let first = true;
+  let failed = false;
+
+  // build runs synchronously inside add(), so a failure can only kill the context afterwards.
+  const launch = () => {
+    mm = gsap.matchMedia().add(MEDIA, build);
+    if (failed) mm.kill(true);
+  };
 
   const build = (mq: gsap.Context) => {
     const { desktop, mobile, wide } = mq.conditions as Record<string, boolean>;
@@ -85,7 +92,14 @@ export function startHarness(
     for (const t of releaseEvents) document.addEventListener(t, release, true);
 
     const mounted: MountedScene[] = [];
-    const cleanups: (() => void)[] = [];
+    const cleanups: (() => void)[] = [
+      () => {
+        clearTimeout(grace);
+        document.removeEventListener("pointerdown", press, true);
+        document.removeEventListener("pointerup", lift, true);
+        for (const t of releaseEvents) document.removeEventListener(t, release, true);
+      },
+    ];
     const flipped: (() => boolean)[] = [];
     const vars = (motion: Motion, pinTarget: Element) =>
       triggerConfig({
@@ -96,48 +110,51 @@ export function startHarness(
         viewportHeight: window.innerHeight,
         ...(motion.length !== undefined && { length: motion.length }),
       });
-    for (const root of roots) {
-      const name = root.getAttribute("data-scene") as SceneName | null;
-      const mod = name && modules[name];
-      if (!name || !mod) continue;
-      const motion = mod.mount(root, ctx);
-      if (motion.cleanup) cleanups.push(motion.cleanup);
-      const pinTarget = motion.pinTarget ?? root.closest("section") ?? root;
-      const cfg = vars(motion, pinTarget);
-      const st = ScrollTrigger.create({
-        animation: motion.timeline,
-        trigger: motion.trigger ?? (cfg.pin ? pinTarget : root),
-        pin: cfg.pin ? pinTarget : false,
-        pinSpacing: cfg.pinSpacing,
-        start: cfg.start,
-        end: cfg.end,
-        scrub: cfg.scrub,
-      });
-      mounted.push({ name, root, st, pinned: cfg.pin, pinTarget });
-      flipped.push(() => vars(motion, pinTarget).pin !== cfg.pin);
+    try {
+      for (const root of roots) {
+        const name = root.getAttribute("data-scene") as SceneName | null;
+        const mod = name && modules[name];
+        if (!name || !mod) continue;
+        const motion = mod.mount(root, ctx);
+        if (motion.cleanup) cleanups.push(motion.cleanup);
+        const pinTarget = motion.pinTarget ?? root.closest("section") ?? root;
+        const cfg = vars(motion, pinTarget);
+        const st = ScrollTrigger.create({
+          animation: motion.timeline,
+          trigger: motion.trigger ?? (cfg.pin ? pinTarget : root),
+          pin: cfg.pin ? pinTarget : false,
+          pinSpacing: cfg.pinSpacing,
+          start: cfg.start,
+          end: cfg.end,
+          scrub: cfg.scrub,
+        });
+        mounted.push({ name, root, st, pinned: cfg.pin, pinTarget });
+        flipped.push(() => vars(motion, pinTarget).pin !== cfg.pin);
 
-      const onFocus = () => {
-        if (!pointerDown && window.scrollY < st.end) ctx.scrollTo(st.end);
-      };
-      root.addEventListener("focusin", onFocus);
-      cleanups.push(() => root.removeEventListener("focusin", onFocus));
-    }
+        const onFocus = () => {
+          if (!pointerDown && window.scrollY < st.end) ctx.scrollTo(st.end);
+        };
+        root.addEventListener("focusin", onFocus);
+        cleanups.push(() => root.removeEventListener("focusin", onFocus));
+      }
 
-    cleanups.push(() => {
-      clearTimeout(grace);
-      document.removeEventListener("pointerdown", press, true);
-      document.removeEventListener("pointerup", lift, true);
-      for (const t of releaseEvents) document.removeEventListener(t, release, true);
-    });
-
-    if (thread) cleanups.push(thread.mount(mounted, ctx).cleanup);
-    ScrollTrigger.refresh();
-    const y = first ? hashTarget(mounted) : undefined;
-    first = false;
-    if (y !== undefined) ctx.scrollTo(y);
-    else if (anchor?.el.isConnected) {
-      const target = docTop(anchor.el, mounted) - anchor.offset;
-      if (Math.abs(target - window.scrollY) > 1) ctx.scrollTo(Math.max(0, target));
+      if (thread) cleanups.push(thread.mount(mounted, ctx).cleanup);
+      ScrollTrigger.refresh();
+      const y = first ? hashTarget(mounted) : undefined;
+      first = false;
+      if (y !== undefined) ctx.scrollTo(y);
+      else if (anchor?.el.isConnected) {
+        const target = docTop(anchor.el, mounted) - anchor.offset;
+        if (Math.abs(target - window.scrollY) > 1) ctx.scrollTo(Math.max(0, target));
+      }
+    } catch (err) {
+      // Same outcome as a failed chunk load: the still frames, with nothing half-built left behind.
+      failed = true;
+      cleanups.forEach((fn) => fn());
+      smooth?.destroy();
+      html.dataset.motion = "off";
+      console.warn("Scene motion failed to start; showing still frames.", err);
+      return;
     }
 
     // MEDIA reacts only to width; a height change can flip a section between pinned and inline.
@@ -148,7 +165,7 @@ export function startHarness(
         if (!flipped.some((f) => f())) return;
         carried = captureAnchor();
         mm?.kill(true);
-        mm = gsap.matchMedia().add(MEDIA, build);
+        launch();
       }, 150);
     };
     window.addEventListener("resize", onResize);
@@ -163,6 +180,6 @@ export function startHarness(
   };
 
   void document.fonts.ready.then(() => {
-    mm = gsap.matchMedia().add(MEDIA, build);
+    launch();
   });
 }
