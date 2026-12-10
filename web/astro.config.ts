@@ -20,7 +20,9 @@ export default defineConfig({
       provider: fontProviders.local(),
       name: "Archivo",
       cssVariable: "--font-archivo",
-      fallbacks: ["Helvetica Neue", "Arial", "sans-serif"],
+      // "Archivo Fallback" is the metric-matched face in global.css.
+      fallbacks: ["Archivo Fallback", "Helvetica Neue", "Arial", "sans-serif"],
+      optimizedFallbacks: false,
       options: {
         variants: [
           {
