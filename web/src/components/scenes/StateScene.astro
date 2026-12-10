@@ -1,6 +1,11 @@
 ---
 import { stateSegments, stepPath, type MachineState } from "../../lib/signal";
 
+interface Props {
+  animate?: boolean;
+}
+
+const { animate = false } = Astro.props;
 const segs = stateSegments({ seed: 7, count: 24 });
 const d = stepPath(segs, { width: 1600, height: 120 });
 const legend: { state: MachineState; label: string }[] = [
@@ -10,7 +15,7 @@ const legend: { state: MachineState; label: string }[] = [
 ];
 ---
 
-<figure class="bleed-right state" data-scene="state" data-frame="final">
+<figure class="bleed-right state" data-scene="state" data-frame="final" data-animate={animate || undefined}>
   <svg viewBox="0 0 1600 120" preserveAspectRatio="none" aria-hidden="true" class="trace">
     <path d={d}></path>
   </svg>

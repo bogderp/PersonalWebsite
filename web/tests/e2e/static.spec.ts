@@ -79,10 +79,10 @@ test.describe("every route @both", () => {
     page.evaluate(() => [...document.scripts].map((s) => s.src).sort());
 
   for (const r of [...routes, "/print/resume"])
-    test(`${r} only loads the status light script`, async ({ page }) => {
+    test(`${r} loads the same entry scripts as the home page`, async ({ page }) => {
       await page.goto("/");
       const home = await scriptSrcs(page);
-      expect(home).toHaveLength(1);
+      expect(home.length).toBeLessThanOrEqual(2);
       await page.goto(r);
       expect(await scriptSrcs(page)).toEqual(r === "/print/resume" ? [] : home);
     });

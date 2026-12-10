@@ -35,7 +35,7 @@ const [first, rest] = splitName(site.name);
       <Button href="/resume.pdf" variant="secondary" download>Download resume</Button>
     </div>
   </section>
-  <div class="signal-gap"><SignalScene /></div>
+  <div class="signal-gap"><SignalScene animate /></div>
 
   <Section id="pillars" heading="What I work on">
     <ul class="col-text pillars">
@@ -51,15 +51,15 @@ const [first, rest] = splitName(site.name);
   </Section>
 
   <Section id="state" heading="From signal to state">
-    <div class="col-wide fig"><StateScene /></div>
+    <div class="col-wide fig"><StateScene animate /></div>
   </Section>
 
   <Section id="experience" heading="Experience">
-    <div class="col-wide fig"><CareerScene rows={experience} now={now} /></div>
+    <div class="col-wide fig"><CareerScene rows={experience} now={now} animate /></div>
   </Section>
 
   <Section id="agents" heading="How I build with agents">
-    <div class="col-wide fig"><AgentGraph stages={agents.stages} variant="compact" /></div>
+    <div class="col-wide fig"><AgentGraph stages={agents.stages} variant="compact" animate /></div>
     <p class="col-text more"><a href="/agents">Read how I build with agents</a></p>
   </Section>
 

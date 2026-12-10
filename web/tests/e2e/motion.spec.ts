@@ -1,0 +1,206 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { appendFileSync, mkdirSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { frameSnapshot, jsResources, layoutWrites, scrollThrough, waitForMotion } from "./helpers/motion";
+
+const workDir = fileURLToPath(
+  new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}/work/`, import.meta.url),
+);
+const firstWork = readdirSync(workDir).filter((f) => f.endsWith(".md")).sort()[0]!.replace(/\.md$/, "");
+
+const modeOf = (name: string) => (name === "w375" ? "mobile" : "desktop");
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+const spacers = (page: Page) => page.locator(".pin-spacer");
+const animated = "[data-animate]:not([data-scene=signal])";
+
+async function snapshots(page: Page, selector: string) {
+  const out: { scene: string; frame: { opacity: string; transform: string }[] }[] = [];
+  for (const root of await page.locator(selector).all())
+    out.push({ scene: (await root.getAttribute("data-scene"))!, frame: await frameSnapshot(root) });
+  return out;
+}
+
+async function noJsSnapshots(browser: Browser, page: Page, route: string, selector: string) {
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize()! });
+  const p = await ctx.newPage();
+  await p.goto(route);
+  const out = await snapshots(p, selector);
+  await ctx.close();
+  return out;
+}
+
+test("the harness reports the mode for the width", async ({ page }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+  test("loads no GSAP: / fetches exactly the scripts /about fetches", async ({ page }) => {
+    await page.goto("/about");
+    await page.waitForTimeout(2500);
+    const about = await jsResources(page);
+    await page.goto("/");
+    await page.waitForTimeout(2500);
+    expect(await jsResources(page)).toEqual(about);
+    expect(await page.locator("html").getAttribute("data-motion")).toBeNull();
+  });
+  test("starts no Lenis", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForTimeout(2500);
+    await expect(page.locator("html")).not.toHaveClass(/lenis/);
+  });
+});
+
+test("pins only from 768", async ({ page }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  await expect(spacers(page)).toHaveCount(info.project.name === "w375" ? 0 : 3);
+  await page.setViewportSize({ width: 767, height: 900 });
+  await waitForMotion(page, "mobile");
+  await expect(spacers(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await waitForMotion(page, "desktop");
+  await expect(spacers(page)).toHaveCount(3);
+});
+
+test("a pinned section holds still while scrolling through its pin", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  const spacerTop = await page.evaluate(
+    () => document.querySelector("#state-section")!.parentElement!.getBoundingClientRect().top + scrollY,
+  );
+  const sectionTop = async (y: number) => {
+    await page.evaluate((v) => scrollTo(0, v), y);
+    await page.waitForTimeout(400);
+    return page.evaluate(() => document.querySelector("#state-section")!.getBoundingClientRect().top);
+  };
+  const a = await sectionTop(spacerTop + 200);
+  const b = await sectionTop(spacerTop + 400);
+  expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+  expect(Math.abs(a)).toBeLessThanOrEqual(1);
+});
+
+test("switching reduced motion on mid-session reverts every scene", async ({ page, browser }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.+/);
+  for (const sel of [".pin-spacer", "svg.thread", ".char", ".word"]) await expect(page.locator(sel)).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveClass(/lenis/);
+  expect(await snapshots(page, "[data-scene]")).toEqual(await noJsSnapshots(browser, page, "/", "[data-scene]"));
+});
+
+test("crossing 768 rebuilds without stale pins", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  await page.setViewportSize({ width: 767, height: 900 });
+  await waitForMotion(page, "mobile");
+  await expect(spacers(page)).toHaveCount(0);
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await waitForMotion(page, "desktop");
+  await expect(spacers(page)).toHaveCount(3);
+  expect(await overflow(page)).toBe(false);
+});
+
+test("a deep link keeps its target in view", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  await page.goto("/#experience");
+  await waitForMotion(page, "desktop");
+  await expect
+    .poll(() => page.evaluate(() => document.getElementById("experience")!.getBoundingClientRect().top), { timeout: 3000 })
+    .toBeGreaterThanOrEqual(0);
+  const top = await page.evaluate(() => document.getElementById("experience")!.getBoundingClientRect().top);
+  expect(top).toBeLessThan(900);
+});
+
+test("a short viewport scrubs tall sections inline", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  const heights = await spacers(page).evaluateAll((els) => els.map((e) => (e.firstElementChild as HTMLElement).offsetHeight));
+  for (const h of heights) expect(h).toBeLessThanOrEqual(504);
+  expect(await overflow(page)).toBe(false);
+});
+
+test("a failed harness load leaves the still frames", async ({ page }) => {
+  await page.route("**/harness*.js", (r) => r.abort());
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "off", { timeout: 10_000 });
+  for (const f of await page.locator("[data-scene]").all()) {
+    await expect(f).toBeVisible();
+    await expect(f).toHaveAttribute("data-frame", "final");
+  }
+  await expect(spacers(page)).toHaveCount(0);
+});
+
+test("scrolled-past scenes rest on their still frames", async ({ page, browser }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  await scrollThrough(page);
+  expect(await snapshots(page, animated)).toEqual(await noJsSnapshots(browser, page, "/", animated));
+});
+
+test("report layout writes while scrolling", async ({ page }, info) => {
+  for (const route of ["/", "/agents", `/work/${firstWork}`]) {
+    await page.goto(route);
+    await waitForMotion(page, modeOf(info.project.name));
+    const result = await layoutWrites(page, () => scrollThrough(page));
+    const record = { route, project: info.project.name, ...result };
+    await test.info().attach("layout-writes", { body: JSON.stringify(record), contentType: "application/json" });
+    mkdirSync("test-results", { recursive: true });
+    appendFileSync("test-results/layout-writes.json", JSON.stringify(record) + "\n");
+  }
+});
+
+test.describe("Lenis", () => {
+  test("runs only on desktop with a fine pointer", async ({ page }, info) => {
+    await page.goto("/");
+    await waitForMotion(page, modeOf(info.project.name));
+    if (info.project.name !== "w375") await expect(page.locator("html")).toHaveClass(/lenis/);
+    else await expect(page.locator("html")).not.toHaveClass(/lenis/);
+  });
+  test("stays off on a touch device at desktop width", async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    await page.goto("http://127.0.0.1:" + (process.env.E2E_PORT ?? 4321) + "/");
+    await waitForMotion(page, "desktop");
+    await expect(page.locator("html")).not.toHaveClass(/lenis/);
+    await ctx.close();
+  });
+  test("keyboard scrolling and the focus rule work with Lenis", async ({ page }, info) => {
+    test.skip(info.project.name !== "w1440");
+    await page.goto("/");
+    await waitForMotion(page, "desktop");
+    await page.keyboard.press("Space");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300);
+    await page.keyboard.press("End");
+    await expect
+      .poll(() => page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2), { timeout: 5000 })
+      .toBe(true);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    const link = page.locator(".career .wide .band").first();
+    await link.focus();
+    await expect
+      .poll(
+        async () => {
+          const box = await link.boundingBox();
+          return !!box && box.y >= 0 && box.y + box.height <= 900;
+        },
+        { timeout: 1000 },
+      )
+      .toBe(true);
+  });
+});
+
+test("nothing moves once scrolling stops", async ({ page }, info) => {
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  await scrollThrough(page);
+  const first = await snapshots(page, animated);
+  await page.waitForTimeout(500);
+  expect(await snapshots(page, animated)).toEqual(first);
+});

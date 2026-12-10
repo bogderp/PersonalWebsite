@@ -5,9 +5,10 @@ interface Props {
   stages: { id: string; title: string; body: string }[];
   variant: "compact" | "full";
   guardrail?: string;
+  animate?: boolean;
 }
 
-const { stages, variant, guardrail } = Astro.props;
+const { stages, variant, guardrail, animate = false } = Astro.props;
 const full = variant === "full";
 const horiz = agentGraph({ branches: 3, stages: 6, orientation: "horizontal", width: 1200, height: 360 });
 const vert = agentGraph({ branches: 3, stages: 6, orientation: "vertical", width: 360, height: 900 });
@@ -17,7 +18,7 @@ const views = [
 ];
 ---
 
-<figure class:list={["agents", variant]} data-scene="agents" data-frame="final">
+<figure class:list={["agents", variant]} data-scene="agents" data-frame="final" data-animate={animate || undefined}>
   {full && <div class="rail" aria-hidden="true"></div>}
   {views.map((v) => (
     <svg class={`graph ${v.cls}`} viewBox={v.box} aria-hidden="true">

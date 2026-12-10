@@ -5,9 +5,10 @@ import { careerBands, type Row } from "../../lib/timeline";
 interface Props {
   rows: Row[];
   now: string;
+  animate?: boolean;
 }
 
-const { rows, now } = Astro.props;
+const { rows, now, animate = false } = Astro.props;
 const { bands, years } = careerBands(rows, { now });
 const pct = (f: number) => `${(f * 100).toFixed(3)}%`;
 const range = (b: (typeof bands)[number]) => {
@@ -16,7 +17,7 @@ const range = (b: (typeof bands)[number]) => {
 };
 ---
 
-<figure class="career" data-scene="career" data-frame="final">
+<figure class="career" data-scene="career" data-frame="final" data-animate={animate || undefined}>
   <div class="wide">
     <div class="strip">
       {bands.map((b, i) => (

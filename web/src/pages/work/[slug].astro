@@ -25,7 +25,7 @@ if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendere
     <h1 class="t-title head">{title}</h1>
     <p class="t-lead lead">{summary}</p>
     <p class="t-small muted stack">{stack.join(", ")}</p>
-    <div class="visual bleed-right">
+    <div class="visual bleed-right" data-scene="work" data-frame="final" data-animate>
       <WorkVisual visual={visual} alt={visual_alt} />
     </div>
     <div class="body">
@@ -74,6 +74,8 @@ if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendere
       grid-row: 4;
       max-width: none;
       align-self: start;
+    }
+    :global(:root:not([data-motion="desktop"])) .visual {
       position: sticky;
       top: 96px;
     }
