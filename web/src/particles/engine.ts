@@ -1,4 +1,5 @@
 import { rendererString } from "./gl";
+import { GROUND } from "./ground";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { Formation, Theme } from "./types";
 
@@ -42,10 +43,6 @@ const MAX_STEP = 1 / 110;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
 const IDENTITY = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-const GROUND: Record<Theme, [number, number, number]> = {
-  dark: [8 / 255, 8 / 255, 12 / 255],
-  light: [245 / 255, 243 / 255, 238 / 255],
-};
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
