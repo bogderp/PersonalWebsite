@@ -10,13 +10,15 @@ export type EngineCall =
   | { op: "formation"; slot: number; f: Formation }
   | { op: "resize"; w: number; h: number; dpr: number }
   | { op: "frame"; f: FrameInput; seq: number }
-  | { op: "destroy" };
+  | { op: "destroy" }
+  // e2e only, sent through the host's `__particlesProbe` hook.
+  | { op: "test"; lose?: boolean; stallMs?: number };
 export type EngineReply =
   | { op: "ready"; simulated: boolean }
   | { op: "error"; message: string }
   | { op: "lost" }
   | { op: "fail"; message: string }
-  | { op: "frame"; ms: number; seq: number };
+  | { op: "frame"; ms: number; seq: number; uploads: number; dt: number; simDt: number };
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<EngineCall>) => void) | null;
@@ -31,6 +33,8 @@ let scheduled = false;
 let last = 0;
 let seq = 0;
 let dead = false;
+let canvas: OffscreenCanvas | null = null;
+let reported = 0;
 
 function fail(e: unknown) {
   if (dead) return;
@@ -48,7 +52,8 @@ function render(now: number) {
   } catch (e) {
     return fail(e);
   }
-  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq });
+  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq, uploads: engine.uploads - reported, dt: f.dt, simDt: engine.stepped });
+  reported = engine.uploads;
   last = now;
 }
 
@@ -65,6 +70,8 @@ scope.onmessage = ({ data: m }) => {
     switch (m.op) {
       case "init":
         engine = new Engine(m.canvas, { size: m.size, simulate: m.simulate, theme: m.theme });
+        canvas = m.canvas;
+        reported = engine.uploads;
         m.canvas.addEventListener("webglcontextlost", () => {
           dead = true;
           scope.postMessage({ op: "lost" });
@@ -83,6 +90,13 @@ scope.onmessage = ({ data: m }) => {
         return engine?.setFormation(m.slot, m.f);
       case "resize":
         return engine?.resize(m.w, m.h, m.dpr);
+      case "test": {
+        // getContext on the same canvas returns the engine's own context.
+        if (m.lose) (canvas?.getContext("webgl2") as WebGL2RenderingContext | null)?.getExtension("WEBGL_lose_context")?.loseContext();
+        const end = performance.now() + (m.stallMs ?? 0);
+        while (performance.now() < end);
+        return;
+      }
       case "destroy":
         dead = true;
         engine?.destroy();

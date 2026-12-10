@@ -34,6 +34,9 @@ interface Probe {
 export async function instrumentFrames(page: Page): Promise<void> {
   await page.addInitScript(() => {
     let mo: MutationObserver | null = null;
+    // The host adds into this what the worker engine really uploaded and simulated.
+    const worker = { uploads: 0, maxDt: 0, maxSimDt: 0 };
+    (window as unknown as { __particlesProbe: typeof worker }).__particlesProbe = worker;
     const p: Probe = {
       layoutReads: 0, uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
       reset() {
@@ -43,18 +46,19 @@ export async function instrumentFrames(page: Page): Promise<void> {
         this.tick = [];
         this.maxSimDt = 0;
         this.maxGapMs = 0;
+        worker.uploads = worker.maxDt = worker.maxSimDt = 0;
       },
       read() {
         this.mutations += mo?.takeRecords().length ?? 0;
         const s = [...this.tick].sort((a, b) => a - b);
         const l = [...this.loaf].sort((a, b) => a - b);
         return {
-          layoutReads: this.layoutReads, uploads: this.uploads, loads: this.loads, mutations: this.mutations,
+          layoutReads: this.layoutReads, uploads: this.uploads + worker.uploads, loads: this.loads, mutations: this.mutations,
           frames: this.frames,
           loafP95: l[Math.floor(l.length * 0.95)] ?? 0,
           loafMax: l.at(-1) ?? 0,
           tickMsMedian: s[Math.floor(s.length / 2)] ?? 0,
-          maxSimDt: this.maxSimDt, maxGapMs: this.maxGapMs,
+          maxSimDt: Math.max(this.maxSimDt, worker.maxSimDt), maxGapMs: this.maxGapMs,
         };
       },
     };
@@ -120,15 +124,10 @@ export async function instrumentFrames(page: Page): Promise<void> {
       wrap(C.prototype, "texSubImage2D", upload);
       wrap(C.prototype, "bufferData", upload);
     }
-    // The story's engine runs in a worker, so its uploads and sim dt are read off the messages to it.
+    // A formation handed to the worker engine is a load; the worker reports the uploads it causes.
     const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (this: Worker, m: { op?: string; f?: { dt?: number } }, ...rest: never[]) {
-      // pos + aux, as the main-thread engine's two texImage2D calls.
-      if (inRaf && m?.op === "formation") {
-        upload();
-        upload();
-      }
-      if (inRaf && m?.op === "frame") frameDt += m.f?.dt ?? 0;
+    Worker.prototype.postMessage = function (this: Worker, m: { op?: string }, ...rest: never[]) {
+      if (inRaf && m?.op === "formation") p.loads++;
       return (post as (...a: unknown[]) => void).call(this, m, ...rest);
     } as typeof post;
     // Locations carry their uniform name so the sim step (uDt) can be summed per frame.

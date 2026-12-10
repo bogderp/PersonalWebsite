@@ -77,6 +77,19 @@ test.describe("scroll frame cost", () => {
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-level", level!);
   });
 
+  test("the worker engine never integrates a gap it fell behind on", async ({ page }) => {
+    await start(page);
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-engine", "worker");
+    await resetFrames(page);
+    type Probe = { maxDt: number; maxSimDt: number; send(m: { stallMs: number }): void };
+    await page.evaluate(() => (window as unknown as { __particlesProbe: Probe }).__particlesProbe.send({ stallMs: 1500 }));
+    await page.waitForTimeout(2200);
+    const w = await page.evaluate(() => ({ ...(window as unknown as { __particlesProbe: Probe }).__particlesProbe }));
+    expect(w.maxDt, "frames posted during the stall must fold into one").toBeGreaterThan(0.5);
+    expect(w.maxSimDt).toBeGreaterThan(0);
+    expect(w.maxSimDt).toBeLessThanOrEqual(1 / 20 + 1e-6);
+  });
+
   test("report frame cost", async ({ page }, info) => {
     await start(page);
     await page.waitForTimeout(3000);

@@ -3,6 +3,14 @@ import type { EngineCall, EngineReply } from "./engine.worker";
 import type { Formation, Theme } from "./types";
 import { VIEW_H } from "./view";
 
+interface Probe {
+  uploads: number;
+  /** Largest folded dt handed to the engine, and largest it actually simulated. */
+  maxDt: number;
+  maxSimDt: number;
+  send?(m: { lose?: boolean; stallMs?: number }): void;
+}
+
 /** The part of Engine the director drives, so a worker proxy can stand in for it. */
 export interface EngineLike {
   readonly simulated: boolean;
@@ -37,6 +45,9 @@ export function remoteEngine(
     const waits: { seq: number; done: () => void }[] = [];
     let dead = false;
     let ready = false;
+    // e2e reads what the worker really uploaded and simulated, and can poke it, through this hook.
+    const probe = (globalThis as { __particlesProbe?: Probe }).__particlesProbe;
+    if (probe) probe.send = (m) => !dead && post({ op: "test", ...m });
     const stop = () => {
       dead = true;
       worker.terminate();
@@ -71,12 +82,17 @@ export function remoteEngine(
       if (m.op === "frame") {
         shown = m.seq;
         for (let i = waits.length - 1; i >= 0; i--) if (waits[i]!.seq <= shown) waits.splice(i, 1)[0]!.done();
+        if (probe) {
+          probe.uploads += m.uploads;
+          probe.maxDt = Math.max(probe.maxDt, m.dt);
+          probe.maxSimDt = Math.max(probe.maxSimDt, m.simDt);
+        }
         hooks.onFrame(m.ms);
-      }
-      else if (m.op === "ready") {
+      } else if (m.op === "ready") {
         ready = true;
         resolve(Object.assign(api, { simulated: m.simulated }));
       } else if (m.op === "lost") {
+        if (!ready) return down(new Error("context lost"));
         stop();
         canvas.dispatchEvent(new Event("webglcontextlost"));
       } else down(new Error(m.message));

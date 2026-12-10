@@ -85,6 +85,9 @@ export class Engine {
   private targets: { pos: WebGLTexture; aux: WebGLTexture }[] = [];
   private state: { pos: WebGLTexture; vel: WebGLTexture; fb: WebGLFramebuffer }[] = [];
   private cur = 0;
+  /** Texture uploads so far and sim time stepped by the last frame; the worker reports both to e2e. */
+  uploads = 0;
+  stepped = 0;
   private simProg?: WebGLProgram;
   private drawProg: WebGLProgram;
   private vao: WebGLVertexArrayObject;
@@ -228,6 +231,7 @@ export class Engine {
     const light = this.theme === "light";
     const ground = f.clear ?? GROUND[this.theme];
     gl.bindVertexArray(this.vao);
+    this.stepped = 0;
     if (ta && tb && this.simulated && this.simProg && f.dt > 0) this.simulate(f);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -304,6 +308,7 @@ export class Engine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.size, this.size, 0, gl.RGBA, gl.FLOAT, data);
+    this.uploads++;
     return t;
   }
 
@@ -363,6 +368,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uMouseOn"), f.mouseOn);
     gl.uniform1f(this.u(p, "uRadius"), Math.max(0.75, Math.min(1.25, this.viewH * this.aspect * 0.06)));
     const { steps, h } = substeps(f.dt);
+    this.stepped = steps * h;
     for (let s = 0; s < steps; s++) this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
   }
 

@@ -154,7 +154,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         teardown();
       },
     });
-  } catch {
+  } catch (e) {
+    console.warn("particles: worker engine unavailable, drawing on the main thread:", e);
     // A transferred canvas can't take a main-thread context, so the fallback gets a fresh one.
     remote = false;
     const fresh = canvas.cloneNode() as HTMLCanvasElement;
@@ -433,6 +434,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.dataset.level = String(level);
   canvas.dataset.sim = engine.simulated ? "gpu" : "static";
   canvas.dataset.renderer = software ? "software" : "hardware";
+  canvas.dataset.engine = remote ? "worker" : "main";
   function adapt(now: number) {
     if (now - lastCheck < 500) return;
     lastCheck = now;
