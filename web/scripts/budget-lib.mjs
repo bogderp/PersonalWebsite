@@ -30,9 +30,8 @@ export function parseBudget(value, fallback) {
   return n;
 }
 
-// Phase 2b flips this default to "error".
 export function perfLevel(value) {
-  if (value === undefined) return "warn";
+  if (value === undefined) return "error";
   if (value !== "warn" && value !== "error")
     throw new Error(`PERF_GATES must be warn or error, got "${value}"`);
   return value;

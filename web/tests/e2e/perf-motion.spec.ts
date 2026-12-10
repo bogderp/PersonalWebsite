@@ -1,8 +1,9 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { perfLevel } from "../../scripts/budget-lib.mjs";
 import { stubStatus } from "./helpers/api";
 import { scrollThrough, waitForMotion } from "./helpers/motion";
 
-// Measures only: phase 2b's trim order reads the attachments. It never fails on a number.
+// A long frame over 200 ms fails at PERF_GATES=error and only warns at warn.
 for (const route of ["/", "/agents"])
   test(`@both frame metrics under 4x CPU throttle on ${route}`, async ({ page }, info) => {
     test.skip(info.project.name === "w768", "measured at w375 and w1440 only");
@@ -40,4 +41,9 @@ for (const route of ["/", "/agents"])
     await info.attach("frame-metrics", { body: JSON.stringify(metrics), contentType: "application/json" });
     console.log(JSON.stringify(metrics));
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    if (metrics.over200 > 0) {
+      const msg = `${metrics.over200} long frames over 200 ms on ${route} at ${metrics.project}`;
+      if (perfLevel(process.env.PERF_GATES) === "error") expect(metrics.over200, msg).toBe(0);
+      else console.warn(msg);
+    }
   });

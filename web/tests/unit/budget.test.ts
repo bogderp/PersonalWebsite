@@ -97,7 +97,7 @@ describe("budget lib", () => {
   );
   it("defaults an unset budget", () => expect(parseBudget(undefined, 90)).toBe(90));
 
-  it("warns by default in phase 2", () => expect(perfLevel(undefined)).toBe("warn"));
+  it("errors by default after phase 2b", () => expect(perfLevel(undefined)).toBe("error"));
   it.each(["warn", "error"] as const)("accepts PERF_GATES=%s", (v) =>
     expect(perfLevel(v)).toBe(v),
   );
