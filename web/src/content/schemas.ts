@@ -8,7 +8,7 @@ const id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "id must be kebab-case")
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'expected "YYYY-MM"');
 const text = z.string().min(1);
 
-const contactSchema = z.object({ email: z.email(), linkedin: z.url(), github: z.url() });
+const contactSchema = z.object({ linkedin: z.url(), github: z.url() });
 const nameplateSchema = z.object({ model: text, serial: text, rated: text, location: text });
 
 export const siteSchema = z.object({

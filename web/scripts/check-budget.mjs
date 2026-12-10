@@ -12,6 +12,7 @@ import {
   scriptsInHtml,
   staticChunks,
 } from "./budget-lib.mjs";
+import { scanDist } from "./contact-scan-lib.mjs";
 
 let BUDGET_KB, INITIAL_KB, FORMATION_KB, level;
 try {
@@ -52,5 +53,9 @@ const formation = formationDataBytes(dist) / 1024;
 console.log(`formation data ${formation.toFixed(1)} KB gzip`);
 if (formation > FORMATION_KB)
   over.push(`formation data ${formation.toFixed(1)} KB > ${FORMATION_KB} KB`);
+// Contact leaks fail regardless of PERF_GATES.
+const leaks = scanDist(dist);
+for (const { file, hit } of leaks) console.error(`error: contact detail "${hit}" in ${file}`);
+if (leaks.length) process.exit(1);
 for (const line of over) console.error(`${level === "error" ? "error" : "warn"}: ${line}`);
 if (over.length && level === "error") process.exit(1);

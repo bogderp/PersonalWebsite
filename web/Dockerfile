@@ -4,7 +4,7 @@ ARG CONTENT_SET=example
 ENV CONTENT_SET=${CONTENT_SET}
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci && npx playwright install --with-deps --only-shell chromium
+RUN npm ci
 COPY web/ ./
 COPY content/ ../content/
 RUN npm run build

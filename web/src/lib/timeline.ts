@@ -1,6 +1,6 @@
 import type { Experience } from "../content/schemas";
 import { uniqueSlugs } from "./format";
-import { groupByCompany } from "./resume";
+import { groupByCompany } from "./experience";
 
 export type Row = { company: string; title: string; start: string; end: string | null; kind?: "role" | "student" };
 export type CompanyBand = {

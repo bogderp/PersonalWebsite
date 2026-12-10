@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByCompany } from "../../src/lib/resume";
+import { groupByCompany } from "../../src/lib/experience";
 
 const row = (company: string, title: string, start: string, end: string | null, summary?: string) => ({
   id: `${company}-${title}`.toLowerCase().replace(/\W+/g, "-"),

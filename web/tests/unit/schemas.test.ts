@@ -18,7 +18,6 @@ const validSite = {
   about_short: "Short bio.",
   about_long: "Longer bio with **markdown**.",
   contact: {
-    email: "hello@example.com",
     linkedin: "https://www.linkedin.com/in/example",
     github: "https://github.com/example",
   },

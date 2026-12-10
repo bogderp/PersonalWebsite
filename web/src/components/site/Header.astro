@@ -1,5 +1,6 @@
 ---
 import { getCollection, getEntry } from "astro:content";
+import { hasResumePdf } from "../../integrations/resume-pdf";
 
 const site = (await getEntry("site", "site"))!.data;
 const hasWork = (await getCollection("work", (e) => e.data.featured)).length > 0;
@@ -8,7 +9,7 @@ const nav = [
   ...(hasWork ? [{ label: "Work", href: "/about#work" }] : []),
   { label: "Agents", href: "/agents" },
   { label: "About", href: "/about" },
-  { label: "Resume", href: "/resume.pdf" },
+  ...(hasResumePdf() ? [{ label: "Resume", href: "/resume.pdf" }] : []),
   { label: "Contact", href: "/about#contact" },
 ];
 ---

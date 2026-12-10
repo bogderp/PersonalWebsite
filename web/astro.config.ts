@@ -1,10 +1,12 @@
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, fontProviders } from "astro/config";
+import { resumePdf } from "./src/integrations/resume-pdf";
 
 export default defineConfig({
   output: "static",
   site: process.env.PUBLIC_SITE_URL ?? "https://bogdan.pozderca.com",
   devToolbar: { enabled: false },
+  integrations: [resumePdf()],
   vite: {
     plugins: [tailwindcss()],
     // "hidden" writes maps without a sourceMappingURL comment; only the chunk report reads them.

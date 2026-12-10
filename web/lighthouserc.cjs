@@ -4,11 +4,10 @@ const { budgetRoutes, htmlRoutes, perfLevel } = require("./scripts/budget-lib.mj
 
 const level = perfLevel(process.env.PERF_GATES);
 
-// Listed from dist so each content set audits exactly the routes it builds; print/ is a PDF source.
+// Listed from dist so each content set audits exactly the routes it builds.
 // Unit tests require this config before any build, so dist may not exist yet.
 const distDir = join(__dirname, "dist");
 const urls = budgetRoutes(existsSync(distDir) ? htmlRoutes(distDir) : [])
-  .filter((r) => !r.startsWith("/print/"))
   .map((r) => `http://localhost${r.endsWith("/") ? `${r}index.html` : r}`);
 
 // The showpiece carries a heavier hero, so / has its own performance floor.

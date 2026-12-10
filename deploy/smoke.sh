@@ -26,10 +26,6 @@ for p in /about /agents; do
   pass "$p is 200 and contains <h1"
 done
 
-[ "$(code "$base/print/resume")" = 200 ] || fail "/print/resume is not 200"
-grep -qi 'noindex' <<<"$(fetch "$base/print/resume")" || fail "/print/resume lacks noindex"
-pass "/print/resume is 200 with noindex"
-
 [ "$(code "$base/healthz")" = 200 ] || fail "/healthz is not 200"
 pass "/healthz is 200"
 
@@ -50,13 +46,20 @@ pass "/api/contact honeypot post is 200 sent"
 grep -q 'off-piste' <<<"$(curl -s "$base/no-such-page")" || fail "404 body lacks off-piste"
 pass "/no-such-page is 404 with off-piste body"
 
-[ "$(code "$base/resume.pdf")" = 200 ] || fail "/resume.pdf is not 200"
-grep -qiE '^content-type:.*application/pdf' <<<"$(curl -sI "$base/resume.pdf")" \
-  || fail "/resume.pdf is not application/pdf"
-pass "/resume.pdf is 200 application/pdf"
+# The real set ships no PDF until the owner adds one; redirects follow whichever applies.
+resume_target=/about
+if [ "$(code "$base/resume.pdf")" = 200 ]; then
+  grep -qiE '^content-type:.*application/pdf' <<<"$(curl -sI "$base/resume.pdf")" \
+    || fail "/resume.pdf is not application/pdf"
+  pass "/resume.pdf is 200 application/pdf"
+  resume_target=/resume.pdf
+else
+  [ "$(code "$base/resume.pdf")" = 404 ] || fail "/resume.pdf is neither 200 nor 404"
+  pass "/resume.pdf is 404 (no PDF in this set)"
+fi
 
 # Behind the host proxy an absolute Location would carry the internal port.
-for pair in /resume.html:/resume.pdf /Bogdan-Pozderca-Resume.pdf:/resume.pdf /index.php:/ /resume:/resume.pdf; do
+for pair in "/resume.html:$resume_target" "/Bogdan-Pozderca-Resume.pdf:$resume_target" /index.php:/ "/resume:$resume_target"; do
   p="${pair%%:*}"; want="${pair#*:}"
   [ "$(code "$base$p")" = 301 ] || fail "$p is not 301"
   loc="$(curl -sI "$base$p" | tr -d '\r' | sed -n 's/^[Ll]ocation: //p')"

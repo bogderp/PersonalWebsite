@@ -25,9 +25,19 @@ server {
         return 200 "ok\n";
     }
 
-    location = /resume { return 301 /resume.pdf; }
-    location = /resume.html { return 301 /resume.pdf; }
-    location = /Bogdan-Pozderca-Resume.pdf { return 301 /resume.pdf; }
+    # A set without a resume.pdf has nothing to redirect to; /about is the fallback.
+    location = /resume {
+        if (-f $document_root/resume.pdf) { return 301 /resume.pdf; }
+        return 301 /about;
+    }
+    location = /resume.html {
+        if (-f $document_root/resume.pdf) { return 301 /resume.pdf; }
+        return 301 /about;
+    }
+    location = /Bogdan-Pozderca-Resume.pdf {
+        if (-f $document_root/resume.pdf) { return 301 /resume.pdf; }
+        return 301 /about;
+    }
     location = /index.php { return 301 /; }
 
     location /_astro/ {

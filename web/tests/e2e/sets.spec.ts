@@ -17,7 +17,7 @@ test.describe("real content set @real", () => {
     expect((await request.get("/work/factory-briefing-agent")).status()).toBe(404);
   });
 
-  for (const path of ["/agents", "/about", "/resume.pdf"])
+  for (const path of ["/agents", "/about"])
     test(`${path} is served`, async ({ request }) => {
       expect((await request.get(path)).status()).toBe(200);
     });
