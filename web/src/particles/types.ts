@@ -19,6 +19,8 @@ export interface Camera {
   pitch: number;
   zoom: number;
   pan: [number, number, number];
+  /** Formation-space point the camera centres and zooms on. Default: the formation origin. */
+  pivot?: [number, number, number];
   /** 0..1 fraction of brightness removed, e.g. to quiet particles behind a button. Default 0. */
   dim?: number;
 }

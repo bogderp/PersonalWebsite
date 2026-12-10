@@ -546,7 +546,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   on(document, "pointerleave", () => (mouseWant = 0));
 
   // ---- frame state, allocated once ---------------------------------------------------------
-  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0, dim: 0 };
+  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0, dim: 0, pivot: [0, 0, 0] as [number, number, number] };
   const offA = new Float32Array(3);
   const offB = new Float32Array(3);
   const mkSide = (off: Float32Array): Side => ({
@@ -586,6 +586,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
     off[2] = cam.panZ;
     s.scale = p.scale * cam.zoom;
+    // Shift so the pivot lands where the origin would, keeping zoom centred on it.
+    const [qx, qy, qz] = cam.pivot;
+    for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
     s.draw = draw[b.index]!;
     const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
     s.c0 = pair[0]!;
@@ -701,6 +704,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       cam.panY += ((preset?.pan[1] ?? 0) - cam.panY) * ca;
       cam.panZ += ((preset?.pan[2] ?? 0) - cam.panZ) * ca;
       cam.dim += ((preset?.dim ?? 0) - cam.dim) * ca;
+      for (let i = 0; i < 3; i++) cam.pivot[i] = cam.pivot[i]! + ((preset?.pivot?.[i] ?? 0) - cam.pivot[i]!) * ca;
 
       for (let b = 0; b < draw.length; b++) {
         const d = Math.abs(pos - b);

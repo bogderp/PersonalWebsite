@@ -62,6 +62,10 @@ export const FOUNTAIN = {
   seahorses: [0, 1, 2, 3].map((k) => ({ angle: Math.PI / 4 + (k * Math.PI) / 2, r: 36 })),
 };
 
+// Plan metres from Cloud Gate (41.8827, -87.6233) and the Pritzker stage (41.8826, -87.6219).
+export const BEAN = { center: [373, 78] as Pt };
+export const PRITZKER = { stage: [489, 67] as Pt };
+
 interface Mast {
   de: number;
   dn: number;
@@ -442,6 +446,43 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     }
   }
 
+  // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----
+  const parkEnd = w.i + Math.floor(n * 0.06);
+  const [be, bn] = BEAN.center as [number, number];
+  const [pe0, pn0] = PRITZKER.stage as [number, number];
+  // Larger than the fountain's enlargement: the park is the closing shot, framed tight.
+  const px = (m: number) => m * 5;
+  while (w.i < parkEnd && !w.full) {
+    const q = r();
+    if (q < 0.45) {
+      // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
+      const th = Math.acos(1 - 2 * r());
+      const ph = r() * Math.PI * 2;
+      const de = Math.sin(th) * Math.cos(ph);
+      const dn = Math.sin(th) * Math.sin(ph);
+      let h = 5 + Math.cos(th) * 5;
+      if (h < 3.6 && Math.abs(de) < 0.55) h = 3.6 + (1 - Math.abs(de) / 0.55) * 1.2;
+      const glint = r() < 0.25;
+      put(be + px(de * 10), bn + px(dn * 6.5), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
+    } else if (q < 0.65) {
+      // Bandshell: steel ribbons fanning from the stage frame and curling back at the top.
+      const k = Math.floor(r() * 9);
+      const s = r();
+      const fan = ((k - 4) / 4) * 1.1;
+      put(pe0 + px(s * s * 6 + (r() - 0.5)), pn0 + px(Math.sin(fan) * (3 + 9 * s)), px(2 + 12 * s), 0.1, 0.55 + r() * 0.35);
+    } else {
+      // Trellis: crossed pipes over the Great Lawn, sagging between pylons.
+      const t = r();
+      const off = (Math.floor(r() * 9) / 8) * 2 - 1;
+      const sign = r() < 0.5 ? 1 : -1;
+      const u = (t * 2 - 1 + off * sign) / 2;
+      if (Math.abs(u) > 0.5) continue;
+      const e = pe0 + px(6 + (t * 0.5 + 0.25) * 22);
+      const nn = pn0 + px(u * 21);
+      put(e, nn, px(5 - 1.5 * Math.sin(Math.PI * ((t * 4) % 1))), 0.85, 0.35 + r() * 0.25);
+    }
+  }
+
   // ---- everything else by weight ----
   while (!w.full) prims[pick(cdf, r)]!.sample();
   return w.finish();
@@ -458,6 +499,8 @@ export const chicago: FormationDef = {
   cameras: {
     fountain: FOCUS(0.45, 0.45, 4.5),
     skyline: FOCUS(1.15, 0.12, 1.5),
+    // Between Buckingham Fountain and the Bean, so both sit in frame.
+    park: { ...FOCUS(-0.55, 0.4, 3.2), pivot: [planToWorld(560, -330, 0)[0], -0.3, planToWorld(560, -330, 0)[2]] },
   },
   build,
 };

@@ -15,7 +15,7 @@ export const FORMATIONS = {
   games: {},
   snowboard: {},
   music: {},
-  chicago: { cameras: ["fountain", "skyline"] },
+  chicago: { cameras: ["fountain", "skyline", "park"] },
 } as const satisfies Record<string, { cameras?: readonly string[]; focus?: number }>;
 
 export type FormationId = keyof typeof FORMATIONS;
