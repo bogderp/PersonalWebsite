@@ -1,5 +1,5 @@
 ---
-import { agentGraph } from "../../lib/graph";
+import { agentGraph, stageOf } from "../../lib/graph";
 
 interface Props {
   stages: { id: string; title: string; body: string }[];
@@ -13,21 +13,24 @@ const full = variant === "full";
 const horiz = agentGraph({ branches: 3, stages: 6, orientation: "horizontal", width: 1200, height: 360 });
 const vert = agentGraph({ branches: 3, stages: 6, orientation: "vertical", width: 360, height: 900 });
 const views = [
-  { cls: "h", box: "0 0 1200 360", g: horiz, mark: (m: { x: number; y: number }) => ({ x: m.x, y: 24 }) },
-  { cls: "v", box: "0 0 360 900", g: vert, mark: (m: { x: number; y: number }) => ({ x: 8, y: m.y + 8 }) },
+  { cls: "h", box: "0 0 1200 360", g: horiz, o: "horizontal" as const, mark: (m: { x: number; y: number }) => ({ x: m.x, y: 24 }) },
+  { cls: "v", box: "0 0 360 900", g: vert, o: "vertical" as const, mark: (m: { x: number; y: number }) => ({ x: 8, y: m.y + 8 }) },
 ];
 ---
 
 <figure class:list={["agents", variant]} data-scene="agents" data-frame="final" data-animate={animate || undefined}>
   {full && <div class="rail" aria-hidden="true"></div>}
-  {views.map((v) => (
+  {views.map((v) => {
+    const st = (p: { x: number; y: number }) => stageOf(p, v.g.stageMarks, v.o);
+    const orch = st(v.g.nodes.find((n) => n.kind === "orchestrator")!);
+    return (
     <svg class={`graph ${v.cls}`} viewBox={v.box} aria-hidden="true">
-      <path class="line" d={v.g.trunk}></path>
+      <path class="line" d={v.g.trunk} data-stage="1"></path>
       {v.g.branches.map((b, i) => (
         <>
-          <path class="line" d={b.path} data-branch={i + 1}></path>
-          {b.commits.map((c) => <circle class="commit" cx={c.x} cy={c.y} r="5"></circle>)}
-          <circle class="review" cx={b.review.x} cy={b.review.y} r="7"></circle>
+          <path class="line" d={b.path} data-branch={i + 1} data-stage={orch}></path>
+          {b.commits.map((c) => <circle class="commit" cx={c.x} cy={c.y} r="5" data-stage={st(c)}></circle>)}
+          <circle class="review" cx={b.review.x} cy={b.review.y} r="7" data-stage={st(b.review)}></circle>
         </>
       ))}
       {v.g.nodes.map((n) => (
@@ -36,6 +39,7 @@ const views = [
           cx={n.x}
           cy={n.y}
           r={n.kind === "orchestrator" ? 10 : n.kind === "merge" ? 7 : 5}
+          data-stage={st(n)}
         ></circle>
       ))}
       {v.g.stageMarks.map((m) => {
@@ -43,11 +47,13 @@ const views = [
         return <text class="num tnum" x={p.x} y={p.y} text-anchor={v.cls === "h" ? "middle" : "start"}>{m.n}</text>;
       })}
     </svg>
-  ))}
+    );
+  })}
   {full && <div class="rail" aria-hidden="true"></div>}
   <ol class="stages">
-    {stages.map((s) => (
-      <li>
+    {stages.map((s, i) => (
+      <li data-stage={i + 1}>
+        <span class="indicator" data-motion-only aria-hidden="true"></span>
         <h3 class="t-subhead">{s.title}</h3>
         {full && <p>{s.body}</p>}
       </li>
@@ -80,6 +86,10 @@ const views = [
     stroke-linejoin: round;
     stroke-linecap: round;
     vector-effect: non-scaling-stroke;
+  }
+  .graph circle {
+    transform-box: fill-box;
+    transform-origin: center;
   }
   .commit,
   .orchestrator,
@@ -122,6 +132,17 @@ const views = [
   }
   .stages li {
     counter-increment: stage;
+    position: relative;
+  }
+  .indicator {
+    position: absolute;
+    left: -10px;
+    top: 0.1em;
+    width: 3px;
+    height: 1em;
+    background: var(--accent-ink);
+    opacity: 0;
+    pointer-events: none;
   }
   .stages li::before {
     content: counter(stage);

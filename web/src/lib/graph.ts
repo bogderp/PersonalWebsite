@@ -3,6 +3,13 @@ type Orientation = "horizontal" | "vertical";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+export function stageOf(p: Pt, marks: { n: number; x: number; y: number }[], orientation: Orientation): number {
+  const axis = orientation === "horizontal" ? "x" : "y";
+  let n = 1;
+  for (const m of marks) if (m[axis] <= p[axis] + 0.5) n = Math.max(n, m.n);
+  return n;
+}
+
 export function agentGraph(o: { branches: number; stages: number; orientation: Orientation; width: number; height: number }) {
   const { branches, stages, orientation, width, height } = o;
   const horiz = orientation === "horizontal";

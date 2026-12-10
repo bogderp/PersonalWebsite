@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentGraph } from "../../src/lib/graph";
+import { agentGraph, stageOf } from "../../src/lib/graph";
 
 const base = { branches: 3, stages: 6, width: 1000, height: 400 };
 const nums = (d: string) => [...d.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
@@ -48,4 +48,21 @@ describe("agentGraph", () => {
   });
   it("is deterministic", () =>
     expect(agentGraph({ ...base, orientation: "horizontal" })).toEqual(agentGraph({ ...base, orientation: "horizontal" })));
+});
+
+describe("stageOf", () => {
+  const g = agentGraph({ branches: 3, stages: 6, orientation: "horizontal", width: 1200, height: 360 });
+  it("assigns the task node to stage 1 and done to stage 6", () => {
+    expect(stageOf(g.nodes.find(n => n.kind === "task")!, g.stageMarks, "horizontal")).toBe(1);
+    expect(stageOf(g.nodes.find(n => n.kind === "done")!, g.stageMarks, "horizontal")).toBe(6);
+  });
+  it.each(["horizontal", "vertical"] as const)("puts every review dot in stage 4 (%s)", orientation => {
+    const h = orientation === "horizontal";
+    const v = agentGraph({ branches: 3, stages: 6, orientation, width: h ? 1200 : 360, height: h ? 360 : 900 });
+    v.branches.forEach(b => expect(stageOf(b.review, v.stageMarks, orientation)).toBe(4));
+  });
+  it("never returns below 1 or above 6", () => {
+    expect(stageOf({ x: 0, y: 0 }, g.stageMarks, "horizontal")).toBe(1);
+    expect(stageOf({ x: 1200, y: 360 }, g.stageMarks, "horizontal")).toBe(6);
+  });
 });
