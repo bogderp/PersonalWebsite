@@ -152,6 +152,31 @@ The spike's address-grid placement (`skyline.ts`) is the starting point.
   stays neutral for AA contrast in both themes. The other pages use the same base and
   neutrals and take one act's pair as their accent.
 
+## Going deeper
+
+The owner: the main reader is a potential employer, and that reader needs a way to go
+deeper than the few sentences a beat shows. The owner also liked the work-ethic and
+agentic material from the phase 2 build (the pillars in `site.yaml` and the
+"How I build with agents" content in `agents.yaml`). The story is the trailer, and the
+pages are the full read:
+
+- **Every beat can carry an optional "go deeper" link** (content: `more: { href, label }`).
+  It is a quiet text link under the body, pointing to a case study (`/work/<slug>`),
+  `/agents`, or an `/about` section. The career acts link to their case studies and
+  experience. The Now act links to `/agents`.
+- **The Now act tells the agent workflow in beats.** The agent graph lights the stages
+  from `agents.yaml` (task, plan, delegate, review, merge) in sequence, one short beat
+  each, then "how I build with agents" → `/agents`, then the ask invitation.
+- **A "How I work" act** follows Now. It has one beat per pillar in `site.yaml`, and its
+  formation morphs between three shapes, one per pillar. This is the work-ethic material
+  the owner wants kept, and its copy comes from the pillars.
+- **For the employer in a hurry:** the header always shows "Resume" (when the PDF
+  exists) and "Contact". The first screen also has a quiet "Skip the story →" link to
+  `/about`, which holds the whole profile in plain reading order: summary, pillars,
+  experience, selected work and interests.
+- `/agents` keeps its full content (intro, guardrail, stages, ask Q&A) in the new
+  palette. It is the deepest technical read on the site.
+
 ## Other pages (re-skin)
 
 - **/about:** bio, the experience list, skills, the "off the clock" interests and the
