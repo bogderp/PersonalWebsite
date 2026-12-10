@@ -33,8 +33,7 @@ const nav = [
     <meta name="google-site-verification" content="8lNmbwBR5WhCLJGRySZCtgnBcIaaVztC5vJu12KEXt4" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex" />}
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <Font cssVariable="--font-archivo" preload />
   </head>

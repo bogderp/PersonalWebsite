@@ -12,6 +12,7 @@ test("404 draws the off-piste signal and is noindex", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.locator('[data-scene="off-piste"] svg path').first()).toBeAttached();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
 });
 
 test("404 has no horizontal overflow", async ({ page }) => {
