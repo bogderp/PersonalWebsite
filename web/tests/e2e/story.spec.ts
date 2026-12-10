@@ -231,7 +231,7 @@ test.describe("story home @both", () => {
         await expect(beat.locator("p.api-status")).toBeHidden();
         await expect(beat.locator("p.api-status")).toHaveCount(1);
       } else {
-        await expect(beat.getByRole("link", { name: "Send me a message" })).toHaveAttribute("href", "/about#contact");
+        await expect(beat.locator("form#contact[action='/api/contact']")).toHaveCount(1);
         await expect(beat.getByRole("link", { name: "GitHub" })).toBeVisible();
         await expect(beat.getByRole("link", { name: "LinkedIn" })).toBeVisible();
       }

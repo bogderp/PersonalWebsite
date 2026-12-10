@@ -84,7 +84,7 @@ test.describe("every route @both", () => {
   });
 
   const scriptSrcs = (page: import("@playwright/test").Page) =>
-    page.evaluate(() => [...document.scripts].map((s) => s.src).sort());
+    page.evaluate(() => [...document.scripts].map((s) => s.src).filter(Boolean).sort());
 
   for (const r of routes)
     test(`${r} loads the same entry scripts as the home page`, async ({ page }) => {

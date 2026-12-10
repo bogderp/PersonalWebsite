@@ -1,0 +1,133 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/;
+const FILL = { name: "Ada Example", email: "ada@example.com", message: "Hello, this is a long enough note." };
+
+// /about places the form in Task 12; its cases run from wave 4 on.
+const PAGES = [
+  { path: "/", skip: false },
+  { path: "/about", skip: true },
+];
+
+async function fill(page: import("@playwright/test").Page) {
+  await page.getByLabel("Name").fill(FILL.name);
+  await page.getByLabel("Email").fill(FILL.email);
+  await page.getByLabel("Message").fill(FILL.message);
+}
+
+for (const { path, skip } of PAGES) {
+  test.describe(`contact form on ${path} @both`, () => {
+    test.skip(skip, "waits for Task 12 to build the /about contact section");
+
+    test.describe("without JS", () => {
+      test.use({ javaScriptEnabled: false });
+
+      test("works without JS: posts the form natively", async ({ page }) => {
+        let posted = "";
+        await page.route("**/api/contact", (route) => {
+          posted = route.request().postData() ?? "";
+          return route.fulfill({ status: 303, headers: { location: `${path}#contact-sent` } });
+        });
+        await page.goto(path);
+        const form = page.locator("form#contact");
+        await expect(form).toHaveAttribute("method", "post");
+        await expect(form).toHaveAttribute("action", "/api/contact");
+        await expect(page.locator("#contact-sent")).toBeHidden();
+        await fill(page);
+        await page.getByRole("button", { name: "Send message" }).click();
+        await expect(page).toHaveURL(/#contact-sent$/);
+        await expect(page.locator("#contact-sent")).toBeVisible();
+        const body = new URLSearchParams(posted);
+        expect(body.get("return")).toBe(path);
+        // The API treats an empty elapsed as absent (api test_empty_elapsed_is_treated_as_absent).
+        expect(body.get("elapsed")).toBe("");
+        expect(body.get("website")).toBe("");
+      });
+
+      test("shows the error note for #contact-error", async ({ page }) => {
+        await page.goto(`${path}#contact-error`);
+        await expect(page.locator("#contact-error")).toBeVisible();
+        await expect(page.locator("#contact-error").getByRole("link", { name: "LinkedIn" })).toBeVisible();
+      });
+    });
+
+    test("sends in place with JS", async ({ page }) => {
+      let sent: Record<string, unknown> = {};
+      await page.route("**/api/contact", (route) => {
+        sent = route.request().postDataJSON();
+        return route.fulfill({ json: { status: "sent" } });
+      });
+      await page.goto(path);
+      const url = page.url();
+      await fill(page);
+      await page.getByRole("button", { name: "Send message" }).click();
+      await expect(page.getByText("Thanks, your message is on its way.").and(page.locator("[data-state=sent]"))).toBeVisible();
+      expect(page.url()).toBe(url);
+      expect(sent).toMatchObject({ ...FILL, return: path });
+      expect(typeof sent.elapsed).toBe("number");
+    });
+
+    test("with the API dead it says so and points to LinkedIn, never an address", async ({ page }) => {
+      // Nothing listens on 59999, so the browser sees a real network failure.
+      await page.route("**/api/contact", (r) => r.continue({ url: "http://127.0.0.1:59999/api/contact" }));
+      await page.goto(path);
+      await fill(page);
+      await page.getByRole("button", { name: "Send message" }).click();
+      const offline = page.locator("[data-state=offline]");
+      await expect(offline).toBeVisible();
+      await expect(offline).toContainText("I can't send messages right now.");
+      await expect(offline.getByRole("link", { name: "LinkedIn" })).toHaveAttribute("href", /linkedin\.com/);
+      const html = await page.content();
+      expect(html).not.toContain("mailto:");
+      expect(html.replace(FILL.email, "")).not.toMatch(ADDRESS);
+    });
+
+    test("the honeypot is hidden from people and skipped by keyboard", async ({ page }) => {
+      await page.goto(path);
+      const trap = page.locator("input[name=website]");
+      await expect(trap).toHaveAttribute("tabindex", "-1");
+      await expect(trap).toHaveAttribute("autocomplete", "off");
+      await expect(page.locator("label[for=contact-website]")).toHaveText("Leave this empty");
+      const box = await trap.boundingBox();
+      expect(box!.width).toBeLessThanOrEqual(1);
+      await page.getByLabel("Message").focus();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Send message" })).toBeFocused();
+    });
+
+    test("is first-class on a phone: field types, 44px targets, no overflow", async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByLabel("Email")).toHaveAttribute("type", "email");
+      await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "email");
+      await expect(page.getByLabel("Name")).toHaveAttribute("autocomplete", "name");
+      await expect(page.getByLabel("Message")).toHaveAttribute("maxlength", "5000");
+      for (const el of [page.getByLabel("Name"), page.getByLabel("Email"), page.getByLabel("Message"), page.getByRole("button", { name: "Send message" })]) {
+        expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+
+    for (const scheme of ["dark", "light"] as const) {
+      test(`axe is clean on the form in the ${scheme} theme`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.goto(path);
+        await page.locator("form#contact").scrollIntoViewIfNeeded();
+        const results = await new AxeBuilder({ page }).include("#contact").analyze();
+        expect(results.violations).toEqual([]);
+      });
+    }
+  });
+}
+
+test.describe("header link @both", () => {
+  test.skip(true, "waits for Task 12 to build the /about contact section");
+
+  test("the header Contact link lands on the form", async ({ page }) => {
+    await page.goto("/agents");
+    await page.getByRole("banner").getByRole("link", { name: "Contact" }).click();
+    await expect(page).toHaveURL(/\/about#contact$/);
+    await expect(page.locator("form#contact")).toBeInViewport();
+  });
+});

@@ -1,12 +1,12 @@
 ---
 import { getEntry } from "astro:content";
-import Button from "../ui/Button.astro";
+import ContactForm from "../contact/ContactForm.astro";
 
 const { contact } = (await getEntry("site", "site"))!.data;
 ---
 
 <div class="say-hello">
-  <Button href="/about#contact">Send me a message</Button>
+  <ContactForm returnTo="/" />
   <ul class="t-small">
     <li><a href={contact.github}>GitHub</a></li>
     <li><a href={contact.linkedin}>LinkedIn</a></li>

@@ -1,0 +1,136 @@
+---
+import { getEntry } from "astro:content";
+
+interface Props {
+  returnTo: "/" | "/about";
+}
+
+const { returnTo } = Astro.props;
+const { contact } = (await getEntry("site", "site"))!.data;
+---
+
+<div class="contact">
+  <p id="contact-sent" class="note" role="status">Thanks, your message is on its way.</p>
+  <p id="contact-error" class="note" role="status">
+    That didn't go through. Check the fields and try again, or reach me on
+    <a href={contact.linkedin}>LinkedIn</a>.
+  </p>
+
+  <form id="contact" method="post" action="/api/contact">
+    <div class="field">
+      <label for="contact-name">Name</label>
+      <input id="contact-name" name="name" type="text" autocomplete="name" maxlength="100" required />
+    </div>
+    <div class="field">
+      <label for="contact-email">Email</label>
+      <input
+        id="contact-email"
+        name="email"
+        type="email"
+        inputmode="email"
+        autocomplete="email"
+        autocapitalize="off"
+        maxlength="254"
+        required
+      />
+    </div>
+    <div class="field">
+      <label for="contact-message">Message</label>
+      <textarea id="contact-message" name="message" rows="6" maxlength="5000" required></textarea>
+    </div>
+    <div class="hp">
+      <label for="contact-website">Leave this empty</label>
+      <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+    </div>
+    <input type="hidden" name="return" value={returnTo} />
+    <input type="hidden" name="elapsed" value="" />
+
+    <div class="status" aria-live="polite">
+      <p data-state="sent" hidden>Thanks, your message is on its way.</p>
+      <p data-state="invalid" hidden>Check the highlighted fields and try again.</p>
+      <p data-state="limited" hidden>That's a lot of messages for now. Please try again later.</p>
+      <p data-state="offline" hidden>
+        I can't send messages right now. Reach me on <a href={contact.linkedin}>LinkedIn</a>.
+      </p>
+    </div>
+    <button class="btn btn-primary" type="submit">Send message</button>
+  </form>
+</div>
+
+<script>
+  import { enhance } from "../../contact/enhance";
+
+  const form = document.querySelector<HTMLFormElement>("form#contact");
+  if (form) enhance(form);
+</script>
+
+<style>
+  .contact {
+    position: relative;
+    max-width: 36rem;
+  }
+  .note {
+    display: none;
+    margin: 0 0 16px;
+  }
+  .note:target {
+    display: block;
+  }
+  .field {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+  }
+  label {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  input,
+  textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 1px solid var(--muted);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 17px;
+  }
+  textarea {
+    resize: vertical;
+  }
+  [aria-invalid="true"] {
+    border-color: var(--accent-ink);
+    border-width: 2px;
+  }
+  .hp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .hp input {
+    width: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  .status p {
+    margin: 0 0 16px;
+  }
+  .status a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+</style>
