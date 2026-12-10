@@ -208,10 +208,10 @@ test.describe("Lenis", () => {
     if (info.project.name !== "w375") await expect(page.locator("html")).toHaveClass(/lenis/);
     else await expect(page.locator("html")).not.toHaveClass(/lenis/);
   });
-  test("stays off on a touch device at desktop width", async ({ browser }) => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true });
+  test("stays off on a touch device at desktop width", async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, isMobile: true, baseURL: baseURL! });
     const page = await ctx.newPage();
-    await page.goto("http://127.0.0.1:" + (process.env.E2E_PORT ?? 4321) + "/");
+    await page.goto("/");
     await waitForMotion(page, "desktop");
     await expect(page.locator("html")).not.toHaveClass(/lenis/);
     await ctx.close();
