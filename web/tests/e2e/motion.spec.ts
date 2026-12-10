@@ -6,7 +6,7 @@ import { frameSnapshot, jsResources, layoutWrites, scrollThrough, waitForMotion 
 const workDir = fileURLToPath(
   new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}/work/`, import.meta.url),
 );
-const firstWork = readdirSync(workDir).filter((f) => f.endsWith(".md")).sort()[0]!.replace(/\.md$/, "");
+const firstWork = readdirSync(workDir).filter((f) => f.endsWith(".md")).sort()[0]?.replace(/\.md$/, "");
 
 const modeOf = (name: string) => (name === "w375" ? "mobile" : "desktop");
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -190,7 +190,7 @@ test("scrolled-past scenes rest on their still frames", async ({ page, browser }
 });
 
 test("report layout writes while scrolling", async ({ page }, info) => {
-  for (const route of ["/", "/agents", `/work/${firstWork}`]) {
+  for (const route of ["/", "/agents", ...(firstWork ? [`/work/${firstWork}`] : [])]) {
     await page.goto(route);
     await waitForMotion(page, modeOf(info.project.name));
     const result = await layoutWrites(page, () => scrollThrough(page));

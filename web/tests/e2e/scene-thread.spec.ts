@@ -5,7 +5,8 @@ import { scrollThrough, waitForMotion } from "./helpers/motion";
 
 const set = process.env.CONTENT_SET ?? "example";
 const workDir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/work/`, import.meta.url));
-const workId = readdirSync(workDir).find((f) => f.endsWith(".md"))!.replace(/\.md$/, "");
+// Undefined when the set has no work pages (real); work-page steps then skip.
+const workId = readdirSync(workDir).find((f) => f.endsWith(".md"))?.replace(/\.md$/, "");
 
 const modeOf = (name: string) => (name === "w375" ? "mobile" : "desktop");
 const THREAD = 'svg.thread[data-motion-only][aria-hidden="true"]';
@@ -158,7 +159,7 @@ test("the thread is decoration on / only", async ({ page, browser }, info) => {
     await expect(page.locator("svg.thread")).toHaveCount(0);
   };
   await none("/agents", (p) => waitForMotion(p, modeOf(info.project.name)));
-  await none(`/work/${workId}`);
+  if (workId) await none(`/work/${workId}`);
 
   const reduced = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! });
   const r = await reduced.newPage();

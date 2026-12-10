@@ -5,7 +5,10 @@ import { perfLevel } from "../../scripts/budget-lib.mjs";
 import { layoutShift, scrollThrough, waitForMotion } from "./helpers/motion";
 
 const workDir = fileURLToPath(
-  new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}/work/`, import.meta.url),
+  new URL(
+    `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}/work/`,
+    import.meta.url,
+  ),
 );
 const workRoutes = readdirSync(workDir)
   .filter((f) => f.endsWith(".md"))
@@ -13,18 +16,33 @@ const workRoutes = readdirSync(workDir)
   .map((f) => `/work/${f.replace(/\.md$/, "")}`);
 const level = perfLevel(process.env.PERF_GATES);
 
-test("@both the hero name is the LCP element", async ({ page }) => {
-  await page.goto("/");
-  const tag = await page.evaluate(
-    () =>
-      new Promise<string>((res) =>
+test("@both the LCP element is prerendered hero text", async ({ page }) => {
+  const server = await (await page.request.get("/")).text();
+  await page.goto("/", { waitUntil: "load" });
+  await page.waitForTimeout(1500);
+  const lcp = await page.evaluate(
+    (html) =>
+      new Promise<{ hero: string | null; tag: string }>((res) => {
+        let last: { element?: Element } | undefined;
         new PerformanceObserver((l) => {
-          const e = l.getEntries().at(-1) as unknown as { element?: Element };
-          res(e.element?.closest("h1") ? "h1" : (e.element?.tagName ?? "none"));
-        }).observe({ type: "largest-contentful-paint", buffered: true }),
-      ),
+          last = l.getEntries().at(-1) as unknown as typeof last;
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+        setTimeout(() => {
+          const el = last?.element;
+          const hero = el?.closest(".hero h1.name")
+            ? ".hero h1.name"
+            : el?.matches(".hero p.tagline")
+              ? ".hero p.tagline"
+              : null;
+          const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+          const src = hero ? new DOMParser().parseFromString(html, "text/html").querySelector(hero) : null;
+          const same = !!src && !!el && norm(src.textContent) === norm((el.closest(hero) ?? el).textContent);
+          res({ hero: same ? hero : null, tag: el?.tagName ?? "none" });
+        }, 300);
+      }),
+    server,
   );
-  expect(tag).toBe("h1");
+  expect(lcp.hero, `LCP element was ${lcp.tag}`).not.toBeNull();
 });
 
 for (const r of ["/", "/agents", ...workRoutes])
