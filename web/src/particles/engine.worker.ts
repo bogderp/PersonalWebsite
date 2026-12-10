@@ -18,7 +18,7 @@ export type EngineReply =
   | { op: "error"; message: string }
   | { op: "lost" }
   | { op: "fail"; message: string }
-  | { op: "frame"; ms: number; seq: number; uploads: number; dt: number; simDt: number };
+  | { op: "frame"; ms: number; seq: number; shown: number; uploads: number; dt: number; simDt: number };
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<EngineCall>) => void) | null;
@@ -32,6 +32,7 @@ let pending: FrameInput | null = null;
 let scheduled = false;
 let last = 0;
 let seq = 0;
+let drawnSeq = 0;
 let dead = false;
 let canvas: OffscreenCanvas | null = null;
 let reported = 0;
@@ -44,6 +45,9 @@ function fail(e: unknown) {
 
 function render(now: number) {
   scheduled = false;
+  // A worker rAF waits on the compositor taking the previous frame, so that one is on screen now;
+  // the frame drawn just below may still sit behind a slow readback (software GL: ~600ms).
+  const shown = drawnSeq;
   const f = pending;
   pending = null;
   if (!f || !engine || dead) return;
@@ -52,7 +56,8 @@ function render(now: number) {
   } catch (e) {
     return fail(e);
   }
-  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq, uploads: engine.uploads - reported, dt: f.dt, simDt: engine.stepped });
+  drawnSeq = seq;
+  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq, shown, uploads: engine.uploads - reported, dt: f.dt, simDt: engine.stepped });
   reported = engine.uploads;
   last = now;
 }

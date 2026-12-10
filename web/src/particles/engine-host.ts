@@ -80,7 +80,7 @@ export function remoteEngine(
     };
     worker.onmessage = ({ data: m }: MessageEvent<EngineReply>) => {
       if (m.op === "frame") {
-        shown = m.seq;
+        shown = m.shown;
         for (let i = waits.length - 1; i >= 0; i--) if (waits[i]!.seq <= shown) waits.splice(i, 1)[0]!.done();
         if (probe) {
           probe.uploads += m.uploads;
