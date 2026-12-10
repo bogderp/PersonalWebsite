@@ -12,8 +12,8 @@ const urls = budgetRoutes(existsSync(distDir) ? htmlRoutes(distDir) : [])
   .map((r) => `http://localhost${r.endsWith("/") ? `${r}index.html` : r}`);
 
 // The showpiece carries a heavier hero, so / has its own performance floor.
-const home = ["^http://localhost/index\\.html$", 0.9];
-const rest = ["^http://localhost/(?!index\\.html$).*", 0.95];
+const home = ["^http://localhost(:\\d+)?/index\\.html$", 0.9];
+const rest = ["^http://localhost(:\\d+)?/(?!index\\.html$).*", 0.95];
 
 module.exports = {
   ci: {

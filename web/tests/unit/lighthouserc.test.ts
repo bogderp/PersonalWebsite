@@ -49,12 +49,22 @@ describe("lighthouserc", () => {
     ).toEqual(["error", { minScore: 0.95 }]);
   });
 
+  it("matches real LHCI URLs with a port to the intended entry", () => {
+    const perf = (u: string) => entryFor(u).assertions["categories:performance"][1].minScore;
+    expect(perf("http://localhost:64166/index.html")).toBe(0.9);
+    expect(perf("http://localhost:64166/404.html")).toBe(0.95);
+    expect(perf("http://localhost:64166/about/index.html")).toBe(0.95);
+  });
+
   it("each URL matches exactly one matrix entry", () => {
     const m = load("error").ci.assert.assertMatrix;
     for (const u of [
       "http://localhost/index.html",
       "http://localhost/about/index.html",
       "http://localhost/404.html",
+      "http://localhost:64166/index.html",
+      "http://localhost:64166/about/index.html",
+      "http://localhost:64166/404.html",
     ])
       expect(
         m.filter((e: { matchingUrlPattern: string }) =>
