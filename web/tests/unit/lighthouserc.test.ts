@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe("lighthouserc", () => {
   it.each(["warn", "error"])("puts performance, CLS and LCP at %s", (level) => {
-    const a = load(level).ci.assert.assertions;
+    const a = load(level).ci.assert.assertMatrix[1].assertions;
     for (const k of [
       "categories:performance",
       "cumulative-layout-shift",
@@ -27,10 +27,49 @@ describe("lighthouserc", () => {
   });
 
   it.each(["warn", "error"])("keeps accessibility and best-practices blocking at %s", (level) => {
-    const a = load(level).ci.assert.assertions;
+    const a = load(level).ci.assert.assertMatrix[1].assertions;
     expect([a["categories:accessibility"][0], a["categories:best-practices"][0]]).toEqual([
       "error",
       "error",
     ]);
+  });
+
+  const entryFor = (url: string) =>
+    load("error").ci.assert.assertMatrix.find((e: { matchingUrlPattern: string }) =>
+      new RegExp(e.matchingUrlPattern).test(url),
+    );
+
+  it("holds / to 0.90 and every other route to 0.95", () => {
+    expect(entryFor("http://localhost/index.html").assertions["categories:performance"]).toEqual([
+      "error",
+      { minScore: 0.9 },
+    ]);
+    expect(
+      entryFor("http://localhost/about/index.html").assertions["categories:performance"],
+    ).toEqual(["error", { minScore: 0.95 }]);
+  });
+
+  it("each URL matches exactly one matrix entry", () => {
+    const m = load("error").ci.assert.assertMatrix;
+    for (const u of [
+      "http://localhost/index.html",
+      "http://localhost/about/index.html",
+      "http://localhost/404.html",
+    ])
+      expect(
+        m.filter((e: { matchingUrlPattern: string }) =>
+          new RegExp(e.matchingUrlPattern).test(u),
+        ),
+      ).toHaveLength(1);
+  });
+
+  it("keeps accessibility, best-practices, CLS and LCP blocking everywhere", () => {
+    for (const e of load("error").ci.assert.assertMatrix) {
+      const a = e.assertions;
+      expect(a["categories:accessibility"]).toEqual(["error", { minScore: 0.95 }]);
+      expect(a["categories:best-practices"]).toEqual(["error", { minScore: 0.95 }]);
+      expect(a["cumulative-layout-shift"]).toEqual(["error", { maxNumericValue: 0.02 }]);
+      expect(a["largest-contentful-paint"]).toEqual(["error", { maxNumericValue: 1500 }]);
+    }
   });
 });

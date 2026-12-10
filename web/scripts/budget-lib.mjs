@@ -1,5 +1,6 @@
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join, posix } from "node:path";
+import { gzipSync } from "node:zlib";
 
 // Phase 3's lazy egg and ask chunks match here and stay out of the per-route budget.
 export const LAZY_EXCLUDE = [];
@@ -40,7 +41,9 @@ export function perfLevel(value) {
 // Rolldown writes dynamic imports with backticks and lists their chunks in a
 // `__vite__mapDeps` array of dist-root paths ("_astro/x.js", no leading slash).
 const STATIC_IMPORT = /(?:\bfrom\s*|(?<![\w$.])import\s*)["'`]([^"'`]+\.js)["'`]/g;
-const ANY_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'`]([^"'`]+\.js)["'`]/g;
+// The `new URL("x.js", import.meta.url)` branch catches worker chunks.
+const ANY_IMPORT =
+  /(?:\bfrom\s*|\bimport\s*\(?\s*|new URL\(\s*)["'`]([^"'`]+\.js)["'`]/g;
 const MAP_DEPS = /["'`](_astro\/[^"'`]+\.js)["'`]/g;
 
 // Static `import ... from "x"` and `import "x"` only: the graph a page needs before it can run.
@@ -131,4 +134,24 @@ export function htmlRoutes(dist) {
   };
   walk(dist, "");
   return out;
+}
+
+// Dev pages are not shipped content, so they carry no budget or Lighthouse floor.
+export const budgetRoutes = (routes) => routes.filter((r) => !r.startsWith("/dev/"));
+
+export function formationDataBytes(dist) {
+  let n = 0;
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".bin")) n += gzipSync(readFileSync(p)).length;
+    }
+  };
+  try {
+    walk(join(dist, "_astro"));
+  } catch {
+    // no _astro dir: nothing to count
+  }
+  return n;
 }

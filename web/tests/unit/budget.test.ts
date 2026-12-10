@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { needsThread, scenesToLoad } from "../../src/scenes/boot";
 import {
   LAZY_EXCLUDE,
+  budgetRoutes,
+  formationDataBytes,
   htmlRoutes,
   mountedScenes,
   parseBudget,
@@ -16,6 +18,33 @@ import {
 } from "../../scripts/budget-lib.mjs";
 
 describe("budget lib", () => {
+  it("counts worker chunks", () => {
+    const files: Record<string, string> = {
+      "/_astro/a.js": 'new Worker(new URL("./w.js",import.meta.url),{type:"module"})',
+      "/_astro/w.js": "",
+    };
+    expect(reachableChunks(["/_astro/a.js"], (p: string) => files[p]).sort()).toEqual([
+      "/_astro/a.js",
+      "/_astro/w.js",
+    ]);
+  });
+
+  it("sums gzip of formation data", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dist-"));
+    mkdirSync(join(dir, "_astro", "sub"), { recursive: true });
+    writeFileSync(join(dir, "_astro", "x.bin"), Buffer.alloc(10_000));
+    writeFileSync(join(dir, "_astro", "sub", "y.js"), "ignored");
+    const n = formationDataBytes(dir);
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(10_000);
+  });
+
+  it("is zero without formation data", () =>
+    expect(formationDataBytes(mkdtempSync(join(tmpdir(), "dist-")))).toBe(0));
+
+  it("skips dev routes", () =>
+    expect(budgetRoutes(["/", "/dev/particles/", "/about/"])).toEqual(["/", "/about/"]));
+
   it("finds module scripts and modulepreloads in any attribute order", () =>
     expect(
       scriptsInHtml(
