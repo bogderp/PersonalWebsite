@@ -69,6 +69,58 @@ function walk(entries, read, re, withMapDeps = false) {
   return [...seen];
 }
 
+// Mirrors src/scenes/boot.ts (scenesToLoad, needsThread); budget.test.ts cross-checks them.
+const SCENES = ["signal", "state", "career", "agents", "work", "title"];
+
+export function mountedScenes(html) {
+  const out = [];
+  for (const [tag] of html.matchAll(/<[a-z][^>]*\bdata-scene\s*=[^>]*>/gi)) {
+    const name = attr(tag, "data-scene");
+    if (!/\sdata-animate(?=[\s=>/])/.test(tag) || !SCENES.includes(name) || out.includes(name))
+      continue;
+    out.push(name);
+  }
+  return out;
+}
+
+function threadMounts(scenes) {
+  return scenes.includes("signal") && ["state", "career", "agents"].some((n) => scenes.includes(n));
+}
+
+// Rolldown inlines each lazy import's chunk list as `__vite__mapDeps([i,..])`; drop the whole call.
+function dropLazy(code, name) {
+  const call = new RegExp(
+    `[\\w$]+\\(\\(\\)=>import\\(\`[^\`]*\\b${name}\\b[^\`]*\`\\)(?:\\.then\\([^)]*\\))?,\\[[^\\]]*\\]\\)`,
+    "g",
+  );
+  return code.replace(call, "void 0");
+}
+
+// Strips the lazy loaders a route's HTML never triggers, so the walk only reaches what can load.
+function pruneEntry(code, scenes) {
+  const list = code.match(/m\.f=\[([^\]]*)\]/)?.[1];
+  if (list === undefined) return code;
+  const deps = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  let out = code
+    .replace(/__vite__mapDeps\(\[([\d,\s]*)\]\)/g, (_, ix) =>
+      JSON.stringify(ix.split(",").map((i) => deps[Number(i)])),
+    )
+    .replace(/m\.f=\[[^\]]*\]/, "m.f=[]");
+  for (const s of SCENES) if (!scenes.includes(s)) out = dropLazy(out, s);
+  if (!scenes.length) out = dropLazy(out, "harness");
+  if (!threadMounts(scenes)) out = dropLazy(out, "thread");
+  return out;
+}
+
+// Like reachableChunks, minus the scene chunks this route's HTML can never mount.
+export function routeChunks(html, entries, read) {
+  const scenes = mountedScenes(html);
+  return reachableChunks(entries, (p) => {
+    const code = read(p);
+    return code?.includes("__vite__mapDeps") ? pruneEntry(code, scenes) : code;
+  });
+}
+
 export function htmlRoutes(dist) {
   const out = [];
   const walk = (dir, rel) => {
