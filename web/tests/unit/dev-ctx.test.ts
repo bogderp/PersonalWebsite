@@ -11,7 +11,7 @@ const mk = (data?: string): FormationDef => ({
 describe("devCtx", () => {
   it("fetches the data a formation declares", async () => {
     const buf = new ArrayBuffer(8);
-    const fetcher = vi.fn(async () => ({ arrayBuffer: async () => buf }) as Response);
+    const fetcher = vi.fn(async () => ({ ok: true, arrayBuffer: async () => buf }) as Response);
     const ctx = await devCtx(mk("/d/x.bin"), 3, fetcher);
     expect(fetcher).toHaveBeenCalledWith("/d/x.bin");
     expect(ctx).toEqual({ focus: 3, data: buf });
@@ -20,5 +20,9 @@ describe("devCtx", () => {
     const fetcher = vi.fn();
     expect(await devCtx(mk(), undefined, fetcher as never)).toEqual({});
     expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("throws a clear error when the data request fails", async () => {
+    const fetcher = vi.fn(async () => ({ ok: false, status: 404 }) as Response);
+    await expect(devCtx(mk("/d/x.bin"), undefined, fetcher)).rejects.toThrow("/d/x.bin failed to load (404)");
   });
 });

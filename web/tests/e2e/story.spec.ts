@@ -219,6 +219,32 @@ test.describe("story home @both", () => {
     expect(await posters.evaluateAll((p) => p.every((x) => x.getAttribute("data-poster-key")))).toBe(true);
   });
 
+  for (const scheme of THEMES) {
+    test.describe(`posters, ${scheme}, JS off`, () => {
+      test.use({ javaScriptEnabled: false, colorScheme: scheme });
+      test(`with JS off every beat shows its poster for the ${scheme} scheme`, async ({ page }) => {
+        await page.goto("/");
+        const imgs = page.locator("figure.poster img");
+        await expect(imgs).toHaveCount(flat.length);
+        for (const img of await imgs.all()) {
+          await img.scrollIntoViewIfNeeded();
+          await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(
+            new RegExp(`-${scheme}\\.(avif|webp)$`),
+          );
+          await expect(img).toBeVisible();
+          expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200);
+        }
+      });
+    });
+  }
+
+  test("posters below the first screen load lazily", async ({ page }) => {
+    await page.goto("/");
+    const modes = await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")));
+    expect(modes[0]).toBe("eager");
+    expect(modes.slice(1).every((m) => m === "lazy")).toBe(true);
+  });
+
   test("the ask beat invites to /agents and the contact beat offers a way to write without an address", async ({ page }) => {
     await page.goto("/");
     const withAction = flat.filter((f) => f.beat.action);

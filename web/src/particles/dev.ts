@@ -1,5 +1,5 @@
 // Dev page driver (/dev/particles, built only with DEV_PAGES=1): renders one formation with the real
-// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed, hover=x,y (world).
+// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed, full=1, hover=x,y (world).
 import { Engine, type FrameInput, type Side } from "./engine";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -11,7 +11,8 @@ import { LEVELS, startQuality } from "./quality";
 import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
 import { MODE, Writer, gauss, mulberry } from "./writer";
 
-const STILL_FRAMES = 200;
+// 4 s simulated at the fixed step: long enough for morphs and the intro to settle for posters.
+const STILL_FRAMES = 480;
 const FIXED_DT = 1 / 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const DISPERSIONS = ["flow", "ripple", "scatter", "orbit"] as const;
@@ -119,7 +120,11 @@ const KNOWN = ["modes", ...FORMATION_IDS];
 /** Build context for a def, fetching the `.bin` it declares so data-backed formations render. */
 export async function devCtx(def: FormationDef, focus: number | undefined, get: typeof fetch = fetch): Promise<BuildCtx> {
   const ctx: BuildCtx = focus ? { focus } : {};
-  if (def.data) ctx.data = await (await get(def.data)).arrayBuffer();
+  if (def.data) {
+    const res = await get(def.data);
+    if (!res.ok) throw new Error(`Formation data ${def.data} failed to load (${res.status})`);
+    ctx.data = await res.arrayBuffer();
+  }
   return ctx;
 }
 
@@ -166,7 +171,8 @@ export async function start(): Promise<void> {
     engine.setTheme(theme);
   });
   const level = quality.level;
-  const L = LEVELS[level]!;
+  // full=1 ignores the capture machine's GPU tier so posters always show every particle.
+  const L = q.get("full") === "1" ? { dpr: 1, frac: 1 } : LEVELS[level]!;
   engine.setFraction(L.frac);
   canvas.dataset.sim = engine.simulated ? "gpu" : "static";
   canvas.dataset.level = String(level);
