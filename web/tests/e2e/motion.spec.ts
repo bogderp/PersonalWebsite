@@ -107,8 +107,12 @@ test("crossing 768 rebuilds without stale pins", async ({ page }) => {
 
 test("a deep link keeps its target in view", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440");
+  const warnings: string[] = [];
+  page.on("console", (m) => m.type() === "warning" && warnings.push(m.text()));
   await page.goto("/#experience");
   await waitForMotion(page, "desktop");
+  await page.waitForTimeout(500);
+  expect(warnings.filter((w) => w.includes("failed to start"))).toEqual([]);
   await expect
     .poll(() => page.evaluate(() => document.getElementById("experience")!.getBoundingClientRect().top), { timeout: 3000 })
     .toBeGreaterThanOrEqual(0);

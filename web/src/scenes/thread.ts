@@ -67,10 +67,12 @@ export const thread: ThreadModule = {
     };
 
     const draw = (i: number) => {
-      const { path, dot, p, k } = lines[i]!;
+      const line = lines[i]!;
+      const { path, dot, p, k } = line;
       const head = clamp(p.p / k);
       const tail = clamp((p.p - k) / (1 - k));
-      const off = head === 0 || tail === 1;
+      // Before measure() there is no geometry; motionPath throws on an empty path.
+      const off = !line.d || !Number.isFinite(k) || head === 0 || tail === 1;
       path.style.visibility = off ? "hidden" : "visible";
       dot.style.visibility = off || head === 1 ? "hidden" : "visible";
       if (off) return;
