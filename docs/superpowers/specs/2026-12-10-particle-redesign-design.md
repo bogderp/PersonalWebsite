@@ -413,3 +413,138 @@ the plan's tasks touch it, and the redesign's final review covers it explicitly.
   for every formation, timeline navigation and `aria-current`, an act/beat count
   unlike v1's (for example, a fixture with 12 acts and one act with 6 beats), both themes, budgets, failure
   isolation, deterministic formation generation (seeded), and the resume redirects.
+
+## About this site (the build showcase)
+
+The owner wants the way this site was designed and built documented and shown. The
+build was itself a piece of agent engineering: a lead agent planning, dispatching
+parallel workers, reviewing and merging, with the owner steering. He said to go with
+the lead's recommendation. For an employer this is the most direct evidence of how he
+builds with agents, so the page is candid. It shows the pivots and the bugs that review
+caught, not only the finished result, because judgment and a process that corrects
+itself are the point.
+
+### Route and navigation (lead's call)
+
+- **Route `/making-of`**, page title "How this site was built". The path is short and
+  literal and reads well in a link preview. "Colophon" was rejected because most
+  readers do not know the word.
+- **Footer link "About this site"** on every page, after Contact, GitHub and LinkedIn.
+  It is shown only when the content set has a build log (below), the same rule as the
+  resume link.
+- **Cross-link from `/agents`**: one quiet line at the end of the page, "See how this
+  site was built", because `/agents` describes the workflow in general and
+  `/making-of` is the worked example. The story is not changed: its `built` beat keeps
+  its more-link to `/agents`, and the real story copy is still under owner review.
+- It is not in the header nav, which stays Work, Agents, About, Resume and Contact.
+
+### Narrative arc
+
+The page reads top to bottom in plain HTML, in this order:
+
+1. **Intro.** One paragraph: the site was built by AI agents he directed, over a set
+   number of days, and this page shows the process with the numbers and the mistakes
+   left in.
+2. **Figures.** A row of stat tiles (below).
+3. **The pipeline**, one short step each: brainstorm (a design conversation with the
+   owner, ending in options and a recommendation) → spec (a written design the owner
+   approves) → plan (tasks with files, interfaces, failing tests and gates) →
+   pre-flight (a scan of the plan for conflicts between tasks, ruled on before any
+   code) → waves of parallel workers (each in its own git worktree, on disjoint files)
+   → per-task review (a fresh reviewer per task, against the spec) → fix loops (back
+   to the same worker, at most five rounds) → cherry-pick merges (the lead merges one
+   task at a time and re-runs the gates) → final whole-branch review.
+4. **Pivots and caught bugs.** Six to ten short stories. Each says what was built or
+   assumed, what changed it (owner feedback, review or CI) and what was done. The
+   headline pivot is the phase 2 motion system: an industrial-themed site with a GSAP
+   scene system was built, reviewed and performance-tuned, the owner found it too
+   plain, and it was retired for the particle engine after a one-agent spike.
+5. **What the human did.** The owner set the direction and the taste, approved each
+   spec, and did the owner-only steps (credentials, deploy, real-device checks).
+   Paraphrased, never quoted.
+6. **Links out:** the specs and plans in the public repository, `/agents`, and home.
+
+### Figures and how each is counted
+
+The figures live in the build log file (below) and are never computed at build time,
+because the records they come from are private and not in the repository. Each tile
+shows a number and a label, and a "How these are counted" block under the tiles gives
+each figure's one-line recipe. The lead refreshes every value just before the final
+review (Task 21), using these recipes:
+
+| Figure | Counted as |
+| --- | --- |
+| Days | Calendar days from the first commit on the rewrite branch to the commit that closes the final review, inclusive. |
+| Commits | `git rev-list --count --no-merges master..rewrite` at the refresh. |
+| Plans and tasks | Plan files in `docs/superpowers/plans/` and the `### Task` headings in them. |
+| Agent runs | Subagent transcripts in the lead's private session folder (`subagents/*.jsonl`); lead sessions (top-level `*.jsonl`) shown separately. A file count; nothing is read. |
+| Reviews | Review and re-review reports in the private ledgers (`*review*.md`), final reviews included. |
+| Sent back by review | Ledger review lines whose verdict is Needs fixes, ❌, NOT READY or With fixes. |
+| Fix rounds | Ledger lines that record a finished fix round ("fix round N/5"). |
+| Pre-flight findings | The findings in each phase's pre-flight scan, summed. |
+| Lead rulings | Ledger lines that start with "Ruling". |
+| Tests | Unit plus e2e tests passing at the final gate run (Task 21 Step 1). |
+
+The page shows six to ten of these. A figure whose recipe cannot be run is dropped,
+not estimated.
+
+### Visual treatment
+
+- **Static and zero-JS.** The page is HTML and CSS with one inline SVG, like `/agents`.
+  No WebGL, no engine import, no script. It falls under the other-routes budgets
+  (initial JS ≤ 5 KB, total ≤ 90 KB, Lighthouse performance ≥ 0.95).
+- **Palette.** The base and neutrals shared by every other page, with the story's
+  `accent` act pair. Stat numbers are large Archivo at a wide `wdth` with tabular
+  figures in `--c1`; labels and recipes are in `--muted`.
+- **The pipeline diagram** is an inline SVG drawn from the build log's stages: a line
+  of nodes, one per stage, with the fix loop as a curve from review back to the
+  workers. Each pivot is a short side branch ending in a hollow node labelled
+  "retired". The SVG is `aria-hidden`, and the ordered list next to it carries the same
+  content. Optional CSS-only motion (a dash travelling along the line) runs only under
+  `prefers-reduced-motion: no-preference`.
+- **No particle formation in v1.** If one is added later (a `build-log` formation is a
+  natural phase 3 candidate), it follows "The particle engine as a library": one
+  `FormationDef` file plus a registry line, imported only through
+  `particles/index.ts`. The static SVG stays as its fallback for JS off, reduced motion
+  and no WebGL2.
+- **Mobile is first class** (see Mobile). At 375×812 the tiles form a two-column grid,
+  the diagram turns vertical (a top-to-bottom line with branches to the right) and stays
+  legible without horizontal scrolling, the stories are one column, and every link is
+  at least 44×44 px. Nothing overflows at 320.
+
+### Content model
+
+- `content/<set>/build-log.yaml`, validated by `buildLogSchema` in
+  `web/src/content/schemas.ts` and loaded as the `buildLog` collection with
+  `glob({ pattern: "build-log.yaml" })`. A set without the file builds without the page
+  and without the footer link.
+- Shape: `asOf` (`YYYY-MM-DD` string), `intro` (markdown), `figures` (4 to 10 of
+  `{ id, label, value: non-negative integer, unit?, how }`), `stages` (5 to 12 of
+  `{ id, title, body }`, in pipeline order), `stories` (1 to 12 of
+  `{ id, kind: "pivot" | "caught", title, before, after, outcome }`), `human` (markdown:
+  what the owner did), `links` (`{ label, href }`, `/…` or `https://…`). Ids are
+  kebab-case and unique within their list.
+- `content/real/build-log.yaml` is curated by the lead from the private records and read
+  by the owner before it ships. `content/example/build-log.yaml` and the test fixture
+  sets get placeholder copy and round numbers, so CI and soap build the page.
+
+### Sanitization rules
+
+The records behind the page are private and full of detail that must not ship. The
+committed build log, and anything rendered from it, never contains:
+
+- the owner's email address, a phone number or a `mailto:` (the existing output scan
+  already fails the build on these);
+- employer-internal names (systems, teams, codenames) or customer names; employer names
+  appear only where `content/real/` already uses them;
+- ticket, issue or PR numbers, CI run ids or commit shas;
+- raw transcript text, agent ids, worktree paths or private file paths;
+- the owner's words in quotation marks. His feedback is paraphrased (for example, the
+  owner found the phase 2 site too plain), never quoted.
+
+A unit test (`lintBuildLog`) fails on email addresses, `mailto:`, `#123`-style and
+`ABC-123`-style references, "PR" or "ticket" followed by a number, hex runs of 7 or more
+characters that include a digit, `.jsonl` or `.superpowers` paths, and any straight or curly double-quoted
+span in the copy. The lead runs the banned-terms grep on the diff. The owner reads the
+real build log before the branch is merged to `develop`; until then the ledger lists it
+as awaiting his review, like the real story copy.
