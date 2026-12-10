@@ -59,6 +59,31 @@ describe("budget lib", () => {
     ]);
   });
 
+  describe("rolldown entry chunk shape", () => {
+    const files: Record<string, string> = {
+      "/_astro/entry.js":
+        'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["_astro/signal.js","_astro/split.js"])))=>i.map(i=>d[i]);\nimport{t as e}from"./preload.js";var a={signal:()=>e(()=>import(`./signal.js`).then(e=>e.scene),__vite__mapDeps([0,1]))};',
+      "/_astro/preload.js": "",
+      "/_astro/signal.js": "",
+      "/_astro/split.js": "",
+    };
+    const read = (p: string) => files[p];
+
+    it("counts backtick dynamic imports and mapDeps targets in the total", () =>
+      expect(reachableChunks(["/_astro/entry.js"], read).sort()).toEqual([
+        "/_astro/entry.js",
+        "/_astro/preload.js",
+        "/_astro/signal.js",
+        "/_astro/split.js",
+      ]));
+
+    it("keeps dynamic imports and mapDeps out of the initial graph", () =>
+      expect(staticChunks(["/_astro/entry.js"], read).sort()).toEqual([
+        "/_astro/entry.js",
+        "/_astro/preload.js",
+      ]));
+  });
+
   it("reads single-quoted attributes", () =>
     expect(scriptsInHtml("<script type='module' src='/_astro/a.js'></script>")).toEqual([
       "/_astro/a.js",

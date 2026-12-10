@@ -38,8 +38,11 @@ export function perfLevel(value) {
   return value;
 }
 
-const STATIC_IMPORT = /(?:\bfrom\s*|(?<![\w$.])import\s*)["']([^"']+\.js)["']/g;
-const ANY_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+\.js)["']/g;
+// Rolldown writes dynamic imports with backticks and lists their chunks in a
+// `__vite__mapDeps` array of dist-root paths ("_astro/x.js", no leading slash).
+const STATIC_IMPORT = /(?:\bfrom\s*|(?<![\w$.])import\s*)["'`]([^"'`]+\.js)["'`]/g;
+const ANY_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'`]([^"'`]+\.js)["'`]/g;
+const MAP_DEPS = /["'`](_astro\/[^"'`]+\.js)["'`]/g;
 
 // Static `import ... from "x"` and `import "x"` only: the graph a page needs before it can run.
 export function staticChunks(entries, read) {
@@ -48,10 +51,10 @@ export function staticChunks(entries, read) {
 
 // Follows static and dynamic imports; an on-demand chunk still ships in the build.
 export function reachableChunks(entries, read) {
-  return walk(entries, read, ANY_IMPORT);
+  return walk(entries, read, ANY_IMPORT, true);
 }
 
-function walk(entries, read, re) {
+function walk(entries, read, re, withMapDeps = false) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {
@@ -61,6 +64,7 @@ function walk(entries, read, re) {
     const code = read(path) ?? "";
     for (const m of code.matchAll(re))
       queue.push(m[1].startsWith("/") ? m[1] : posix.join(posix.dirname(path), m[1]));
+    if (withMapDeps) for (const m of code.matchAll(MAP_DEPS)) queue.push(`/${m[1]}`);
   }
   return [...seen];
 }
