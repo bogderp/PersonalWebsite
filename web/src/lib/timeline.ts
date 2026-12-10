@@ -24,7 +24,7 @@ export function careerBands(rows: Row[], o: { now: string }) {
 
   const firstYear = Number(roles[0]!.start.slice(0, 4));
   const axisStart = firstYear * 12;
-  const span = idx(o.now) - axisStart;
+  const span = Math.max(1, idx(o.now) - axisStart);
   const frac = (m: string) => round(Math.min(1, Math.max(0, (idx(m) - axisStart) / span)));
 
   const groups: (typeof roles)[] = [];
@@ -53,6 +53,12 @@ export function careerBands(rows: Row[], o: { now: string }) {
   const years: { year: number; frac: number }[] = [];
   for (let y = firstYear; y * 12 <= idx(o.now); y++) years.push({ year: y, frac: round((y * 12 - axisStart) / span) });
   return { bands, years };
+}
+
+/** A promotion's position as a percent of its band; 0 on a zero-width band. */
+export function promoOffset(frac: number, b: { startFrac: number; endFrac: number }): number {
+  const w = b.endFrac - b.startFrac;
+  return w > 0 ? ((frac - b.startFrac) / w) * 100 : 0;
 }
 
 /** Anchor ids for `groupByCompany(rows)` groups, so every `careerBands` slug lands on the about page. */

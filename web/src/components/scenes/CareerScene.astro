@@ -1,6 +1,6 @@
 ---
 import { formatRange } from "../../lib/format";
-import { careerBands, type Row } from "../../lib/timeline";
+import { careerBands, promoOffset, type Row } from "../../lib/timeline";
 
 interface Props {
   rows: Row[];
@@ -19,12 +19,13 @@ const range = (b: (typeof bands)[number]) => {
 
 <figure class="career" data-scene="career" data-frame="final" data-animate={animate || undefined}>
   <div class="wide">
-    <div class="strip">
+    <div class="strip" style={`--n:${bands.length}`}>
       {bands.map((b, i) => (
         <a
           class="band"
           href={`/about#${b.slug}`}
-          style={`left:${pct(b.startFrac)};width:calc(${pct(b.endFrac - b.startFrac)} - 2px);margin-left:2px`}
+          data-order={i}
+          style={`left:${pct(b.startFrac)};width:calc(${pct(b.endFrac - b.startFrac)} - 2px);margin-left:2px;--i:${i}`}
         >
           <span class="sr">{b.company}, {range(b)}</span>
           <span
@@ -32,7 +33,7 @@ const range = (b: (typeof bands)[number]) => {
             style={`top:${-(54 - (i % 2) * 21)}px`}
             aria-hidden="true">{b.company}</span>
           {b.promotions.map((p) => (
-            <span class="promo" style={`left:${((p.frac - b.startFrac) / (b.endFrac - b.startFrac)) * 100}%`} aria-hidden="true"></span>
+            <span class="promo" style={`left:${promoOffset(p.frac, b)}%`} aria-hidden="true"></span>
           ))}
         </a>
       ))}
@@ -41,14 +42,15 @@ const range = (b: (typeof bands)[number]) => {
       {years.map((y) => <span style={`left:${pct(y.frac)}`}>{y.year}</span>)}
     </div>
   </div>
-  <ol class="narrow">
-    {bands.map((b) => (
+  <ol class="narrow" style={`--n:${bands.length}`}>
+    {bands.map((b, i) => (
       <li>
         <a class="t-small" href={`/about#${b.slug}`}>{b.company}, {range(b)}</a>
         <div class="track" aria-hidden="true">
-          <span class="fill" style={`left:${pct(b.startFrac)};width:${pct(b.endFrac - b.startFrac)}`}>
+          {/* calc(): Flip reads a plain inline % width instead of the computed one */}
+          <span class="fill" data-order={i} style={`left:${pct(b.startFrac)};width:calc(${pct(b.endFrac - b.startFrac)});--i:${i}`}>
             {b.promotions.map((p) => (
-              <span class="notch" style={`left:${((p.frac - b.startFrac) / (b.endFrac - b.startFrac)) * 100}%`}></span>
+              <span class="notch" style={`left:${promoOffset(p.frac, b)}%`}></span>
             ))}
           </span>
         </div>
@@ -103,6 +105,7 @@ const range = (b: (typeof bands)[number]) => {
     width: 2px;
     height: 10px;
     background: var(--fg);
+    transform-origin: bottom;
   }
   .years {
     position: relative;
@@ -141,6 +144,15 @@ const range = (b: (typeof bands)[number]) => {
     bottom: 0;
     width: 2px;
     background: var(--bg);
+    transform-origin: bottom;
+  }
+  .as-strip .band {
+    left: calc(var(--i) * 100% / var(--n)) !important;
+    width: calc(100% / var(--n) - 2px) !important;
+  }
+  .as-strip .fill {
+    left: calc(var(--i) * 100% / var(--n)) !important;
+    width: calc(100% / var(--n)) !important;
   }
   @media (min-width: 1024px) {
     .wide {

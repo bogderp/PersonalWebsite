@@ -2,9 +2,62 @@ import { Flip } from "gsap/Flip";
 import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 import type { SceneModule } from "./types";
 
+const CODE = "RUN";
+const LAND = 0.25;
+const SPREAD = 0.35;
+
 export const scene: SceneModule = {
-  mount(_root, ctx) {
-    ctx.gsap.registerPlugin(Flip, ScrambleTextPlugin);
-    return { timeline: ctx.gsap.timeline({ paused: true }), kind: "pinned" };
+  mount(root, ctx) {
+    const { gsap } = ctx;
+    gsap.registerPlugin(Flip, ScrambleTextPlugin);
+    const tl = gsap.timeline({ paused: true });
+
+    const wideEl = root.querySelector<HTMLElement>(".wide");
+    const wide = !!wideEl && wideEl.offsetParent !== null;
+    const list = root.querySelector<HTMLElement>(wide ? ".strip" : ".narrow");
+    const items = [...root.querySelectorAll<HTMLElement>(wide ? ".band" : ".fill")];
+    if (!list || !items.length) return { timeline: tl, kind: "pinned" };
+    const n = items.length;
+
+    const ticks = items.map((it) => [...it.querySelectorAll<HTMLElement>(".promo, .notch")]);
+    const labels = wide ? items.map((it) => it.querySelector<HTMLElement>(".label")!) : [];
+    const kept = labels.map((l) => l.textContent ?? "");
+    const years = wide ? root.querySelector<HTMLElement>(".years") : null;
+    const touched = [...items, ...ticks.flat(), ...(years ? [years] : [])];
+    const styles = touched.map((el) => el.getAttribute("style"));
+
+    // One synchronous block: the browser never paints the start-layout class.
+    list.classList.add("as-strip");
+    const state = Flip.getState(items);
+    list.classList.remove("as-strip");
+    const flip = Flip.from(state, { scale: true, ease: "none", duration: LAND, stagger: SPREAD / n });
+    tl.add(flip, 0);
+
+    items.forEach((_, i) => {
+      const landed = (i * SPREAD) / n + LAND;
+      if (ticks[i]!.length) tl.fromTo(ticks[i]!, { scaleY: 0 }, { scaleY: 1, ease: "none", duration: 0.1 }, landed);
+      const label = labels[i];
+      if (label) {
+        label.textContent = CODE;
+        tl.to(
+          label,
+          { duration: 0.15, ease: "none", scrambleText: { text: kept[i]!, chars: "RUNIDLEDOWN", speed: 0.4 } },
+          landed,
+        );
+      }
+    });
+    if (years) tl.fromTo(years, { opacity: 0 }, { opacity: 1, ease: "none", duration: 0.1 }, 0.9);
+    tl.set({}, {}, 1);
+
+    return {
+      timeline: tl,
+      kind: "pinned",
+      cleanup() {
+        tl.kill();
+        touched.forEach((el, i) => (styles[i] === null ? el.removeAttribute("style") : el.setAttribute("style", styles[i]!)));
+        labels.forEach((l, i) => (l.textContent = kept[i]!));
+        list.classList.remove("as-strip");
+      },
+    };
   },
 };

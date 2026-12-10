@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Experience } from "../../src/content/schemas";
-import { careerBands, groupAnchors } from "../../src/lib/timeline";
+import { careerBands, groupAnchors, promoOffset } from "../../src/lib/timeline";
 
 const rows = [
   { id: "r1", kind: "role" as const, company: "Globex", title: "Lead", start: "2022-01", end: null },
@@ -65,5 +65,14 @@ describe("groupAnchors", () => {
     const ids = groupAnchors(twoStints, { now }).flatMap((g) => [g.id, ...Object.values(g.roleIds)]);
     for (const s of slugs) expect(ids).toContain(s);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("promoOffset and a one-month axis", () => {
+  it("places a promotion as a percent of its band", () => expect(promoOffset(0.5, { startFrac: 0.25, endFrac: 0.75 })).toBe(50));
+  it("puts a promotion at 0 on a zero-width band", () => expect(promoOffset(0.4, { startFrac: 0.4, endFrac: 0.4 })).toBe(0));
+  it("survives now in January of the first year", () => {
+    const { bands, years } = careerBands([{ company: "Acme", title: "Engineer", start: "2026-01", end: null }], { now: "2026-01" });
+    for (const n of [bands[0]!.startFrac, bands[0]!.endFrac, ...years.map((y) => y.frac)]) expect(Number.isFinite(n)).toBe(true);
   });
 });
