@@ -15,6 +15,7 @@ export async function getStaticPaths() {
 const { entry, next } = Astro.props;
 const { title, summary, stack, visual, visual_alt, result } = entry.data;
 const site = (await getEntry("site", "site"))!.data;
+const hasFeatured = (await getCollection("work", (e) => e.data.featured)).length > 0;
 const html = entry.rendered?.html;
 if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendered body`);
 ---
@@ -34,7 +35,7 @@ if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendere
         <a href={`/work/${next.id}`}>Next case study</a>
         <span class="t-small muted">{next.data.title}</span>
       </p>
-      <p class="links"><a href="/#work">Back to all work</a></p>
+      {hasFeatured && <p class="links"><a href="/#work">Back to all work</a></p>}
     </div>
   </article>
 </Base>
