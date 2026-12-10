@@ -1,0 +1,143 @@
+asOf: "2026-12-10"
+intro: |
+  This site was built by AI agents that I directed, over two days. A lead agent planned the work, split it across parallel workers, had every task reviewed and merged it one piece at a time, while I steered. This page shows how that went, with the numbers and the mistakes left in, because the process that corrects itself is the part worth showing.
+figures:
+  - id: days
+    label: Days
+    value: 2
+    unit: days
+    how: Calendar days from the first commit on the rewrite branch to the commit that closed the final review, inclusive.
+  - id: commits
+    label: Commits
+    value: 155
+    how: Commits on the rewrite branch that are not merges, counted at the last refresh.
+  - id: tasks
+    label: Planned tasks
+    value: 59
+    how: Task headings across the four plan files in the repository.
+  - id: agent-runs
+    label: Agent runs
+    value: 184
+    how: Worker, reviewer and debugger sessions, counted as transcript files in the lead's private session folder. Lead sessions are not included.
+  - id: reviews
+    label: Reviews
+    value: 87
+    how: Review and re-review reports in the private ledgers, final reviews included.
+  - id: sent-back
+    label: Sent back by review
+    value: 21
+    how: Ledger review lines whose verdict asked for changes before the task could merge.
+  - id: fix-rounds
+    label: Fix rounds
+    value: 22
+    how: Ledger lines that record a finished round of fixes after a review, at most five per task.
+  - id: preflight
+    label: Pre-flight findings
+    value: 50
+    how: Conflicts between tasks found by scanning each plan before any code, summed across the phases.
+  - id: rulings
+    label: Lead rulings
+    value: 157
+    how: Ledger lines where the lead recorded a decision, why, and what it costs if wrong.
+  - id: tests
+    label: Tests
+    value: 920
+    how: Unit and end-to-end tests passing at the final gate run.
+stages:
+  - id: brainstorm
+    title: Brainstorm
+    body: A design conversation with me that ends in a few options and a recommendation.
+  - id: spec
+    title: Spec
+    body: A written design that I read and approve before anything is planned.
+  - id: plan
+    title: Plan
+    body: Tasks with the files they touch, the interfaces they expose, failing tests and gates.
+  - id: preflight
+    title: Pre-flight
+    body: A scan of the plan for conflicts between tasks, each one ruled on before any code.
+  - id: workers
+    title: Parallel workers
+    body: Each task goes to a worker in its own git worktree, on files no other worker owns.
+  - id: review
+    title: Review
+    body: A fresh reviewer reads each task against the spec and treats the worker's report as claims to check.
+  - id: fix
+    title: Fix loop
+    body: Findings go back to a worker as failing tests, for at most five rounds, each one re-reviewed.
+  - id: merge
+    title: Merge
+    body: The lead cherry-picks one task at a time and re-runs the gates after each.
+  - id: final
+    title: Final review
+    body: One more review of the whole branch, on a stronger model, before it ships.
+stories:
+  - id: too-plain
+    kind: pivot
+    title: The first design was too plain
+    before: An industrial-themed site with a scripted scroll-scene system was built across sixteen tasks, reviewed and tuned to its performance budget.
+    after: I found it too plain for a site meant to show taste. One agent built a quick particle-engine spike, and it won me over.
+    outcome: The scene system was retired and the particle engine replaced it. The budgets, tests and performance work carried over.
+  - id: resume-pipeline
+    kind: pivot
+    title: The generated resume was removed
+    before: The resume was first generated from the site content as a one-page PDF, with its own render pipeline and tests.
+    after: I wanted to keep designing my own resume by hand.
+    outcome: The pipeline was removed and the site now serves the file I make.
+  - id: richer-motion
+    kind: pivot
+    title: The motion rules were reopened
+    before: Motion was held to strict transform-and-opacity rules to protect performance.
+    after: I asked for richer motion, so the lead reopened every tool and made the performance gates warnings for one phase.
+    outcome: A dedicated performance pass later turned the gates back into errors, and they have stayed errors since.
+  - id: budget-blind
+    kind: caught
+    title: The bundle budget could not see lazy code
+    before: A script guarded the page weight budget on every build.
+    after: A reviewer found it never counted lazily loaded chunks, so the total it guarded was wrong.
+    outcome: It was fixed with test fixtures for each missed import form, before any motion code landed.
+  - id: lighthouse-no-match
+    kind: caught
+    title: The Lighthouse checks matched nothing
+    before: Performance floors were set per page in the Lighthouse configuration.
+    after: A reviewer found the URL patterns lacked a port, so every assertion silently matched no page.
+    outcome: The fix was proven by raising a floor and watching all eight pages fail, then setting it back.
+  - id: spoofed-ip
+    kind: caught
+    title: The contact form trusted a spoofable address
+    before: The plan rate-limited the contact form by the first forwarded-for address.
+    after: Review pointed out that a visitor can set that header to anything.
+    outcome: Review overruled the plan, and the limit now keys on the right-most public address the proxy adds.
+  - id: address-scan
+    kind: caught
+    title: A privacy check that would have leaked
+    before: A build check was planned to make sure my email address never appears in the built site.
+    after: I asked whether writing that check would itself put the address in the public repository.
+    outcome: The scan became pattern-based. The literal address lives only in deploy settings.
+  - id: final-not-ready
+    kind: caught
+    title: A final review said not ready
+    before: The static-site phase looked finished, with every task reviewed and green.
+    after: The whole-branch review found a stray type-check directive that would fail CI, and CI installing the browser after the tests that needed it.
+    outcome: Both were fixed and re-reviewed before the phase was released.
+  - id: green-local-red-ci
+    kind: caught
+    title: Green locally, red on CI
+    before: Every gate passed on my machine.
+    after: CI failed three times in a row, from a test that read build output before any build, a signal-handler race that hung the runner, and a local API container that hid console errors CI saw.
+    outcome: Each fix started from a failing test that reproduced the CI failure.
+  - id: library-boundary
+    kind: caught
+    title: The engine reached into the site
+    before: The particle engine is meant to stay a reusable library with no site code in it.
+    after: Review caught an engine module importing site code.
+    outcome: A fix round moved the dependency out and tightened the test that guards the boundary.
+human: |
+  I set the direction and the taste, approved each spec, and sent work back when it looked wrong, including retiring a finished design I did not like. I also did the steps only a person can do: credentials, the deploy, and checking the result on a real phone.
+links:
+  - label: Specs and plans in the repository
+    href: https://github.com/bogderp/PersonalWebsite/tree/rewrite/docs/superpowers
+  - label: How I work with agents
+    href: /agents
+  - label: Home
+    href: /
