@@ -106,6 +106,19 @@ test.describe("runtime", () => {
   });
 });
 
+test("a feature title on /about and its page heading share a transition name", async ({ page }) => {
+  await page.goto("/about");
+  const title = page.locator('section[data-section="work"] h3 a').first();
+  test.skip((await title.count()) === 0, "no featured work in this set");
+  const href = (await title.getAttribute("href"))!;
+  const slug = href.replace("/work/", "");
+  const name = await page.locator(`section[data-section="work"] h3:has(a[href="${href}"])`).evaluate((e) => getComputedStyle(e).viewTransitionName);
+  await page.goto(href);
+  const heading = await page.locator("h1").evaluate((e) => getComputedStyle(e).viewTransitionName);
+  expect(name).toBe(`work-title-${slug}`);
+  expect(heading).toBe(name);
+});
+
 test("prose headings match the heading roles", async ({ page }) => {
   await page.goto("/");
   const read = (e: Element) => {

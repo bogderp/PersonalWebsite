@@ -4,10 +4,9 @@ import { expect, test } from "@playwright/test";
 const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/;
 const FILL = { name: "Ada Example", email: "ada@example.com", message: "Hello, this is a long enough note." };
 
-// /about places the form in Task 12; its cases run from wave 4 on.
 const PAGES = [
-  { path: "/", skip: false },
-  { path: "/about", skip: true },
+  { path: "/" },
+  { path: "/about" },
 ];
 
 async function fill(page: import("@playwright/test").Page) {
@@ -16,9 +15,8 @@ async function fill(page: import("@playwright/test").Page) {
   await page.getByLabel("Message").fill(FILL.message);
 }
 
-for (const { path, skip } of PAGES) {
+for (const { path } of PAGES) {
   test.describe(`contact form on ${path} @both`, () => {
-    test.skip(skip, "waits for Task 12 to build the /about contact section");
 
     test.describe("without JS", () => {
       test.use({ javaScriptEnabled: false });
@@ -143,8 +141,6 @@ for (const { path, skip } of PAGES) {
 }
 
 test.describe("header link @both", () => {
-  test.skip(true, "waits for Task 12 to build the /about contact section");
-
   test("the header Contact link lands on the form", async ({ page }) => {
     await page.goto("/agents");
     await page.getByRole("banner").getByRole("link", { name: "Contact" }).click();

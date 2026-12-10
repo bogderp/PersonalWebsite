@@ -4,8 +4,8 @@ import { Image } from "astro:assets";
 import portrait from "../assets/bogdan.png";
 import Base from "../layouts/Base.astro";
 import Prose from "../components/ui/Prose.astro";
-import Section from "../components/ui/Section.astro";
-import CareerScene from "../components/scenes/CareerScene.astro";
+import WorkFeature from "../components/work/WorkFeature.astro";
+import ContactForm from "../components/contact/ContactForm.astro";
 import { formatRange } from "../lib/format";
 import { renderMarkdown } from "../lib/markdown";
 import { groupByCompany } from "../lib/experience";
@@ -14,6 +14,9 @@ import { groupAnchors } from "../lib/timeline";
 const site = (await getEntry("site", "site"))!.data;
 const rows = (await getCollection("experience")).map((e) => e.data);
 const projects = (await getCollection("projects")).map((e) => e.data);
+const work = (await getCollection("work", (e) => e.data.featured))
+  .sort((a, b) => a.data.order - b.data.order)
+  .map((e) => ({ slug: e.id, ...e.data }));
 const archive = (await getCollection("archive")).map((e) => e.data);
 
 const now = new Date().toISOString().slice(0, 7);
@@ -37,14 +40,36 @@ const list = (xs: string[]) =>
     </div>
     <div class="col-text">
       <h1 class="t-title">About</h1>
-      <p class="t-lead mt-6">{site.about_short}</p>
-      <div class="mt-8"><Prose html={renderMarkdown(site.about_long)} /></div>
     </div>
   </div>
 
-  <Section id="experience" heading="Experience">
-    <div class="col-wide mt-8"><CareerScene rows={rows} now={now} /></div>
-    <div class="col-text mt-12">
+  <section id="summary" data-section="summary" aria-label="Summary" class="grid-page">
+    <div class="col-text">
+      <p class="t-lead">{site.about_short}</p>
+      <div class="mt-8"><Prose html={renderMarkdown(site.about_long)} /></div>
+      {site.origin && <p class="origin mt-6">{site.origin}</p>}
+    </div>
+  </section>
+
+  <section id="pillars" data-section="pillars" aria-labelledby="pillars-h" class="section grid-page">
+    <h2 id="pillars-h" class="t-heading col-text">What I work on</h2>
+    {site.pillars.length > 0 ? (
+      <ul class="col-text mt-8 stack">
+        {site.pillars.map((p) => (
+          <li>
+            <h3 class="t-subhead">{p.title}</h3>
+            <p class="mt-1">{p.body}</p>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="col-text mt-8">See <a href="#experience">my experience</a> for what I work on.</p>
+    )}
+  </section>
+
+  <section id="experience" data-section="experience" aria-labelledby="experience-h" class="section grid-page">
+    <h2 id="experience-h" class="t-heading col-text">Experience</h2>
+    <div class="col-text mt-8">
       {groups.map((g) => (
         <div id={g.id} class="company">
           <h3 class="t-subhead">{g.company}</h3>
@@ -58,9 +83,30 @@ const list = (xs: string[]) =>
         </div>
       ))}
     </div>
-  </Section>
+  </section>
 
-  <Section id="education" heading="Education">
+  <section id="work" data-section="work" aria-labelledby="work-h" class="section grid-page">
+    <h2 id="work-h" class="t-heading col-text">Selected work</h2>
+    {work.length > 0 ? (
+      <div class="features mt-8">
+        {work.map((w) => (
+          <WorkFeature
+            slug={w.slug}
+            title={w.title}
+            summary={w.summary}
+            stack={w.stack}
+            visual={w.visual}
+            alt={w.visual_alt}
+          />
+        ))}
+      </div>
+    ) : (
+      <p class="col-text mt-8">Case studies are not published yet. The <a href="#experience">experience</a> above covers the work.</p>
+    )}
+  </section>
+
+  <section id="education" data-section="education" aria-labelledby="education-h" class="section grid-page">
+    <h2 id="education-h" class="t-heading col-text">Education</h2>
     <ul class="col-text mt-8 stack">
       {site.education.map((e) => (
         <li>
@@ -69,39 +115,10 @@ const list = (xs: string[]) =>
         </li>
       ))}
     </ul>
-  </Section>
+  </section>
 
-  <Section id="projects" heading="Projects">
-    <ul class="col-text mt-8 stack">
-      {projects.map((p) => (
-        <li>
-          <h3 class="t-subhead">{p.url ? <a href={p.url}>{p.title}</a> : p.title}</h3>
-          <p class="mt-1">{p.description}</p>
-          <p class="t-small muted mt-1">{p.stack.join(", ")}</p>
-        </li>
-      ))}
-    </ul>
-  </Section>
-
-  <Section id="archive" heading="Archive">
-    <ul class="col-text mt-8 stack-tight">
-      {archive.map((a) => (
-        <li>
-          <strong>{a.title}</strong>. {a.description}
-          {a.award && <span class="t-small muted block">{a.award}</span>}
-          {(a.github || a.demo) && (
-            <span class="t-small block">
-              {a.github && <a href={a.github}>Code</a>}
-              {a.github && a.demo && " and "}
-              {a.demo && <a href={a.demo}>Demo</a>}
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
-  </Section>
-
-  <Section id="skills" heading="Skills">
+  <section id="skills" data-section="skills" aria-labelledby="skills-h" class="section grid-page">
+    <h2 id="skills-h" class="t-heading col-text">Skills</h2>
     <dl class="col-text mt-8 stack-tight">
       {site.skills.map((s) => (
         <div>
@@ -110,9 +127,50 @@ const list = (xs: string[]) =>
         </div>
       ))}
     </dl>
-  </Section>
+  </section>
 
-  <Section id="activities" heading="Activities">
+  <section id="projects" data-section="projects" aria-labelledby="projects-h" class="section grid-page">
+    <h2 id="projects-h" class="t-heading col-text">Projects</h2>
+    {projects.length > 0 ? (
+      <ul class="col-text mt-8 stack">
+        {projects.map((p) => (
+          <li>
+            <h3 class="t-subhead">{p.url ? <a href={p.url}>{p.title}</a> : p.title}</h3>
+            <p class="mt-1">{p.description}</p>
+            <p class="t-small muted mt-1">{p.stack.join(", ")}</p>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="col-text mt-8">No side projects listed yet.</p>
+    )}
+  </section>
+
+  <section id="archive" data-section="archive" aria-labelledby="archive-h" class="section grid-page">
+    <h2 id="archive-h" class="t-heading col-text">Archive</h2>
+    {archive.length > 0 ? (
+      <ul class="col-text mt-8 stack-tight">
+        {archive.map((a) => (
+          <li>
+            <strong>{a.title}</strong>. {a.description}
+            {a.award && <span class="t-small muted block">{a.award}</span>}
+            {(a.github || a.demo) && (
+              <span class="t-small block">
+                {a.github && <a href={a.github}>Code</a>}
+                {a.github && a.demo && " and "}
+                {a.demo && <a href={a.demo}>Demo</a>}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="col-text mt-8">Nothing archived yet.</p>
+    )}
+  </section>
+
+  <section id="activities" data-section="activities" aria-labelledby="activities-h" class="section grid-page">
+    <h2 id="activities-h" class="t-heading col-text">Activities</h2>
     <ul class="col-text mt-8 stack-tight">
       {site.activities.map((a) => (
         <li>
@@ -121,14 +179,26 @@ const list = (xs: string[]) =>
         </li>
       ))}
     </ul>
-  </Section>
+  </section>
 
-  <Section id="outside-work" heading="Outside work">
+  <section id="interests" data-section="interests" aria-labelledby="interests-h" class="section grid-page">
+    <h2 id="interests-h" class="t-heading col-text">Off the clock</h2>
     <div class="col-text mt-8">
       <p>{site.interests.join(", ")}.</p>
       <p class="mt-2">I speak {list(site.languages)}.</p>
     </div>
-  </Section>
+  </section>
+
+  <!-- No id here: the form owns `#contact`, the anchor the header links to. -->
+  <section data-section="contact" aria-labelledby="contact-h" class="section grid-page">
+    <h2 id="contact-h" class="t-heading col-text">Say hello</h2>
+    <div class="col-text mt-8">
+      <ContactForm returnTo="/about" />
+      <p class="t-small mt-6">
+        <a href={site.contact.github}>GitHub</a> and <a href={site.contact.linkedin}>LinkedIn</a>
+      </p>
+    </div>
+  </section>
 </Base>
 
 <style>
