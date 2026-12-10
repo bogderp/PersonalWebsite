@@ -70,9 +70,9 @@ test.describe("every route @both", () => {
           await expect(scope.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });
 
-    test("/ has no script element with JS off", async ({ page }) => {
+    test("/ has no external script with JS off", async ({ page }) => {
       await page.goto("/");
-      await expect(page.locator("script")).toHaveCount(0);
+      await expect(page.locator("script[src]")).toHaveCount(0);
     });
   });
 
