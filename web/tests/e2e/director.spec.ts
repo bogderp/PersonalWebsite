@@ -17,22 +17,17 @@ const FIRST = 60_000;
 
 const canvas = (page: Page) => page.locator("canvas#particles");
 const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
-// "on" can land while the GPU still settles the first formations; timing checks wait for steady frames.
-const steady = (page: Page) =>
-  page.evaluate(
-    () =>
-      new Promise<void>((done) => {
-        let n = 0;
-        let last = performance.now();
-        const f = (t: number) => {
-          n = t - last < 50 ? n + 1 : 0;
-          last = t;
-          if (n >= 5) done();
-          else requestAnimationFrame(f);
-        };
-        requestAnimationFrame(f);
-      }),
-  );
+// "on" can land while the first formations still build and upload; jump checks start once the opening beat is up.
+async function settled(page: Page) {
+  const first = flat[0]!.beat.formation;
+  await page.waitForFunction((id) => (window as unknown as { __loaded?: string[] }).__loaded?.includes(id), first, { timeout: FIRST });
+}
+const recordLoads = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __loaded: string[] };
+    w.__loaded = [];
+    addEventListener("formation:load", (e) => w.__loaded.push((e as CustomEvent<{ id: string }>).detail.id));
+  });
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
 
 async function actLink(page: Page, id: string) {
@@ -74,22 +69,38 @@ test.describe("story director @both", () => {
   });
 
   test("a timeline jump is a smooth Lenis scroll that lands on the target", async ({ page }) => {
+    await recordLoads(page);
     await page.goto("/");
     await ready(page);
-    await steady(page);
+    await settled(page);
     const id = story.acts.at(-1)!.id;
     const link = await actLink(page, id);
+    // Every frame's scrollY from the click until the jump lands, recorded in the page.
+    await page.evaluate(() => {
+      const w = window as unknown as { __ys: number[]; __rec: boolean };
+      w.__ys = [Math.round(scrollY)];
+      w.__rec = true;
+      const f = () => {
+        w.__ys.push(Math.round(scrollY));
+        if (w.__rec) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    });
     await link.click();
-    const seen = new Set<number>();
-    const t0 = Date.now();
-    while (Date.now() - t0 < 700) {
-      seen.add(await page.evaluate(() => Math.round(scrollY)));
-      await page.waitForTimeout(50);
-    }
-    expect(seen.size).toBeGreaterThan(3);
     await expect
       .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
       .toBeLessThanOrEqual(2);
+    const ys = await page.evaluate(() => {
+      const w = window as unknown as { __ys: number[]; __rec: boolean };
+      w.__rec = false;
+      return w.__ys;
+    });
+    const start = ys[0]!;
+    const end = ys.at(-1)!;
+    expect(end).toBeGreaterThan(start);
+    const between = new Set(ys.filter((y) => y > start && y < end));
+    expect(between.size, `scrollY per frame: ${ys.join(",")}`).toBeGreaterThan(3);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]!, `frame ${i} moved away from the target`).toBeGreaterThanOrEqual(ys[i - 1]!);
   });
 
   test("a deep link starts on that beat", async ({ page }) => {
@@ -160,9 +171,10 @@ test.describe("story director @both", () => {
   });
 
   test("a timeline jump moves focus to the target", async ({ page }) => {
+    await recordLoads(page);
     await page.goto("/");
     await ready(page);
-    await steady(page);
+    await settled(page);
     const id = story.acts.at(-1)!.id;
     await (await actLink(page, id)).click();
     await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 8000 }).toBe(id);
@@ -251,9 +263,10 @@ test.describe("story director @both", () => {
 
   test("phones close the story sheet when a link is tapped and the jump lands", async ({ page }) => {
     test.skip(!isPhone(page), "phone sheet");
+    await recordLoads(page);
     await page.goto("/");
     await ready(page);
-    await steady(page);
+    await settled(page);
     const id = story.acts.at(-1)!.id;
     await (await actLink(page, id)).click();
     await expect(page.locator("#story-sheet")).toBeHidden();
