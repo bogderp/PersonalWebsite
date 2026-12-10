@@ -1,8 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { perfLevel } from "../../scripts/budget-lib.mjs";
-import { layoutShift, scrollThrough, waitForMotion } from "./helpers/motion";
+import { frameSnapshot, layoutShift, scrollThrough, waitForMotion } from "./helpers/motion";
 
 const workDir = fileURLToPath(
   new URL(
@@ -14,6 +14,7 @@ const workRoutes = readdirSync(workDir)
   .filter((f) => f.endsWith(".md"))
   .sort()
   .map((f) => `/work/${f.replace(/\.md$/, "")}`);
+const plain = "[data-animate]:not([data-scene=signal]):not([data-scene=title])";
 const level = perfLevel(process.env.PERF_GATES);
 
 test("@both the LCP element is prerendered hero text", async ({ page }) => {
@@ -56,7 +57,7 @@ for (const r of ["/", "/agents", ...workRoutes])
     if (level === "error") expect(cls).toBeLessThan(0.02);
   });
 
-test("@both first paint shows the still frames before GSAP arrives", async ({ page }) => {
+test("@both first paint shows the still frames before GSAP arrives", async ({ page, browser }) => {
   // Entry scripts are the module scripts in the HTML; every other chunk waits 3 s.
   const html = await (await page.request.get("/")).text();
   const entries = new Set([...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]));
@@ -74,4 +75,18 @@ test("@both first paint shows the still frames before GSAP arrives", async ({ pa
     await expect(s).toHaveAttribute("data-frame", "final");
   }
   await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+
+  // signal and title are canvas/split-text scenes whose frames motion.spec covers.
+  const stills = async (p: Page) => {
+    const out: unknown[] = [];
+    for (const root of await p.locator(plain).all()) out.push(await frameSnapshot(root));
+    return out;
+  };
+  const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize()! });
+  const bare = await ctx.newPage();
+  await bare.goto("/");
+  const expected = await stills(bare);
+  await ctx.close();
+  expect(expected.length).toBeGreaterThan(0);
+  expect(await stills(page)).toEqual(expected);
 });
