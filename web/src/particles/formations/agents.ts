@@ -126,7 +126,8 @@ const agents: FormationDef = {
   view,
   portrait,
   build: (n) => buildGraph(n, false, undefined),
-  cameras: { ask: { yaw: 0, pitch: 0, zoom: 0.62, pan: [0, 0, 0] } },
+  // dim: the ask copy sits over the field.
+  cameras: { ask: { yaw: 0, pitch: 0, zoom: 0.62, pan: [0, 0, 0], dim: 0.5 } },
 };
 
 const agentPaths: FormationDef = {

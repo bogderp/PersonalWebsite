@@ -69,3 +69,34 @@ test.describe("now and how I work formations @both", () => {
     for (const k of keys) expect(builds.filter((b) => b === k), `${k} built once`).toHaveLength(1);
   });
 });
+
+test.describe("ask beat dim @both", () => {
+  test.setTimeout(120_000);
+
+  // Particles' distance from the cleared ground, summed over the canvas.
+  async function ink(page: Page, url: string) {
+    await page.goto(url);
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: FIRST });
+    return page.evaluate(() => {
+      const src = document.querySelector<HTMLCanvasElement>("#particles")!;
+      const c = document.createElement("canvas");
+      c.width = src.width;
+      c.height = src.height;
+      const ctx = c.getContext("2d", { willReadFrequently: true })!;
+      ctx.drawImage(src, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += Math.abs(d[i]! - d[0]!) + Math.abs(d[i + 1]! - d[1]!) + Math.abs(d[i + 2]! - d[2]!);
+      return s;
+    });
+  }
+
+  for (const theme of ["dark", "light"] as const) {
+    test(`the ask camera quiets the field behind its copy in ${theme}`, async ({ page }) => {
+      const base = `/dev/particles?f=agents&still=1&clock=fixed&theme=${theme}`;
+      const plain = await ink(page, base);
+      const asked = await ink(page, `${base}&camera=ask`);
+      expect(asked, `ask ${asked} vs plain ${plain}`).toBeLessThan(plain * 0.75);
+    });
+  }
+});
