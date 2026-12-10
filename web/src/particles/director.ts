@@ -1,7 +1,7 @@
 // Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
 // builds. Layout is read on resize only, never in the frame loop.
-import Lenis from "lenis";
-import Snap from "lenis/snap";
+import Lenis, { type VirtualScrollData } from "lenis";
+import { createPager, pagerStops } from "./pager";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FrameInput, Side } from "./engine";
@@ -179,7 +179,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let worker: Worker | null = null;
   let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
-  let snap: Snap | null = null;
   let ro: ResizeObserver | null = null;
   let nameFaded = false;
   let nameShownAt: number | null = null;
@@ -190,7 +189,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     cancelAnimationFrame(raf);
     listeners.abort();
     ro?.disconnect();
-    snap?.destroy();
     lenis?.destroy();
     worker?.terminate();
     builds?.stop();
@@ -327,6 +325,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let sizeDirty = false;
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
+  let heights: number[] = [];
   let vw = innerWidth;
   let vh = innerHeight;
   let cw = 1;
@@ -369,6 +368,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     canvas.dataset.layout = mobile ? "mobile" : "desktop";
     nameBox = nameRect();
     tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
+    heights = beats.map((b) => b.el.getBoundingClientRect().height);
     timeline.measure();
     applySize();
     refreshPairs();
@@ -469,10 +469,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const { mark } = timeline;
 
   // ---- scroll and jumps --------------------------------------------------------------------
-  lenis = new Lenis({ autoRaf: false, lerp: 0.12 });
-  // Proximity, not mandatory: a beat settles only when the reader stops near its top.
-  snap = new Snap(lenis, { type: "proximity", distanceThreshold: "30%", debounce: 250, duration: 0.7, easing: (t) => 1 - (1 - t) ** 3 });
-  snap.addElements(beats.map((b) => b.el), { align: "start" });
+  let pageHook: ((d: VirtualScrollData) => boolean) | null = null;
+  lenis = new Lenis({ autoRaf: false, lerp: 0.12, virtualScroll: (d) => pageHook?.(d) ?? true });
+  pageHook = createPager(
+    lenis,
+    () => pagerStops(tops.map((top, i) => ({ top: i ? top : 0, height: heights[i]! })), vh, lenis!.limit),
+    listeners.signal,
+  ).virtualScroll;
   on(document, "click", (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#']");
