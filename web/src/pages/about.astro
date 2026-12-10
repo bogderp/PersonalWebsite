@@ -234,4 +234,8 @@ const list = (xs: string[]) =>
   .block {
     display: block;
   }
+  /* The Contact link targets the form; leave room so the heading above it stays visible. */
+  :global(form#contact) {
+    scroll-margin-top: 12rem;
+  }
 </style>
