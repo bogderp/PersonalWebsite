@@ -15,10 +15,10 @@ const { name } = parse(
   readFileSync(join(contentDir, process.env.CONTENT_SET ?? "example", "site.yaml"), "utf8"),
 );
 
-function fail(msg) {
-  console.error(msg);
-  process.exit(1);
-}
+class Refusal extends Error {}
+const fail = (msg) => {
+  throw new Refusal(msg);
+};
 const types = {
   ".html": "text/html",
   ".css": "text/css",
@@ -60,10 +60,15 @@ try {
   if (!text.includes(name)) fail(`/print/resume does not contain "${name}"; refusing to render it`);
   hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
   pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+} catch (err) {
+  if (!(err instanceof Refusal)) throw err;
+  console.error(err.message);
+  process.exitCode = 1;
 } finally {
   await browser.close();
   server.close();
 }
+if (process.exitCode) process.exit();
 
 const found = findPrivateData([text, ...hrefs.filter((h) => !h.startsWith("mailto:"))].join("\n"));
 if (found.length) {
