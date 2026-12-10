@@ -18,6 +18,17 @@ const works = readdirSync(root)
   })
   .sort((a, b) => a.order - b.order);
 
+for (const w of works.slice(0, 1)) {
+  test(`${w.id} body headings keep space above the paragraph that follows`, async ({ page }) => {
+    await page.goto(`/work/${w.id}`);
+    const gaps = await page.locator(".prose h2").evaluateAll((hs) =>
+      hs.map((h) => (h.nextElementSibling!.getBoundingClientRect().top - h.getBoundingClientRect().bottom)),
+    );
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const g of gaps) expect(g).toBeGreaterThanOrEqual(8);
+  });
+}
+
 for (const w of works) {
   test(`${w.id} page shows title, visual, stack and body headings`, async ({ page }) => {
     await page.goto(`/work/${w.id}`);
