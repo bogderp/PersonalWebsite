@@ -1,0 +1,167 @@
+---
+import { getEntry } from "astro:content";
+import { pairStyle } from "../../lib/story";
+
+interface Props {
+  variant: "icons" | "links";
+}
+
+const { variant } = Astro.props;
+const me = (await getEntry("me", "me"))?.data;
+
+// 11x11 dot glyphs, so the icons read as particles at rest.
+const GLYPHS: Record<string, string[]> = {
+  roots: ["...#####...", "..#######..", ".###...###.", ".##.....##.", ".##.....##.", ".###...###.", "..#######..", "...#####...", "....###....", ".....#.....", "..........."],
+  games: ["...........", "..#######..", ".#########.", "##.####.###", "#...###.#.#", "##.####.###", "###########", "####...####", ".##.....##.", "...........", "..........."],
+  snowboarding: ["...........", "....#......", "...###.....", "..#####.#..", ".########..", "##########.", "###########", "...........", "..#######..", ".#########.", "..........."],
+  music: ["...........", "...#######.", "...#######.", "...#.....#.", "...#.....#.", "...#.....#.", "...#.....#.", ".###...###.", "####..####.", ".##....##..", "..........."],
+  chicago: ["...........", "..#........", "..#....#...", ".###...#...", ".###..###..", ".###..###.#", "####.####.#", "####.######", "###########", "###########", "..........."],
+};
+const FALLBACK = ["...........", "....###....", "...#####...", "..#######..", "..#######..", "..#######..", "...#####...", "....###....", "...........", "...........", "..........."];
+
+// Deterministic jitter so the build is reproducible.
+const jitter = (i: number) => {
+  const x = Math.sin(i * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+const dots = (id: string) =>
+  (GLYPHS[id] ?? FALLBACK).flatMap((row, y) =>
+    [...row].flatMap((c, x) => (c === "#" ? [{ x: x + 0.5, y: y + 0.5, k: y * 11 + x }] : [])),
+  );
+const items = (me?.acts ?? []).map((a) => ({ id: a.id, label: a.title, href: `/me#${a.id}`, style: pairStyle(a.colors) }));
+---
+
+{
+  items.length > 0 && variant === "icons" && (
+    <nav class="about-icons" aria-label="More about me">
+      <ul>
+        {items.map((it) => (
+          <li class="pair" style={it.style}>
+            <a href={it.href}>
+              <svg viewBox="0 0 11 11" aria-hidden="true">
+                {dots(it.id).map((d) => (
+                  <circle
+                    cx={d.x}
+                    cy={d.y}
+                    r="0.36"
+                    style={`--dx:${((jitter(d.k) - 0.5) * 0.9).toFixed(2)}px;--dy:${((jitter(d.k + 99) - 0.5) * 0.9).toFixed(2)}px;--o:${(0.45 + jitter(d.k + 7) * 0.5).toFixed(2)};--t:${Math.round(jitter(d.k + 3) * 220)}ms`}
+                  />
+                ))}
+              </svg>
+              <span class="label t-label">{it.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+{
+  items.length > 0 && variant === "links" && (
+    <nav class="about-links" aria-label="More about me">
+      <p class="t-label">More about me</p>
+      <ul>
+        {items.map((it) => (
+          <li class="pair" style={it.style}>
+            <a href={it.href}>{it.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+<style>
+  .about-icons ul,
+  .about-links ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .about-icons {
+    margin-top: 24px;
+  }
+  .about-icons a {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    min-width: 44px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .about-icons svg {
+    width: 40px;
+    height: 40px;
+    overflow: visible;
+  }
+  .about-icons circle {
+    fill: currentColor;
+    opacity: var(--o);
+    transform: translate(var(--dx), var(--dy));
+    transform-box: fill-box;
+    transition:
+      transform 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) var(--t),
+      opacity 300ms ease var(--t),
+      fill 300ms ease;
+  }
+  .about-icons a:hover circle,
+  .about-icons a:focus-visible circle {
+    fill: var(--c1);
+    opacity: 1;
+    transform: none;
+  }
+  .about-icons .label {
+    position: absolute;
+    top: 100%;
+    white-space: nowrap;
+    color: var(--c1);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 200ms ease,
+      transform 200ms ease;
+    pointer-events: none;
+  }
+  .about-icons a:hover .label,
+  .about-icons a:focus-visible .label {
+    opacity: 1;
+    transform: none;
+  }
+  /* Touch has no hover, so the labels stay visible. */
+  @media (hover: none) {
+    .about-icons ul {
+      gap: 16px 20px;
+    }
+    .about-icons .label {
+      position: static;
+      opacity: 1;
+      transform: none;
+      color: var(--muted);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .about-icons circle,
+    .about-icons .label {
+      transition: none;
+    }
+  }
+  .about-links {
+    padding-block: 48px 64px;
+  }
+  .about-links p {
+    margin: 0 0 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .about-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--c1);
+  }
+</style>

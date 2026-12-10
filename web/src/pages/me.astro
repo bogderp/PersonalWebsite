@@ -1,0 +1,56 @@
+---
+import { getEntry } from "astro:content";
+import Act from "../components/story/Act.astro";
+import Timeline from "../components/story/Timeline.astro";
+import Base from "../layouts/Base.astro";
+import { flattenStory } from "../lib/story";
+
+const site = (await getEntry("site", "site"))!.data;
+const story = (await getEntry("me", "me"))?.data;
+
+const beats = story ? flattenStory(story) : [];
+---
+
+<Base
+  title={`About me, ${site.name}`}
+  description={`Roots, games, snowboarding, music and Chicago: ${site.name} away from work.`}
+  mainAttrs={{ id: "story", "data-story": "" }}
+>
+  <script
+    slot="head"
+    is:inline
+    set:html={`if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&window.WebGL2RenderingContext)document.documentElement.dataset.gl="pending"`}
+  />
+  {
+    story ? (
+      <>
+        <Timeline story={story} beats={beats} />
+        {story.acts.map((act) => (
+          <Act act={act} beats={beats.filter((b) => b.act === act)} />
+        ))}
+      </>
+    ) : (
+      <h1>About me</h1>
+    )
+  }
+</Base>
+
+<script>
+  import { bootStory } from "../scenes/boot";
+  bootStory();
+</script>
+
+<style is:global>
+  .timeline [aria-current="step"]::before {
+    background: var(--c2);
+    transform: scale(1.5);
+  }
+  #story {
+    outline: 0;
+  }
+  @media (min-width: 768px) {
+    #story {
+      padding-left: 56px;
+    }
+  }
+</style>

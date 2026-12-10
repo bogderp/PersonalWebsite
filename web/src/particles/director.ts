@@ -1,6 +1,7 @@
 // Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
 // builds. Layout is read on resize only, never in the frame loop.
 import Lenis from "lenis";
+import Snap from "lenis/snap";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FrameInput, Side } from "./engine";
@@ -178,6 +179,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let worker: Worker | null = null;
   let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
+  let snap: Snap | null = null;
   let ro: ResizeObserver | null = null;
   let nameFaded = false;
   let nameShownAt: number | null = null;
@@ -188,6 +190,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     cancelAnimationFrame(raf);
     listeners.abort();
     ro?.disconnect();
+    snap?.destroy();
     lenis?.destroy();
     worker?.terminate();
     builds?.stop();
@@ -467,6 +470,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   // ---- scroll and jumps --------------------------------------------------------------------
   lenis = new Lenis({ autoRaf: false, lerp: 0.12 });
+  // Proximity, not mandatory: a beat settles only when the reader stops near its top.
+  snap = new Snap(lenis, { type: "proximity", distanceThreshold: "30%", debounce: 250, duration: 0.7, easing: (t) => 1 - (1 - t) ** 3 });
+  snap.addElements(beats.map((b) => b.el), { align: "start" });
   on(document, "click", (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#']");

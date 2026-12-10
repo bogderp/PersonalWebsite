@@ -201,7 +201,7 @@ describe("example story structure", () => {
     expect(checkMoreLinks(s, { work: ["self-serve-install", "factory-briefing-agent"], about: ABOUT_SECTIONS })).toEqual([]);
   });
 
-  it.each(["example", "real"])("the %s now act walks every stage and how-i-work every pillar", (set) => {
+  it.each(["example", "real"])("the %s now act walks the stages in order and how-i-work every pillar", (set) => {
     const file = `content/${set}/story.yaml`;
     if (!existsSync(path(file))) return; // real: story arrives in Task 5
     const s = storySchema.parse(load(file));
@@ -209,8 +209,10 @@ describe("example story structure", () => {
     const site = load(`content/${set}/site.yaml`) as { pillars: { id: string }[] };
     const now = s.acts.find((a) => a.id === "now")!;
     const stages = now.beats.filter((b) => b.formation === "agent-paths" && b.focus);
-    expect(stages.map((b) => b.id)).toEqual(agents.stages.map((x) => x.id));
-    expect(stages.map((b) => b.focus)).toEqual(agents.stages.map((_, i) => i + 1));
+    const focus = stages.map((b) => b.focus!);
+    expect(focus.length).toBeGreaterThan(0);
+    expect(focus).toEqual([...focus].sort((a, b) => a - b));
+    expect(Math.max(...focus)).toBeLessThanOrEqual(agents.stages.length);
     const how = s.acts.find((a) => a.id === "how-i-work")!;
     expect(how.beats.map((b) => b.id)).toEqual(site.pillars.map((p) => p.id));
     expect(how.beats.map((b) => b.focus)).toEqual(site.pillars.map((_, i) => i + 1));

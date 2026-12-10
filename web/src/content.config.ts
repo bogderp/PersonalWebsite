@@ -28,6 +28,11 @@ const story = defineCollection({
   loader: glob({ pattern: "story.yaml", base: dir }),
   schema: storySchema,
 });
+// Personal sections that left the story; a set without me.yaml has no /me page.
+const me = defineCollection({
+  loader: glob({ pattern: "me.yaml", base: dir }),
+  schema: storySchema,
+});
 const agents = defineCollection({
   loader: glob({ pattern: "agents.yaml", base: dir }),
   schema: agentsSchema,
@@ -50,4 +55,4 @@ const buildLog = defineCollection({
 });
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
 
-export const collections = { site, story, agents, experience, archive, projects, ask, work, eggs, buildLog };
+export const collections = { site, story, me, agents, experience, archive, projects, ask, work, eggs, buildLog };
