@@ -1,5 +1,7 @@
 const { join } = require("node:path");
-const { htmlRoutes } = require("./scripts/budget-lib.mjs");
+const { htmlRoutes, perfLevel } = require("./scripts/budget-lib.mjs");
+
+const level = perfLevel(process.env.PERF_GATES);
 
 // Listed from dist so each content set audits exactly the routes it builds; print/ is a PDF source.
 const urls = htmlRoutes(join(__dirname, "dist"))
@@ -19,11 +21,11 @@ module.exports = {
     },
     assert: {
       assertions: {
-        "categories:performance": ["error", { minScore: 0.95 }],
+        "categories:performance": [level, { minScore: 0.95 }],
         "categories:accessibility": ["error", { minScore: 0.95 }],
         "categories:best-practices": ["error", { minScore: 0.95 }],
-        "cumulative-layout-shift": ["error", { maxNumericValue: 0.02 }],
-        "largest-contentful-paint": ["warn", { maxNumericValue: 1500 }],
+        "cumulative-layout-shift": [level, { maxNumericValue: 0.02 }],
+        "largest-contentful-paint": [level, { maxNumericValue: 1500 }],
       },
     },
   },

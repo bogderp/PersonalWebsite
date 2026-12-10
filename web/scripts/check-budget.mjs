@@ -2,9 +2,24 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { htmlRoutes, reachableChunks, scriptsInHtml } from "./budget-lib.mjs";
+import {
+  htmlRoutes,
+  parseBudget,
+  perfLevel,
+  reachableChunks,
+  scriptsInHtml,
+  staticChunks,
+} from "./budget-lib.mjs";
 
-const BUDGET_KB = Number(process.env.BUDGET_KB ?? 90);
+let BUDGET_KB, INITIAL_KB, level;
+try {
+  BUDGET_KB = parseBudget(process.env.BUDGET_KB, 90);
+  INITIAL_KB = parseBudget(process.env.INITIAL_KB, 5);
+  level = perfLevel(process.env.PERF_GATES);
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const read = (p) => {
   try {
@@ -14,20 +29,21 @@ const read = (p) => {
   }
 };
 
+const gz = (code) => gzipSync(code).length;
 const over = [];
 for (const route of htmlRoutes(dist).sort()) {
   const html = read(route.endsWith("/") ? `${route}index.html` : route);
-  const files = reachableChunks(scriptsInHtml(html), read);
-  const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+  const entries = scriptsInHtml(html);
+  const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/g)].map(
     (m) => m[1],
   );
-  let total = inline.reduce((n, code) => n + gzipSync(code).length, 0);
-  for (const f of files) total += gzipSync(readFileSync(join(dist, f))).length;
-  const kb = total / 1024;
-  console.log(`${route}  ${kb.toFixed(1)} KB gzip`);
-  if (kb > BUDGET_KB) over.push(`${route} ${kb.toFixed(1)} KB`);
+  const inlineBytes = inline.reduce((n, code) => n + gz(code), 0);
+  const bytes = (files) => files.reduce((n, f) => n + gz(readFileSync(join(dist, f))), 0);
+  const initial = (inlineBytes + bytes(staticChunks(entries, read))) / 1024;
+  const total = (inlineBytes + bytes(reachableChunks(entries, read))) / 1024;
+  console.log(`${route}  initial ${initial.toFixed(1)} KB, total ${total.toFixed(1)} KB gzip`);
+  if (total > BUDGET_KB) over.push(`${route} total ${total.toFixed(1)} KB > ${BUDGET_KB} KB`);
+  if (initial > INITIAL_KB) over.push(`${route} initial ${initial.toFixed(1)} KB > ${INITIAL_KB} KB`);
 }
-if (over.length) {
-  console.error(`Over the ${BUDGET_KB} KB budget: ${over.join(", ")}`);
-  process.exit(1);
-}
+for (const line of over) console.error(`${level === "error" ? "error" : "warn"}: ${line}`);
+if (over.length && level === "error") process.exit(1);

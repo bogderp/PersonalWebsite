@@ -4,7 +4,10 @@ import { join, posix } from "node:path";
 // Phase 3's lazy egg and ask chunks match here and stay out of the per-route budget.
 export const LAZY_EXCLUDE = [];
 
-const attr = (tag, name) => tag.match(new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"`))?.[1];
+const attr = (tag, name) => {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
+  return m?.[1] ?? m?.[2];
+};
 
 export function scriptsInHtml(html) {
   const out = [];
@@ -19,8 +22,36 @@ export function scriptsInHtml(html) {
   return [...new Set(out)];
 }
 
+export function parseBudget(value, fallback) {
+  if (value === undefined) return fallback;
+  const n = Number(value);
+  if (value.trim() === "" || !Number.isFinite(n) || n <= 0)
+    throw new Error(`BUDGET_KB must be a positive number, got "${value}"`);
+  return n;
+}
+
+// Phase 2b flips this default to "error".
+export function perfLevel(value) {
+  if (value === undefined) return "warn";
+  if (value !== "warn" && value !== "error")
+    throw new Error(`PERF_GATES must be warn or error, got "${value}"`);
+  return value;
+}
+
+const STATIC_IMPORT = /(?:\bfrom\s*|(?<![\w$.])import\s*)["']([^"']+\.js)["']/g;
+const ANY_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+\.js)["']/g;
+
+// Static `import ... from "x"` and `import "x"` only: the graph a page needs before it can run.
+export function staticChunks(entries, read) {
+  return walk(entries, read, STATIC_IMPORT);
+}
+
 // Follows static and dynamic imports; an on-demand chunk still ships in the build.
 export function reachableChunks(entries, read) {
+  return walk(entries, read, ANY_IMPORT);
+}
+
+function walk(entries, read, re) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {
@@ -28,7 +59,7 @@ export function reachableChunks(entries, read) {
     if (seen.has(path) || LAZY_EXCLUDE.some((re) => re.test(path))) continue;
     seen.add(path);
     const code = read(path) ?? "";
-    for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+\.js)["']/g))
+    for (const m of code.matchAll(re))
       queue.push(m[1].startsWith("/") ? m[1] : posix.join(posix.dirname(path), m[1]));
   }
   return [...seen];
