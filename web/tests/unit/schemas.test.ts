@@ -75,6 +75,12 @@ describe("schemas", () => {
     expect(r.error!.issues[0]?.path).toEqual(["tagline"]);
   });
 
+  it("treats site origin as optional but non-empty", () => {
+    expect(siteSchema.safeParse(validSite).success).toBe(true);
+    expect(siteSchema.safeParse({ ...validSite, origin: "Romania" }).success).toBe(true);
+    expect(siteSchema.safeParse({ ...validSite, origin: "" }).success).toBe(false);
+  });
+
   it("rejects an experience row whose end precedes its start", () =>
     expect(
       experienceSchema.safeParse({ ...validRole, start: "2020-06", end: "2019-05" }).success,

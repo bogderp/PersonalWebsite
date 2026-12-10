@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { defineCollection } from "astro:content";
 import { file, glob } from "astro/loaders";
 import {
@@ -9,23 +8,24 @@ import {
   experienceSchema,
   projectSchema,
   siteSchema,
+  storySchema,
   workSchema,
 } from "./content/schemas";
+import { contentSetDir } from "./lib/content-dir";
 
-const set = process.env.CONTENT_SET ?? "example";
-if (set !== "example" && set !== "real") {
-  throw new Error(`Unknown CONTENT_SET "${set}". Expected "example" or "real".`);
-}
-
-// CONTENT_DIR lets tests point at fixtures when the repo content/ is absent.
-const webRoot = fileURLToPath(new URL("../", import.meta.url));
-const root = fileURLToPath(new URL(process.env.CONTENT_DIR ?? "../content", `file://${webRoot}`));
-const dir = `${root.replace(/\/$/, "")}/${set}`;
+const dir = contentSetDir();
+// eggs.yaml sits beside the sets.
+const root = dir.replace(/\/[^/]+$/, "");
 
 // glob (not file) so the single-object site.yaml gets the id "site" from its filename.
 const site = defineCollection({
   loader: glob({ pattern: "site.yaml", base: dir }),
   schema: siteSchema,
+});
+// A set without story.yaml yields an empty collection so `real` keeps building until it has one.
+const story = defineCollection({
+  loader: glob({ pattern: "story.yaml", base: dir }),
+  schema: storySchema,
 });
 const agents = defineCollection({
   loader: glob({ pattern: "agents.yaml", base: dir }),
@@ -44,4 +44,4 @@ const work = defineCollection({
 });
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
 
-export const collections = { site, agents, experience, archive, projects, ask, work, eggs };
+export const collections = { site, story, agents, experience, archive, projects, ask, work, eggs };

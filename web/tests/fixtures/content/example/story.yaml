@@ -1,0 +1,202 @@
+accent: act-03
+acts:
+  - id: act-01
+    title: "Act 1"
+    colors:
+      dark: ["#ff7a59", "#8a6bff"]
+      light: ["#c14221", "#8a6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 1.1"
+        heading: "Heading 1.1"
+        body: "Fixture body for act 1 beat 1."
+        formation: placeholder
+        more:
+          href: "/work/first-case-study"
+          label: "Case study"
+      - id: b2
+        kicker: "Kicker 1.2"
+        heading: "Heading 1.2"
+        body: "Fixture body for act 1 beat 2."
+        formation: name
+  - id: act-02
+    title: "Act 2"
+    colors:
+      dark: ["#2ee6a8", "#3aa8ff"]
+      light: ["#007e48", "#128ee4"]
+    beats:
+      - id: b1
+        kicker: "Kicker 2.1"
+        heading: "Heading 2.1"
+        body: "Fixture body for act 2 beat 1."
+        formation: roots
+        more:
+          href: "/about#experience"
+          label: "Experience"
+  - id: act-03
+    title: "Act 3"
+    colors:
+      dark: ["#ffb547", "#5d6bff"]
+      light: ["#a15c00", "#5d6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 3.1"
+        heading: "Heading 3.1"
+        body: "Fixture body for act 3 beat 1."
+        formation: helix
+        more:
+          href: "/agents"
+          label: "Agents"
+      - id: b2
+        kicker: "Kicker 3.2"
+        heading: "Heading 3.2"
+        body: "Fixture body for act 3 beat 2."
+        formation: helix-unwind
+  - id: act-04
+    title: "Act 4"
+    colors:
+      dark: ["#ff4f9a", "#ffa04a"]
+      light: ["#d11975", "#cd7203"]
+    beats:
+      - id: b1
+        kicker: "Kicker 4.1"
+        heading: "Heading 4.1"
+        body: "Fixture body for act 4 beat 1."
+        formation: network
+        more:
+          href: "#act-03"
+          label: "Back to act 3"
+  - id: act-05
+    title: "Act 5"
+    colors:
+      dark: ["#36e0ff", "#9c6bff"]
+      light: ["#007794", "#9c6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 5.1"
+        heading: "Heading 5.1"
+        body: "Fixture body for act 5 beat 1."
+        formation: network-web
+        more:
+          href: "https://example.com/reading"
+          label: "Reading"
+      - id: b2
+        kicker: "Kicker 5.2"
+        heading: "Heading 5.2"
+        body: "Fixture body for act 5 beat 2."
+        formation: mosaic
+      - id: b3
+        kicker: "Kicker 5.3"
+        heading: "Heading 5.3"
+        body: "Fixture body for act 5 beat 3."
+        formation: mosaic-streams
+      - id: b4
+        kicker: "Kicker 5.4"
+        heading: "Heading 5.4"
+        body: "Fixture body for act 5 beat 4."
+        formation: agents
+      - id: b5
+        kicker: "Kicker 5.5"
+        heading: "Heading 5.5"
+        body: "Fixture body for act 5 beat 5."
+        formation: agent-paths
+        focus: 2
+      - id: b6
+        kicker: "Kicker 5.6"
+        heading: "Heading 5.6"
+        body: "Fixture body for act 5 beat 6."
+        formation: pillars
+        focus: 1
+  - id: act-06
+    title: "Act 6"
+    colors:
+      dark: ["#ff8fb0", "#5ce1a6"]
+      light: ["#b24a6c", "#009d67"]
+    beats:
+      - id: b1
+        kicker: "Kicker 6.1"
+        heading: "Heading 6.1"
+        body: "Fixture body for act 6 beat 1."
+        formation: games
+  - id: act-07
+    title: "Act 7"
+    colors:
+      dark: ["#b8f35a", "#ff6bd6"]
+      light: ["#487a00", "#e14eba"]
+    beats:
+      - id: b1
+        kicker: "Kicker 7.1"
+        heading: "Heading 7.1"
+        body: "Fixture body for act 7 beat 1."
+        formation: snowboard
+      - id: b2
+        kicker: "Kicker 7.2"
+        heading: "Heading 7.2"
+        body: "Fixture body for act 7 beat 2."
+        formation: music
+  - id: act-08
+    title: "Act 8"
+    colors:
+      dark: ["#ffc46b", "#4a6cff"]
+      light: ["#986200", "#4a6cff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 8.1"
+        heading: "Heading 8.1"
+        body: "Fixture body for act 8 beat 1."
+        formation: chicago
+        camera: fountain
+  - id: act-09
+    title: "Act 9"
+    colors:
+      dark: ["#ff7a59", "#8a6bff"]
+      light: ["#c14221", "#8a6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 9.1"
+        heading: "Heading 9.1"
+        body: "Fixture body for act 9 beat 1."
+        formation: placeholder
+      - id: b2
+        kicker: "Kicker 9.2"
+        heading: "Heading 9.2"
+        body: "Fixture body for act 9 beat 2."
+        formation: name
+  - id: act-10
+    title: "Act 10"
+    colors:
+      dark: ["#2ee6a8", "#3aa8ff"]
+      light: ["#007e48", "#128ee4"]
+    beats:
+      - id: b1
+        kicker: "Kicker 10.1"
+        heading: "Heading 10.1"
+        body: "Fixture body for act 10 beat 1."
+        formation: roots
+  - id: act-11
+    title: "Act 11"
+    colors:
+      dark: ["#ffb547", "#5d6bff"]
+      light: ["#a15c00", "#5d6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 11.1"
+        heading: "Heading 11.1"
+        body: "Fixture body for act 11 beat 1."
+        formation: helix
+      - id: b2
+        kicker: "Kicker 11.2"
+        heading: "Heading 11.2"
+        body: "Fixture body for act 11 beat 2."
+        formation: helix-unwind
+  - id: act-12
+    title: "Act 12"
+    colors:
+      dark: ["#ff4f9a", "#ffa04a"]
+      light: ["#d11975", "#cd7203"]
+    beats:
+      - id: b1
+        kicker: "Kicker 12.1"
+        heading: "Heading 12.1"
+        body: "Fixture body for act 12 beat 1."
+        formation: network

@@ -1,4 +1,7 @@
 import { z } from "astro/zod";
+import { FORMATIONS, type FormationId } from "../particles/ids";
+import { contrast } from "../lib/story";
+import { THEME } from "../lib/theme";
 
 const id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "id must be kebab-case");
 // Kept as strings; coercing to Date would shift months across timezones.
@@ -10,6 +13,7 @@ const nameplateSchema = z.object({ model: text, serial: text, rated: text, locat
 
 export const siteSchema = z.object({
   name: text,
+  origin: text.optional(),
   role: text,
   location: text,
   tagline: text,
@@ -84,6 +88,69 @@ export const agentsSchema = z.object({
   result: text.optional(),
 });
 
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
+const pair = z.tuple([hex, hex]);
+const formationId = z.string().refine((v): v is FormationId => v in FORMATIONS, "unknown formation id");
+
+const beatSchema = z
+  .object({
+    id,
+    kicker: text,
+    heading: text,
+    body: text,
+    formation: formationId,
+    camera: id.optional(),
+    focus: z.number().int().min(1).optional(),
+    action: z.enum(["ask", "contact"]).optional(),
+    more: z
+      .object({ href: z.string().regex(/^(\/|#|https:\/\/)\S*$/, 'expected "/…", "#…" or "https://…"'), label: text })
+      .optional(),
+  })
+  .superRefine((b, ctx) => {
+    const def: { cameras?: readonly string[]; focus?: number } | undefined = FORMATIONS[b.formation as FormationId];
+    if (!def) return;
+    if (b.camera && !def.cameras?.includes(b.camera)) {
+      ctx.addIssue({ code: "custom", path: ["camera"], message: `${b.formation} offers no camera "${b.camera}"` });
+    }
+    if (b.focus !== undefined && (def.focus === undefined || b.focus > def.focus)) {
+      ctx.addIssue({ code: "custom", path: ["focus"], message: `${b.formation} has no focus ${b.focus}` });
+    }
+  });
+
+const actSchema = z.object({
+  id,
+  title: text,
+  years: text.optional(),
+  colors: z.object({ dark: pair, light: pair }),
+  beats: z.array(beatSchema).min(1),
+});
+
+export const storySchema = z
+  .object({ accent: id, acts: z.array(actSchema).min(1) })
+  .superRefine((s, ctx) => {
+    const seen = new Set<string>();
+    s.acts.forEach((act, i) => {
+      if (seen.has(act.id)) ctx.addIssue({ code: "custom", path: ["acts", i, "id"], message: `duplicate act id "${act.id}"` });
+      seen.add(act.id);
+      const beats = new Set<string>();
+      act.beats.forEach((b, j) => {
+        if (beats.has(b.id)) ctx.addIssue({ code: "custom", path: ["acts", i, "beats", j, "id"], message: `duplicate beat id "${b.id}"` });
+        beats.add(b.id);
+      });
+      for (const theme of ["dark", "light"] as const) {
+        const [c1, c2] = act.colors[theme];
+        const ground = THEME[theme].ground;
+        if (contrast(c1, ground) < 4.5) {
+          ctx.addIssue({ code: "custom", path: ["acts", i, "colors", theme, 0], message: `c1 needs 4.5:1 on the ${theme} ground` });
+        }
+        if (contrast(c2, ground) < 3) {
+          ctx.addIssue({ code: "custom", path: ["acts", i, "colors", theme, 1], message: `c2 needs 3:1 on the ${theme} ground` });
+        }
+      }
+    });
+    if (!seen.has(s.accent)) ctx.addIssue({ code: "custom", path: ["accent"], message: `accent "${s.accent}" names no act` });
+  });
+
 export const eggSchema = z.object({ id, name: text });
 
 export type Site = z.infer<typeof siteSchema>;
@@ -91,4 +158,7 @@ export type Nameplate = z.infer<typeof nameplateSchema>;
 export type Contact = z.infer<typeof contactSchema>;
 export type Experience = z.infer<typeof experienceSchema>;
 export type Work = z.infer<typeof workSchema>;
+export type Story = z.infer<typeof storySchema>;
+export type Act = Story["acts"][number];
+export type Beat = Act["beats"][number];
 export type Agents = z.infer<typeof agentsSchema>;

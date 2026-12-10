@@ -1,0 +1,24 @@
+accent: act-02
+acts:
+  - id: act-01
+    title: "Act 1"
+    colors:
+      dark: ["#ff7a59", "#8a6bff"]
+      light: ["#c14221", "#8a6bff"]
+    beats:
+      - id: b1
+        kicker: "Kicker 1"
+        heading: "Heading 1"
+        body: "Fixture body for act 1."
+        formation: name
+  - id: act-02
+    title: "Act 2"
+    colors:
+      dark: ["#2ee6a8", "#3aa8ff"]
+      light: ["#007e48", "#128ee4"]
+    beats:
+      - id: b1
+        kicker: "Kicker 2"
+        heading: "Heading 2"
+        body: "Fixture body for act 2."
+        formation: chicago
