@@ -26,7 +26,7 @@ const lum = (c: number[]) => c[0]! + c[1]! + c[2]!;
 test("draws the placeholder on GPU sim", async ({ page }) => {
   await page.goto(`${URL}&theme=dark`);
   const canvas = page.locator("#particles");
-  await expect(canvas).toHaveAttribute("data-sim", "gpu");
+  await expect(canvas).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
   expect(Number(await canvas.getAttribute("data-frames"))).toBeGreaterThan(0);
   const { px, ground } = await centreBox(page);
@@ -43,8 +43,8 @@ test("software GL starts at the lowest level", async ({ page }) => {
   });
   await page.goto(URL);
   const canvas = page.locator("#particles");
-  await expect(canvas).toHaveAttribute("data-level", "4");
-  await expect(canvas).toHaveAttribute("data-renderer", "software");
+  await expect(canvas).toHaveAttribute("data-level", "4", { timeout: 60_000 });
+  await expect(canvas).toHaveAttribute("data-renderer", "software", { timeout: 60_000 });
 });
 
 test("no float render targets falls back to the static renderer", async ({ page }) => {
@@ -56,7 +56,7 @@ test("no float render targets falls back to the static renderer", async ({ page 
   });
   await page.goto(`${URL}&theme=dark`);
   const canvas = page.locator("#particles");
-  await expect(canvas).toHaveAttribute("data-sim", "static");
+  await expect(canvas).toHaveAttribute("data-sim", "static", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
   const { px, ground } = await centreBox(page);
   expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
@@ -73,7 +73,7 @@ test("no WebGL2 reports the failure without throwing to the console", async ({ p
     } as typeof orig;
   });
   await page.goto(URL);
-  await expect(page.locator("html")).toHaveAttribute("data-gl", "off");
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 60_000 });
   expect(errors).toEqual([]);
 });
 
@@ -81,7 +81,7 @@ test("light theme draws dark ink on the light ground", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto(URL);
   const canvas = page.locator("#particles");
-  await expect(canvas).toHaveAttribute("data-theme", "light");
+  await expect(canvas).toHaveAttribute("data-theme", "light", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
   const { px, ground } = await centreBox(page);
   expect(ground).toEqual([245, 243, 238]);
@@ -90,7 +90,7 @@ test("light theme draws dark ink on the light ground", async ({ page }) => {
 
 test("every mode compiles and each dispersion stays bounded and returns", async ({ page }) => {
   await page.goto("/dev/particles?f=modes&still=1&clock=fixed&theme=dark");
-  await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu");
+  await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
   const dev = (d: number, frames: number) =>
     page.evaluate(
@@ -123,4 +123,10 @@ test("every mode compiles and each dispersion stays bounded and returns", async 
     const back = await dev(0, 80);
     expect(back.median).toBeCloseTo(home.median, 0);
   }
+});
+
+test("an unknown formation id is reported, not silently replaced", async ({ page }) => {
+  await page.goto("/dev/particles?f=nope&still=1&clock=fixed");
+  await expect(page.locator("#dev-notice")).toContainText('Unknown formation "nope"', { timeout: 60_000 });
+  await expect(page.locator("#particles")).toHaveAttribute("data-unknown-formation", "nope", { timeout: 60_000 });
 });

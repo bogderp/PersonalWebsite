@@ -161,6 +161,17 @@ export async function start(): Promise<void> {
   const def = DEFS[id] ?? placeholder;
   const focus = Number(q.get("focus")) || undefined;
   canvas.dataset.formation = DEFS[id] ? id : "placeholder";
+  if (!DEFS[id]) {
+    const msg = `Unknown formation "${id}"; showing placeholder. Known: ${Object.keys(DEFS).join(", ")}`;
+    console.warn(msg);
+    canvas.dataset.unknownFormation = id;
+    const note = document.createElement("p");
+    note.id = "dev-notice";
+    note.role = "alert";
+    note.textContent = msg;
+    note.style.cssText = "position:fixed;top:0;left:0;margin:0;padding:6px 10px;background:#b00020;color:#fff;font:12px monospace;z-index:9";
+    document.body.append(note);
+  }
   if (focus) canvas.dataset.focus = String(focus);
   const cam = def.cameras?.[q.get("camera") ?? ""];
   if (cam) canvas.dataset.camera = q.get("camera")!;
