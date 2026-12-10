@@ -1,6 +1,7 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef, Theme } from "../types";
+import { softDust } from "./dust";
 import { MODE, Writer } from "../writer";
 // no-inline: a 1 KB file would otherwise become a data URL and never be fetched as a .bin.
 import dataUrl from "../data/roots.bin?url&no-inline";
@@ -76,9 +77,8 @@ export const roots: FormationDef = {
       const west = k / core;
       w.put(x, y, gauss(r) * 0.05, (Math.floor(west * 3) + 0.5) / 3, 0.35 + r() * 0.45, MODE.TRAVEL, 1 - west, tx, ty, gauss(r) * 0.05);
     }
-    while (!w.full) {
-      w.put((r() * 2 - 1) * 8, (r() * 2 - 1) * 4.5, -2 - r() * 6, r(), 0.05 + r() * r() * 0.35, MODE.STATIC);
-    }
+    // Static view (no spin or drag), so the range can reach the viewport edges from the right-hand region.
+    softDust(w, r, n - w.i, 28, 28, -2, -8);
     return w.finish();
   },
 };

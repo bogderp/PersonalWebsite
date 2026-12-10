@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { MODE, Writer, gauss, mulberry, type Rand } from "../writer";
-import { boxDust } from "./career-dust";
+import { softDust } from "./dust";
 
 const SEED = 4;
 const CORE = 64;
@@ -104,7 +104,7 @@ function networkBuild(n: number, web: boolean): Formation {
     );
   }
   const reach = web ? 6.6 : 3.8;
-  boxDust(w, r, n - w.i, reach, reach, reach * 0.5, -reach * 0.5);
+  softDust(w, r, n - w.i, reach * 2, reach * 2, reach * 0.5, -reach * 0.5);
   return w.finish();
 }
 

@@ -8,7 +8,7 @@ import { MODE } from "../../src/particles/writer";
 const N = 8192;
 // Modes whose aux xyz is a second endpoint the particle travels to.
 const ENDPOINT = new Set<number>([MODE.FLOW, MODE.DRAW, MODE.CURVE, MODE.TRAVEL]);
-// Ambient dust is static and at most this bright (Writer.dust, boxDust).
+// Ambient dust is static and at most this bright (Writer.dust, softDust).
 const DUST_LEVEL = 6;
 // The name is sized from the h1's own box, not from its view.
 const SKIP = new Set<FormationId>(["name", "placeholder"]);

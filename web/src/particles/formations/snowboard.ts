@@ -1,6 +1,7 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
+import { softDust } from "./dust";
 import { MODE, Writer } from "../writer";
 
 type V = [number, number, number];
@@ -59,7 +60,7 @@ const snowboard: FormationDef = {
       const out = Math.sign(x - RIDGE_X) || 1;
       w.put(x, y, z, 0.5, 0.9, MODE.SPRAY, r(), out * (0.6 + r() * 1.6), 0.4 + r() * 1.2, gauss(r) * 0.4);
     }
-    while (!w.full) w.put((r() * 2 - 1) * 5.8, (r() * 2 - 1) * 4.6, -1 - r() * 4, r(), 0.05 + r() * r() * 0.35);
+    softDust(w, r, n - w.i, 11.6, 9.2, -1, -5);
     return w.finish();
   },
 };

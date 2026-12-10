@@ -1,6 +1,7 @@
 import type { FormationId } from "../ids";
 import { mulberry } from "../rand";
 import type { FormationDef } from "../types";
+import { softPoint } from "./dust";
 import { MODE, Writer } from "../writer";
 
 /** Pixel size; a power of two so grid positions are exact in float32. */
@@ -66,7 +67,8 @@ const games: FormationDef = {
     }
     const q = (v: number) => Math.round(v / CELL) * CELL;
     while (!w.full) {
-      w.put(q((r() * 2 - 1) * 5.5), q((r() * 2 - 1) * 4), -1 - Math.floor(r() * 4) * CELL * 2, r(), 0.05 + r() * r() * 0.35, MODE.STATIC);
+      const [x, y] = softPoint(r, 11, 8);
+      w.put(q(x), q(y), -1 - Math.floor(r() * 4) * CELL * 2, r(), 0.05 + r() * r() * 0.35, MODE.STATIC);
     }
     return w.finish();
   },

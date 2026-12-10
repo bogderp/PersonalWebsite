@@ -1,5 +1,6 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
+import { softDust } from "./dust";
 import { gauss, MODE, mulberry, Writer } from "../writer";
 
 // The module owns its seeds, so agents and agent-paths keep identical node and dust points and morph in place.
@@ -116,9 +117,7 @@ function buildGraph(n: number, paths: boolean, focus: number | undefined): Forma
       e.b[0], e.b[1], e.b[2],
     );
   }
-  while (!w.full) {
-    w.put((rd() * 2 - 1) * 5.8, (rd() * 2 - 1) * 5, -1 - rd() * 4, rd(), 0.05 + rd() * rd() * 0.35);
-  }
+  softDust(w, rd, n - w.i, 11.6, 10, -1, -5);
   return w.finish();
 }
 

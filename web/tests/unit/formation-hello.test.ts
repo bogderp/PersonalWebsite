@@ -103,4 +103,57 @@ describe("name", () => {
     for (let i = 0; i < N; i++) if (Math.floor(f.aux[i * 4 + 3]!) === MODE.STATIC && f.pos[i * 4 + 2]! > -1) (sx += f.pos[i * 4]!), cnt++;
     expect(Math.abs(sx / cnt)).toBeLessThan(name.view.w * 0.15);
   });
+
+  // h1 span boxes measured on the built / at each viewport; the director fits the formation to this box.
+  const VIEWPORTS = [
+    { vw: 375, vh: 812, box: { l: 20, t: 179, r: 355, b: 290 } },
+    { vw: 768, vh: 1024, box: { l: 88, t: 139, r: 700, b: 342 } },
+    { vw: 1440, vh: 900, box: { l: 104, t: 358, r: 716, b: 538 } },
+    { vw: 2560, vh: 1080, box: { l: 584, t: 448, r: 1196, b: 628 } },
+  ];
+  const DUST_DEPTH = 8; // formation units behind the name plane
+  const CAM_Z = 5 / Math.tan((35 * Math.PI) / 360); // engine: viewH 10, fov 35deg
+
+  // Formation-unit half extents the dust must reach to cover each viewport from the name's centre, at its deepest.
+  function needed() {
+    let x = 0;
+    let y = 0;
+    for (const { vw, vh, box } of VIEWPORTS) {
+      const u = Math.min((box.r - box.l) / name.view.w, (box.b - box.t) / name.view.h); // css px per unit
+      const persp = CAM_Z / (CAM_Z + (DUST_DEPTH * u * 10) / vh);
+      const cx = (box.l + box.r) / 2;
+      const cy = (box.t + box.b) / 2;
+      x = Math.max(x, Math.max(cx, vw - cx) / u / persp);
+      y = Math.max(y, Math.max(cy, vh - cy) / u / persp);
+    }
+    return { x, y };
+  }
+
+  function dustOf(n: number) {
+    vi.stubGlobal("document", { createElement: () => stubCanvas() });
+    const f = name.build(n, { seed: 7, font: "Archivo" });
+    const out: { x: number; y: number }[] = [];
+    for (let i = 0; i < n; i++) if (f.pos[i * 4 + 2]! < -1) out.push({ x: f.pos[i * 4]!, y: f.pos[i * 4 + 1]! });
+    return out;
+  }
+
+  it("spreads its dust over the worst-case viewport extent", () => {
+    const n = 40000;
+    const dust = dustOf(n);
+    const need = needed();
+    expect(dust.length).toBeGreaterThan(n * 0.09);
+    expect(Math.max(...dust.map((p) => Math.abs(p.x)))).toBeGreaterThanOrEqual(need.x);
+    expect(Math.max(...dust.map((p) => Math.abs(p.y)))).toBeGreaterThanOrEqual(need.y);
+  });
+
+  it("thins the dust out toward the range edge instead of ending in a box", () => {
+    const dust = dustOf(40000);
+    const need = needed();
+    const radius = (p: { x: number; y: number }) => Math.hypot(p.x / need.x, p.y / need.y);
+    // Counts per unit of normalised area: edge annulus (.85..1] vs the core disc (<=.3).
+    const edge = dust.filter((p) => radius(p) > 0.85 && radius(p) <= 1).length / (1 - 0.85 ** 2);
+    const core = dust.filter((p) => radius(p) <= 0.3).length / 0.3 ** 2;
+    expect(edge / core).toBeLessThan(0.35);
+    expect(dust.filter((p) => radius(p) > 1).length).toBeGreaterThan(0);
+  });
 });
