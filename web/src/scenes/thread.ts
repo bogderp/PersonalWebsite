@@ -106,7 +106,7 @@ export const thread: ThreadModule = {
           fromY: a.y + origin.y,
           toY: b.y + origin.y,
           vh: innerHeight,
-          after: from.pinned || from.name === "signal" ? from.st.end : -Infinity,
+          after: from.pinned ? from.st.end : -Infinity,
           before: to.pinned ? to.st.start : Infinity,
         });
         line.k = (r.turn - r.start) / (r.end - r.start);

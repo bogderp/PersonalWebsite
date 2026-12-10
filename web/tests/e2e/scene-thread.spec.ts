@@ -236,6 +236,18 @@ test("a connector draws to the next line, then retracts into it", async ({ page 
   expect(await first.evaluate((p) => getComputedStyle(p).visibility)).toBe("hidden");
 });
 
+test("the hero connector joins while the hero trace is still on screen", async ({ page }, info) => {
+  await open(page, info.project.name);
+  const first = page.locator(`${THREAD} path.connector`).first();
+  const trace = page.locator("[data-scene=signal] svg.trace");
+  const mid = await trace.evaluate((el) => el.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().height / 2);
+  const vh = page.viewportSize()!.height;
+  // The trace sits a quarter-screen above the middle: still visible, and the join should be drawing.
+  await scrollAt(page, mid - vh / 2 + vh / 4);
+  expect(await trace.evaluate((el) => el.getBoundingClientRect().bottom > 0)).toBe(true);
+  expect(await first.evaluate((p) => getComputedStyle(p).visibility)).toBe("visible");
+});
+
 test("a dot rides each drawing head", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440", "pins only on desktop");
   await open(page, "w1440");
