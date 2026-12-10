@@ -116,6 +116,52 @@ test("a deep link keeps its target in view", async ({ page }, info) => {
   expect(top).toBeLessThan(900);
 });
 
+test("a deep link to #work keeps its target in view", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  await page.goto("/#work");
+  await waitForMotion(page, "desktop");
+  await page.waitForTimeout(500);
+  const top = await page.evaluate(() => document.getElementById("work")!.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeLessThan(900);
+});
+
+test("a reload mid-page keeps the same content in view", async ({ page }, info) => {
+  test.skip(info.project.name !== "w1440");
+  const headingAt = () =>
+    page.evaluate(() => {
+      const h = [...document.querySelectorAll("main h2")].find((e) => e.getBoundingClientRect().bottom > 0)!;
+      return { id: h.id, top: Math.round(h.getBoundingClientRect().top) };
+    });
+  for (const heading of ["agents", "work"]) {
+    await page.goto("/");
+    await waitForMotion(page, "desktop");
+    await page.evaluate((id) => document.getElementById(id)!.scrollIntoView(), heading);
+    await page.waitForTimeout(600);
+    await page.reload();
+    await waitForMotion(page, "desktop");
+    await page.waitForTimeout(600);
+    const after = await headingAt();
+    expect(after.id).toBe(heading);
+    expect(after.top).toBeGreaterThanOrEqual(-5);
+    expect(after.top).toBeLessThan(900);
+  }
+});
+
+test("a height-only resize re-decides pin versus inline", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  const tall = await page.evaluate(() => [...document.querySelectorAll("main section")].filter((s) => (s as HTMLElement).offsetHeight > 504).length);
+  expect(tall).toBeGreaterThan(0);
+  await expect(spacers(page)).not.toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await expect
+    .poll(() => spacers(page).evaluateAll((els) => els.filter((e) => (e.firstElementChild as HTMLElement).offsetHeight > 504).length), { timeout: 3000 })
+    .toBe(0);
+  expect(await overflow(page)).toBe(false);
+});
+
 test("a short viewport scrubs tall sections inline", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto("/");

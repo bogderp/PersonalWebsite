@@ -9,7 +9,11 @@ export function startSmooth(g: typeof gsap, st: typeof ScrollTrigger): { scrollT
   g.ticker.add(tick);
   g.ticker.lagSmoothing(0);
   return {
-    scrollTo: (y) => lenis.scrollTo(y, { immediate: true }),
+    // Lenis clamps to a limit that lags pin spacers, so re-measure first.
+    scrollTo: (y) => {
+      lenis.resize();
+      lenis.scrollTo(y, { immediate: true });
+    },
     destroy() {
       g.ticker.remove(tick);
       g.ticker.lagSmoothing(500, 33);
