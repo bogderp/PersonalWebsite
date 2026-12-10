@@ -1,7 +1,7 @@
 # Runbook: first soap deploy
 
 Owner steps, in order. Each needs root or a Portainer login, which the agents do not
-have. The staging site is `soap.pozderca.com`, served by the `site-staging` stack on host
+have. The staging site is `soap.pozderca.com`, served by the `personal-website-staging` stack on host
 port 8081. Production is untouched until the cutover section is written in phase 4.
 
 ## Before you start
@@ -45,7 +45,7 @@ Owner steps only; agents never merge, push `develop` or touch the droplet's ngin
 `soap.pozderca.com` is the staging site: the `staging` branch builds the real content set
 so you can preview it before production. There is no separate staging hostname.
 
-- Stack `site-staging` from `deploy/site.compose.yml` with `IMAGE_TAG=staging`,
+- Stack `personal-website-staging` from `deploy/site.compose.yml` with `IMAGE_TAG=staging`,
   `WEB_PORT=8081`, `SITE_ENV=dev` (the api accepts only local, dev or prod) and
   `PUBLIC_HOST=soap.pozderca.com`. Sections 3 to 6 below create it.
 - Updating staging: `git push origin <ci-green-sha>:staging`, a fast-forward only
@@ -54,7 +54,7 @@ so you can preview it before production. There is no separate staging hostname.
   containers labelled `com.centurylinklabs.watchtower.enable=true` at 04:00 UTC on
   weekdays. Both services in `deploy/site.compose.yml` carry that label.
 - For an immediate update, in the stack directory run
-  `docker compose -p site-staging pull && docker compose -p site-staging up -d`, or use
+  `docker compose -p personal-website-staging pull && docker compose -p personal-website-staging up -d`, or use
   Portainer's "pull and redeploy".
 - Memory: about 260 MB is free and the droplet has no swap. Add the swap file from
   section 1 before the stack starts; the two site containers add about 160 MB of limits.
@@ -82,12 +82,15 @@ Both packages were already public after the first CI push from `rewrite`. Confir
 of ghcr.io. If it is denied: GitHub, your profile, Packages, open `site-web`, Package
 settings, Change visibility, Public; repeat for `site-api`.
 
-## 3. Create the `site-staging` stack in Portainer
+## 3. Create the `personal-website-staging` stack in Portainer
 
-Stacks, Add stack, name `site-staging`, build method Repository:
+Stacks, Add stack, name `personal-website-staging`, build method Repository. In the
+Source step:
 
-- Repository URL: this repo. Reference: `refs/heads/staging`.
+- Repository URL: the public GitHub repo. Authentication off. Reference: `refs/heads/staging`.
 - Compose path: `deploy/site.compose.yml`.
+- Polling and webhook off. Watchtower pulls new images at 04:00 UTC on weekdays; for an
+  immediate update use Portainer's "Pull and redeploy".
 - Environment variables:
 
 | Variable | Value |
@@ -99,7 +102,7 @@ Stacks, Add stack, name `site-staging`, build method Repository:
 | `ANTHROPIC_API_KEY` | leave unset in phase 0 |
 | `ASK_DAILY_SPEND_CAP` | leave unset in phase 0 |
 
-- No webhook; Watchtower handles updates. Deploy the stack.
+- Deploy the stack.
 
 Check: `curl -s http://127.0.0.1:8081/healthz` on the droplet answers 200, and
 `docker ps` shows both containers healthy.
@@ -107,25 +110,29 @@ Check: `curl -s http://127.0.0.1:8081/healthz` on the droplet answers 200, and
 ## 4. Confirm Watchtower picks the stack up
 
 Check: `docker inspect --format '{{ index .Config.Labels "com.centurylinklabs.watchtower.enable" }}'`
-on a `site-staging` container prints `true`. Watchtower then redeploys it at 04:00 UTC
+on a `personal-website-staging` container prints `true`. Watchtower then redeploys it at 04:00 UTC
 on weekdays after a new `:staging` image is pushed; use the immediate update in the
 Staging section to skip the wait.
 
 ## 5. Replace the soap nginx block
 
 The live block is `/etc/nginx/sites-available/pozderca-develop`, linked from
-`sites-enabled`; it keeps its existing Certbot certificate lines. From a checkout of this repo on the droplet:
+`sites-enabled`; it keeps its existing Certbot certificate lines. The droplet has no repo checkout; the nginx
+files are staged in `~/stacks/site-staging/nginx/`.
 
 ```sh
 sudo cp /etc/nginx/sites-available/pozderca-develop ~/pozderca-develop.bak
-sudo cp deploy/nginx/site-proxy.conf /etc/nginx/snippets/site-proxy.conf
-sudo cp deploy/nginx/soap.pozderca.com.conf /etc/nginx/sites-available/pozderca-develop
+sudo cp ~/stacks/site-staging/nginx/site-proxy.conf /etc/nginx/snippets/site-proxy.conf
+sudo cp ~/stacks/site-staging/nginx/soap.pozderca.com.conf /etc/nginx/sites-available/pozderca-develop
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
 If `nginx -t` fails, do not reload; restore the backup (see Rollback).
 
 ## 6. Smoke test
+
+Run it from your local clone against the URL, not on the droplet. A fresh clone needs
+Node 26 and a Python 3.15 interpreter, both via mise.
 
 ```sh
 deploy/smoke.sh https://soap.pozderca.com
@@ -135,7 +142,7 @@ Every line passes. Also open the site in a browser: the status light turns green
 
 ## Rollback
 
-- Bad image: in the `site-staging` stack set `IMAGE_TAG` to an earlier commit SHA (CI
+- Bad image: in the `personal-website-staging` stack set `IMAGE_TAG` to an earlier commit SHA (CI
   tags every image with its SHA) and update the stack. Set it back to `staging` once
   fixed.
 - Bad content: set `IMAGE_TAG` to the previous SHA.
@@ -146,7 +153,7 @@ Every line passes. Also open the site in a browser: the status light turns green
   sudo nginx -t && sudo systemctl reload nginx
   ```
 
-- Out of memory: stop the `site-staging` stack in Portainer. Nothing else depends on it.
+- Out of memory: stop the `personal-website-staging` stack in Portainer. Nothing else depends on it.
 
 ## Production cutover
 
