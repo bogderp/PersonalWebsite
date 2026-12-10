@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { stubStatus } from "./helpers/api";
 import { scrollThrough, waitForMotion } from "./helpers/motion";
 
 const set = process.env.CONTENT_SET ?? "example";
@@ -190,6 +191,7 @@ test("mounting logs no console errors and every connector gets a path", async ({
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
+  await stubStatus(page);
   await open(page, info.project.name);
   await scrollThrough(page);
   const ds = await page.locator(`${THREAD} path.connector`).evaluateAll((ps) => ps.map((p) => p.getAttribute("d") ?? ""));

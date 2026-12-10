@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { parse } from "yaml";
+import { stubStatus } from "./helpers/api";
 import { layoutShift, waitForMotion } from "./helpers/motion";
 
 const contentDir = process.env.CONTENT_DIR ?? "../content";
@@ -264,6 +265,7 @@ test("the hero uses WebGL2 and leaves an afterglow", async ({ page }, info) => {
 
 test("without WebGL2 the hero draws on Canvas 2D", async ({ page }, info) => {
   const errors = consoleErrors(page);
+  await stubStatus(page);
   await page.addInitScript(noWebgl2);
   await open(page, info.project.name);
   await page.waitForTimeout(1500);
@@ -276,6 +278,7 @@ test("without WebGL2 the hero draws on Canvas 2D", async ({ page }, info) => {
 
 test("a lost context falls back in place", async ({ page }, info) => {
   const errors = consoleErrors(page);
+  await stubStatus(page);
   await open(page, info.project.name);
   await page.waitForTimeout(1500);
   await expect(page.locator(CANVAS)).toHaveAttribute("data-renderer", "webgl2");

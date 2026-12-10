@@ -2,20 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { parse } from "yaml";
+import { statusBody } from "./helpers/api";
 
 const contentDir = process.env.CONTENT_DIR ?? "../content";
 const set = process.env.CONTENT_SET ?? "example";
 const site = parse(readFileSync(join(contentDir, set, "site.yaml"), "utf8")) as {
   name: string;
   tagline: string;
-};
-
-const statusBody = {
-  status: "ok",
-  version: "dev",
-  env: "local",
-  started_at: "2026-01-01T00:00:00Z",
-  uptime_seconds: 1,
 };
 
 test("light turns green when the API answers", async ({ page }) => {
