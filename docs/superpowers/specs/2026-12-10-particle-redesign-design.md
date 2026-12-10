@@ -361,6 +361,15 @@ and one more. The lead proposes: 1 = current, 2 = ripple field, 3 = random drift
 registry, ignored while typing in inputs) ships in phase 3. Other eggs may be
 games-themed. Eggs never block the story or change the copy.
 
+**Winter egg (owner idea, phase 3):** a festive winter mode with festive lights, snow,
+reindeer and Santa. Snow falls through every formation, the palette swaps to warm
+string-light colours, and a reindeer-drawn sleigh formation crosses the Chicago skyline.
+It has a hidden trigger, and from December 1 to January 6 there is also a quiet
+seasonal hint (a few drifting flakes). It is built only from the library: new
+formations and a palette, with no engine change. Characters are generic folklore
+figures, never a specific film's or brand's designs. It respects reduced motion (a still
+snowy poster frame).
+
 ## Retired from phase 2
 
 Retired: the scenes and their components (signal, signal-gl, state, career, thread,
