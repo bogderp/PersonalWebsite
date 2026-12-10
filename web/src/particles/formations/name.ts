@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
-import { softDust } from "./dust";
+import { pageDust } from "./dust";
 import { Writer } from "../writer";
 
 const SEED = 10;
@@ -13,8 +13,6 @@ const DUST = 0.1;
 const VIEW_W = 12;
 // Dust range in formation units; the director scales the formation to the h1, so this must reach the
 // farthest viewport edge from the name (2560x1080 sideways, 375x812 downwards) at the dust's depth.
-const DUST_RX = 50;
-const DUST_RY = 32;
 
 // Samples the h1's own type (same family, weight 700, expanded width) so particles land on the HTML name.
 // The frame is the font's content box, which is what the director measures on the spans.
@@ -57,7 +55,7 @@ export const name: FormationDef = {
       const t = 0.75 * (px / frameW) + 0.25 * (py / frameH);
       w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(r) * 0.05, t * 0.94 + r() * 0.06, 0.2 + r() * 0.45);
     }
-    softDust(w, r, n - w.i, DUST_RX, DUST_RY, -2, -8);
+    pageDust(w, r, n - w.i);
     return w.finish();
   },
 };

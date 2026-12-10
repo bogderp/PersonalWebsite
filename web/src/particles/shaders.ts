@@ -14,7 +14,9 @@ uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse;
 uniform vec3 uAlt[3];
+uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
+float gVis, gDust;
 
 float hash1(float n) { return fract(sin(n) * 43758.5453123); }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -101,18 +103,37 @@ vec3 noiseHome(float id) {
   return vec3(cos(a) * sqrt(1.0 - z * z) * r * 1.5, z * r * 0.7, sin(a) * sqrt(1.0 - z * z) * r * 0.5 - 2.0);
 }
 
+// Page dust: spread over the viewport frustum (not the formation), drifting up slower than the
+// page scrolls, deeper points slower; wraps just off screen so the jump is never seen.
+vec3 fieldPos(float id) {
+  float z = -0.5 - 6.5 * hash1(id * 4.7);
+  float grow = (uField.z - z) / uField.z;
+  float hh = uField.y * grow * 1.15;
+  float y = (hash1(id * 6.1) * 2.0 - 1.0) * hh + uField.w * (0.45 - 0.04 * -z);
+  y = mod(y + hh, 2.0 * hh) - hh;
+  return vec3((hash1(id * 1.9) * 2.0 - 1.0) * uField.x * grow * 1.05, y, z);
+}
+
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
   float bA, bB;
-  vec3 a = uRotA * shape(texelFetch(uTA, c, 0), texelFetch(uXA, c, 0), uDrawA, id, hA, bA) * uScaleA + uOffA;
+  vec4 xA = texelFetch(uXA, c, 0), xB = texelFetch(uXB, c, 0);
+  float dA = float(floor(xA.w + 0.0001) == 13.0), dB = float(floor(xB.w + 0.0001) == 13.0);
+  vec3 field = fieldPos(id);
+  float keep = hash1(id * 8.3 + 0.41);
+  vec3 a = uRotA * shape(texelFetch(uTA, c, 0), xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
+  a = mix(a, field, dA);
   vec4 tA = gTint;
-  vec3 b = uRotB * shape(texelFetch(uTB, c, 0), texelFetch(uXB, c, 0), uDrawB, id, hB, bB) * uScaleB + uOffB;
+  vec3 b = uRotB * shape(texelFetch(uTB, c, 0), xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
+  b = mix(b, field, dB);
   vec4 tB = gTint;
   float h = hash1(id * 0.731 + 0.17);
   float m = smoothstep(h * 0.4, h * 0.4 + 0.6, uMorph);
   vec3 p = mix(a, b, m);
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
+  gDust = mix(dA, dB, m);
+  gVis = mix(1.0 - dA * step(fract(xA.w), keep), 1.0 - dB * step(fract(xB.w), keep), m);
   float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
   p = mix(noiseHome(id), p, it);
   bright *= mix(0.4, 1.0, it);
@@ -211,11 +232,12 @@ void main() {
   // Carry particles rigidly with this frame's rotation so drags and spins don't lag behind the springs.
   vec3 pa = uOffA + uDeltaA * (P.xyz - uOffA);
   vec3 pb = uOffB + uDeltaB * (P.xyz - uOffB);
-  P.xyz = mix(pa, pb, T.w);
-  V.xyz = mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w);
+  P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
+  V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
+  if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
 
   // Dispersion 3 swirls each target about the formation's y axis; the others act as forces below.
-  if (uDispersion == 3) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
+  if (uDispersion == 3 && gDust < 0.5) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
 
   float k = 26.0 * (0.6 + 0.8 * h);
   if (uDispersion == 2) k *= 0.1;
@@ -286,8 +308,8 @@ const renderTail = /* glsl */ `
     vCol = col * depth * uGain;
     vA = 1.0;
   }
-  vCol *= 1.0 - uDim * float(uLight < 0.5);
-  vA *= 1.0 - uDim * float(uLight > 0.5);
+  vCol *= (1.0 - uDim * float(uLight < 0.5)) * gVis;
+  vA *= (1.0 - uDim * float(uLight > 0.5)) * gVis;
 `;
 
 export const renderVert = /* glsl */ `#version 300 es

@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import { mulberry } from "../rand";
 import type { FormationDef } from "../types";
-import { rot, softPoint } from "./dust";
+import { pageDust } from "./dust";
 import { MODE, Writer } from "../writer";
 
 /** Pixel size; a power of two so grid positions are exact in float32. */
@@ -50,7 +50,7 @@ function layout(): Cell[] {
 }
 
 const games: FormationDef = {
-  view: { w: 8.4, h: 6, spin: 0.05, tilt: 0.04, pitch: 0.05, drag: true, swing: 0 },
+  view: { w: 8.4, h: 6, spin: 0.05, tilt: 0.04, pitch: 0.05, drag: false, swing: 0 },
   build(n) {
     const r = mulberry(SEED);
     const cells = layout();
@@ -65,11 +65,7 @@ const games: FormationDef = {
       if (r() < crumble) w.put(x, y, z, c.hue, BRIGHT.body, MODE.FALL, r(), 0, 1.5 + r() * 2, 0);
       else w.put(x, y, z, c.hue, BRIGHT[c.part] * (0.7 + 0.3 * r()), MODE.STATIC);
     }
-    const q = (v: number) => Math.round(v / CELL) * CELL;
-    while (!w.full) {
-      const [x, y] = softPoint(r, rot(11), rot(8));
-      w.put(q(x), q(y), -1 - Math.floor(r() * 4) * CELL * 2, r(), 0.05 + r() * r() * 0.35, MODE.STATIC);
-    }
+    pageDust(w, r, n - w.i);
     return w.finish();
   },
 };

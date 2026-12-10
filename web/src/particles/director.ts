@@ -767,6 +767,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.dispersion = dispersion;
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;
+      frame.scroll = y * k;
       engine.frame(frame);
 
       if (ua >= 0 && !ready) {

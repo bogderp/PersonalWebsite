@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { MODE, Writer, gauss, mulberry } from "../writer";
-import { rot, softDust } from "./dust";
+import { pageDust } from "./dust";
 
 const SEED = 2;
 const H = 8;
@@ -53,7 +53,7 @@ function helixBuild(n: number): Formation {
       w.put(Math.cos(a) * rad, y, Math.sin(a) * rad, 0.45 + r() * 0.2, 0.05 + r() * 0.15);
     }
   }
-  softDust(w, r, n - w.i, rot(6.8), rot(9.6), 1.5, -3);
+  pageDust(w, r, n - w.i);
   return w.finish();
 }
 
@@ -72,13 +72,13 @@ function unwindBuild(n: number): Formation {
     const u = ((H / 2 - y) / H + c * 0.1) % 1;
     w.put(c * COL_GAP - span / 2 + gauss(r) * 0.03, y, gauss(r) * 0.05, hue, 0.35 + r() * 0.6, MODE.SEQUENCE, u);
   }
-  softDust(w, r, n - w.i, rot(6.8), rot(9.6), 1.5, -3);
+  pageDust(w, r, n - w.i);
   return w.finish();
 }
 
 export const formations: Partial<Record<FormationId, FormationDef>> = {
   helix: {
-    view: { w: 5, h: 8.6, spin: 0.45, tilt: 0.42, pitch: 0, drag: true, swing: 0 },
+    view: { w: 5, h: 8.6, spin: 0.45, tilt: 0.42, pitch: 0, drag: false, swing: 0 },
     build: (n) => helixBuild(n),
   },
   "helix-unwind": {

@@ -37,6 +37,8 @@ export interface FrameInput {
   pulse: number; // 0..1
   /** 0..1 brightness removed from every particle; default 0. */
   dim?: number;
+  /** Page scroll in world units, for the page dust's parallax; default 0. */
+  scroll?: number;
 }
 
 type GL = WebGL2RenderingContext;
@@ -345,6 +347,8 @@ export class Engine {
     gl.uniform1f(this.u(p, "uBeat"), f.beat);
     gl.uniform1f(this.u(p, "uPulse"), f.pulse);
     gl.uniform3fv(this.u(p, "uAlt"), f.alt);
+    const hh = this.viewH / 2;
+    gl.uniform4f(this.u(p, "uField"), hh * this.aspect, hh, this.camZ, f.scroll ?? 0);
   }
 
   private simulate(f: FrameInput) {

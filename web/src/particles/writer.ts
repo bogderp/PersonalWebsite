@@ -1,4 +1,4 @@
-import { mulberry, type Rand } from "./rand";
+import { mulberry } from "./rand";
 import type { Formation } from "./types";
 
 export { gauss, mulberry, type Rand } from "./rand";
@@ -17,6 +17,7 @@ export const MODE = {
   PULSE: 10,
   FOUNTAIN: 11,
   SPRAY: 12,
+  FIELD: 13,
 } as const;
 
 export class Writer {
@@ -43,13 +44,8 @@ export class Writer {
     this.aux[o + 3] = mode + Math.min(0.999, Math.max(0, u));
     this.i++;
   }
-  // Ambient dust keeps the frame alive around every formation.
-  dust(r: Rand, count: number, spread = 1) {
-    for (let k = 0; k < count; k++) {
-      this.put((r() * 2 - 1) * 13 * spread, (r() * 2 - 1) * 7.5 * spread, -2 - r() * 9, r(), 0.05 + r() * r() * 0.35);
-    }
-  }
   finish(): Formation {
+    this.levelField();
     // Shuffle so per-particle stagger and dust are spread across the whole texture.
     const r = mulberry(99);
     const { pos, aux } = this;
@@ -64,4 +60,27 @@ export class Writer {
     }
     return { pos, aux };
   }
+  // Every formation shows the same number of field points, so the page dust holds its density
+  // through a morph: thin a surplus via u (the shader's keep odds), or recruit points if short.
+  private levelField() {
+    const want = Math.round(this.n * FIELD_SHARE);
+    const isField = (i: number) => Math.floor(this.aux[i * 4 + 3]! + 1e-4) === MODE.FIELD;
+    let have = 0;
+    for (let i = 0; i < this.i; i++) if (isField(i)) have++;
+    const r = mulberry(7);
+    for (let tries = 0; have < want && tries < this.i * 4; tries++) {
+      const i = Math.floor(r() * this.i);
+      if (isField(i)) continue;
+      const o = i * 4;
+      this.pos[o + 3] = Math.round((0.12 + r() * r() * 0.4) * 15) + Math.min(0.999, r());
+      this.pos.fill(0, o, o + 3);
+      this.aux.fill(0, o, o + 3);
+      this.aux[o + 3] = MODE.FIELD + 0.999;
+      have++;
+    }
+    const keep = Math.min(0.999, want / Math.max(1, have));
+    for (let i = 0; i < this.i; i++) if (isField(i)) this.aux[i * 4 + 3] = MODE.FIELD + keep;
+  }
 }
+
+const FIELD_SHARE = 0.07;

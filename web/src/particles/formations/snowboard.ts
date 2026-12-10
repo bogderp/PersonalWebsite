@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
-import { rot, softDust } from "./dust";
+import { pageDust } from "./dust";
 import { MODE, Writer } from "../writer";
 
 type V = [number, number, number];
@@ -26,7 +26,7 @@ export function trailPoint(s: number): V {
 const APEX = [1 / 6, 1 / 2, 5 / 6];
 
 const snowboard: FormationDef = {
-  view: { w: 8.6, h: 6.8, spin: 0.05, tilt: 0.03, pitch: 0.08, drag: true, swing: 0 },
+  view: { w: 8.6, h: 6.8, spin: 0.05, tilt: 0.03, pitch: 0.08, drag: false, swing: 0 },
   portrait: { w: 9.4 },
   build(n) {
     const r = mulberry(SEED);
@@ -60,7 +60,7 @@ const snowboard: FormationDef = {
       const out = Math.sign(x - RIDGE_X) || 1;
       w.put(x, y, z, 0.5, 0.9, MODE.SPRAY, r(), out * (0.6 + r() * 1.6), 0.4 + r() * 1.2, gauss(r) * 0.4);
     }
-    softDust(w, r, n - w.i, rot(11.6), rot(9.2), -1, -5);
+    pageDust(w, r, n - w.i);
     return w.finish();
   },
 };

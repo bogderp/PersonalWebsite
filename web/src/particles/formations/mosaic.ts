@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { MODE, Writer, gauss, mulberry } from "../writer";
-import { softDust } from "./dust";
+import { pageDust } from "./dust";
 
 const SEED = 3;
 const COLS = 5;
@@ -90,7 +90,7 @@ function mosaicBuild(n: number, streams: boolean): Formation {
       }
     }
   }
-  softDust(w, r, n - w.i, 8, 9.2, 0.5, -3);
+  pageDust(w, r, n - w.i);
   return w.finish();
 }
 

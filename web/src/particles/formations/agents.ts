@@ -1,6 +1,6 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
-import { rot, softDust } from "./dust";
+import { pageDust } from "./dust";
 import { gauss, MODE, mulberry, Writer } from "../writer";
 
 // The module owns its seeds, so agents and agent-paths keep identical node and dust points and morph in place.
@@ -48,7 +48,7 @@ export function pathPoint(a: V, b: V, s: number): V {
   return [0, 1, 2].map((i) => t * t * a[i]! + 2 * t * s * c[i]! + s * s * b[i]!) as V;
 }
 
-const view = { w: 8.2, h: 7, spin: 0, tilt: 0, pitch: 0.1, drag: true, swing: 0.35 };
+const view = { w: 8.2, h: 7, spin: 0, tilt: 0, pitch: 0.1, drag: false, swing: 0.35 };
 const portrait = { h: 7.4 };
 
 function buildGraph(n: number, paths: boolean, focus: number | undefined): Formation {
@@ -117,7 +117,7 @@ function buildGraph(n: number, paths: boolean, focus: number | undefined): Forma
       e.b[0], e.b[1], e.b[2],
     );
   }
-  softDust(w, rd, n - w.i, rot(11.6), rot(10), -1, -5);
+  pageDust(w, rd, n - w.i);
   return w.finish();
 }
 

@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { MODE, Writer, gauss, mulberry, type Rand } from "../writer";
-import { rot, softDust } from "./dust";
+import { pageDust } from "./dust";
 
 const SEED = 4;
 const CORE = 64;
@@ -103,18 +103,17 @@ function networkBuild(n: number, web: boolean): Formation {
       b[2],
     );
   }
-  const reach = web ? 6.6 : 3.8;
-  softDust(w, r, n - w.i, rot(reach * 0.8), rot(reach * 0.8), reach * 0.5, -reach * 0.5);
+  pageDust(w, r, n - w.i);
   return w.finish();
 }
 
 export const formations: Partial<Record<FormationId, FormationDef>> = {
   network: {
-    view: { w: 7.6, h: 7.6, spin: 0.09, tilt: 0.12, pitch: 0, drag: true, swing: 0 },
+    view: { w: 7.6, h: 7.6, spin: 0.09, tilt: 0.12, pitch: 0, drag: false, swing: 0 },
     build: (n) => networkBuild(n, false),
   },
   "network-web": {
-    view: { w: 12.4, h: 12.4, spin: 0.05, tilt: 0.12, pitch: 0, drag: true, swing: 0 },
+    view: { w: 12.4, h: 12.4, spin: 0.05, tilt: 0.12, pitch: 0, drag: false, swing: 0 },
     build: (n) => networkBuild(n, true),
   },
 };

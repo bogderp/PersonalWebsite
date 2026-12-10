@@ -1,6 +1,6 @@
 import type { FormationId } from "../ids";
 import type { FormationDef } from "../types";
-import { rot, softDust } from "./dust";
+import { pageDust } from "./dust";
 import { gauss, MODE, mulberry, Writer, type Rand } from "../writer";
 
 type V = [number, number, number];
@@ -84,13 +84,13 @@ function lattice(w: Writer, r: Rand, n: number) {
 const SHAPES = [tree, stack, lattice];
 
 const pillars: FormationDef = {
-  view: { w: 8, h: 7, spin: 0.06, tilt: 0.06, pitch: 0.12, drag: true, swing: 0 },
+  view: { w: 8, h: 7, spin: 0.06, tilt: 0.06, pitch: 0.12, drag: false, swing: 0 },
   build(n, ctx) {
     const k = Math.min(3, Math.max(1, ctx.focus ?? 1)) - 1;
     const r = mulberry(SEEDS[k]!);
     const w = new Writer(n);
     SHAPES[k]!(w, r, n - Math.floor(n * 0.06));
-    softDust(w, r, n - w.i, rot(11.6), rot(10), -1, -5);
+    pageDust(w, r, n - w.i);
     return w.finish();
   },
 };

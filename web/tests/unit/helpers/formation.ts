@@ -1,7 +1,11 @@
 import { expect } from "vitest";
 import type { FormationDef } from "../../../src/particles/types";
+import { MODE } from "../../../src/particles/writer";
 
-const isDust = (p: number[], aux: number[]) => Math.floor(aux[3]! + 1e-4) === 0 && Math.floor(p[3]!) <= 6;
+const isDust = (p: number[], aux: number[]) => {
+  const mode = Math.floor(aux[3]! + 1e-4);
+  return mode === MODE.FIELD || (mode === 0 && Math.floor(p[3]!) <= 6);
+};
 
 // Bounds are 1.5x the view's half extents; depth uses the larger of the two.
 // Ambient dust (static, dim) may span the whole page, so only the x/y box skips it.

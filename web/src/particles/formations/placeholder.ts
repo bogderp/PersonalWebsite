@@ -6,7 +6,7 @@ const RADIUS = 2.4;
 
 // Fallback for any formation that fails to load: a quiet sphere shell with a halo of dust.
 export const placeholder: FormationDef = {
-  view: { w: 6, h: 6, spin: 0.12, tilt: 0, pitch: 0, drag: true, swing: 0 },
+  view: { w: 6, h: 6, spin: 0.12, tilt: 0, pitch: 0, drag: false, swing: 0 },
   build(n, ctx) {
     const r = mulberry(ctx.seed ?? 1);
     const w = new Writer(n);

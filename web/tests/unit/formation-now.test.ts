@@ -86,7 +86,8 @@ describe("agent-paths", () => {
 describe("pillars", () => {
   const pts = (k: number) => {
     const f = withFocus(pillars, k);
-    return Array.from({ length: N }, (_, i) => [f.pos[i * 4]!, f.pos[i * 4 + 1]!, f.pos[i * 4 + 2]!]);
+    const shape = Array.from({ length: N }, (_, i) => i).filter((i) => modeOf(f, i) !== MODE.FIELD);
+    return shape.map((i) => [f.pos[i * 4]!, f.pos[i * 4 + 1]!, f.pos[i * 4 + 2]!]);
   };
   const meanNearest = (a: number[][], b: number[][]) => {
     let s = 0;

@@ -8,7 +8,7 @@ import { MODE } from "../../src/particles/writer";
 const N = 8192;
 // Modes whose aux xyz is a second endpoint the particle travels to.
 const ENDPOINT = new Set<number>([MODE.FLOW, MODE.DRAW, MODE.CURVE, MODE.TRAVEL]);
-// Ambient dust is static and at most this bright (Writer.dust, softDust).
+// Static points at most this bright are dim filler, not the shape.
 const DUST_LEVEL = 6;
 // The name is sized from the h1's own box, not from its view.
 const SKIP = new Set<FormationId>(["name", "placeholder"]);
@@ -23,8 +23,8 @@ describe("portrait framing", () => {
       const def = (await LOADERS[id]()).formations[id]!;
       const data = def.data ? { data: bin(def.data.includes("chicago") ? "chicago" : "roots") } : {};
       const f = def.build(N, { seed: 7, ...data });
-      // A formation the user can turn shows its full radius, not just its x extent.
-      const turns = def.view.spin > 0 || def.view.drag;
+      // A formation that turns shows its full radius; a swinging one springs back to face front.
+      const turns = def.view.spin > 0 || (def.view.drag && !def.view.swing);
       let x = 0;
       let y = 0;
       const reach = (px: number, py: number, pz: number) => {
@@ -33,6 +33,7 @@ describe("portrait framing", () => {
       };
       for (let i = 0; i < N; i++) {
         const mode = Math.floor(f.aux[i * 4 + 3]! + 1e-4);
+        if (mode === MODE.FIELD) continue;
         if (mode === MODE.STATIC && Math.floor(f.pos[i * 4 + 3]!) <= DUST_LEVEL) continue;
         reach(f.pos[i * 4]!, f.pos[i * 4 + 1]!, f.pos[i * 4 + 2]!);
         if (ENDPOINT.has(mode)) reach(f.aux[i * 4]!, f.aux[i * 4 + 1]!, f.aux[i * 4 + 2]!);
