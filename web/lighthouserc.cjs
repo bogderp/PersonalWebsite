@@ -1,10 +1,13 @@
+const { existsSync } = require("node:fs");
 const { join } = require("node:path");
 const { htmlRoutes, perfLevel } = require("./scripts/budget-lib.mjs");
 
 const level = perfLevel(process.env.PERF_GATES);
 
 // Listed from dist so each content set audits exactly the routes it builds; print/ is a PDF source.
-const urls = htmlRoutes(join(__dirname, "dist"))
+// Unit tests require this config before any build, so dist may not exist yet.
+const distDir = join(__dirname, "dist");
+const urls = (existsSync(distDir) ? htmlRoutes(distDir) : [])
   .filter((r) => !r.startsWith("/print/"))
   .map((r) => `http://localhost${r.endsWith("/") ? `${r}index.html` : r}`);
 
