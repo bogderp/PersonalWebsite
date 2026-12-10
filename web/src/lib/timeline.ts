@@ -55,12 +55,6 @@ export function careerBands(rows: Row[], o: { now: string }) {
   return { bands, years };
 }
 
-/** A promotion's position as a percent of its band; 0 on a zero-width band. */
-export function promoOffset(frac: number, b: { startFrac: number; endFrac: number }): number {
-  const w = b.endFrac - b.startFrac;
-  return w > 0 ? ((frac - b.startFrac) / w) * 100 : 0;
-}
-
 /** Anchor ids for `groupByCompany(rows)` groups, so every `careerBands` slug lands on the about page. */
 export function groupAnchors(rows: Experience[], o: { now: string }) {
   const bySlug = new Map(careerBands(rows, o).bands.map((b) => [`${b.company}|${b.start}`, b.slug]));

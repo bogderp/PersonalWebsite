@@ -9,7 +9,6 @@ const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'expected "YYYY-MM"');
 const text = z.string().min(1);
 
 const contactSchema = z.object({ linkedin: z.url(), github: z.url() });
-const nameplateSchema = z.object({ model: text, serial: text, rated: text, location: text });
 
 export const siteSchema = z.object({
   name: text,
@@ -27,7 +26,6 @@ export const siteSchema = z.object({
   ),
   interests: z.array(text),
   languages: z.array(text),
-  nameplate: nameplateSchema,
   activities: z.array(z.object({ id, title: text, org: text, years: text })),
 });
 
@@ -154,7 +152,6 @@ export const storySchema = z
 export const eggSchema = z.object({ id, name: text });
 
 export type Site = z.infer<typeof siteSchema>;
-export type Nameplate = z.infer<typeof nameplateSchema>;
 export type Contact = z.infer<typeof contactSchema>;
 export type Experience = z.infer<typeof experienceSchema>;
 export type Work = z.infer<typeof workSchema>;

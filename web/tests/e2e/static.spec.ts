@@ -14,7 +14,6 @@ const yaml = <T>(file: string) => parse(readFileSync(dir + file, "utf8")) as T;
 
 type Titled = { title: string; body: string };
 const site = yaml<{
-  nameplate: { model: string };
   tagline: string;
   about_long: string;
   pillars: Titled[];

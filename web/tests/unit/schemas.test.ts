@@ -28,7 +28,6 @@ const validSite = {
   ],
   interests: ["Cycling"],
   languages: ["English"],
-  nameplate: { model: "Model", serial: "Serial", rated: "Rated", location: "Chicago" },
   activities: [{ id: "club", title: "Chair", org: "Robotics club", years: "2014 to 2016" }],
 };
 
@@ -101,11 +100,6 @@ describe("schemas", () => {
     expect(askSchema.safeParse({ id: "q", question: "Q?", answer: "A." }).success).toBe(true);
     expect(eggSchema.safeParse({ id: "konami", name: "Konami" }).success).toBe(true);
     expect(workSchema.safeParse(validWork).success).toBe(true);
-  });
-
-  it("rejects a site entry without a nameplate", () => {
-    const { nameplate, ...rest } = validSite;
-    expect(siteSchema.safeParse(rest).error!.issues[0]?.path).toEqual(["nameplate"]);
   });
 
   it("defaults an experience row's kind to role", () =>

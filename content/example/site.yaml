@@ -51,11 +51,6 @@ languages:
   - English
   - Romanian
   - French
-nameplate:
-  model: Bogdan Pozderca
-  serial: MSU 2018
-  rated: Senior
-  location: Chicago
 activities:
   - id: robotics-mentor
     title: Mentor

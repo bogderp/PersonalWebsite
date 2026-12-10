@@ -2,13 +2,6 @@
 
 @theme {
   --color-*: initial;
-  --color-aluminum: #eceeec;
-  --color-gun-metal: #1f2833;
-  --color-spindle: #8a9299;
-  --color-signal-blue: #4a90e2;
-  --color-andon-green: #2e9e5b;
-  --color-amber: #e0a21b;
-  --color-red: #d64541;
 
   --text-*: initial;
   --text-14: 14px;
@@ -180,7 +173,7 @@ body {
   a {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--color-signal-blue);
+    text-decoration-color: var(--c1);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.22em;
   }

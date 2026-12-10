@@ -34,11 +34,6 @@ education:
     graduated: "2012-05"
 interests: [Cycling, Cooking]
 languages: [English, Romanian]
-nameplate:
-  model: Fixture model
-  serial: SN-0001
-  rated: Rated text
-  location: Chicago
 activities:
   - id: fixture-club
     title: Chair

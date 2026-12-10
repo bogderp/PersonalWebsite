@@ -6,5 +6,5 @@
 - { id: off-piste, name: Off-piste }
 - { id: genome, name: Genome }
 - { id: salut, name: Salut }
-- { id: console, name: Console nameplate }
+- { id: console, name: Console }
 - { id: soapbox, name: Soap box }
