@@ -107,28 +107,30 @@ widgets, the ask box and the terminal, as lazily hydrated islands. Scroll scenes
 plain TypeScript modules with GSAP and canvas. Tailwind v4 with the brief's tokens
 as CSS variables. Package manager: npm.
 
-Overrides to the brief's library list, all for the performance floor:
+Overrides to the brief's library list. Owner direction (2026-12-09): go all out on
+motion in phase 2 and optimize in a dedicated motion performance pass (phase 2b).
 
-- **One animation library.** GSAP and its plugins (ScrollTrigger, SplitText, Flip,
-  DrawSVG, MorphSVG, MotionPath; all free on npm since 3.13), loaded lazily. Motion is
-  dropped; small interactions use CSS transitions.
-- **Lenis is deferred.** Start with native scroll and ScrollTrigger's scrub smoothing.
-  Add Lenis on desktop only if scrubbing measurably needs it.
+- **Motion tools are open.** GSAP and all its plugins (ScrollTrigger, SplitText, Flip,
+  DrawSVG, MorphSVG, MotionPath and others; free on npm since 3.13), plus other tools
+  where they add something: Lenis smooth scroll, WebGL, Three.js, canvas or shaders for
+  the hero signal. All of it loads lazily after first paint.
 - **Scenes load after first paint.** The prerendered still frame is the LCP element.
   GSAP, the canvas signal and each scene are dynamic imports started on idle. Easter
   eggs are separate lazy chunks behind one small key listener.
 - **Fonts are self-hosted.** Archivo variable (`wght` + `wdth`), subset to Latin and
   Latin Extended, preloaded, with a size-adjusted fallback. No third-party requests.
-- **Budgets enforced in CI.** No render-blocking JS; home route total JS at most
-  90 KB gzip before any egg or the ask box loads; Lighthouse CI
-  asserts performance, accessibility and best-practices at 95+ on mobile emulation.
+- **Budgets.** No render-blocking JS. Home route total JS target 90 KB gzip before any
+  egg or the ask box loads, initial JS target 5 KB; Lighthouse mobile performance 95+,
+  CLS at most 0.02, LCP at most 1500 ms. During phase 2 these performance gates warn
+  and report numbers without failing CI; the phase 2b motion performance pass makes
+  them blocking again. Accessibility and best-practices at 95+ and axe stay blocking.
 
-Scene rules from the brief stand, with one owner relaxation (2026-12-09): animate
-`transform`, `opacity` and `wdth`, plus SVG stroke drawing, path morphing and canvas
-redraws where an effect needs them; never animate a property that changes layout
-outside the hero name's contained box. Every scene has a still final frame; no
-pinning under 768px; `prefers-reduced-motion` gets the final frames with the signal
-stopped.
+Scene rules, relaxed by the owner (2026-12-09): any property, SVG attribute, canvas,
+WebGL or shader effect may animate where it makes the motion better; phase 2b tunes
+cost. Kept: every scene has a still final frame; `prefers-reduced-motion` gets the
+final frames with the signal stopped; with JavaScript off or failed, every page works
+and shows its still frames; no pinning under 768px unless a richer phone design
+clearly needs it (ledgered).
 
 `wdth` is the one animated property that relayouts. It is allowed on the hero name
 only, inside a box sized for the widest setting with `contain: layout paint`, so
