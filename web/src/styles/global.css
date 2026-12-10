@@ -96,12 +96,27 @@ body {
   outline-offset: 3px;
 }
 
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(*) {
+  animation-duration: 0.3s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* The universal rule above does not reach view-transition pseudo-elements. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
@@ -195,7 +210,8 @@ body {
   letter-spacing: -0.015em;
 }
 
-.t-heading {
+.t-heading,
+.prose h2 {
   font-size: 27px;
   line-height: 1.1;
   font-weight: 650;
@@ -203,7 +219,8 @@ body {
   letter-spacing: -0.01em;
 }
 
-.t-subhead {
+.t-subhead,
+.prose h3 {
   font-size: 21px;
   line-height: 1.25;
   font-weight: 600;
@@ -237,7 +254,8 @@ body {
   .t-title {
     font-size: 52px;
   }
-  .t-heading {
+  .t-heading,
+  .prose h2 {
     font-size: 33px;
   }
   .t-lead {
@@ -300,21 +318,9 @@ body {
   margin: 0 0 1em;
 }
 
-.prose h2 {
-  margin: 2em 0 0;
-  font-size: 27px;
-  line-height: 1.1;
-  font-weight: 650;
-  font-stretch: 118%;
-  letter-spacing: -0.01em;
-}
-
+.prose h2,
 .prose h3 {
   margin: 2em 0 0;
-  font-size: 21px;
-  line-height: 1.25;
-  font-weight: 600;
-  font-stretch: 110%;
 }
 
 .prose ul,
@@ -322,12 +328,6 @@ body {
   margin: 0 0 1em;
   padding-left: 1.25em;
   list-style: revert;
-}
-
-@media (min-width: 768px) {
-  .prose h2 {
-    font-size: 33px;
-  }
 }
 
 /* Header */

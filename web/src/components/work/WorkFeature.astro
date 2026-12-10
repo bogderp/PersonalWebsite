@@ -9,18 +9,23 @@ interface Props {
   stack: string[];
   visual: Work["visual"];
   alt: string;
+  animate?: boolean;
 }
 
-const { slug, title, summary, stack, visual, alt } = Astro.props;
+const { slug, title, summary, stack, visual, alt, animate = false } = Astro.props;
 ---
 
 <article class="feature grid-page">
   <div class="text">
-    <h3 class="t-subhead"><a href={`/work/${slug}`}>{title}</a></h3>
+    <h3
+      class="t-subhead"
+      style={`view-transition-name: work-title-${slug}`}
+      {...(animate ? { "data-scene": "title", "data-frame": "final", "data-animate": "" } : {})}
+    ><a href={`/work/${slug}`}>{title}</a></h3>
     <p>{summary}</p>
     <p class="t-small muted">{stack.join(", ")}</p>
   </div>
-  <div class="visual bleed-right">
+  <div class="visual bleed-right" style={`view-transition-name: work-visual-${slug}`}>
     <WorkVisual visual={visual} alt={alt} />
   </div>
 </article>
@@ -28,6 +33,11 @@ const { slug, title, summary, stack, visual, alt } = Astro.props;
 <style>
   .feature {
     row-gap: 24px;
+  }
+  /* Transforms and clipping need a box; split words default to inline. */
+  .text :global(.word-mask),
+  .text :global(.word) {
+    display: inline-block;
   }
   .visual {
     max-width: 480px;

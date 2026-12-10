@@ -98,7 +98,7 @@ test("hero offers work, agents and the resume", async ({ page }) => {
 test("scenes appear in story order", async ({ page }) => {
   await page.goto("/");
   expect(
-    await page.locator("[data-scene]").evaluateAll((els) => els.map((e) => e.getAttribute("data-scene"))),
+    await page.locator("figure[data-scene]").evaluateAll((els) => els.map((e) => e.getAttribute("data-scene"))),
   ).toEqual(["signal", "state", "career", "agents"]);
 });
 

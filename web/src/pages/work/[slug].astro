@@ -22,10 +22,10 @@ if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendere
 
 <Base title={`${title}, ${site.name}`} description={summary}>
   <article class="grid-page work-page">
-    <h1 class="t-title head">{title}</h1>
+    <h1 class="t-title head" style={`view-transition-name: work-title-${entry.id}`}>{title}</h1>
     <p class="t-lead lead">{summary}</p>
     <p class="t-small muted stack">{stack.join(", ")}</p>
-    <div class="visual bleed-right" data-scene="work" data-frame="final" data-animate>
+    <div class="visual bleed-right" style={`--vt: work-visual-${entry.id}`} data-scene="work" data-frame="final" data-animate>
       <WorkVisual visual={visual} alt={visual_alt} />
     </div>
     <div class="body">
@@ -47,6 +47,9 @@ if (html === undefined) throw new Error(`Work entry "${entry.id}" has no rendere
   }
   .visual {
     max-width: 480px;
+  }
+  .visual :global(svg) {
+    view-transition-name: var(--vt);
   }
   .links {
     display: flex;

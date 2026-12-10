@@ -11,7 +11,7 @@ const firstWork = readdirSync(workDir).filter((f) => f.endsWith(".md")).sort()[0
 const modeOf = (name: string) => (name === "w375" ? "mobile" : "desktop");
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 const spacers = (page: Page) => page.locator(".pin-spacer");
-const animated = "[data-animate]:not([data-scene=signal])";
+const animated = "[data-animate]:not([data-scene=signal]):not([data-scene=title])";
 
 async function snapshots(page: Page, selector: string) {
   const out: { scene: string; frame: { opacity: string; transform: string }[] }[] = [];
