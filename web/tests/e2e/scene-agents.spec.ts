@@ -158,3 +158,24 @@ test("stage text stays at full contrast all the way through", async ({ page }, i
   await goTo(page, 5.5, !mobile);
   await check();
 });
+
+test("finished branch strokes reach their end on screen before the swap", async ({ page }, info) => {
+  test.skip(info.project.name === "w768");
+  const mobile = info.project.name === "w375";
+  await page.goto("/");
+  await waitForMotion(page, modeOf(info.project.name));
+  await goTo(page, 5.5, !mobile);
+  const gaps = await page.evaluate(() => {
+    const svg = [...document.querySelectorAll<SVGSVGElement>(`[data-scene="agents"] svg.graph`)].find(
+      (s) => getComputedStyle(s).display !== "none",
+    )!;
+    return [...svg.querySelectorAll<SVGPathElement>("path.line[data-branch] + path.draw")].map((p) => {
+      const m = p.getScreenCTM()!;
+      const screenLen = p.getTotalLength() * Math.hypot(m.a, m.b);
+      const dash = parseFloat(getComputedStyle(p).strokeDasharray.split(/[ ,]+/)[0] ?? "0") || 0;
+      return screenLen - dash;
+    });
+  });
+  expect(gaps.length).toBeGreaterThan(1);
+  for (const g of gaps) expect(Math.abs(g)).toBeLessThanOrEqual(1);
+});

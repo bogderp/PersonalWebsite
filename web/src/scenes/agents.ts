@@ -22,6 +22,8 @@ export const scene: SceneModule = {
       const c = orig.cloneNode(true) as SVGPathElement;
       c.classList.add("draw");
       c.setAttribute("data-motion-only", "");
+      // DrawSVG compensates for the scale only when this is an attribute, not CSS.
+      c.setAttribute("vector-effect", "non-scaling-stroke");
       c.removeAttribute("data-branch");
       c.removeAttribute("data-stage");
       orig.after(c);
