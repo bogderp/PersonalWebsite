@@ -1,6 +1,6 @@
 import { SplitText } from "gsap/SplitText";
 import { signalStream } from "../lib/signal";
-import { createScope, type Renderer } from "./signal-gl";
+import { createScope, warmGl, type Renderer } from "./signal-gl";
 import { pickTier, stepDown, TIERS, WINDOW, type Tier } from "./tier";
 import type { SceneModule } from "./types";
 
@@ -51,7 +51,17 @@ function createCanvas2d(canvas: HTMLCanvasElement, color: string): Renderer | nu
   };
 }
 
+function startTier(mobile: boolean): Tier {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  return pickTier({ cores: navigator.hardwareConcurrency || 4, saveData: nav.connection?.saveData === true, mobile });
+}
+
 export const scene: SceneModule = {
+  prepare() {
+    // Mode only chooses between the two GL tiers.
+    if (!TIERS[startTier(true)].gl) return Promise.resolve();
+    return warmGl();
+  },
   mount(root, ctx) {
     const { gsap } = ctx;
     gsap.registerPlugin(SplitText);
@@ -61,12 +71,7 @@ export const scene: SceneModule = {
     const dprOf = () => Math.min(window.devicePixelRatio || 1, TIERS[tier].maxDpr);
     const colorOf = () => getComputedStyle(root).color;
 
-    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
-    let tier: Tier = pickTier({
-      cores: navigator.hardwareConcurrency || 4,
-      saveData: nav.connection?.saveData === true,
-      mobile: ctx.mode !== "desktop",
-    });
+    let tier: Tier = startTier(ctx.mode !== "desktop");
     let canvas: HTMLCanvasElement;
     let renderer: Renderer | undefined;
     let lostHandler: (() => void) | undefined;

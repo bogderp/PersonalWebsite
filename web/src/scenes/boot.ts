@@ -79,6 +79,7 @@ async function start(): Promise<void> {
       Promise.all(names.map(load)),
       withThread ? import("./thread").then((m) => m.thread) : undefined,
     ]);
+    await Promise.all(modules.map((m) => m.prepare?.()));
     const byName: Partial<Record<SceneName, SceneModule>> = {};
     names.forEach((n, i) => (byName[n] = modules[i]!));
     harness.startHarness(roots, byName, thread as ThreadModule | undefined);

@@ -55,6 +55,26 @@ void main() {
   o = vec4(color * a, a);
 }`;
 
+const WARM = `try { new OffscreenCanvas(1, 1).getContext("webgl2"); } catch {} postMessage(0);`;
+
+// A cold GPU process stalls frames for ~0.5 s on software GL while its first WebGL context starts;
+// warming it in a worker before the harness mounts keeps that stall out of every scene frame.
+export function warmGl(): Promise<void> {
+  const url = URL.createObjectURL(new Blob([WARM], { type: "text/javascript" }));
+  return new Promise<void>((done) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(url);
+    } catch {
+      return done();
+    }
+    worker.onmessage = worker.onerror = () => {
+      worker.terminate();
+      done();
+    };
+  }).finally(() => URL.revokeObjectURL(url));
+}
+
 function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram | null {
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;

@@ -22,6 +22,8 @@ export interface Motion {
 }
 
 export interface SceneModule {
+  // Awaited before the harness starts, so its cost lands before any scene frame.
+  prepare?(): Promise<void>;
   mount(root: HTMLElement, ctx: SceneContext): Motion;
 }
 
