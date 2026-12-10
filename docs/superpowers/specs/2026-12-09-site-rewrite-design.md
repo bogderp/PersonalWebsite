@@ -48,7 +48,7 @@ quiet type and space. Quality and performance come before feature count.
   `/keybase.txt` and `/lowly-worm/*`. The page also carries a
   `google-site-verification` meta tag that must carry over.
 - Portainer is Business Edition and already runs on the droplet behind the host nginx.
-  Stack webhooks are therefore available; polling is still the default here.
+  The droplet's Watchtower (label-enabled, weekdays 04:00 UTC) does the redeploys; there are no Portainer webhooks.
 - The droplet has 1 vCPU, 1 GB RAM and no swap, with roughly 270 MB free. Images are
   never built on it, and every container gets a hard memory limit.
 - PHP-FPM must keep running after cutover: another site on the box uses it.
@@ -64,11 +64,10 @@ blocks and the database) but no root and no Portainer login.
 
 - Lead agent: exports the archive rows, writes the real nginx blocks from the live
   ones, smoke-tests the compose file with plain `docker compose` on the droplet.
-- Owner: creates the two Portainer stacks and their variables, adds each stack's
-  webhook URL as a repository secret, makes the two GHCR packages public after the
+- Owner: creates the two Portainer stacks and their variables, makes the two GHCR packages public after the
   first push, applies nginx and swap changes, sets up the
   uptime check.
-- CI: pushes images with `GITHUB_TOKEN` (`packages: write`) and calls the webhook.
+- CI: pushes images with `GITHUB_TOKEN` (`packages: write`); Watchtower redeploys labelled containers.
 
 ## Decisions
 
@@ -79,10 +78,11 @@ Each is the designer's call unless marked (owner).
 | Branch | Role | Hostname | Host port |
 | --- | --- | --- | --- |
 | `rewrite` | build branch; CI runs tests and builds, no deploy | none | none |
-| `develop` | dev; CI pushes images and calls the stack webhook | `soap.pozderca.com` | 8081 |
-| `master` | prod; same | `bogdan.pozderca.com` | 8080 |
+| `develop` | dev; CI pushes images only, nothing deploys it | none | none |
+| `staging` | real content; CI pushes images, Watchtower redeploys | `soap.pozderca.com` | 8081 |
+| `master` | prod; CI pushes images, Watchtower redeploys (cutover in phase 4) | `bogdan.pozderca.com` | 8080 |
 
-The old PHP site stays untouched on `master` until cutover. First dev deploy merges
+The old PHP site stays untouched on `master` until cutover. First staging deploy merges
 `rewrite` into `develop`, taking the rewrite tree wholesale.
 
 ### Repo layout
@@ -228,11 +228,9 @@ Only `web` publishes a port, bound to `127.0.0.1`. Every service has a healthche
 
 **Deploy trigger** (owner approved, replacing the brief's tag commits). The compose
 file reads `image: ...:${IMAGE_TAG}`. Each stack sets `IMAGE_TAG` to its branch
-name. After pushing images, CI calls that stack's Portainer webhook, which re-pulls
-and redeploys. CI never commits to the repo. Rollback is setting `IMAGE_TAG` to an
-earlier commit SHA in the stack and redeploying. Phase 0 confirms the webhook
-re-pull on the live Portainer; if it does not behave, the fallback is Portainer's
-polling with re-pull enabled.
+name. After pushing images, Watchtower on the droplet (label-enabled, weekdays 04:00 UTC)
+redeploys labelled containers. CI never commits to the repo. Rollback is setting
+`IMAGE_TAG` to an earlier commit SHA in the stack and redeploying.
 
 **Host nginx.** Prepared files in `deploy/nginx/`. Each block keeps its existing
 certificate lines and proxies to the web container. `/api/ask` gets
@@ -264,7 +262,7 @@ phase's deploy.
 
 0. **Foundation.** Scaffold `web/`, `api/`, `content/` with schema and real copy,
    tokens and fonts, `/api/status`, both Dockerfiles, compose files, CI through to
-   GHCR, the Portainer webhook check. Exit: `docker compose -f compose.dev.yml up`
+   GHCR, the Watchtower label check. Exit: `docker compose -f compose.dev.yml up`
    serves a prerendered home page with a live andon light, CI is green.
 1. **Static site.** Every page and every scene as its still final frame. Work pages,
    `/agents`, `/about`, 404, footer nameplate, resume PDF pipeline, built against

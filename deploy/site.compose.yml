@@ -9,6 +9,8 @@ x-logging: &logging
 services:
   web:
     image: ghcr.io/bogderp/site-web:${IMAGE_TAG:?set IMAGE_TAG}
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     restart: unless-stopped
     mem_limit: 32m
     ports:
@@ -23,6 +25,8 @@ services:
 
   api:
     image: ghcr.io/bogderp/site-api:${IMAGE_TAG:?set IMAGE_TAG}
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
     restart: unless-stopped
     mem_limit: 128m
     environment:
