@@ -546,7 +546,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   on(document, "pointerleave", () => (mouseWant = 0));
 
   // ---- frame state, allocated once ---------------------------------------------------------
-  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0, dim: 0, pivot: [0, 0, 0] as [number, number, number] };
+  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0, dim: 0, pivot: [0, 0, 0] as [number, number, number], orbit: 0 };
   const offA = new Float32Array(3);
   const offB = new Float32Array(3);
   const mkSide = (off: Float32Array): Side => ({
@@ -586,6 +586,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
     off[2] = cam.panZ;
     s.scale = p.scale * cam.zoom;
+    // Orbit presets: pre-rotate the anchor by the inverse view so the view turns about it, not the world origin.
+    if (cam.orbit > 0.001) {
+      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cx = Math.cos(cam.pitch), sx = Math.sin(cam.pitch);
+      const [o0, o1, o2] = [off[0]!, off[1]!, off[2]!];
+      off[0] = o0 + (cy * o0 + sx * sy * o1 - cx * sy * o2 - o0) * cam.orbit;
+      off[1] = o1 + (cx * o1 + sx * o2 - o1) * cam.orbit;
+      off[2] = o2 + (sy * o0 - sx * cy * o1 + cx * cy * o2 - o2) * cam.orbit;
+    }
     // Shift so the pivot lands where the origin would, keeping zoom centred on it.
     const [qx, qy, qz] = cam.pivot;
     for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
@@ -705,6 +713,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       cam.panZ += ((preset?.pan[2] ?? 0) - cam.panZ) * ca;
       cam.dim += ((preset?.dim ?? 0) - cam.dim) * ca;
       for (let i = 0; i < 3; i++) cam.pivot[i] = cam.pivot[i]! + ((preset?.pivot?.[i] ?? 0) - cam.pivot[i]!) * ca;
+      cam.orbit += ((preset?.pivot ? 1 : 0) - cam.orbit) * ca;
 
       for (let b = 0; b < draw.length; b++) {
         const d = Math.abs(pos - b);

@@ -62,9 +62,33 @@ export const FOUNTAIN = {
   seahorses: [0, 1, 2, 3].map((k) => ({ angle: Math.PI / 4 + (k * Math.PI) / 2, r: 36 })),
 };
 
-// Plan metres from Cloud Gate (41.8827, -87.6233) and the Pritzker stage (41.8826, -87.6219).
-export const BEAN = { center: [373, 78] as Pt };
-export const PRITZKER = { stage: [489, 67] as Pt };
+// Plan metres from OSM outlines: Cloud Gate; Pritzker's stage front faces south onto the Great Lawn.
+export const BEAN = { center: [370, 76] as Pt };
+export const PRITZKER = { stage: [490, 157] as Pt };
+/** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
+const PAV = 1.6;
+/** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
+const RIBBONS: [number, number, number][] = [
+  [-0.15, 20, 1.2], [0.15, 24, -0.9], [0.5, 22, 1.4], [0.85, 26, -1.1], [1.2, 18, 0.8], [1.45, 24, -1.3],
+  [1.7, 21, 1.0], [1.95, 25, -0.8], [2.3, 22, 1.3], [2.65, 26, -1.0], [3.0, 20, 0.9], [3.3, 17, -1.2],
+];
+
+/** Trellis pylons: 24 around a U (straight sides, round far end), as [metres south of the stage, metres east]. */
+const PYLONS: [number, number][] = (() => {
+  const W = 50, A0 = 5, A1 = 135;
+  const side = A1 - A0, total = 2 * side + Math.PI * W;
+  return Array.from({ length: 24 }, (_, i) => {
+    const d = ((i + 0.5) / 24) * total;
+    if (d < side) return [A0 + d, -W] as [number, number];
+    if (d > side + Math.PI * W) return [A1 - (d - side - Math.PI * W), W] as [number, number];
+    const th = (d - side) / W;
+    return [A1 + Math.sin(th) * W, -Math.cos(th) * W] as [number, number];
+  });
+})();
+/** Two mirrored families of pipes; each pair meets on the centre line (nine crossings, per the aerial). */
+const PIPES: [number, number][] = [19, 27].flatMap((sum) =>
+  Array.from({ length: 24 }, (_, k) => [k, sum - k] as [number, number]).filter(([k, j]) => k < j && j < 24 && j - k > 2),
+);
 
 interface Mast {
   de: number;
@@ -450,11 +474,10 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
   const parkEnd = w.i + Math.floor(n * 0.06);
   const [be, bn] = BEAN.center as [number, number];
   const [pe0, pn0] = PRITZKER.stage as [number, number];
-  // Larger than the fountain's enlargement: the park is the closing shot, framed tight.
-  const px = (m: number) => m * 5;
+  const px = (m: number) => m * 2.5;
   while (w.i < parkEnd && !w.full) {
     const q = r();
-    if (q < 0.45) {
+    if (q < 0.22) {
       // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
       const th = Math.acos(1 - 2 * r());
       const ph = r() * Math.PI * 2;
@@ -464,22 +487,45 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
       if (h < 3.6 && Math.abs(de) < 0.55) h = 3.6 + (1 - Math.abs(de) / 0.55) * 1.2;
       const glint = r() < 0.25;
       put(be + px(de * 10), bn + px(dn * 6.5), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
-    } else if (q < 0.65) {
-      // Bandshell: steel ribbons fanning from the stage frame and curling back at the top.
-      const k = Math.floor(r() * 9);
+    } else if (q < 0.6) {
+      // Bandshell: twisted steel ribbons radiating from the proscenium, curling back (north) and out.
+      const k = Math.floor(r() * RIBBONS.length);
+      const [ang, len, twist] = RIBBONS[k]!;
       const s = r();
-      const fan = ((k - 4) / 4) * 1.1;
-      put(pe0 + px(s * s * 6 + (r() - 0.5)), pn0 + px(Math.sin(fan) * (3 + 9 * s)), px(2 + 12 * s), 0.1, 0.55 + r() * 0.35);
+      // Half the points trace the two ribbon edges, so each sheet reads as a clean curved band.
+      const edge = r() < 0.5;
+      const across = edge ? (r() < 0.5 ? -8 : 8) + (r() - 0.5) * 0.6 : (r() - 0.5) * 16;
+      const dir = ang + 0.7 * s * Math.sign(twist);
+      const rad = 10 + s * len;
+      const tw = twist * s;
+      const tan = across * Math.cos(tw);
+      const ce = -4 - 14 * s + 10 * s * s * s + across * Math.sin(tw);
+      const cn = Math.cos(dir) * rad - Math.sin(dir) * tan;
+      const ch = Math.max(0, 14 + (Math.sin(dir) * rad + Math.cos(dir) * tan) * 0.8);
+      put(pe0 + cn * PAV, pn0 - ce * PAV, (ch * PAV) / 2.2, 0.02, edge ? 0.95 : 0.3 + r() * 0.3, edge ? 0 : MODE.SHIMMER, r());
+    } else if (q < 0.72) {
+      // Seating: arced rows fanning out from the stage front.
+      const row = Math.floor(r() * 9);
+      const ang = (r() - 0.5) * 2.4;
+      const rr = 14 + row * 4.5;
+      put(pe0 + Math.sin(ang) * rr * PAV, pn0 - Math.cos(ang) * rr * 0.85 * PAV, 0.5, 0.05, 0.35 + r() * 0.25);
+    } else if (q < 0.78) {
+      // Pylons: lit columns that carry the pipe ends.
+      const [pa, pb] = PYLONS[Math.floor(r() * PYLONS.length)]!;
+      const top = r() < 0.3;
+      put(pe0 + pb * PAV, pn0 - pa * PAV, ((top ? 9 : r() * 9) * PAV) / 2.2, top ? 0.1 : 0.02, top ? 1 : 0.55 + r() * 0.3);
     } else {
-      // Trellis: crossed pipes over the Great Lawn, sagging between pylons.
+      // Trellis pipes: bowed toward the lawn's far end, arching up between pylon tops.
+      const [p0, p1] = PIPES[Math.floor(r() * PIPES.length)]!;
+      const [a0, b0] = PYLONS[p0]!;
+      const [a1, b1] = PYLONS[p1]!;
       const t = r();
-      const off = (Math.floor(r() * 9) / 8) * 2 - 1;
-      const sign = r() < 0.5 ? 1 : -1;
-      const u = (t * 2 - 1 + off * sign) / 2;
-      if (Math.abs(u) > 0.5) continue;
-      const e = pe0 + px(6 + (t * 0.5 + 0.25) * 22);
-      const nn = pn0 + px(u * 21);
-      put(e, nn, px(5 - 1.5 * Math.sin(Math.PI * ((t * 4) % 1))), 0.85, 0.35 + r() * 0.25);
+      const ca = (a0 + a1) / 2 + Math.abs(b1 - b0) * 0.35;
+      const cb = (b0 + b1) / 2;
+      const u = 1 - t;
+      const pa = u * u * a0 + 2 * u * t * ca + t * t * a1;
+      const pb = u * u * b0 + 2 * u * t * cb + t * t * b1;
+      put(pe0 + pb * PAV, pn0 - pa * PAV, ((9 + 7 * Math.sin(Math.PI * t)) * PAV) / 2.2, 0.02, 0.6 + r() * 0.35);
     }
   }
 
@@ -499,8 +545,8 @@ export const chicago: FormationDef = {
   cameras: {
     fountain: FOCUS(0.45, 0.45, 4.5),
     skyline: FOCUS(1.15, 0.12, 1.5),
-    // Between Buckingham Fountain and the Bean, so both sit in frame.
-    park: { ...FOCUS(-0.55, 0.4, 3.2), pivot: [planToWorld(560, -330, 0)[0], -0.3, planToWorld(560, -330, 0)[2]] },
+    // High over the lawn's south end looking north at the stage, like the aerial postcard.
+    park: { ...FOCUS(1.2, 0.85, 10), pivot: [planToWorld(470, 60, 0)[0], -0.6, planToWorld(470, 60, 0)[2]] },
   },
   build,
 };
