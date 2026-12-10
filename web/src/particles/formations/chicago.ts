@@ -1,4 +1,464 @@
+// Downtown Chicago: the river, the lakeshore from the Museum Campus to Navy Pier, Buckingham Fountain
+// and the ten tallest towers. Plan is in metres from State and Madison (the address-grid origin).
+// Towers: Wikipedia "List of tallest buildings in Chicago", pinnacle table, retrieved 2026-12-10.
+// Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
+import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FormationId } from "../ids";
+import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
+import { MODE, Writer } from "../writer";
 
-export const formations: Partial<Record<FormationId, FormationDef>> = {};
+export type Pt = number[];
+export interface ChicagoPlan {
+  river: [Pt[], Pt[], Pt[]];
+  shore: Pt[];
+  pier: Pt[];
+  fountain: Pt[];
+  towers: Pt[][];
+}
+
+export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
+  const v = new DataView(buf);
+  if (v.getUint32(0, true) !== 0x31494843) throw new Error("chicago.bin: bad magic");
+  const out: Pt[][] = [];
+  let o = 6;
+  for (let i = v.getUint16(4, true); i > 0; i--) {
+    const n = v.getUint16(o + 1, true);
+    o += 3;
+    const pts: Pt[] = [];
+    for (let k = 0; k < n; k++, o += 4) pts.push([v.getInt16(o, true) / 2, v.getInt16(o + 2, true) / 2]);
+    out.push(pts);
+  }
+  return {
+    river: [out[0]!, out[1]!, out[2]!],
+    shore: out[3]!,
+    pier: out[4]!,
+    fountain: out[5]!,
+    towers: out.slice(6),
+  };
+}
+
+/** Footprint dilation and height exaggeration so towers read at this size. */
+const FOOT = 1.25;
+export const WM = 0.0026;
+export const VM = WM * 2.2;
+export const GROUND_Y = -0.6;
+/** Buckingham Fountain is a few dozen metres wide; plan and height are enlarged to be seen from here. */
+const FX = 3;
+
+/** West is -z so the default camera on +z sits over the lake; north is +x. */
+export function planToWorld(e: number, n: number, h: number): [number, number, number] {
+  return [(n - FOUNTAIN.center[1]!) * WM, GROUND_Y + h * VM, (e - FOUNTAIN.center[0]!) * WM];
+}
+
+export const FOUNTAIN = {
+  center: [731.8, -690.2] as Pt,
+  basins: [
+    { r: 42.5, y: 0.8 },
+    { r: 28, y: 4.2 },
+    { r: 14, y: 7.6 },
+  ],
+  jetM: 45,
+  seahorses: [0, 1, 2, 3].map((k) => ({ angle: Math.PI / 4 + (k * Math.PI) / 2, r: 36 })),
+};
+
+interface Mast {
+  de: number;
+  dn: number;
+  y0: number;
+}
+interface Tower {
+  key: string;
+  name: string;
+  /** Cited pinnacle height in metres. */
+  pinnacleM: number;
+  roofM: number;
+  /** Body tiers as [from, to, scaleAtFrom, scaleAtTo], heights as fractions of roofM. */
+  tiers: [number, number, number, number][];
+  masts?: Mast[];
+  xbrace?: boolean;
+  lit?: number;
+  white?: boolean;
+}
+
+export const TOWERS: Tower[] = [
+  {
+    key: "willis", name: "Willis Tower", pinnacleM: 527, roofM: 442,
+    tiers: [[0, 0.46, 1, 1], [0.46, 0.62, 0.78, 0.78], [0.62, 0.82, 0.58, 0.58], [0.82, 1, 0.4, 0.4]],
+    masts: [{ de: -9, dn: 0, y0: 442 }, { de: 9, dn: 0, y0: 442 }], lit: 0.4,
+  },
+  {
+    key: "hancock", name: "875 North Michigan Avenue", pinnacleM: 457, roofM: 344,
+    tiers: [[0, 1, 1, 0.62]], masts: [{ de: 0, dn: -14, y0: 344 }, { de: 0, dn: 14, y0: 344 }], xbrace: true, lit: 0.3,
+  },
+  {
+    key: "trump", name: "Trump International Hotel and Tower", pinnacleM: 423, roofM: 357,
+    tiers: [[0, 0.17, 1, 1], [0.17, 0.31, 0.85, 0.85], [0.31, 0.56, 0.7, 0.7], [0.56, 1, 0.55, 0.55]],
+    masts: [{ de: 0, dn: 0, y0: 357 }],
+  },
+  {
+    key: "stregis", name: "St. Regis Chicago", pinnacleM: 365, roofM: 365,
+    tiers: [[0, 0.33, 1, 0.84], [0.33, 0.66, 0.84, 1], [0.66, 1, 1, 0.84]], lit: 0.5,
+  },
+  { key: "aon", name: "Aon Center", pinnacleM: 346, roofM: 346, tiers: [[0, 1, 1, 1]], lit: 0.35 },
+  {
+    key: "franklin", name: "Franklin Center North Tower", pinnacleM: 307, roofM: 270,
+    tiers: [[0, 0.74, 1, 1], [0.74, 0.9, 0.72, 0.72], [0.9, 1, 0.45, 0.45]], masts: [{ de: 0, dn: 0, y0: 270 }],
+  },
+  {
+    key: "twopru", name: "Two Prudential Plaza", pinnacleM: 303, roofM: 270,
+    tiers: [[0, 0.86, 1, 1], [0.86, 0.9, 0.9, 0.9], [0.9, 0.94, 0.75, 0.75], [0.94, 1, 0.6, 0.6]],
+    masts: [{ de: 0, dn: 0, y0: 270 }], lit: 0.45,
+  },
+  {
+    key: "w311", name: "311 South Wacker Drive", pinnacleM: 293, roofM: 293,
+    tiers: [[0, 0.87, 1, 1], [0.87, 1, 0.62, 0.62]], lit: 0.5,
+  },
+  {
+    key: "onepru", name: "One Prudential Plaza", pinnacleM: 278, roofM: 183,
+    tiers: [[0, 1, 1, 1]], masts: [{ de: 0, dn: 0, y0: 183 }], white: true,
+  },
+  { key: "nema", name: "NEMA Chicago", pinnacleM: 273, roofM: 273, tiers: [[0, 0.85, 1, 1], [0.85, 1, 1, 0.8]], lit: 0.55 },
+];
+
+const hash = (a: number, b: number, c: number) => {
+  const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+function centroid(p: Pt[]): Pt {
+  let e = 0;
+  let n = 0;
+  for (const q of p) {
+    e += q[0]!;
+    n += q[1]!;
+  }
+  return [e / p.length, n / p.length];
+}
+
+function inside(p: Pt[], e: number, n: number): boolean {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i]!;
+    const b = p[j]!;
+    if (a[1]! > n !== b[1]! > n && e < ((b[0]! - a[0]!) * (n - a[1]!)) / (b[1]! - a[1]!) + a[0]!) c = !c;
+  }
+  return c;
+}
+
+function polyDist(path: Pt[], e: number, n: number): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < path.length; i++) {
+    const [ax, ay] = path[i] as [number, number];
+    const [bx, by] = path[i + 1] as [number, number];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((e - ax) * dx + (n - ay) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(e - ax - t * dx, n - ay - t * dy));
+  }
+  return best;
+}
+
+type Prim = { weight: number; sample: () => void };
+
+function pick(cdf: number[], r: Rand): number {
+  const v = r() * cdf[cdf.length - 1]!;
+  let lo = 0;
+  let hi = cdf.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cdf[mid]! < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+const cumulative = (xs: number[]) => {
+  let a = 0;
+  return xs.map((x) => (a += x));
+};
+
+function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
+  if (!ctx.data) throw new Error("chicago: data missing");
+  const plan = decodeChicago(ctx.data);
+  const r = mulberry(ctx.seed);
+  const w = new Writer(n);
+  const prims: Prim[] = [];
+  const put = (e: number, nn: number, h: number, hue: number, bright: number, mode = 0, u = 0, ax = 0, ay = 0, az = 0) => {
+    const [x, y, z] = planToWorld(e, nn, h);
+    w.put(x, y, z, hue, bright, mode, u, ax, ay, az);
+  };
+
+  // Lakeshore east edge as a function of north; the lake is every point east of it.
+  const shoreE = (nn: number) => {
+    const s = plan.shore;
+    for (let i = 0; i + 1 < s.length; i++) {
+      if (nn <= s[i + 1]![1]!) {
+        const t = (nn - s[i]![1]!) / (s[i + 1]![1]! - s[i]![1]! || 1);
+        return s[i]![0]! + (s[i + 1]![0]! - s[i]![0]!) * Math.max(0, Math.min(1, t));
+      }
+    }
+    return s[s.length - 1]![0]!;
+  };
+  const onWater = (e: number, nn: number) => e > shoreE(nn) - 4 || plan.river.some((p) => polyDist(p, e, nn) < 40) || inside(plan.pier, e, nn);
+
+  const tower = (poly: Pt[], t: Pick<Tower, "roofM" | "tiers" | "xbrace" | "lit" | "white">, importance: number, seedKey: number) => {
+    const c = centroid(poly);
+    const ring = poly.map((p) => [c[0]! + (p[0]! - c[0]!) * FOOT, c[1]! + (p[1]! - c[1]!) * FOOT]);
+    const lens = ring.map((p, i) => Math.hypot(ring[(i + 1) % ring.length]![0]! - p[0]!, ring[(i + 1) % ring.length]![1]! - p[1]!));
+    const edgeCdf = cumulative(lens);
+    const perim = edgeCdf[edgeCdf.length - 1]!;
+    const tierW = t.tiers.map(([f0, f1, s0, s1]) => (f1 - f0) * t.roofM * perim * ((s0 + s1) / 2));
+    const tierCdf = cumulative(tierW);
+    const litFrac = t.lit ?? 0.35;
+    prims.push({
+      weight: Math.pow(tierCdf[tierCdf.length - 1]!, 0.85) * importance,
+      sample: () => {
+        const [f0, f1, s0, s1] = t.tiers[pick(tierCdf, r)]!;
+        const ei = pick(edgeCdf, r);
+        const a = ring[ei]!;
+        const b = ring[(ei + 1) % ring.length]!;
+        const u = r();
+        const roll = r();
+        const top = roll < 0.2;
+        const fy = top ? f1 : f0 + (f1 - f0) * r();
+        const sc = s0 + (s1 - s0) * ((fy - f0) / (f1 - f0 || 1));
+        const e = c[0]! + (a[0]! + (b[0]! - a[0]!) * u - c[0]!) * sc;
+        const nn = c[1]! + (a[1]! + (b[1]! - a[1]!) * u - c[1]!) * sc;
+        const h = fy * t.roofM;
+        if (top) return put(e, nn, h, t.white ? 0.02 : 0.82, 0.85);
+        if (roll < 0.28) {
+          const v = ring[ei]!;
+          return put(c[0]! + (v[0]! - c[0]!) * sc, c[1]! + (v[1]! - c[1]!) * sc, h, t.white ? 0.02 : 0.8, 0.75);
+        }
+        if (t.white) return put(e, nn, h, 0.02, 0.35 + r() * 0.35);
+        if (t.xbrace && lens[ei]! > 25) {
+          const seg = (fy * 5) % 1;
+          if (Math.abs(Math.abs(u * 2 - 1) - Math.abs(seg * 2 - 1)) < 0.06 && r() < 0.7) return put(e, nn, h, 0.75, 0.75);
+        }
+        const floor = Math.floor(h / 3.9);
+        const l = hash(floor, Math.floor((u * lens[ei]!) / 6) + ei * 13, seedKey);
+        if (l < 1 - litFrac) {
+          if (r() < 0.3) put(e, nn, h, 0.85, 0.08);
+          return;
+        }
+        put(e, nn, (floor + 0.5) * 3.9, l > 0.93 ? 0.0 : 0.05 + r() * 0.06, 0.45 + l * 0.5);
+      },
+    });
+  };
+
+  // ---- cited towers: a beacon at the exact pinnacle first, then the body ----
+  const occupied: [number, number, number][] = [];
+  TOWERS.forEach((t, i) => {
+    const poly = plan.towers[i]!;
+    const c = centroid(poly);
+    const span = Math.sqrt(poly.reduce((m, p) => Math.max(m, (p[0]! - c[0]!) ** 2 + (p[1]! - c[1]!) ** 2), 0));
+    occupied.push([c[0]!, c[1]!, span * FOOT + 20]);
+    put(c[0]! + (t.masts?.[0]?.de ?? 0), c[1]! + (t.masts?.[0]?.dn ?? 0), t.pinnacleM, 0.0, 1);
+    if (t.masts) for (const m of t.masts) put(c[0]! + m.de, c[1]! + m.dn, t.pinnacleM, 0.0, 1);
+    for (let k = 0; k < 4; k++) {
+      const [, f1, s0] = t.tiers.at(-1)!;
+      put(c[0]! + (r() - 0.5) * 20 * s0, c[1]! + (r() - 0.5) * 20 * s0, t.roofM * f1, 0.82, 0.85);
+    }
+    tower(poly, t, i < 3 ? 1.5 : 1.1, i);
+    for (const m of t.masts ?? []) {
+      prims.push({
+        weight: 200 * (t.pinnacleM - m.y0) ** 0.5,
+        sample: () => {
+          const h = m.y0 + (t.pinnacleM - m.y0) * r();
+          put(c[0]! + m.de, c[1]! + m.dn, h, 0.6, 0.7);
+        },
+      });
+    }
+  });
+
+  // ---- filler blocks, seeded, in the built-up zones ----
+  const zones = [
+    { e: [-780, 260], n: [-720, 650], count: 56, h: [60, 250] },
+    { e: [-780, 100], n: [-1500, -740], count: 26, h: [30, 150] },
+    { e: [250, 950], n: [430, 690], count: 12, h: [80, 220] },
+    { e: [250, 1000], n: [780, 1000], count: 12, h: [60, 200] },
+    { e: [-780, 250], n: [790, 1700], count: 44, h: [40, 190] },
+    { e: [140, 1100], n: [1050, 1950], count: 38, h: [40, 220] },
+  ];
+  for (const z of zones) {
+    let placed = 0;
+    for (let guard = 0; placed < z.count && guard < 4000; guard++) {
+      const e = z.e[0]! + r() * (z.e[1]! - z.e[0]!);
+      const nn = z.n[0]! + r() * (z.n[1]! - z.n[0]!);
+      const wm = 24 + r() * 32;
+      const dm = 22 + r() * 30;
+      const rad = Math.max(wm, dm) * 0.5 + 12;
+      if (onWater(e, nn) || polyDist(plan.river[0], e, nn) < 60 + rad) continue;
+      if (occupied.some(([oe, on, orad]) => Math.hypot(e - oe, nn - on) < orad + rad)) continue;
+      if (Math.hypot(e - FOUNTAIN.center[0]!, nn - FOUNTAIN.center[1]!) < 160) continue;
+      occupied.push([e, nn, rad]);
+      const h = z.h[0]! + r() * r() * (z.h[1]! - z.h[0]!);
+      const poly = [[e - wm / 2, nn - dm / 2], [e + wm / 2, nn - dm / 2], [e + wm / 2, nn + dm / 2], [e - wm / 2, nn + dm / 2]];
+      tower(poly, { roofM: h, tiers: [[0, 1, 1, 1]], lit: 0.25 + r() * 0.3 }, 0.55, placed + 100);
+      placed++;
+    }
+  }
+
+  // ---- river ribbons ----
+  plan.river.forEach((path, ri) => {
+    const half = ri === 0 ? 30 : 22;
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [ax, ay] = path[i] as [number, number];
+      const [bx, by] = path[i + 1] as [number, number];
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      const nx = -(by - ay) / len;
+      const ny = (bx - ax) / len;
+      prims.push({
+        weight: len * 7,
+        sample: () => {
+          const t = r();
+          const across = (r() * 2 - 1) * half;
+          const bank = Math.abs(across) > half * 0.88;
+          put(ax + (bx - ax) * t + nx * across, ay + (by - ay) * t + ny * across, 0, bank ? 0.9 : 0.97, bank ? 0.55 : 0.35 + r() * 0.3, bank ? MODE.STATIC : MODE.SHIMMER, r());
+        },
+      });
+    }
+  });
+
+  // ---- shore, pier, lawn, streets, lake ----
+  for (let i = 0; i + 1 < plan.shore.length; i++) {
+    const a = plan.shore[i]!;
+    const b = plan.shore[i + 1]!;
+    prims.push({ weight: Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * 6, sample: () => { const t = r(); put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, 0, 0.97, 0.45); } });
+  }
+  const pier = plan.pier;
+  const pc = centroid(pier);
+  for (let i = 0; i < pier.length; i++) {
+    const a = pier[i]!;
+    const b = pier[(i + 1) % pier.length]!;
+    prims.push({ weight: Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * 14, sample: () => { const t = r(); put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, 1.5, 0.05, 0.8); } });
+  }
+  const pe = pier.map((p) => p[0]!);
+  const pn = pier.map((p) => p[1]!);
+  prims.push({
+    weight: 260,
+    sample: () => {
+      for (let k = 0; k < 30; k++) {
+        const e = Math.min(...pe) + r() * (Math.max(...pe) - Math.min(...pe));
+        const nn = Math.min(...pn) + r() * (Math.max(...pn) - Math.min(...pn));
+        if (inside(pier, e, nn)) return put(e, nn, 1.5, 0.08, 0.3 + r() * 0.3);
+      }
+      put(pc[0]!, pc[1]!, 1.5, 0.08, 0.5);
+    },
+  });
+  // Ferris wheel on the pier: a ring of lit gondolas.
+  prims.push({
+    weight: 140,
+    sample: () => {
+      const a = r() * Math.PI * 2;
+      put(pc[0]! + 35, pc[1]! + Math.cos(a) * 30, 34 + Math.sin(a) * 30, a % 0.5 < 0.06 ? 0.05 : 0.88, 0.8);
+    },
+  });
+  prims.push({
+    weight: 2200,
+    sample: () => {
+      const e = 230 + r() * 740;
+      const nn = -1340 + r() * 1700;
+      if (e < shoreE(nn) - 20 && !onWater(e, nn)) put(e, nn, 0, 0.85, 0.05);
+    },
+  });
+  prims.push({
+    weight: 4200,
+    sample: () => {
+      const along = r();
+      const line = Math.floor(r() * 24);
+      if (r() < 0.5) {
+        const nn = -1500 + line * 201;
+        const e = -820 + along * 2000;
+        if (!onWater(e, nn)) put(e, nn, 0, 0.95, 0.1);
+      } else {
+        const e = -780 + line * 100;
+        const nn = -1500 + along * 3500;
+        if (e < 1300 && !onWater(e, nn) && !(e > 220 && nn < 400 && nn > -1400)) put(e, nn, 0, 0.95, 0.1);
+      }
+    },
+  });
+  prims.push({
+    weight: 14000,
+    sample: () => {
+      const nn = -1500 + r() * 3600;
+      put(shoreE(nn) + 30 + r() * r() * 1500, nn, -0.4, 0.97, 0.12 + r() * 0.2, MODE.SHIMMER, r());
+    },
+  });
+
+  // ---- Buckingham Fountain: three basins, four sea-horse groups, water as FOUNTAIN particles ----
+  const [fe, fn] = FOUNTAIN.center as [number, number];
+  const fx = (m: number) => m * FX;
+  const total = prims.reduce((s, p) => s + p.weight, 0);
+  const cdf = cumulative(prims.map((p) => p.weight / total));
+  const fountainN = Math.floor(n * 0.14);
+  const sprayAt = (e0: number, n0: number, h0: number, a: number, vr: number, vy: number, hue: number) => {
+    const [x, y, z] = planToWorld(e0, n0, h0);
+    w.put(x, y, z, hue, 0.55 + r() * 0.4, MODE.FOUNTAIN, r(), Math.sin(a) * vr, vy, Math.cos(a) * vr);
+  };
+  const jetV = (hM: number) => Math.sqrt(12 * fx(hM) * VM);
+  const fountainEnd = Math.min(n, fountainN);
+  const base = w.i;
+  const rims = FOUNTAIN.basins;
+  while (w.i < base + fountainEnd) {
+    const k = w.i - base;
+    const q = r();
+    if (k % 10 < 3) {
+      const b = rims[Math.floor(r() * 3)]!;
+      const a = r() * Math.PI * 2;
+      if (r() < 0.55) put(fe + Math.cos(a) * fx(b.r), fn + Math.sin(a) * fx(b.r), fx(b.y), 0.1, 0.55 + r() * 0.2);
+      else {
+        const rr = fx(b.r) * Math.sqrt(r());
+        put(fe + Math.cos(a) * rr, fn + Math.sin(a) * rr, fx(b.y) - 0.5, 0.97, 0.12 + r() * 0.12);
+      }
+    } else if (q < 0.32) {
+      const v = jetV(FOUNTAIN.jetM * (0.7 + r() * 0.3));
+      const a = r() * Math.PI * 2;
+      sprayAt(fe, fn, fx(rims[2]!.y), a, r() * 0.35, v, 0.97);
+    } else if (q < 0.72) {
+      const bi = Math.floor(r() * 2);
+      const b = rims[bi]!;
+      const next = rims[bi + 1]!;
+      const a = r() * Math.PI * 2;
+      const hv = fx(5 + r() * 3) * VM;
+      const vy = Math.sqrt(12 * hv);
+      const reach = (fx(b.r) - fx(next.r)) * 0.8 * WM;
+      sprayAt(fe + Math.cos(a) * fx(next.r), fn + Math.sin(a) * fx(next.r), fx(next.y), a, (3 * reach) / vy, vy, 0.95);
+    } else {
+      const s = FOUNTAIN.seahorses[Math.floor(r() * 4)]!;
+      const u = r();
+      const cx = fe + Math.cos(s.angle) * fx(s.r);
+      const cn = fn + Math.sin(s.angle) * fx(s.r);
+      if (r() < 0.6) {
+        const sway = Math.sin(u * 5) * fx(2.2);
+        const body = 0.5 + 0.5 * Math.sin(u * Math.PI);
+        put(cx + Math.cos(s.angle) * sway + (r() - 0.5) * fx(1.6) * body, cn + Math.sin(s.angle) * sway + (r() - 0.5) * fx(1.6) * body, fx(1 + u * 12), 0.1, 0.5 + r() * 0.4);
+      } else {
+        const hv = fx(4 + r() * 3) * VM;
+        const vy = Math.sqrt(12 * hv);
+        sprayAt(cx, cn, fx(13), s.angle + Math.PI + (r() - 0.5) * 0.5, (3 * fx(14) * WM) / vy, vy, 0.97);
+      }
+    }
+  }
+
+  // ---- everything else by weight ----
+  while (!w.full) prims[pick(cdf, r)]!.sample();
+  return w.finish();
+}
+
+const FOCUS = (yaw: number, pitch: number, zoom: number) => ({ yaw, pitch, zoom, pan: [0, 0, 0] as [number, number, number] });
+
+export const chicago: FormationDef = {
+  data: binUrl,
+  thread: "worker",
+  view: { w: 14, h: 8.5, spin: 0, tilt: 0, pitch: 0.12, drag: false, swing: 0.05 },
+  // Cameras zoom about the fountain, which sits at the origin.
+  cameras: {
+    fountain: FOCUS(0.45, 0.45, 4.5),
+    skyline: FOCUS(1.15, 0.12, 1.5),
+  },
+  build,
+};
+
+export const formations: Partial<Record<FormationId, FormationDef>> = { chicago };

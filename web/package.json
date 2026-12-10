@@ -16,7 +16,8 @@
     "e2e": "playwright test",
     "budget": "node scripts/check-budget.mjs",
     "report:chunks": "node scripts/chunk-report.mjs",
-    "lhci": "lhci autorun"
+    "lhci": "lhci autorun",
+    "data:chicago": "node scripts/build-chicago-data.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
