@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node 26, Astro 7 (static), TypeScript 6.0.3, Tailwind v4, raw WebGL2 (GLSL ES 3.00), Lenis 1.3, Vitest, Playwright, axe, Lighthouse CI 0.17, nginx-unprivileged, sharp (dev only, poster encoding).
 
-**Spec:** `docs/superpowers/specs/2026-12-10-particle-redesign-design.md` (THE SPEC). It supersedes the Frontend and Resume PDF sections of `docs/superpowers/specs/2026-12-09-site-rewrite-design.md`; the rest of that older spec (content sets, API, containers, deploy, copy rules, tests) still binds. Port source, read-only, never merged: `.claude/worktrees/agent-af83f3d5e9d22120b/web/src/lab/particles/{engine,formations,shaders,skyline,main}.ts` and `web/src/pages/lab/particles.astro` (branch `spike-particles`).
+**Spec:** `docs/superpowers/specs/2026-12-10-particle-redesign-design.md` (THE SPEC, including its "Going deeper" section, commit 7d0a8e8). It supersedes the Frontend and Resume PDF sections of `docs/superpowers/specs/2026-12-09-site-rewrite-design.md`; the rest of that older spec (content sets, API, containers, deploy, copy rules, tests) still binds. Port source, read-only, never merged: `.claude/worktrees/agent-af83f3d5e9d22120b/web/src/lab/particles/{engine,formations,shaders,skyline,main}.ts` and `web/src/pages/lab/particles.astro` (branch `spike-particles`).
 
 ## Global Constraints
 
@@ -34,6 +34,7 @@
 3. A keyboard user tabs through the timeline and into a far beat's links: focus is visible, Lenis does not fight the focus scroll, and the formation follows to that beat. (Task 8)
 4. The tab is hidden for minutes, or the device sleeps, then returns: the first frame integrates at most 1/20 s, particles do not explode or scatter, and the quality level does not drop because of the gap. (Tasks 2, 11)
 5. Resizing across 768px or rotating a phone mid-story: formation placement, beat tops and canvas size are recomputed once per resize (no layout reads in the frame loop), the formation sits on the correct side (desktop) or below/behind the dimmed text (phone), and nothing overflows. (Tasks 8, 11)
+6. A beat's more-link points at a page the content set does not build (a `/work/<slug>` only the example set has, an `/about#id` the page no longer renders, a misspelt beat anchor): the build fails and names the act, beat and href instead of shipping a dead link; external `https://` links are not checked. (Tasks 1, 6, 12)
 
 ---
 
@@ -45,13 +46,16 @@
 | `msu` | Michigan State · 2014–2018 | `genome` → `helix`; `research` → `helix-unwind` | `#2ee6a8` `#3aa8ff` |
 | `recruiting` | Recruiting software · 2017–2022 | `connecting` → `network`; `scale` → `network-web` | `#ffb547` `#5d6bff` |
 | `creators` | Creator advertising · 2023–2025 | `content` → `mosaic`; `campaigns` → `mosaic-streams` | `#ff4f9a` `#ffa04a` |
-| `now` | Now | `agents` → `agents`; `built` → `agent-paths`; `ask` → `agents` (`ask`), action `ask` | `#36e0ff` `#9c6bff` |
+| `now` | Now | `agents` → `agents`; one beat per `agents.yaml` stage, ids = stage ids → `agent-paths` (focus = stage number, 1…); `built` → `agent-paths` (no focus: every stage lit), more → `/agents`; `ask` → `agents` (`ask`), action `ask` | `#36e0ff` `#9c6bff` |
+| `how-i-work` | How I work | one beat per `site.yaml` pillar, ids = pillar ids → `pillars` (focus = pillar number, 1…3), copy from the pillar | `#ff8fb0` `#5ce1a6` |
 | `off-the-clock` | Off the clock | `games` → `games`; `snowboarding` → `snowboard`; `music` → `music` | `#b8f35a` `#ff6bd6` |
 | `chicago` | Chicago | `lake` → `chicago`; `fountain` → `chicago` (`fountain`); `hello` → `chicago` (`skyline`), action `contact` | `#ffc46b` `#4a6cff` |
 
+More-links (`more: { href, label }`, a quiet text link under the body): `msu` beats → `/about#education` and `/about#experience`; `recruiting` and `creators` beats → their case study `/work/<slug>` where the set has one (example: `self-serve-install`, `factory-briefing-agent`), else `/about#experience` (real has no case studies yet); `now`/`built` → `/agents`; others optional.
+
 Light pairs: same hue, darkened in OKLCH until `c1` ≥ 4.5:1 and `c2` ≥ 3:1 against `#f5f3ee` (Task 1 computes and commits them). Story `accent: now` (other pages take that act's pair). Night palette (phase 3 egg, `setPalette("night")`): dark `#8fa8ff` `#3d2f99`, light `#2b3a8f` `#4b2a86`. Romanian flag tones (Task 14 tunes per theme): `#002b7f`, `#fcd116`, `#ce1126`.
 
-Poster key per beat: `formation` or `formation--camera` (e.g. `chicago--fountain`); files `web/public/posters/<key>-<dark|light>.<avif|webp>`.
+Poster key per beat: `formation`, plus `--<camera>` and `--f<focus>` when set (e.g. `chicago--fountain`, `agent-paths--f3`); files `web/public/posters/<key>-<dark|light>.<avif|webp>`.
 
 ## File Structure
 
@@ -61,12 +65,13 @@ content/example/resume.pdf                 one-page placeholder (Task 9); real/r
 web/src/lib/story.ts                       flattenStory, beatAnchor, posterKey, pairStyle, contrast (pure, Task 1)
 web/src/lib/theme.ts                       THEME ground and text colours (Task 1)
 web/src/lib/content-dir.ts                 contentSetDir() shared by content.config and the resume integration (Task 1)
+web/src/lib/about.ts                       ABOUT_SECTIONS: /about anchor ids more-links may target (Task 1; Task 12 renders them)
 web/src/particles/ids.ts                   FORMATIONS table, FormationId (Task 1)
 web/src/particles/types.ts                 Formation, FormationDef, View, Camera, BuildCtx, FrameInput (Task 2)
 web/src/particles/{rand,writer,engine,shaders,gl,quality,warm-gl}.ts   ported engine (Task 2)
 web/src/particles/modes/{travel,sequence,fall,pulse,fountain,spray}.ts one GLSL function per new mode (Task 2; refined by formation tasks)
 web/src/particles/formations/placeholder.ts                             seeded fallback formation (Task 2)
-web/src/particles/formations/{name,roots,helix,network,mosaic,agents,games,snowboard,music,chicago}.ts   stubs (Task 8), real (Tasks 14–18)
+web/src/particles/formations/{name,roots,helix,network,mosaic,agents,pillars,games,snowboard,music,chicago}.ts   stubs (Task 8), real (Tasks 14–18)
 web/src/particles/data/*.bin               lazy formation data (Tasks 14, 17)
 web/src/particles/{registry,build.worker,scroll,palette,director,input}.ts  runtime (Tasks 8, 11, 13)
 web/src/particles/dev.ts, web/src/pages/dev/[tool].astro               dev page, built only with DEV_PAGES=1 (Task 2)
@@ -96,18 +101,20 @@ Claims inside a wave are disjoint; the lead merges a wave's tasks one at a time 
 ```ts
 // particles/ids.ts (Task 1)
 export const FORMATIONS = {
-  placeholder: [], name: [], roots: [], helix: [], "helix-unwind": [], network: [], "network-web": [],
-  mosaic: [], "mosaic-streams": [], agents: ["ask"], "agent-paths": [], games: [], snowboard: [], music: [],
-  chicago: ["fountain", "skyline"],
-} as const satisfies Record<string, readonly string[]>;   // value = allowed camera presets
+  placeholder: {}, name: {}, roots: {}, helix: {}, "helix-unwind": {}, network: {}, "network-web": {},
+  mosaic: {}, "mosaic-streams": {}, agents: { cameras: ["ask"] }, "agent-paths": { focus: 8 },
+  pillars: { focus: 3 }, games: {}, snowboard: {}, music: {}, chicago: { cameras: ["fountain", "skyline"] },
+} as const satisfies Record<string, { cameras?: readonly string[]; focus?: number }>;   // camera presets; max focus
 export type FormationId = keyof typeof FORMATIONS;
 export const FORMATION_IDS: FormationId[];
 
 // content/schemas.ts (Task 1)
 storySchema = { accent: id, acts: Act[] (min 1) }
 Act  = { id, title: text, years?: text, colors: { dark: [hex, hex], light: [hex, hex] }, beats: Beat[] (min 1) }
-Beat = { id, kicker: text, heading: text, body: text /* markdown */, formation: FormationId, camera?: id, action?: "ask" | "contact" }
-// superRefine: act ids unique; beat ids unique within an act; accent names an act; camera ∈ FORMATIONS[formation];
+Beat = { id, kicker: text, heading: text, body: text /* markdown */, formation: FormationId, camera?: id, focus?: int ≥ 1,
+         action?: "ask" | "contact", more?: { href: string /* "/…", "#…" or "https://…" */, label: text } }
+// superRefine: act ids unique; beat ids unique within an act; accent names an act; camera ∈ FORMATIONS[formation].cameras;
+// focus ≤ FORMATIONS[formation].focus (no focus allowed when absent);
 // c1 ≥ 4.5 and c2 ≥ 3 contrast against THEME[theme].ground.
 export type Story, Act, Beat = z.infer<...>;
 
@@ -115,7 +122,13 @@ export type Story, Act, Beat = z.infer<...>;
 export interface FlatBeat { act: Act; beat: Beat; actIndex: number; beatIndex: number; index: number; anchor: string; number: string }
 export function flattenStory(story: Story): FlatBeat[];        // document order; number = actIndex padded to 2 ("00")
 export function beatAnchor(act: Act, beat: Beat): string;      // first beat of an act → act.id; others → `${act.id}-${beat.id}`
-export function posterKey(beat: Beat): string;                 // formation, or `${formation}--${camera}`
+export function posterKey(beat: Beat): string;                 // formation[--camera][--f<focus>]
+export function buildKey(beat: Beat): string;                  // formation[--f<focus>]; a camera change never rebuilds
+export function checkMoreLinks(story: Story, routes: { work: string[]; about: readonly string[] }): string[];
+  // one message per unresolved internal href, "<act>/<beat>: <href> does not resolve": "/work/<slug>" ∉ work, "/about#<id>" ∉ about,
+  // "#<anchor>" ∉ flattenStory anchors, any other path except "/", "/about", "/agents"; https:// links skipped
+// lib/about.ts (Task 1)
+export const ABOUT_SECTIONS = ["summary", "pillars", "experience", "work", "education", "skills", "projects", "archive", "activities", "interests"] as const;
 export function pairStyle(colors: Act["colors"]): string;      // "--c1-dark:#…;--c2-dark:#…;--c1-light:#…;--c2-light:#…"
 export function contrast(a: string, b: string): number;        // WCAG 2 ratio of two #rrggbb
 
@@ -127,7 +140,7 @@ export const THEME = { dark: { ground: "#08080c", text: "#ecebe6", muted: "#a3a2
 export interface Formation { pos: Float32Array; aux: Float32Array }   // RGBA per point, spike packing
 export interface View { w: number; h: number; spin: number; tilt: number; pitch: number; drag: boolean; swing: number }
 export interface Camera { yaw: number; pitch: number; zoom: number; pan: [number, number, number] }
-export interface BuildCtx { seed: number; data?: ArrayBuffer; font?: string }
+export interface BuildCtx { seed: number; data?: ArrayBuffer; font?: string; focus?: number }
 export interface FormationDef { build(n: number, ctx: BuildCtx): Formation; view: View;
   cameras?: Record<string, Camera>; data?: string /* .bin URL */; thread?: "worker" | "main" }
 export type Theme = "dark" | "light";
@@ -175,7 +188,7 @@ export function lockAxis(dx: number, dy: number, threshold?: number): "x" | "y" 
 
 DOM contract (Task 6 renders, Task 8 drives):
 
-- `main#story[data-story]` holds `section.act#<act.id>[data-act][style=pairStyle]`, each with `article.beat[id=anchor][data-beat][data-formation][data-camera?]`, each with `.beat-copy` (kicker, `h2` heading, body) and `figure.poster[data-poster-key]`. The story's first beat renders `site.name` as the page's only `h1` (stacked first and last name) with its own heading as the line below.
+- `main#story[data-story]` holds `section.act#<act.id>[data-act][style=pairStyle]`, each with `article.beat[id=anchor][data-beat][data-formation][data-camera?]`, each with `.beat-copy` (kicker, `h2` heading, body, then `a.more` when the beat has `more`) and `figure.poster[data-poster-key]`; beats with focus carry `data-focus`. The first screen also holds a quiet `a.skip-story[href="/about"]` "Skip the story →". The story's first beat renders `site.name` as the page's only `h1` (stacked first and last name) with its own heading as the line below.
 - `nav.timeline[aria-label="Story"]` with `ol > li > a.act-link[href="#<act.id>"]` and a nested `ol.ticks > li > a[href="#<anchor>"]` per beat; the mobile rail is a `button[popovertarget="story-sheet"]` and `div#story-sheet[popover]` listing the same links.
 - `canvas#particles[aria-hidden="true"]` fixed full-viewport behind `main`; carries `data-level`, `data-sim="gpu"|"static"`, `data-theme`, `data-renderer="software"|"hardware"`, `data-beat` (nearest beat index), `data-camera`, `data-layout="desktop"|"mobile"` and `data-yaw` (Task 13), each written only on change; dispatches `frame` after each draw and `formation:load` (detail: id) after each formation upload.
 - `html[data-gl]`: absent (JS off), `"pending"` (set by an inline head script when motion is allowed and `WebGL2RenderingContext` exists; posters hidden), `"on"` (engine drawing), `"off"` (failed, no WebGL2, lost context, reduced motion switched on). Posters show unless `data-gl` is `pending` or `on`. Poster boxes keep their size in every state (no CLS).
@@ -185,12 +198,12 @@ DOM contract (Task 6 renders, Task 8 drives):
 ### Task 1: Story schema, formation ids and example story
 
 **Files:**
-- Create: `web/src/particles/ids.ts`, `web/src/lib/story.ts`, `web/src/lib/theme.ts`, `web/src/lib/content-dir.ts`, `content/example/story.yaml`, `web/tests/fixtures/content/example/story.yaml` (12 acts), `web/tests/fixtures/content/real/story.yaml` (2 acts), `web/tests/unit/story.test.ts`
+- Create: `web/src/particles/ids.ts`, `web/src/lib/story.ts`, `web/src/lib/theme.ts`, `web/src/lib/content-dir.ts`, `web/src/lib/about.ts`, `content/example/story.yaml`, `web/tests/fixtures/content/example/story.yaml` (12 acts), `web/tests/fixtures/content/real/story.yaml` (2 acts), `web/tests/unit/story.test.ts`
 - Modify: `web/src/content/schemas.ts` (story schemas; `siteSchema` gains `origin: text.optional()`), `web/src/content.config.ts` (story collection; use `contentSetDir()`), `web/tests/unit/schemas.test.ts`
 
 **Interfaces:**
 - Consumes: none.
-- Produces: everything under `ids.ts`, `schemas.ts`, `lib/story.ts`, `lib/theme.ts` in Shared Interfaces; `contentSetDir(): string` (absolute `…/<set>` honouring `CONTENT_DIR` and `CONTENT_SET`, throwing on an unknown set as today). The `story` collection uses `glob({ pattern: "story.yaml" })`, so a set without one yields an empty collection instead of failing the build (keeps `real` green until Task 5).
+- Produces: everything under `ids.ts`, `schemas.ts`, `lib/story.ts`, `lib/theme.ts`, `lib/about.ts` in Shared Interfaces; `contentSetDir(): string` (absolute `…/<set>` honouring `CONTENT_DIR` and `CONTENT_SET`, throwing on an unknown set as today). The `story` collection uses `glob({ pattern: "story.yaml" })`, so a set without one yields an empty collection instead of failing the build (keeps `real` green until Task 5).
 
 - [ ] **Step 1: Write failing tests** in `story.test.ts` (load YAML with `yaml.parse`, validate with `storySchema`):
 
@@ -211,16 +224,28 @@ it("numbers acts from 00 and anchors the first beat on the act id", () => {
   expect(f[0]).toMatchObject({ number: "00", anchor: "hello" });
   expect(f[1].anchor).toBe("hello-roots");
 });
-it("keys posters by formation and camera", () =>
-  expect(posterKey({ formation: "chicago", camera: "fountain" } as Beat)).toBe("chicago--fountain"));
+it("keys posters by formation, camera and focus", () => {
+  expect(posterKey({ formation: "chicago", camera: "fountain" } as Beat)).toBe("chicago--fountain");
+  expect(posterKey({ formation: "agent-paths", focus: 3 } as Beat)).toBe("agent-paths--f3");
+});
+it("rejects focus on a formation without it and focus past its max", ...);   // helix focus 1; pillars focus 4
+it("accepts a more-link and rejects an empty label", ...);
+it("flags more-links that do not resolve", () => {
+  expect(checkMoreLinks(fixture, { work: ["first-case-study", "second-case-study"], about: ABOUT_SECTIONS })).toEqual([]);
+  expect(checkMoreLinks(withMore("/work/nope"), { work: [], about: ABOUT_SECTIONS })).toEqual(["act-01/b1: /work/nope does not resolve"]);
+  expect(checkMoreLinks(withMore("/about#nope"), routes)).toHaveLength(1);
+  expect(checkMoreLinks(withMore("#act-99"), routes)).toHaveLength(1);
+  expect(checkMoreLinks(withMore("https://example.com"), routes)).toEqual([]);
+});
 it("computes WCAG contrast", () => expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 1));
-it("example story uses the v1 structure", ...);   // act ids and beat formation/camera exactly as the table in this plan
+it("example story uses the v1 structure", ...);   // act ids and beat formation/camera/focus/more exactly as the table in this plan
+it.each(["example", "real"])("the %s now act walks every stage and how-i-work every pillar", ...);   // stage beat ids === agents.yaml stage ids with focus 1…n; how-i-work beat ids === site.yaml pillar ids with focus 1…n (real: skipped until Task 5 adds its story)
 ```
 
 Add to `schemas.test.ts`: `origin` is optional and must be non-empty when present.
 
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/story.test.ts tests/unit/schemas.test.ts`. Expected: FAIL (modules missing).
-- [ ] **Step 3: Implement** the schema, `ids.ts`, `lib/story.ts`, `lib/theme.ts`, `lib/content-dir.ts` and the collection. Example story: the v1 table exactly, placeholder copy for every beat (kicker, heading, one or two body sentences, no real employer names), dark pairs from the table, light pairs computed per the rule above. Fixture example: 12 acts (`act-01`…`act-12`), `act-05` with 6 beats, others 1–2, formations cycling through `FORMATION_IDS`, valid colours. Fixture real: 2 acts, `accent` on the second.
+- [ ] **Step 3: Implement** the schema, `ids.ts`, `lib/story.ts`, `lib/theme.ts`, `lib/content-dir.ts` and the collection. Example story: the v1 table exactly, placeholder copy for every beat (kicker, heading, one or two body sentences, no real employer names), dark pairs from the table, light pairs computed per the rule above. Example more-links per the table; example `now` stage beats condensed from `content/example/agents.yaml`, `how-i-work` beats from the example pillars. Fixture example: 12 acts (`act-01`…`act-12`), `act-05` with 6 beats, others 1–2, formations cycling through `FORMATION_IDS` (with focus where allowed), valid colours, and more-links of every kind, all resolving against the fixture set: `/work/first-case-study`, `/about#experience`, `/agents`, `#act-03` and one `https://` link. Fixture real: 2 acts, `accent` on the second.
 - [ ] **Step 4:** Run the Step 2 command, then `npm run check` and `CONTENT_SET=real npm run build && CONTENT_DIR=tests/fixtures/content npm run build`. Expected: all pass; both builds succeed (real has no story yet and still builds).
 - [ ] **Step 5:** Commit: `Add the story schema, formation ids and the example story`.
 
@@ -282,9 +307,9 @@ test("light theme draws dark ink on the light ground", ...);   // colorScheme li
 
 **Interfaces:**
 - Consumes: `THEME` (Task 1).
-- Produces: CSS custom properties `--ground`, `--text`, `--muted`, `--c1`, `--c2` (default to the `now` dark/light pair until Task 6 sets the story accent), `--c1-dark`/`--c2-dark`/`--c1-light`/`--c2-light` resolved to `--c1`/`--c2` by `prefers-color-scheme`; `Header` (name link plus nav Work/Agents/About/Resume as today), `Footer` (contact links from `site.contact`, no nameplate). Archivo stays the only font.
+- Produces: CSS custom properties `--ground`, `--text`, `--muted`, `--c1`, `--c2` (default to the `now` dark/light pair until Task 6 sets the story accent), `--c1-dark`/`--c2-dark`/`--c1-light`/`--c2-light` resolved to `--c1`/`--c2` by `prefers-color-scheme`; `Header` (name link plus nav Work/Agents/About/Resume as today and Contact → `#contact`, always shown), `Footer` (`id="contact"`, contact links from `site.contact`, no nameplate). Task 9 makes Resume conditional on the PDF. Archivo stays the only font.
 
-- [ ] **Step 1: Write failing tests.** `theme.test.ts`: `global.css` declares `--ground` with `THEME.dark.ground` under `prefers-color-scheme: dark` and `THEME.light.ground` otherwise, and the same for `--text` and `--muted`. `layout.spec.ts`: replace the aluminum/gun-metal test with `test("light paints #f5f3ee and dark paints #08080c", …)`; drop the andon test; add `test("header and footer use the shared shell on every route", …)` (one `header.site-header`, one `footer.site-footer` with the three contact links). `footer.spec.ts`: drop nameplate, rivet and plate tests; keep "footer links resolve".
+- [ ] **Step 1: Write failing tests.** `theme.test.ts`: `global.css` declares `--ground` with `THEME.dark.ground` under `prefers-color-scheme: dark` and `THEME.light.ground` otherwise, and the same for `--text` and `--muted`. `layout.spec.ts`: replace the aluminum/gun-metal test with `test("light paints #f5f3ee and dark paints #08080c", …)`; drop the andon test; add `test("header and footer use the shared shell on every route", …)` (one `header.site-header` whose nav has Contact → `#contact`, one `footer#contact.site-footer` with the three contact links). `footer.spec.ts`: drop nameplate, rivet and plate tests; keep "footer links resolve".
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/theme.test.ts && E2E_PORT=4603 npx playwright test tests/e2e/layout.spec.ts tests/e2e/footer.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** tokens, `Header`, `Footer`, and swap them into `Base.astro`. Keep focus outlines visible in `--c1`. Body text stays neutral.
 - [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4603/4653. Expected: all pass, axe clean in both themes.
@@ -330,11 +355,11 @@ it("keeps accessibility, best-practices, CLS and LCP blocking everywhere", ...);
 - Modify: `content/real/site.yaml` (add `origin`)
 
 **Interfaces:**
-- Consumes: `storySchema` (Task 1), `content/real/{site,experience}.yaml`.
-- Produces: real copy for every v1 beat, structure exactly as the v1 table.
+- Consumes: `storySchema`, `checkMoreLinks` (Task 1), `content/real/{site,experience,agents}.yaml`.
+- Produces: real copy for every v1 beat, structure exactly as the v1 table: one `now` beat per `content/real/agents.yaml` stage (focus 1…n, copy condensed from that stage), the `built` beat with more → `/agents`, one `how-i-work` beat per real pillar (copy from the pillar), and career more-links to `/about#education` or `/about#experience` (real has no case studies).
 
-- [ ] **Step 1:** Draft from `site.yaml` and `experience.yaml` only, plus the owner facts: moved from Romania to Michigan at age 2; loves videogames, snowboarding and music. Rules: sentence case; headings 2–6 words; body 1–3 short sentences; kicker `"<Act title> · <years>"` style as in the spike; employer names only Yello, Hunt Club, Popular Pays by Lightricks, Matrix, Michigan State, Spartan Hackers, and only for the act they belong to; the `now` act names no employer and states nothing beyond `site.yaml`'s tagline and pillars; no numbers that `content/real` does not already state; the `ask` beat is one line; the `chicago`/`hello` beat invites contact. `origin`: one sentence for `/about` on Romania and Michigan. Colours: copy the example pairs.
-- [ ] **Step 2:** Run `cd web && CONTENT_SET=real npm run build && npm test -- tests/unit/story.test.ts`. Expected: build succeeds; the story tests pass. Then run the lead's banned-terms grep on the two files.
+- [ ] **Step 1:** Draft from `site.yaml`, `experience.yaml` and `agents.yaml` only, plus the owner facts: moved from Romania to Michigan at age 2; loves videogames, snowboarding and music. Rules: sentence case; headings 2–6 words; body 1–3 short sentences; kicker `"<Act title> · <years>"` style as in the spike; employer names only Yello, Hunt Club, Popular Pays by Lightricks, Matrix, Michigan State, Spartan Hackers, and only for the act they belong to; the `now` act names no employer and states nothing beyond `site.yaml`'s tagline and pillars; no numbers that `content/real` does not already state; the `ask` beat is one line; the `chicago`/`hello` beat invites contact. `origin`: one sentence for `/about` on Romania and Michigan. Colours: copy the example pairs.
+- [ ] **Step 2:** Run `cd web && CONTENT_SET=real npm run build && npm test -- tests/unit/story.test.ts`. Expected: build succeeds; the story tests pass, including the stage and pillar coverage case for `real`; no more-link points at `/work/`. Then run the lead's banned-terms grep on the two files.
 - [ ] **Step 3:** Commit: `Draft the real story copy for owner review`. Body: list every beat heading and say the copy awaits the owner's read, like `ask.yaml`. Report the full copy to the lead, flagged **owner review**.
 
 ### Task 6: Static story home and retirement of the scene motion
@@ -345,8 +370,8 @@ it("keeps accessibility, best-practices, CLS and LCP blocking everywhere", ...);
 - Delete: `web/src/scenes/{harness,triggers,smooth,types,signal,signal-gl,state,career,agents,work,title,thread}.ts`, `web/src/lib/{thread,path-point}.ts`, `web/tests/unit/{triggers,scene-state,scene-career,scene-agents,thread,path-point}.test.ts` (`warm-gl.test.ts` stays; Task 2 pointed it at `particles/warm-gl`), `web/tests/e2e/{home,motion,perf-motion,scene-hero,scene-state,scene-career,scene-agents,scene-work,scene-thread,scene-title,scene-failure}.spec.ts`
 
 **Interfaces:**
-- Consumes: `story` collection, `flattenStory`, `beatAnchor`, `posterKey`, `pairStyle` (Task 1); shell (Task 3); `renderMarkdown`.
-- Produces: the DOM contract above with no JS. `Poster` renders a `<picture>` (dark sources under `media="(prefers-color-scheme: dark)"`, AVIF then WebP, `loading="lazy"` except the first beat, explicit `width`/`height`, `alt=""`) when `web/public/posters/<key>-{dark,light}.{avif,webp}` all exist at build time, else an empty sized box with `data-poster="missing"`. `AskInvite`: one line, a button-styled link to `/agents`, and `<p class="api-status" hidden>`. `ContactLinks`: `site.contact` links. Phones (< 768px): formation slot below the copy, rail plus popover sheet; desktop: timeline fixed left, copy left, formation slot right. `/agents` and work pages keep their phase 1 still frames (leftover `data-animate` attributes are inert). The old home sections (pillars, career, agents compact, features, ask) leave `/`; Tasks 7 and 12 rehome them. The stacked name uses Archivo's `wdth` and `wght` axes. With no story entry (a set without `story.yaml`) the home renders the name `h1` and the shell, and `Base` keeps the CSS default pair.
+- Consumes: `story` collection, `flattenStory`, `beatAnchor`, `posterKey`, `pairStyle`, `checkMoreLinks`, `ABOUT_SECTIONS` (Task 1); shell (Task 3); `renderMarkdown`.
+- Produces: the DOM contract above with no JS. `Poster` renders a `<picture>` (dark sources under `media="(prefers-color-scheme: dark)"`, AVIF then WebP, `loading="lazy"` except the first beat, explicit `width`/`height`, `alt=""`) when `web/public/posters/<key>-{dark,light}.{avif,webp}` all exist at build time, else an empty sized box with `data-poster="missing"`. `AskInvite`: one line, a button-styled link to `/agents`, and `<p class="api-status" hidden>`. `ContactLinks`: `site.contact` links. `Beat` renders `more` as a quiet `a.more` under the body. `index.astro` calls `checkMoreLinks(story, { work: <work collection ids>, about: ABOUT_SECTIONS })` at build time and throws with every message joined, so an unresolved link fails the build. The first screen carries `a.skip-story` "Skip the story →" to `/about`. Phones (< 768px): formation slot below the copy, rail plus popover sheet; desktop: timeline fixed left, copy left, formation slot right. `/agents` and work pages keep their phase 1 still frames (leftover `data-animate` attributes are inert). The old home sections (pillars, career, agents compact, features, ask) leave `/`; Tasks 7 and 12 rehome them. The stacked name uses Archivo's `wdth` and `wght` axes. With no story entry (a set without `story.yaml`) the home renders the name `h1` and the shell, and `Base` keeps the CSS default pair.
 
 - [ ] **Step 1: Write failing `story.spec.ts`** (all `@both` unless noted; read `story.yaml` from the active `CONTENT_DIR`/`CONTENT_SET` like `static.spec.ts`):
 
@@ -359,6 +384,8 @@ test("phones get a rail and a sheet listing the acts", ...);      // w375: rail 
 test("each act carries its colour pair", ...);                    // computed --c1 on section#msu equals the theme's c1 in dark and in light
 test("every beat has a poster slot that keeps its box", ...);    // figure.poster count === beat count; each has nonzero height
 test("the ask beat invites to /agents and the last act lists contact links", ...);
+test("beats with a more-link render it under the body and it resolves", ...);   // each beat with `more` has one a.more with its href and label; each internal href answers 200 (anchors: the target id exists)
+test("the first screen offers Skip the story to /about", ...);   // a.skip-story visible above the fold at w375 and w1440, href "/about", works with JS off
 test("works with 12 acts and a 6-beat act", ...);                 // run only when the fixture is active (skip otherwise): 12 section.act, one with 6 article.beat
 ```
 
@@ -377,9 +404,9 @@ Update `static.spec.ts`: `copyFor("/")` returns every beat heading and kicker; d
 
 **Interfaces:**
 - Consumes: `agents` and `ask` collections, `sortAsk`, `agentGraph` from `lib/graph.ts` (geometry only), tokens (Task 3).
-- Produces: `/agents` with the stages, a static SVG graph in the accent pair (`aria-hidden`, optional CSS-only motion gated on `prefers-reduced-motion: no-preference`, no JS), and the ask Q&A `<details>` list moved from the old home (`#ask`, shown only when `ask` is non-empty). 404 keeps "This page went off-piste." and the home link, in the new palette with a small static SVG emblem; no `lib/signal` import.
+- Produces: `/agents` keeping its full content in this order: intro, guardrail, stages, a static SVG graph in the accent pair (`aria-hidden`, optional CSS-only motion gated on `prefers-reduced-motion: no-preference`, no JS), and the ask Q&A `<details>` list moved from the old home (`#ask`, shown only when `ask` is non-empty). 404 keeps "This page went off-piste." and the home link, in the new palette with a small static SVG emblem; no `lib/signal` import.
 
-- [ ] **Step 1: Write failing tests.** `agents.spec.ts`: "graph is a static SVG in the accent colours" (no `canvas`, no `[data-animate]`, stroke uses `var(--c1)` or `var(--c2)`), "lists every stage title and body", "shows the suggested questions when the set has any", "loads no JavaScript" (`jsResources` empty). `notfound.spec.ts`: drop the trace test; keep 404 status, `noindex`, "off-piste" text, overflow and axe in both schemes; add "uses the new ground colour".
+- [ ] **Step 1: Write failing tests.** `agents.spec.ts`: "keeps the intro, guardrail, stages and ask Q&A in order", "graph is a static SVG in the accent colours" (no `canvas`, no `[data-animate]`, stroke uses `var(--c1)` or `var(--c2)`), "lists every stage title and body", "shows the suggested questions when the set has any", "loads no JavaScript" (`jsResources` empty). `notfound.spec.ts`: drop the trace test; keep 404 status, `noindex`, "off-piste" text, overflow and axe in both schemes; add "uses the new ground colour".
 - [ ] **Step 2:** Run `cd web && E2E_PORT=4607 npx playwright test tests/e2e/agents.spec.ts tests/e2e/notfound.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4607/4657.
@@ -388,17 +415,17 @@ Update `static.spec.ts`: `copyFor("/")` returns every beat heading and kicker; d
 ### Task 8: The story director
 
 **Files:**
-- Create: `web/src/particles/{registry,build.worker,scroll,palette,director}.ts`, `web/src/particles/formations/{name,roots,helix,network,mosaic,agents,games,snowboard,music,chicago}.ts` (stubs: `export const formations: Partial<Record<FormationId, FormationDef>> = {}`), `web/tests/unit/{scroll,registry,palette}.test.ts`, `web/tests/e2e/director.spec.ts`
+- Create: `web/src/particles/{registry,build.worker,scroll,palette,director}.ts`, `web/src/particles/formations/{name,roots,helix,network,mosaic,agents,pillars,games,snowboard,music,chicago}.ts` (stubs: `export const formations: Partial<Record<FormationId, FormationDef>> = {}`), `web/tests/unit/{scroll,registry,palette}.test.ts`, `web/tests/e2e/director.spec.ts`
 - Modify: `web/src/scenes/boot.ts` (add `bootStory`), `web/tests/unit/boot.test.ts`, `web/src/pages/index.astro` (head inline script via `slot="head"`; one `<script>` calling `bootStory()`), `web/src/components/story/Poster.astro` (hide rule only), `web/src/particles/dev.ts` (render any id through the registry)
 
 **Interfaces:**
 - Consumes: Engine, quality, `warmGl`, `isSoftwareRenderer` (Task 2); DOM contract (Task 6); `getStatus` from `lib/api.ts`.
-- Produces: `registry.ts`, `scroll.ts`, `director.ts`, `bootStory` per Shared Interfaces; `palette.ts`: `pairsFor(theme: Theme, id: PaletteId, actColors: Act["colors"][]): Float32Array[][]` (night replaces every act pair). Formation modules each export `formations: Partial<Record<FormationId, FormationDef>>`; the registry maps every `FormationId` to its module's entry and falls back to `placeholder`. Builds run in `build.worker.ts` (module worker, transferables) unless `thread: "main"`; `.bin` data is fetched on the main thread and transferred. At most one formation upload per frame; at most 6 formation slots (LRU). Formations for the current act and the next are kept built ahead of the reader.
+- Produces: `registry.ts`, `scroll.ts`, `director.ts`, `bootStory` per Shared Interfaces; `palette.ts`: `pairsFor(theme: Theme, id: PaletteId, actColors: Act["colors"][]): Float32Array[][]` (night replaces every act pair). Formation modules each export `formations: Partial<Record<FormationId, FormationDef>>`; the registry maps every `FormationId` to its module's entry and falls back to `placeholder`. Builds run in `build.worker.ts` (module worker, transferables) unless `thread: "main"`; `.bin` data is fetched on the main thread and transferred. Targets are built and cached per `buildKey` (focus goes in `BuildCtx.focus`; a camera change never rebuilds). At most one formation upload per frame; at most 6 formation slots (LRU). Formations for the current act and the next are kept built ahead of the reader.
 
 - [ ] **Step 1: Write failing unit tests**:
 
 ```ts
-// scroll.test.ts — tops from the 12-act fixture: 61 beats at 900px each, vh 900
+// scroll.test.ts — tops for every beat of the 12-act fixture at 900px each, vh 900
 it("is at beat 0, t 0 at the top", () => expect(beatProgress(0, tops, 900)).toEqual({ index: 0, t: 0 }));
 it("morphs over the last 0.95 vh before the next beat", () => {
   expect(beatProgress(900 - 855, tops, 900)).toEqual({ index: 0, t: 0 });
@@ -444,7 +471,7 @@ test("setPalette and setDispersion change the frame without reloading", ...);   
 
 **Files:**
 - Create: `web/src/integrations/resume-pdf.ts`, `web/src/lib/experience.ts` (moved `groupByCompany`), `web/tests/unit/experience.test.ts` (moved cases), `web/tests/unit/resume-pdf.test.ts`, `content/example/resume.pdf`, `web/tests/fixtures/content/example/resume.pdf`
-- Modify: `web/astro.config.ts` (integration), `web/package.json` + lock (`build` is `astro build` only; remove `pdf-lib`), `web/Dockerfile` (drop `npx playwright install …`), `web/nginx/default.conf.template`, `web/src/components/site/Header.astro` (Resume link only when the PDF ships), `web/src/pages/about.astro` (import line only), `web/tests/e2e/resume.spec.ts` (rewrite), `deploy/smoke.sh`, `web/lighthouserc.cjs` (drop the `/print/` filter)
+- Modify: `web/astro.config.ts` (integration), `web/package.json` + lock (`build` is `astro build` only; remove `pdf-lib`), `web/Dockerfile` (drop `npx playwright install …`), `web/nginx/default.conf.template`, `web/src/components/site/Header.astro` (Resume link only when `hasResumePdf()`; Contact stays), `web/src/pages/about.astro` (import line only), `web/tests/e2e/resume.spec.ts` (rewrite), `deploy/smoke.sh`, `web/lighthouserc.cjs` (drop the `/print/` filter)
 - Delete: `web/scripts/render-resume.mjs`, `web/src/pages/print/resume.astro`, `web/src/layouts/Print.astro`, `web/src/lib/resume.ts`, `web/tests/unit/render-resume.test.ts`, `web/tests/unit/resume.test.ts`
 
 **Interfaces:**
@@ -505,9 +532,9 @@ test("report frame cost", ...);                                       // attach 
 
 **Interfaces:**
 - Consumes: `site` (incl. `origin`, `interests`, `pillars`), `experience`, `projects`, `archive`, featured `work`; `groupByCompany` (Task 9, `lib/experience.ts`); `WorkFeature` (Task 10).
-- Produces: `/about` with bio, the Romanian/US origin line in prose (`site.origin`, omitted when absent), "What I work on" (pillars, moved from the old home), experience as a static list grouped by company (no `CareerScene`), selected work (featured case studies via `WorkFeature`, section absent when none), education, projects, archive, skills, activities, and "Off the clock" from `site.interests`; an optional small static SVG emblem; no WebGL, no JS. Nav "Work" points to `/about#work` when featured work exists.
+- Produces: `/about` as the full profile in reading order, one `section` per `ABOUT_SECTIONS` id in that order: `summary` (`about_short`, `about_long`, and the Romanian/US `site.origin` line, omitted when absent), `pillars` ("What I work on", moved from the old home), `experience` (static list grouped by company, no `CareerScene`), `work` (featured case studies via `WorkFeature`; with none, a one-line pointer to the experience so `/about#work` never dangles), `education`, `skills`, `projects`, `archive`, `activities`, `interests` ("Off the clock" from `site.interests`, left unchanged); an optional small static SVG emblem; no WebGL, no JS. Nav "Work" points to `/about#work` when featured work exists.
 
-- [ ] **Step 1: Write failing tests** in `about.spec.ts`: "has no career scene or canvas", "shows the origin line when the set has one", "lists pillars and featured work", "loads no JavaScript"; `transitions.spec.ts`: "a feature title on /about and its page heading share a transition name"; `layout.spec.ts`: the Work link points to `/about#work` when featured work exists.
+- [ ] **Step 1: Write failing tests** in `about.spec.ts`: "renders every ABOUT_SECTIONS id as a section, in order" (section ids === `ABOUT_SECTIONS`, so more-links to them resolve), "has no career scene or canvas", "shows the origin line when the set has one", "lists pillars and featured work", "loads no JavaScript"; `transitions.spec.ts`: "a feature title on /about and its page heading share a transition name"; `layout.spec.ts`: the Work link points to `/about#work` when featured work exists.
 - [ ] **Step 2:** Run `cd web && E2E_PORT=4612 npx playwright test tests/e2e/about.spec.ts tests/e2e/transitions.spec.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4612/4662.
@@ -583,20 +610,20 @@ test("no drag on beats whose view disallows it", ...);
 - [ ] **Step 4:** `formations-career.spec.ts`: scrolling from `#msu` to `#creators` fires one `formation:load` per formation id with no `pageerror`. Run it with `E2E_PORT=4615`, then **Gates** with ports 4615/4665.
 - [ ] **Step 5:** Commit: `Port the career formations and add their second beats`.
 
-### Task 16: Now formations: agents, tool-call paths, ask
+### Task 16: Now and How I work formations: agents, stage paths, ask, pillars
 
 **Files:**
-- Modify: `web/src/particles/formations/agents.ts`, `web/src/particles/modes/sequence.ts`
+- Modify: `web/src/particles/formations/{agents,pillars}.ts`, `web/src/particles/modes/sequence.ts`
 - Create: `web/tests/unit/formation-now.test.ts`, `web/tests/e2e/formations-now.spec.ts`
 
 **Interfaces:**
 - Consumes: spike `agentFormation`; `MODE.SEQUENCE`.
-- Produces: `agents` with camera `ask` (pull back and dim so the invitation reads), `agent-paths` (same geometry; tool-call paths light in sequence via SEQUENCE).
+- Produces: `agents` with camera `ask` (pull back and dim so the invitation reads); `agent-paths` (same geometry, nodes laid out as the stage chain; with focus k the paths up to stage k light via SEQUENCE and later stages dim, so scrolling the stage beats lights the stages in sequence; without focus every stage cycles); `pillars` (three abstract shapes in pillar order, e.g. a branching agent tree, a layered stack, a lattice foundation; focus k builds shape k, so pillar beats morph shape to shape; no logos or icons).
 
-- [ ] **Step 1: Write failing tests**: both ids well formed and deterministic; `agent-paths` node positions equal `agents` node positions (same seed); SEQUENCE `u` values along each path are monotonic from the orchestrator outward; `cameras.ask.zoom` < 1.
+- [ ] **Step 1: Write failing tests**: `agents`, `agent-paths` (focus 1…8 and none) and `pillars` (focus 1…3) well formed and deterministic; `agent-paths` node positions equal `agents` node positions (same seed); with focus k, lit SEQUENCE points belong only to stages ≤ k and `u` is monotonic along each lit path; the three `pillars` shapes differ pairwise (mean nearest-point distance ≥ 0.5 world units); `cameras.ask.zoom` < 1.
 - [ ] **Step 2:** Run `cd web && npm test -- tests/unit/formation-now.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4:** `formations-now.spec.ts`: the ask beat's button stays above the canvas and clickable at w375 and w1440. Run with `E2E_PORT=4616`, then **Gates** with ports 4616/4666.
+- [ ] **Step 4:** `formations-now.spec.ts`: the ask beat's button stays above the canvas and clickable at w375 and w1440; scrolling the stage beats fires one `formation:load` per `buildKey`; the `built` beat's more-link to `/agents` is clickable over the canvas. Run with `E2E_PORT=4616`, then **Gates** with ports 4616/4666.
 - [ ] **Step 5:** Commit: `Light the agent graph's tool-call paths and frame the ask beat`.
 
 ### Task 17: Chicago
@@ -691,6 +718,7 @@ it("keeps posters small", ...);   // each file ≤ 120 KB
   - Kept phase 2 infrastructure, reviewed explicitly (this replaces the separate 2b review): `scenes/boot.ts` (idle import, reduced-motion listener, memoised retry), `scenes/tier.ts` (`slowWindow` window and 1 s cap; levels never step up), the GPU warm-up (`particles/warm-gl.ts`: 1 s cut-off, worker errors suppressed, blob URL revoked), `budget-lib.mjs` and `check-budget.mjs` (worker chunks counted, formation data counted, `/dev/` skipped, `PERF_GATES` default `error`), `chunk-report.mjs`, `e2e-server.mjs`, `lighthouserc.cjs` matrix.
   - Gates: all at `error`, no `warn` in CI, no threshold raised anywhere in the diff.
   - Fallbacks: JS off, reduced motion (including mid-session), no WebGL2, engine failure, stalled chunk, lost context: each covered by a passing test.
+  - Going deeper: every more-link resolves in both sets, Skip the story and header Contact/Resume behave, `/about` follows `ABOUT_SECTIONS`, `/agents` keeps intro, guardrail, stages and ask Q&A.
   - Engine API: `setPalette` and `setDispersion` exist, have no key listener, and return the formation intact.
   - Public-repo hygiene: banned-terms grep on files, added lines and commit messages; no employer-confidential detail; employer names only where `content/real` used them before this branch.
   - Code comments within the limits; no dead code from the spike (`?debug` HUD only on the dev page or removed).
