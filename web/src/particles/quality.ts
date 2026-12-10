@@ -1,4 +1,4 @@
-import { slowWindow } from "../scenes/tier";
+import { slowWindow } from "./slow-window";
 
 // Resolution first, then particle count; levels only ever step down to avoid oscillating.
 export const LEVELS: { dpr: number; frac: number }[] = [
