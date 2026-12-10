@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { Experience } from "../../src/content/schemas";
 import { careerBands, groupAnchors } from "../../src/lib/timeline";
 
 const rows = [
-  { company: "Globex", title: "Lead", start: "2022-01", end: null },
-  { company: "Acme", title: "Engineer", start: "2018-05", end: "2020-05" },
+  { id: "r1", kind: "role" as const, company: "Globex", title: "Lead", start: "2022-01", end: null },
+  { id: "r0", kind: "role" as const, company: "Acme", title: "Engineer", start: "2018-05", end: "2020-05" },
   { company: "Acme", title: "Senior engineer", start: "2020-06", end: "2021-12" },
   { company: "State University", title: "Student", start: "2014-09", end: "2018-04", kind: "student" as const },
 ];
@@ -43,9 +44,9 @@ describe("careerBands", () => {
   });
   it("splits a company left and rejoined into two bands", () => {
     const r = [
-      { company: "Acme", title: "Engineer", start: "2018-01", end: "2019-12" },
+      { id: "r0", kind: "role" as const, company: "Acme", title: "Engineer", start: "2018-01", end: "2019-12" },
       { company: "Globex", title: "Engineer", start: "2020-01", end: "2021-12" },
-      { company: "Acme", title: "Principal", start: "2022-01", end: null },
+      { id: "r2", kind: "role" as const, company: "Acme", title: "Principal", start: "2022-01", end: null },
     ];
     const { bands } = careerBands(r, { now });
     expect(bands.map(b => b.slug)).toEqual(["acme", "globex", "acme-2"]);
@@ -53,10 +54,10 @@ describe("careerBands", () => {
 });
 
 describe("groupAnchors", () => {
-  const twoStints = [
-    { company: "Acme", title: "Engineer", start: "2016-01", end: "2018-01", location: "Chicago, IL" },
-    { company: "Globex", title: "Lead", start: "2018-06", end: "2021-01", location: "Chicago, IL" },
-    { company: "Acme", title: "Principal", start: "2021-06", end: null, location: "Chicago, IL" },
+  const twoStints: Experience[] = [
+    { id: "r0", kind: "role" as const, company: "Acme", title: "Engineer", start: "2016-01", end: "2018-01", location: "Chicago, IL" },
+    { id: "r1", kind: "role" as const, company: "Globex", title: "Lead", start: "2018-06", end: "2021-01", location: "Chicago, IL" },
+    { id: "r2", kind: "role" as const, company: "Acme", title: "Principal", start: "2021-06", end: null, location: "Chicago, IL" },
   ];
   it("gives every career band slug a matching about id, even for a rejoined company", () => {
     const slugs = careerBands(twoStints, { now }).bands.map((b) => b.slug);

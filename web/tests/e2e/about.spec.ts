@@ -9,7 +9,7 @@ const contentDir = process.env.CONTENT_DIR ?? "../content";
 const set = process.env.CONTENT_SET ?? "example";
 const read = (f: string) => parse(readFileSync(join(contentDir, set, f), "utf8"));
 const site = read("site.yaml");
-const experience = read("experience.yaml") as { company: string; start: string }[];
+const experience = read("experience.yaml") as { company: string; start: string; kind?: string }[];
 const archive = read("archive.yaml") as { title: string }[];
 const projects = read("projects.yaml") as { title: string }[];
 
@@ -32,7 +32,7 @@ test("about has the career scene and a group per company", async ({ page }) => {
   for (const company of companies) {
     await expect(page.getByRole("heading", { level: 3, name: company })).toHaveCount(1);
   }
-  const chrono = [...experience].sort((a, b) => a.start.localeCompare(b.start));
+  const chrono = experience.filter((r) => r.kind !== "student").sort((a, b) => a.start.localeCompare(b.start));
   const order = [...new Set(chrono.map((r) => r.company))];
   for (const slug of uniqueSlugs(order)) await expect(page.locator(`[id="${slug}"]`)).toHaveCount(1);
 });
