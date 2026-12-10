@@ -39,6 +39,16 @@ const { slug, title, summary, stack, visual, alt, animate = false } = Astro.prop
   .text :global(.word) {
     display: inline-block;
   }
+  /* The link's own underline would also paint the gaps between masked words while they rise. */
+  .text :global(a:has(.word-mask)) {
+    text-decoration: none;
+  }
+  .text :global(.word) {
+    text-decoration: underline;
+    text-decoration-color: var(--color-signal-blue);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.22em;
+  }
   .visual {
     max-width: 480px;
   }
