@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beatProgress, easeInOutExpo, jumpDuration, nearestBeat } from "../../src/particles/scroll";
+import { beatProgress, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat } from "../../src/particles/scroll";
 
 const tops = Array.from({ length: 30 }, (_, i) => i * 900);
 
@@ -41,5 +41,18 @@ describe("easeInOutExpo", () => {
     expect(easeInOutExpo(0)).toBe(0);
     expect(easeInOutExpo(1)).toBe(1);
     expect(easeInOutExpo(0.5)).toBeCloseTo(0.5);
+  });
+});
+
+describe("nameFadeDue", () => {
+  const ok = { shownAt: 1, time: 4.1, introS: 2.6, real: true, onName: true };
+  it("fires once the name has been on the GPU for the intro", () => expect(nameFadeDue(ok)).toBe(true));
+  it("waits when the name formation was never uploaded", () => expect(nameFadeDue({ ...ok, shownAt: null })).toBe(false));
+  it("waits for the intro to run after the upload, not after start", () => {
+    expect(nameFadeDue({ ...ok, shownAt: 3, time: 4.1 })).toBe(false);
+  });
+  it("needs the real def, on the name beat", () => {
+    expect(nameFadeDue({ ...ok, real: false })).toBe(false);
+    expect(nameFadeDue({ ...ok, onName: false })).toBe(false);
   });
 });

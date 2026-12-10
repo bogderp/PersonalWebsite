@@ -8,8 +8,8 @@ import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
-import { loadFormation, type Loaded } from "./registry";
-import { beatProgress, damp, easeInOutExpo, jumpDuration, nearestBeat } from "./scroll";
+import { loadFormation, rememberDef, type Loaded } from "./registry";
+import { beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat } from "./scroll";
 import type {
   BuildCtx,
   DispersionId,
@@ -156,6 +156,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
   let nameFaded = false;
+  let nameShownAt: number | null = null;
 
   function teardown() {
     if (dead) return;
@@ -193,6 +194,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
   on(canvas, "webglcontextlost", teardown);
   on(reduceMq, "change", () => reduceMq.matches && teardown());
+  if (reduceMq.matches) {
+    teardown();
+    throw new Error("reduced motion");
+  }
 
   // ---- builds ----------------------------------------------------------------------------
   // CPU buffers are cached for the previous, current and next act, so a morph never waits on a
@@ -201,6 +206,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const defs = new Map<FormationId, Loaded>();
   const cpu = new Map<string, Formation>();
   const inflight = new Set<string>();
+  // Keys last built from a fallback def, with attempts so far; plan() retries each import twice at most.
+  const retry = new Map<string, number>();
   let rid = 0;
   try {
     worker = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
@@ -225,13 +232,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const hit = defs.get(id);
     if (hit) return hit;
     const l = await loadFormation(id);
-    defs.set(id, l);
+    rememberDef(defs, id, l);
     layoutDirty = true;
     return l;
   };
 
   async function build(b: BeatInfo): Promise<Formation> {
-    const { def } = await ensureDef(b.id);
+    const { def, fallback } = await ensureDef(b.id);
+    if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
+    else retry.delete(b.key);
     const focus = Number(b.el.dataset.focus) || undefined;
     const ctx: BuildCtx = { seed: 1, font, ...(focus ? { focus } : {}) };
     if (b.id === "name") await document.fonts.ready;
@@ -262,6 +271,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       .sort((a, b) => Math.abs(a.index - here) - Math.abs(b.index - here) || a.index - b.index)
       .filter((b) => !seen.has(b.key) && !!seen.add(b.key));
     for (const k of cpu.keys()) if (!seen.has(k)) cpu.delete(k);
+    for (const [k, tries] of retry) {
+      if (inflight.has(k) || tries >= 2 || !cpu.has(k)) continue;
+      cpu.delete(k);
+      const s = slotKey.indexOf(k);
+      if (s >= 0) slotKey[s] = null;
+    }
     pump();
   }
   function pump() {
@@ -465,7 +480,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!a || !target) return;
     e.preventDefault();
     const y = target.getBoundingClientRect().top + scrollY;
-    lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo });
+    lenis!.scrollTo(y, {
+      duration: jumpDuration(y - scrollY, innerHeight),
+      easing: easeInOutExpo,
+      onComplete: () => {
+        if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      },
+    });
     history.pushState(null, "", a.hash);
   });
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
@@ -685,7 +707,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         window.__particles = api;
         window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
       }
-      if (nameEl && !nameFaded && ready && time > INTRO_S + 0.4 && defs.get("name")?.fallback === false && beats[near]!.id === "name") {
+      if (first.id === "name" && nameShownAt === null && slotKey.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
+      if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS: INTRO_S, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
         nameFaded = true;
         nameEl.style.transition = "opacity 0.8s ease";
         nameEl.style.opacity = "0";

@@ -62,3 +62,8 @@ export function createRegistry(loaders: Loaders): (id: FormationId) => Promise<L
 }
 
 export const loadFormation = /* @__PURE__ */ createRegistry(LOADERS);
+
+/** Caches only real defs, so a transient import failure is retried instead of pinned. */
+export function rememberDef(defs: Map<FormationId, Loaded>, id: FormationId, l: Loaded): void {
+  if (!l.fallback) defs.set(id, l);
+}

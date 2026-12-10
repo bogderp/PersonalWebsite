@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeholder } from "../../src/particles/formations/placeholder";
 import { FORMATION_IDS } from "../../src/particles/ids";
-import { createRegistry, LOADERS } from "../../src/particles/registry";
+import { createRegistry, LOADERS, rememberDef } from "../../src/particles/registry";
 import type { FormationDef } from "../../src/particles/types";
 
 const real: FormationDef = { ...placeholder, view: { ...placeholder.view, w: 9 } };
@@ -49,5 +49,12 @@ describe("registry", () => {
   it("resolves every id through the real loaders", async () => {
     const load = createRegistry(LOADERS);
     for (const id of FORMATION_IDS) expect((await load(id)).def.view).toBeDefined();
+  });
+  it("rememberDef pins real defs but not the fallback", () => {
+    const defs = new Map();
+    rememberDef(defs, "helix", { def: placeholder, fallback: true });
+    expect(defs.size).toBe(0);
+    rememberDef(defs, "helix", { def: real, fallback: false });
+    expect(defs.get("helix")).toEqual({ def: real, fallback: false });
   });
 });

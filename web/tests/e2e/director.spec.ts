@@ -126,6 +126,30 @@ test.describe("story director @both", () => {
     await expect(page.locator("figure.poster").first()).toBeVisible();
   });
 
+  test("reduced motion turned on while the engine chunk loads never starts it", async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route(/(director|engine)[^/]*\.js(\?.*)?$/, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.goto("/");
+    await page.waitForTimeout(1500);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    release();
+    await page.waitForTimeout(2500);
+    await expect(page.locator("html")).not.toHaveAttribute("data-gl", "on");
+    await expect(canvas(page)).toHaveCount(0);
+  });
+
+  test("a timeline jump moves focus to the target", async ({ page }) => {
+    await page.goto("/");
+    await ready(page);
+    const id = story.acts.at(-1)!.id;
+    await (await actLink(page, id)).click();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 8000 }).toBe(id);
+  });
+
   test("theme changes apply live without a new context", async ({ page }) => {
     await page.addInitScript(() => {
       (window as unknown as { __ready: number }).__ready = 0;

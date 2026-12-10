@@ -28,3 +28,8 @@ export const easeInOutExpo = (x: number): number =>
   x === 0 ? 0 : x === 1 ? 1 : x < 0.5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2;
 
 export const damp = (k: number, dt: number): number => 1 - Math.exp(-k * dt);
+
+/** The h1 may fade only once the name's own particles have been on the GPU for the intro. */
+export function nameFadeDue(a: { shownAt: number | null; time: number; introS: number; real: boolean; onName: boolean }): boolean {
+  return a.shownAt !== null && a.real && a.onName && a.time > a.shownAt + a.introS + 0.4;
+}
