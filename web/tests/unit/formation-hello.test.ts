@@ -132,8 +132,8 @@ describe("name", () => {
   function dustOf(n: number) {
     vi.stubGlobal("document", { createElement: () => stubCanvas() });
     const f = name.build(n, { seed: 7, font: "Archivo" });
-    const out: { x: number; y: number }[] = [];
-    for (let i = 0; i < n; i++) if (f.pos[i * 4 + 2]! < -1) out.push({ x: f.pos[i * 4]!, y: f.pos[i * 4 + 1]! });
+    const out: { x: number; y: number; z: number }[] = [];
+    for (let i = 0; i < n; i++) if (f.pos[i * 4 + 2]! < -1) out.push({ x: f.pos[i * 4]!, y: f.pos[i * 4 + 1]!, z: f.pos[i * 4 + 2]! });
     return out;
   }
 
@@ -155,5 +155,29 @@ describe("name", () => {
     const core = dust.filter((p) => radius(p) <= 0.3).length / 0.3 ** 2;
     expect(edge / core).toBeLessThan(0.35);
     expect(dust.filter((p) => radius(p) > 1).length).toBeGreaterThan(0);
+  });
+
+  // The engine's particle texture is size^2: 192 on phones and weak devices, 320 on desktop.
+  it.each([192, 320])("keeps real dust in a band along every viewport edge at a %i texture", (size) => {
+    const dust = dustOf(size * size);
+    const BAND = 0.1; // share of the viewport width or height
+    const MIN = 30;
+    for (const { vw, vh, box } of VIEWPORTS) {
+      const u = Math.min((box.r - box.l) / name.view.w, (box.b - box.t) / name.view.h);
+      const cx = (box.l + box.r) / 2;
+      const cy = (box.t + box.b) / 2;
+      const edges = { left: 0, right: 0, top: 0, bottom: 0 };
+      for (const p of dust) {
+        const persp = CAM_Z / (CAM_Z + (-p.z * u * 10) / vh);
+        const sx = cx + p.x * u * persp;
+        const sy = cy - p.y * u * persp;
+        if (sy < 0 || sy > vh || sx < 0 || sx > vw) continue;
+        if (sx < vw * BAND) edges.left++;
+        if (sx > vw * (1 - BAND)) edges.right++;
+        if (sy < vh * BAND) edges.top++;
+        if (sy > vh * (1 - BAND)) edges.bottom++;
+      }
+      for (const [side, count] of Object.entries(edges)) expect(count, `${vw}x${vh} ${side}`).toBeGreaterThanOrEqual(MIN);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import type { FormationId } from "../ids";
 import type { FormationDef } from "../types";
-import { softDust } from "./dust";
+import { rot, softDust } from "./dust";
 import { gauss, MODE, mulberry, Writer, type Rand } from "../writer";
 
 type V = [number, number, number];
@@ -90,7 +90,7 @@ const pillars: FormationDef = {
     const r = mulberry(SEEDS[k]!);
     const w = new Writer(n);
     SHAPES[k]!(w, r, n - Math.floor(n * 0.06));
-    softDust(w, r, n - w.i, 11.6, 10, -1, -5);
+    softDust(w, r, n - w.i, rot(11.6), rot(10), -1, -5);
     return w.finish();
   },
 };

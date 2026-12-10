@@ -14,7 +14,7 @@ const VIEW_W = 12;
 // Dust range in formation units; the director scales the formation to the h1, so this must reach the
 // farthest viewport edge from the name (2560x1080 sideways, 375x812 downwards) at the dust's depth.
 const DUST_RX = 50;
-const DUST_RY = 27;
+const DUST_RY = 32;
 
 // Samples the h1's own type (same family, weight 700, expanded width) so particles land on the HTML name.
 // The frame is the font's content box, which is what the director measures on the spans.

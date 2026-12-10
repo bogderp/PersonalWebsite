@@ -1,7 +1,7 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
-import { softDust } from "./dust";
+import { rot, softDust } from "./dust";
 import { MODE, Writer } from "../writer";
 
 // The shader's PULSE mode reads the bar from u * 24, so the ring has exactly that many.
@@ -53,7 +53,7 @@ const music: FormationDef = {
       const rad = RING * 0.78 + gauss(r) * 0.03;
       w.put(Math.cos(a) * rad, FLOOR, Math.sin(a) * rad, a / (2 * Math.PI), 0.3, MODE.STATIC);
     }
-    softDust(w, r, n - w.i, 11.6, 8, -1, -5);
+    softDust(w, r, n - w.i, rot(11.6), rot(8), -1, -5);
     return w.finish();
   },
 };
