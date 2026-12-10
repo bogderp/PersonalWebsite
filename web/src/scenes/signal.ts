@@ -1,6 +1,7 @@
 import { SplitText } from "gsap/SplitText";
 import { signalStream } from "../lib/signal";
 import { createScope, type Renderer } from "./signal-gl";
+import { pickTier, stepDown, TIERS, type Tier } from "./tier";
 import type { SceneModule } from "./types";
 
 const RATE = 30; // new samples per second
@@ -44,6 +45,7 @@ function createCanvas2d(canvas: HTMLCanvasElement, color: string): Renderer | nu
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       ctx.stroke();
+      canvas.dispatchEvent(new Event("frame"));
     },
     dispose() {},
   };
@@ -56,9 +58,16 @@ export const scene: SceneModule = {
     const box = root.querySelector<HTMLElement>(".trace-box")!;
     const trace = box.querySelector<SVGElement>("svg.trace")!;
     const count = ctx.mode === "desktop" ? 320 : 107;
-    const dprOf = () => Math.min(window.devicePixelRatio || 1, 2);
+    const dprOf = () => Math.min(window.devicePixelRatio || 1, TIERS[tier].maxDpr);
     const colorOf = () => getComputedStyle(root).color;
 
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+    let tier: Tier = pickTier({
+      dpr: window.devicePixelRatio || 1,
+      cores: navigator.hardwareConcurrency || 4,
+      saveData: nav.connection?.saveData === true,
+      mobile: ctx.mode !== "desktop",
+    });
     let canvas: HTMLCanvasElement;
     let renderer: Renderer | undefined;
     let lostHandler: (() => void) | undefined;
@@ -71,29 +80,33 @@ export const scene: SceneModule = {
     };
     const size = () => renderer?.resize(box.clientWidth, box.clientHeight, dprOf());
 
-    const install = (preferGl: boolean) => {
+    // Returns false only when neither renderer exists.
+    const install = (want: Tier): boolean => {
       let next = makeCanvas();
-      let r = preferGl ? createScope(next, colorOf()) : null;
-      let kind = "webgl2";
+      let r = TIERS[want].gl ? createScope(next, colorOf(), TIERS[want].afterglow) : null;
+      let got: Tier = want;
       if (!r) {
         next = makeCanvas();
         r = createCanvas2d(next, colorOf());
-        kind = "2d";
+        got = "low";
       }
       if (!r) return false;
-      next.setAttribute("data-renderer", kind);
+      next.setAttribute("data-renderer", got === "low" ? "2d" : "webgl2");
+      next.setAttribute("data-tier", got);
+      lostHandler?.();
+      lostHandler = undefined;
+      renderer?.dispose();
       if (canvas) canvas.replaceWith(next);
       else box.append(next);
       canvas = next;
       renderer = r;
+      tier = got;
       size();
-      if (kind === "webgl2") {
+      if (got !== "low") {
         // A used canvas cannot switch context type, so a lost context gets a fresh 2D canvas.
         const onLost = (e: Event) => {
           e.preventDefault();
-          canvas.removeEventListener("webglcontextlost", onLost);
-          renderer?.dispose();
-          install(false);
+          install("low");
         };
         canvas.addEventListener("webglcontextlost", onLost);
         lostHandler = () => canvas.removeEventListener("webglcontextlost", onLost);
@@ -101,7 +114,7 @@ export const scene: SceneModule = {
       return true;
     };
 
-    const ok = install(true);
+    const ok = install(tier);
 
     const stream = signalStream(SEED);
     const ring = Array.from({ length: count + 1 }, stream);
@@ -113,6 +126,9 @@ export const scene: SceneModule = {
     let drawn = false;
     let inView = true;
     let visible = document.visibilityState !== "hidden";
+    let lastDraw = -1;
+    let lastNow = -1;
+    let frameMs: number[] = [];
 
     const rect = root.getBoundingClientRect();
     if (rect.bottom > 0 && rect.top < window.innerHeight) {
@@ -126,6 +142,9 @@ export const scene: SceneModule = {
         last = -1;
         if (drawn) return;
       }
+      const fps = TIERS[tier].fps;
+      if (fps && lastDraw >= 0 && time - lastDraw < 1 / fps - 0.004) return;
+      lastDraw = time;
       const dt = last < 0 ? 0 : Math.min(time - last, 0.1);
       last = time;
       if (intro.p >= 1) {
@@ -141,6 +160,16 @@ export const scene: SceneModule = {
         frame[i] = i / (count - 1) > intro.p ? NaN : v;
       }
       renderer?.draw(frame, amp.amp);
+      const now = performance.now();
+      if (lastNow >= 0 && now - lastNow < 250 && tier !== "low") {
+        frameMs.push(now - lastNow);
+        if (frameMs.length >= 60) {
+          const to = stepDown(tier, frameMs);
+          frameMs = [];
+          if (to !== tier) install(to);
+        }
+      } else frameMs = [];
+      lastNow = now;
       if (!drawn) {
         drawn = true;
         gsap.set(trace, { opacity: 0 });

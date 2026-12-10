@@ -13,7 +13,12 @@ const site = parse(readFileSync(join(contentDir, set, "site.yaml"), "utf8")) as 
 const modeOf = (name: string) => (name === "w375" ? "mobile" : "desktop");
 const SIGNAL = '[data-scene="signal"]';
 const CANVAS = `${SIGNAL} canvas[data-motion-only]`;
-const dataUrl = (page: Page) => page.locator(CANVAS).evaluate((c: HTMLCanvasElement) => c.toDataURL());
+// WebGL clears its buffer after compositing, so read inside the renderer's own frame event.
+const dataUrl = (page: Page) =>
+  page.locator(CANVAS).evaluate(
+    (c: HTMLCanvasElement) =>
+      new Promise<string>((res) => c.addEventListener("frame", () => res(c.toDataURL()), { once: true })),
+  );
 
 async function open(page: Page, project: string) {
   await page.goto("/");
@@ -39,7 +44,7 @@ function consoleErrors(page: Page): string[] {
 async function pixels(page: Page) {
   return page.locator(CANVAS).evaluate(async (c: HTMLCanvasElement) => {
     const img = new Image();
-    img.src = c.toDataURL();
+    img.src = await new Promise<string>((res) => c.addEventListener("frame", () => res(c.toDataURL()), { once: true }));
     await img.decode();
     const k = document.createElement("canvas");
     k.width = img.width;
@@ -79,9 +84,15 @@ test("the canvas stops when scrolled away", async ({ page }, info) => {
   await page.waitForTimeout(1500);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(800);
-  const a = await dataUrl(page);
-  await page.waitForTimeout(300);
-  expect(await dataUrl(page)).toBe(a);
+  const frames = await page.locator(CANVAS).evaluate(
+    (c) =>
+      new Promise<number>((res) => {
+        let n = 0;
+        c.addEventListener("frame", () => n++);
+        setTimeout(() => res(n), 400);
+      }),
+  );
+  expect(frames).toBe(0);
 });
 
 test.describe("reduced motion", () => {
@@ -237,15 +248,13 @@ for (const renderer of ["webgl2", "2d"] as const) {
   });
 }
 
-test("the hero uses WebGL2 and leaves an afterglow", async ({ page }, info) => {
+test("the high tier uses WebGL2 and leaves an afterglow", async ({ page }, info) => {
+  test.skip(info.project.name === "w375", "phones start at mid, which has no afterglow");
   await open(page, info.project.name);
   await page.waitForTimeout(1800);
-  await expect(page.locator(CANVAS)).toHaveAttribute("data-renderer", "webgl2");
-  await page.evaluate(() => {
-    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
-    document.dispatchEvent(new Event("visibilitychange"));
-  });
-  await page.waitForTimeout(300);
+  const canvas = page.locator(CANVAS);
+  await expect(canvas).toHaveAttribute("data-renderer", "webgl2");
+  await expect(canvas).toHaveAttribute("data-tier", "high");
   const { w, h, data } = await pixels(page);
   let glow = 0;
   for (let x = 0; x < w; x++) {
@@ -261,6 +270,42 @@ test("the hero uses WebGL2 and leaves an afterglow", async ({ page }, info) => {
     }
   }
   expect(glow).toBeGreaterThan(0);
+});
+
+test("a phone starts at mid on WebGL2", async ({ page }, info) => {
+  test.skip(info.project.name !== "w375", "phones only");
+  await open(page, info.project.name);
+  await expect(page.locator(CANVAS)).toHaveAttribute("data-renderer", "webgl2");
+  await expect(page.locator(CANVAS)).toHaveAttribute("data-tier", "mid");
+});
+
+test("a slow device steps down to Canvas 2D", async ({ page }, info) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 2 }));
+  await open(page, info.project.name);
+  await expect(page.locator(CANVAS)).toHaveAttribute("data-tier", "low");
+  await expect(page.locator(CANVAS)).toHaveAttribute("data-renderer", "2d");
+});
+
+test("CPU throttled 6x steps down within 3 s", async ({ page }, info) => {
+  test.skip(info.project.name !== "w375", "w375 only");
+  await open(page, info.project.name);
+  const canvas = page.locator(CANVAS);
+  const start = await canvas.getAttribute("data-tier");
+  expect(start).not.toBe("low");
+  // An idle page keeps 60 fps even at 6x; this stands in for the page's own per-frame work.
+  await page.evaluate(() => {
+    const burn = () => {
+      let x = 0;
+      for (let i = 0; i < 4e6; i++) x += Math.sqrt(i);
+      (window as unknown as { sink: number }).sink = x; // keeps the loop from being optimised away
+      requestAnimationFrame(burn);
+    };
+    burn();
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await expect.poll(() => canvas.getAttribute("data-tier"), { timeout: 3000 }).not.toBe(start);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 });
 
 test("without WebGL2 the hero draws on Canvas 2D", async ({ page }, info) => {

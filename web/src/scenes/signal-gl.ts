@@ -72,8 +72,8 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
 }
 
-export function createScope(canvas: HTMLCanvasElement, color: string): Renderer | null {
-  const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, preserveDrawingBuffer: true });
+export function createScope(canvas: HTMLCanvasElement, color: string, afterglow = true): Renderer | null {
+  const gl = canvas.getContext("webgl2", { premultipliedAlpha: true });
   if (!gl) return null;
   const fade = program(gl, FADE_VS, FADE_FS);
   const line = program(gl, LINE_VS, LINE_FS);
@@ -162,7 +162,7 @@ export function createScope(canvas: HTMLCanvasElement, color: string): Renderer 
       const write = 1 - read;
       gl.bindFramebuffer(gl.FRAMEBUFFER, targets[write]!.fbo);
       gl.viewport(0, 0, w, h);
-      pass(read, FADE, 0.012);
+      pass(read, afterglow ? FADE : 0, afterglow ? 0.012 : 0);
 
       const count = strip(samples, amp);
       if (count) {
@@ -181,6 +181,7 @@ export function createScope(canvas: HTMLCanvasElement, color: string): Renderer 
       gl.viewport(0, 0, w, h);
       pass(write, 1, 0);
       read = write;
+      canvas.dispatchEvent(new Event("frame"));
     },
     dispose() {
       if (gl.isContextLost()) return;
