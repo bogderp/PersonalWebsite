@@ -279,7 +279,7 @@ test("a phone starts at mid on WebGL2", async ({ page }, info) => {
   await expect(page.locator(CANVAS)).toHaveAttribute("data-tier", "mid");
 });
 
-test("a slow device steps down to Canvas 2D", async ({ page }, info) => {
+test("a two-core device starts on the low tier with Canvas 2D", async ({ page }, info) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 2 }));
   await open(page, info.project.name);
   await expect(page.locator(CANVAS)).toHaveAttribute("data-tier", "low");
@@ -292,12 +292,11 @@ test("CPU throttled 6x steps down within 3 s", async ({ page }, info) => {
   const canvas = page.locator(CANVAS);
   const start = await canvas.getAttribute("data-tier");
   expect(start).not.toBe("low");
-  // An idle page keeps 60 fps even at 6x; this stands in for the page's own per-frame work.
+  // An idle page keeps 60 fps even at 6x; a wall-clock burn slows frames the same on any runner.
   await page.evaluate(() => {
     const burn = () => {
-      let x = 0;
-      for (let i = 0; i < 4e6; i++) x += Math.sqrt(i);
-      (window as unknown as { sink: number }).sink = x; // keeps the loop from being optimised away
+      const t = performance.now();
+      while (performance.now() - t < 30);
       requestAnimationFrame(burn);
     };
     burn();
