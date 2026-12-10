@@ -117,11 +117,6 @@ const [first, rest] = splitName(site.name);
   .name :global(.char) {
     font-stretch: calc(var(--name-stretch, 125) * 1%);
   }
-  /* Layout shift tracks a node's top-left, so a left-aligned glyph can widen inside its slot unreported. */
-  .name :global(.char) {
-    display: inline-block;
-    text-align: left;
-  }
   /* Paint containment clips descenders at line-height 0.92; the padding gives them room. */
   .name {
     contain: layout paint;

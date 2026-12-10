@@ -49,6 +49,17 @@ async function pixels(page: Page) {
   });
 }
 
+// Widest line's glyph extent, first char left to last char right.
+const nameWidth = (page: Page) =>
+  page.locator("h1.name").evaluate((h) =>
+    Math.max(
+      ...[...h.querySelectorAll(":scope > span")].map((line) => {
+        const cs = line.querySelectorAll(".char");
+        return cs.length ? cs[cs.length - 1]!.getBoundingClientRect().right - cs[0]!.getBoundingClientRect().left : 0;
+      }),
+    ),
+  );
+
 test("a live canvas replaces the trace with motion on", async ({ page }, info) => {
   await open(page, info.project.name);
   const canvas = page.locator(CANVAS);
@@ -116,6 +127,7 @@ test("the name starts condensed and widens letter by letter past the hero", asyn
   const stretch = (i: number) => chars.nth(i).evaluate((e) => getComputedStyle(e).fontStretch);
   expect(await chars.count()).toBeGreaterThan(4);
   expect(await stretch(0)).toBe("75%");
+  const condensed = await nameWidth(page);
   const st = await page.locator(SIGNAL).evaluate((e) => e.getBoundingClientRect().bottom + scrollY);
   await page.evaluate((y) => scrollTo(0, y * 0.3), st);
   await page.waitForTimeout(1000);
@@ -123,6 +135,8 @@ test("the name starts condensed and widens letter by letter past the hero", asyn
   await page.mouse.wheel(0, 1600);
   await page.waitForTimeout(1000);
   expect([await stretch(0), await stretch(-1)]).toEqual(["125%", "125%"]);
+  // Visible width, not just computed font-stretch: slots at 125% would keep these nearly equal.
+  expect(condensed).toBeLessThan((await nameWidth(page)) * 0.9);
 });
 
 test("the split name reads as one string", async ({ page }, info) => {
@@ -170,15 +184,30 @@ test("reduced motion, no JS and a failed load show the name at 125% unsplit", as
   await expect(page.locator("h1.name")).toHaveCSS("font-stretch", "125%");
 });
 
-test("widening the name shifts no layout", async ({ page }, info) => {
+test("widening the name moves nothing outside its box", async ({ page }, info) => {
   test.skip(info.project.name === "w768", "w375 and w1440 only");
   await open(page, info.project.name);
+  const rects = () =>
+    page.evaluate(() => {
+      const h = document.querySelector("h1.name")!;
+      const r = (e: Element | null) => {
+        const b = e!.getBoundingClientRect();
+        return [b.left, b.top + scrollY, b.width, b.height];
+      };
+      return { h1: r(h), next: r(h.nextElementSibling), section: r(h.closest("section")) };
+    });
+  const before = await rects();
   for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(0, 200);
     await page.waitForTimeout(100);
   }
   await page.waitForTimeout(800);
-  expect(await layoutShift(page)).toBeLessThan(0.001);
+  const after = await rects();
+  for (const k of ["h1", "next", "section"] as const)
+    before[k].forEach((v, i) => expect(Math.abs(v - after[k][i]!), `${k}[${i}]`).toBeLessThanOrEqual(1));
+  const cls = await layoutShift(page);
+  console.log(`name widening CLS ${cls}`);
+  if (process.env.PERF_GATES === "error") expect(cls).toBeLessThanOrEqual(0.02);
 });
 
 test("the name box contains layout and paint", async ({ page }) => {

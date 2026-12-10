@@ -167,15 +167,6 @@ export const scene: SceneModule = {
       ? SplitText.create(h1, { type: "chars", charsClass: "char", tag: "span", smartWrap: true, aria: "auto" })
       : undefined;
 
-    if (h1 && split) {
-      // Each piece keeps its 125% width, so widening moves no neighbour and reports no layout shift.
-      h1.style.setProperty("--name-stretch", "125");
-      const em = parseFloat(getComputedStyle(h1).fontSize);
-      const widths = split.chars.map((c) => c.getBoundingClientRect().width / em);
-      split.chars.forEach((c, i) => ((c as HTMLElement).style.width = `${widths[i]}em`));
-      h1.style.removeProperty("--name-stretch");
-    }
-
     const tl = gsap.timeline({ paused: true });
     tl.to(amp, { amp: 0.35, duration: 1, ease: "none" }, 0);
     if (split && split.chars.length) {
