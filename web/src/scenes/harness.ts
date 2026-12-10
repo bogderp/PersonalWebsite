@@ -48,6 +48,15 @@ export function startHarness(
   let first = true;
   let failed = false;
 
+  // matchMedia reverts the old pins before build runs; the resize event fires earlier, while they stand.
+  let resized: Anchor | undefined;
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("resize", () => {
+    resized ??= captureAnchor();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => (resized = undefined), 500);
+  });
+
   // build runs synchronously inside add(), so a failure can only kill the context afterwards.
   const launch = () => {
     mm = gsap.matchMedia().add(MEDIA, build);
@@ -58,16 +67,14 @@ export function startHarness(
     const { desktop, mobile, wide } = mq.conditions as Record<string, boolean>;
     if (!desktop && !mobile) return;
     const mode: Mode = desktop ? "desktop" : "mobile";
-    const anchor = carried ?? captureAnchor();
+    const anchor = carried ?? resized ?? captureAnchor();
     carried = undefined;
-    html.dataset.motion = mode;
-
-    const smooth = desktop && matchMedia("(pointer: fine)").matches ? startSmooth(gsap, ScrollTrigger) : undefined;
+    let smooth: ReturnType<typeof startSmooth> | undefined;
     const ctx: SceneContext = {
       gsap,
       mode,
       wide: !!wide,
-      scrollTo: smooth ? smooth.scrollTo : (y) => window.scrollTo({ top: y, behavior: "instant" }),
+      scrollTo: (y) => (smooth ? smooth.scrollTo(y) : window.scrollTo({ top: y, behavior: "instant" })),
     };
 
     // A press focuses the link; scrolling then would cancel the click. Touch focuses after pointerup,
@@ -87,9 +94,6 @@ export function startHarness(
       grace = setTimeout(release, 500);
     };
     const releaseEvents = ["pointercancel", "click", "keydown"] as const;
-    document.addEventListener("pointerdown", press, true);
-    document.addEventListener("pointerup", lift, true);
-    for (const t of releaseEvents) document.addEventListener(t, release, true);
 
     const mounted: MountedScene[] = [];
     const cleanups: (() => void)[] = [
@@ -111,6 +115,11 @@ export function startHarness(
         ...(motion.length !== undefined && { length: motion.length }),
       });
     try {
+      html.dataset.motion = mode;
+      document.addEventListener("pointerdown", press, true);
+      document.addEventListener("pointerup", lift, true);
+      for (const t of releaseEvents) document.addEventListener(t, release, true);
+      if (desktop && matchMedia("(pointer: fine)").matches) smooth = startSmooth(gsap, ScrollTrigger);
       for (const root of roots) {
         const name = root.getAttribute("data-scene") as SceneName | null;
         const mod = name && modules[name];

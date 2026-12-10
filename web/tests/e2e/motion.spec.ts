@@ -105,6 +105,24 @@ test("crossing 768 rebuilds without stale pins", async ({ page }) => {
   expect(await overflow(page)).toBe(false);
 });
 
+test("crossing 768 keeps the reader on the same content", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await waitForMotion(page, "desktop");
+  await page.addStyleTag({ content: "html,body{overflow-anchor:none}" }); // browser anchoring would mask the harness
+  const top = () => page.evaluate(() => document.querySelector("h2#agents")!.getBoundingClientRect().top);
+  await page.evaluate(() => {
+    const h = document.querySelector("h2#agents")!;
+    scrollTo({ top: h.getBoundingClientRect().top + scrollY - 20, behavior: "instant" });
+  });
+  await page.waitForTimeout(300);
+  const before = await top();
+  await page.setViewportSize({ width: 767, height: 900 });
+  await waitForMotion(page, "mobile");
+  await page.waitForTimeout(500);
+  expect(Math.abs((await top()) - before)).toBeLessThan(80);
+});
+
 test("a deep link keeps its target in view", async ({ page }, info) => {
   test.skip(info.project.name !== "w1440");
   const warnings: string[] = [];
