@@ -1,23 +1,32 @@
 ---
-import { getEntry } from "astro:content";
+import { getCollection, getEntry } from "astro:content";
 import Base from "../layouts/Base.astro";
 import Section from "../components/ui/Section.astro";
-import AgentGraph from "../components/scenes/AgentGraph.astro";
+import AgentGraphStatic from "../components/agents/AgentGraphStatic.astro";
+import { sortAsk } from "../lib/ask";
 
 const site = (await getEntry("site", "site"))!.data;
 const agents = (await getEntry("agents", "agents"))!.data;
+const ask = sortAsk(await getCollection("ask"));
 const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
 ---
 
 <Base title={`${agents.title}, ${site.name}`} description={description}>
   <div class="grid-page head">
     <h1 class="t-title title">{agents.title}</h1>
-    <p class="t-lead col-text">{agents.intro}</p>
+    <p class="t-lead col-text" data-intro>{agents.intro}</p>
+    <p class="col-text muted guardrail" data-guardrail>{agents.guardrail}</p>
   </div>
   <Section id="stages" heading="From task to ship">
-    <div class="col-wide bleed-right graph">
-      <AgentGraph stages={agents.stages} variant="full" guardrail={agents.guardrail} animate />
-    </div>
+    <ol class="col-wide stages" data-stages>
+      {agents.stages.map((s) => (
+        <li>
+          <h3 class="t-subhead">{s.title}</h3>
+          <p>{s.body}</p>
+        </li>
+      ))}
+    </ol>
+    <div class="col-wide graph"><AgentGraphStatic /></div>
     {agents.result && <p class="t-lead col-text result" data-result>{agents.result}</p>}
   </Section>
   <Section id="practices" heading="How it holds together">
@@ -30,6 +39,21 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
       ))}
     </dl>
   </Section>
+  {
+    ask.length > 0 && (
+      <Section id="ask" heading="Ask about my work">
+        <div class="col-text asks">
+          <p class="muted">Common questions, answered by me.</p>
+          {ask.map((q) => (
+            <details>
+              <summary class="t-subhead">{q.data.question}</summary>
+              <p>{q.data.answer}</p>
+            </details>
+          ))}
+        </div>
+      </Section>
+    )
+  }
 </Base>
 
 <style>
@@ -37,11 +61,40 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
     padding-top: var(--section-top);
     row-gap: 32px;
   }
-  .result {
-    margin-top: 32px;
+  .guardrail {
+    margin: 0;
+    max-width: 68ch;
+  }
+  .stages {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 24px;
+    counter-reset: stage;
+  }
+  .stages li {
+    counter-increment: stage;
+  }
+  .stages li::before {
+    content: counter(stage);
+    display: block;
+    color: var(--c1);
+    font-size: 33px;
+    line-height: 1.1;
+    font-weight: 700;
+    font-stretch: 125%;
+    font-variant-numeric: tabular-nums;
+  }
+  .stages p {
+    margin: 4px 0 0;
+    max-width: 68ch;
   }
   .graph {
-    margin-top: 32px;
+    margin-top: 48px;
+  }
+  .result {
+    margin-top: 48px;
   }
   .practices {
     margin: 32px 0 0;
@@ -52,7 +105,28 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
     margin: 8px 0 0;
     max-width: 68ch;
   }
+  .asks {
+    margin-top: 16px;
+    padding-bottom: 96px;
+  }
+  .asks details {
+    margin-top: 8px;
+  }
+  .asks summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .asks details p {
+    margin: 8px 0 0;
+    max-width: 68ch;
+  }
   @media (min-width: 768px) {
+    .stages {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px 24px;
+    }
     .practices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 40px 24px;

@@ -1,0 +1,74 @@
+---
+import { agentGraph } from "../../lib/graph";
+
+const views = [
+  { cls: "h", box: "0 0 1200 360", g: agentGraph({ branches: 3, stages: 6, orientation: "horizontal", width: 1200, height: 360 }) },
+  { cls: "v", box: "0 0 360 760", g: agentGraph({ branches: 3, stages: 6, orientation: "vertical", width: 360, height: 760 }) },
+];
+const radius = { task: 6, orchestrator: 10, merge: 8, done: 6 };
+---
+
+<!-- Phones get the vertical layout; the wrapper hides both from assistive tech. -->
+<div class="agent-graph" data-agent-graph aria-hidden="true">
+  {views.map((v) => (
+    <svg class={v.cls} viewBox={v.box} focusable="false">
+      <path class="trunk" d={v.g.trunk} fill="none" stroke="var(--c1)" stroke-width="2"></path>
+      {v.g.branches.map((b) => (
+        <>
+          <path class="branch" d={b.path} fill="none" stroke="var(--c2)" stroke-width="2"></path>
+          {b.commits.map((c) => <circle cx={c.x} cy={c.y} r="5" fill="var(--c2)"></circle>)}
+          <circle cx={b.review.x} cy={b.review.y} r="8" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
+        </>
+      ))}
+      {v.g.nodes.map((n) => (
+        <circle
+          cx={n.x}
+          cy={n.y}
+          r={radius[n.kind]}
+          fill={n.kind === "orchestrator" || n.kind === "merge" ? "var(--c1)" : "var(--bg)"}
+          stroke="var(--c1)"
+          stroke-width="2"
+        ></circle>
+      ))}
+    </svg>
+  ))}
+</div>
+
+<style>
+  .agent-graph svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .agent-graph .v {
+    max-width: 360px;
+  }
+  .agent-graph .h {
+    display: none;
+  }
+  path {
+    vector-effect: non-scaling-stroke;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  @media (min-width: 768px) {
+    .agent-graph .h {
+      display: block;
+    }
+    .agent-graph .v {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .branch {
+      stroke-dasharray: 10 14;
+      animation: flow 2.4s linear infinite;
+    }
+  }
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -24;
+    }
+  }
+</style>

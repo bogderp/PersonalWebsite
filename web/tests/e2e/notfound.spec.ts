@@ -8,19 +8,20 @@ test("unknown path serves the 404 page", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Back to the home page" })).toHaveAttribute("href", "/");
 });
 
-test("404 draws the off-piste signal and is noindex", async ({ page }) => {
+test("404 is noindex with no canonical", async ({ page }) => {
   await page.goto("/no-such-page");
-  await expect(page.locator('[data-scene="off-piste"] svg path').first()).toBeAttached();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  await expect(page.locator("[data-emblem]")).toHaveAttribute("aria-hidden", "true");
 });
 
-test("on desktop the trace starts at the text column", async ({ page }, info) => {
-  test.skip(info.project.name !== "w1440", "the column shift applies from 1024px");
-  await page.goto("/no-such-page");
-  const left = (sel: string) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().left);
-  expect(Math.abs((await left("[data-scene=off-piste] svg")) - (await left("h1")))).toBeLessThanOrEqual(1);
-});
+for (const [colorScheme, ground] of [["dark", "rgb(8, 8, 12)"], ["light", "rgb(245, 243, 238)"]] as const) {
+  test(`404 uses the new ground colour in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/no-such-page");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe(ground);
+  });
+}
 
 test("404 has no horizontal overflow", async ({ page }) => {
   await page.goto("/no-such-page");

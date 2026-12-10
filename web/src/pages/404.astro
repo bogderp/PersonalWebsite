@@ -1,31 +1,19 @@
 ---
 import Base from "../layouts/Base.astro";
-import { samplesToPath, signalSamples } from "../lib/signal";
-
-const W = 1600;
-const H = 240;
-const trace = samplesToPath(signalSamples({ seed: 404, count: 200 }), { width: W * 0.6, height: 120 });
-const d = `${trace} L${W * 0.64},${H + 40}`;
 ---
 
 <Base title="Page not found" description="This page does not exist." noindex>
   <div class="grid-page">
     <section class="col-text lost">
+      <svg data-emblem viewBox="0 0 160 80" width="160" height="80" aria-hidden="true" focusable="false">
+        <path d="M4 60 C40 60 50 20 80 20 S120 60 150 40" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linecap="round"></path>
+        <path d="M80 20 L150 8" fill="none" stroke="var(--c2)" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 7"></path>
+        <circle cx="80" cy="20" r="5" fill="var(--c1)"></circle>
+        <circle cx="150" cy="8" r="5" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
+      </svg>
       <h1 class="t-title">This page went off-piste.</h1>
       <p class="back"><a href="/">Back to the home page</a></p>
     </section>
-    <figure data-scene="off-piste" data-frame="final" class="bleed-right off-piste">
-      <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" class="trace">
-        <path
-          d={d}
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-          vector-effect="non-scaling-stroke"></path>
-      </svg>
-    </figure>
   </div>
 </Base>
 
@@ -33,23 +21,20 @@ const d = `${trace} L${W * 0.64},${H + 40}`;
   .lost {
     padding-block: 64px 96px;
   }
+  svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-bottom: 32px;
+  }
   .back {
     margin: 32px 0 0;
     font-size: 21px;
   }
-  .off-piste {
-    margin-block: 0;
-    padding-bottom: 96px;
-  }
-  @media (min-width: 1024px) {
-    .off-piste {
-      grid-column: 2 / -1;
-    }
-  }
-  .trace {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: hidden;
+  .back a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration-color: var(--c1);
   }
 </style>
