@@ -21,6 +21,7 @@ Owner steps only; agents never merge, push `develop` or touch the droplet's ngin
    checkout:
 
    ```sh
+   git fetch origin && git switch rewrite && git pull --ff-only
    git checkout develop && git merge --no-ff --no-commit -s ours rewrite && git read-tree -u --reset rewrite && git commit -m "Take the rewrite tree"
    git diff rewrite develop
    ```
@@ -28,7 +29,7 @@ Owner steps only; agents never merge, push `develop` or touch the droplet's ngin
    `git diff rewrite develop` must print nothing. Then `git push origin develop`.
 3. Watch CI on `develop` publish `ghcr.io/bogderp/site-web:develop` and
    `ghcr.io/bogderp/site-api:develop`.
-4. Do steps 1 to 6 below: swap, packages, stack, webhook secret, nginx block, smoke.
+4. Do sections 1 to 6 below: swap, packages, stack, webhook secret, nginx block, smoke.
 5. Review `https://soap.pozderca.com` by hand:
    - Every page at phone and desktop widths.
    - System dark mode.
