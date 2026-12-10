@@ -1,0 +1,18 @@
+---
+import Button from "../ui/Button.astro";
+---
+
+<div class="ask-invite">
+  <p>Ask the agent about my work.</p>
+  <Button href="/agents">Ask me anything</Button>
+  <p class="api-status t-small" hidden></p>
+</div>
+
+<style>
+  .ask-invite {
+    margin-top: 24px;
+  }
+  .ask-invite p:first-child {
+    margin: 0 0 12px;
+  }
+</style>

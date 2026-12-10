@@ -2,13 +2,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { needsThread, scenesToLoad } from "../../src/scenes/boot";
 import {
   LAZY_EXCLUDE,
   budgetRoutes,
   formationDataBytes,
   htmlRoutes,
-  mountedScenes,
   parseBudget,
   perfLevel,
   reachableChunks,
@@ -135,52 +133,20 @@ describe("budget lib", () => {
 });
 
 describe("per-route reachability", () => {
-  const entry =
-    'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["_astro/signal.A.js","_astro/split.A.js","_astro/work.A.js","_astro/draw.A.js","_astro/harness.A.js","_astro/thread.A.js"])))=>i.map(i=>d[i]);\nimport{t as e}from"./preload.js";var a={signal:()=>e(()=>import(`./signal.A.js`).then(e=>e.scene),__vite__mapDeps([0,1])),work:()=>e(()=>import(`./work.A.js`).then(e=>e.scene),__vite__mapDeps([2,3]))};async function o(){let[n,r,s]=await Promise.all([e(()=>import(`./harness.A.js`),__vite__mapDeps([4])),Promise.all(i.map(e=>a[e]())),o?e(()=>import(`./thread.A.js`).then(e=>e.thread),__vite__mapDeps([5,3])):void 0])}';
   const files: Record<string, string> = {
-    "/_astro/entry.js": entry,
+    "/_astro/entry.js": 'import{t as e}from"./preload.js";var a=()=>e(()=>import(`./lazy.js`));',
     "/_astro/preload.js": "",
-    "/_astro/signal.A.js": "",
-    "/_astro/split.A.js": "",
-    "/_astro/work.A.js": "",
-    "/_astro/draw.A.js": "",
-    "/_astro/harness.A.js": "",
-    "/_astro/thread.A.js": "",
+    "/_astro/lazy.js": "",
   };
-  const read = (p: string) => files[p];
-  const page = (...scenes: string[]) =>
-    `<script type="module" src="/_astro/entry.js"></script>` + scenes.join("");
-  const chunks = (html: string) => routeChunks(html, scriptsInHtml(html), read).sort();
-  const base = ["/_astro/entry.js", "/_astro/preload.js"];
-  const root = (name: string, extra = " data-animate") => `<div data-scene="${name}"${extra}>`;
+  const html = '<script type="module" src="/_astro/entry.js"></script>';
 
-  it("counts only the entry on a page with no mounted scene", () =>
-    expect(chunks(page(root("career", " data-frame=\"final\"")))).toEqual(base));
+  it("counts the entry and everything it can reach, lazy chunks included", () =>
+    expect(routeChunks(html, scriptsInHtml(html), (p: string) => files[p]).sort()).toEqual([
+      "/_astro/entry.js",
+      "/_astro/lazy.js",
+      "/_astro/preload.js",
+    ]));
 
-  it("ignores scene roots without data-animate", () =>
-    expect(chunks(page(root("work", "")))).toEqual(base));
-
-  it("counts a mounted scene, the harness and the scene's shared chunks", () =>
-    expect(chunks(page(root("work")))).toEqual(
-      [...base, "/_astro/draw.A.js", "/_astro/harness.A.js", "/_astro/work.A.js"].sort(),
-    ));
-
-  it("accepts data-animate with a value", () =>
-    expect(chunks(page(root("work", ' data-animate="true"')))).toContain("/_astro/work.A.js"));
-
-  it("loads the thread only when the hero and a later scene mount together", () => {
-    expect(chunks(page(root("signal")))).not.toContain("/_astro/thread.A.js");
-    expect(chunks(page(root("work")))).not.toContain("/_astro/thread.A.js");
-    expect(chunks(page(root("signal"), root("state")))).toContain("/_astro/thread.A.js");
-  });
-
-  it("agrees with boot.ts on which scenes mount and when the thread loads", () => {
-    const names = ["signal", "state", "career"] as const;
-    const roots = names.map((n) => ({
-      getAttribute: (a: string) => (a === "data-scene" ? n : a === "data-animate" ? "" : null),
-    }));
-    expect(scenesToLoad(roots, false)).toEqual([...names]);
-    expect(needsThread([...names])).toBe(true);
-    expect(mountedScenes(page(...names.map((n) => root(n))))).toEqual([...names]);
-  });
+  it("counts nothing on a page without a script", () =>
+    expect(routeChunks("<p>hi</p>", [], (p: string) => files[p])).toEqual([]));
 });

@@ -1,0 +1,17 @@
+---
+import type { Act } from "../../content/schemas";
+import { pairStyle, type FlatBeat } from "../../lib/story";
+import Beat from "./Beat.astro";
+
+interface Props {
+  act: Act;
+  beats: FlatBeat[];
+  name?: [string, string] | undefined;
+}
+
+const { act, beats, name } = Astro.props;
+---
+
+<section class="act pair" id={act.id} data-act style={pairStyle(act.colors)}>
+  {beats.map((b, i) => <Beat item={b} name={i === 0 ? name : undefined} />)}
+</section>

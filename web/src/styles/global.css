@@ -68,6 +68,20 @@
   }
 }
 
+/* --c1 resolves on :root, so a node that sets its own pair must re-pick it per scheme. */
+.pair {
+  --c1: var(--c1-light);
+  --c2: var(--c2-light);
+  --accent-ink: var(--c1);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pair {
+    --c1: var(--c1-dark);
+    --c2: var(--c2-dark);
+  }
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-fg: var(--fg);

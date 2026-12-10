@@ -1,192 +1,55 @@
 ---
 import { getCollection, getEntry } from "astro:content";
+import Act from "../components/story/Act.astro";
+import Timeline from "../components/story/Timeline.astro";
 import Base from "../layouts/Base.astro";
-import Button from "../components/ui/Button.astro";
-import Section from "../components/ui/Section.astro";
-import SignalScene from "../components/scenes/SignalScene.astro";
-import StateScene from "../components/scenes/StateScene.astro";
-import CareerScene from "../components/scenes/CareerScene.astro";
-import AgentGraph from "../components/scenes/AgentGraph.astro";
-import WorkFeature from "../components/work/WorkFeature.astro";
-import { sortAsk } from "../lib/ask";
+import { ABOUT_SECTIONS } from "../lib/about";
 import { splitName } from "../lib/format";
+import { checkMoreLinks, flattenStory } from "../lib/story";
 
 const site = (await getEntry("site", "site"))!.data;
-const agents = (await getEntry("agents", "agents"))!.data;
-const featured = (await getCollection("work", (e) => e.data.featured)).sort(
-  (a, b) => a.data.order - b.data.order,
-);
-const ask = sortAsk(await getCollection("ask"));
-const experience = (await getCollection("experience")).map((e) => e.data);
-const now = new Date().toISOString().slice(0, 7);
-const [first, rest] = splitName(site.name);
+const story = (await getEntry("story", "story"))?.data;
+const name = splitName(site.name);
+
+// A dead more-link must fail the build, not ship.
+if (story) {
+  const bad = checkMoreLinks(story, {
+    work: (await getCollection("work")).map((w) => w.id),
+    about: ABOUT_SECTIONS,
+  });
+  if (bad.length) throw new Error(`story more-links do not resolve:\n${bad.join("\n")}`);
+}
+const beats = story ? flattenStory(story) : [];
 ---
 
-<Base title={`${site.name}, ${site.role}`} description={site.about_short}>
-  <noscript><style is:inline>.hero .name{--name-stretch:125 !important}</style></noscript>
-  <section class="hero grid-page">
-    <h1 class="t-display name">
-      <span>{first}</span>{" "}<span>{rest}</span>
-    </h1>
-    <p class="t-lead muted col-text role">{site.role} in {site.location}</p>
-    <p class="t-lead col-text tagline">{site.tagline}</p>
-    <div class="col-text actions">
-      {featured.length > 0 && <Button href="#work">See my work</Button>}
-      <Button href="/agents" variant="secondary">How I build with agents</Button>
-      <Button href="/resume.pdf" variant="secondary" download>Download resume</Button>
-    </div>
-  </section>
-  <div class="signal-gap"><SignalScene animate /></div>
-
-  <Section id="pillars" heading="What I work on">
-    <ul class="col-text pillars">
-      {
-        site.pillars.map((p) => (
-          <li>
-            <h3 class="t-subhead">{p.title}</h3>
-            <p>{p.body}</p>
-          </li>
-        ))
-      }
-    </ul>
-  </Section>
-
-  <Section id="state" heading="From signal to state">
-    <div class="col-wide fig"><StateScene animate /></div>
-  </Section>
-
-  <Section id="experience" heading="Experience">
-    <div class="col-wide fig"><CareerScene rows={experience} now={now} animate /></div>
-  </Section>
-
-  <Section id="agents" heading="How I build with agents">
-    <div class="col-wide fig"><AgentGraph stages={agents.stages} variant="compact" animate /></div>
-    <p class="col-text more"><a href="/agents">Read how I build with agents</a></p>
-  </Section>
-
+<Base
+  title={`${site.name}, ${site.role}`}
+  description={site.about_short}
+  mainAttrs={{ id: "story", "data-story": "" }}
+>
   {
-    featured.length > 0 && (
-      <Section id="work" heading="Selected work">
-        <div class="features">
-          {featured.map((w) => (
-            <WorkFeature
-              slug={w.id}
-              title={w.data.title}
-              summary={w.data.summary}
-              stack={w.data.stack}
-              visual={w.data.visual}
-              alt={w.data.visual_alt}
-              animate
-            />
-          ))}
-        </div>
-      </Section>
-    )
-  }
-
-  {
-    ask.length > 0 && (
-      <Section id="ask" heading="Ask about my work">
-        <div class="col-text asks">
-          <p class="muted">Common questions, answered by me.</p>
-          {ask.map((q) => (
-            <details>
-              <summary class="t-subhead">{q.data.question}</summary>
-              <p>{q.data.answer}</p>
-            </details>
-          ))}
-        </div>
-      </Section>
+    story ? (
+      <>
+        <Timeline story={story} beats={beats} />
+        {story.acts.map((act, i) => (
+          <Act act={act} beats={beats.filter((b) => b.act === act)} name={i === 0 ? name : undefined} />
+        ))}
+      </>
+    ) : (
+      <h1 class="name t-display">
+        <span>{name[0]}</span>{" "}<span>{name[1]}</span>
+      </h1>
     )
   }
 </Base>
 
-<style>
-  .hero {
-    padding-top: 48px;
+<style is:global>
+  #story {
+    outline: 0;
   }
   @media (min-width: 768px) {
-    .hero {
-      padding-top: 80px;
+    #story {
+      padding-left: 56px;
     }
-  }
-  .name > span {
-    display: block;
-  }
-  /* A child inherits the parent's computed font-stretch, so each split piece needs the formula too. */
-  .name,
-  .name :global(.char) {
-    font-stretch: calc(var(--name-stretch, 125) * 1%);
-  }
-  /* Paint containment clips descenders at line-height 0.92; the padding gives them room. */
-  .name {
-    contain: layout paint;
-    padding-block: 0.12em;
-    margin-block: -0.12em;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    :global(:root:not([data-motion="off"])) .name {
-      --name-stretch: 75;
-    }
-  }
-  @media (min-width: 1024px) {
-    .hero > .name {
-      grid-column: 2 / 13;
-    }
-  }
-  .role {
-    margin-top: 24px;
-  }
-  .tagline {
-    margin-top: 16px;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 32px;
-  }
-  .signal-gap {
-    margin-top: 64px;
-  }
-  .pillars {
-    list-style: none;
-    margin: 32px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 32px;
-  }
-  @media (min-width: 768px) {
-    .pillars {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 24px;
-    }
-  }
-  .pillars p {
-    margin: 8px 0 0;
-  }
-  .fig {
-    margin-top: 32px;
-  }
-  .more {
-    margin-top: 24px;
-  }
-  .features {
-    display: grid;
-    gap: 96px;
-    margin-top: 48px;
-  }
-  .asks {
-    margin-top: 16px;
-  }
-  .asks details {
-    margin-top: 24px;
-  }
-  .asks summary {
-    cursor: pointer;
-  }
-  .asks details p {
-    margin: 8px 0 0;
-    max-width: 68ch;
   }
 </style>

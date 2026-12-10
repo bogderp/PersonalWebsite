@@ -1,0 +1,55 @@
+---
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+interface Props {
+  posterKey: string;
+  eager?: boolean;
+}
+
+const { posterKey, eager = false } = Astro.props;
+const dir = join(process.cwd(), "public", "posters");
+const files = (["dark", "light"] as const).flatMap((t) =>
+  (["avif", "webp"] as const).map((ext) => `${posterKey}-${t}.${ext}`),
+);
+const present = files.every((f) => existsSync(join(dir, f)));
+const src = (t: string, ext: string) => `/posters/${posterKey}-${t}.${ext}`;
+---
+
+<figure class="poster" data-poster-key={posterKey}>
+  {
+    present ? (
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset={src("dark", "avif")} type="image/avif" />
+        <source media="(prefers-color-scheme: dark)" srcset={src("dark", "webp")} type="image/webp" />
+        <source srcset={src("light", "avif")} type="image/avif" />
+        <source srcset={src("light", "webp")} type="image/webp" />
+        <img
+          src={src("light", "webp")}
+          width="1200"
+          height="900"
+          alt=""
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+        />
+      </picture>
+    ) : (
+      <div class="poster-box" data-poster="missing"></div>
+    )
+  }
+</figure>
+
+<style>
+  .poster {
+    margin: 0;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+  }
+  .poster :global(img),
+  .poster-box {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+</style>

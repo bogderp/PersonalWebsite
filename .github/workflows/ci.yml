@@ -35,6 +35,10 @@ jobs:
         env:
           CONTENT_SET: real
           E2E_PORT: "4322"
+      - run: npx playwright test tests/e2e/story.spec.ts
+        env:
+          CONTENT_DIR: tests/fixtures/content
+          E2E_PORT: "4323"
       - name: Budget and Lighthouse, example set
         run: npm run build && npm run budget && npm run lhci
         env:

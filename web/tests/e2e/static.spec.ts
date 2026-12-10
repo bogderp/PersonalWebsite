@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { jsResources } from "./helpers/motion";
+import { storySchema } from "../../src/content/schemas";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(
@@ -19,6 +19,7 @@ const site = yaml<{
   pillars: Titled[];
 }>("site.yaml");
 const agents = yaml<{ stages: Titled[] }>("agents.yaml");
+const story = storySchema.parse(yaml("story.yaml"));
 
 const works = readdirSync(dir + "work")
   .filter((f) => f.endsWith(".md"))
@@ -28,7 +29,6 @@ const works = readdirSync(dir + "work")
     return { id: f.replace(/\.md$/, ""), ...data };
   });
 
-const motionPieces = "canvas, svg.thread, .char, .word";
 const routes = ["/", "/about", "/agents", ...works.map((w) => `/work/${w.id}`), "/no-such-page"];
 
 // Rendered text has no inline markdown, so compare against the stripped source.
@@ -39,12 +39,7 @@ const plain = (md: string) =>
 
 function copyFor(route: string): string[] {
   if (route === "/")
-    return [
-      site.tagline,
-      ...site.pillars.flatMap((p) => [p.title, p.body]),
-      ...works.filter((w) => w.featured).map((w) => w.title),
-      ...agents.stages.map((s) => s.title),
-    ];
+    return story.acts.flatMap((a) => a.beats.flatMap((b) => [b.kicker, b.heading]));
   if (route === "/about")
     return site.about_long
       .split(/\n\s*\n/)
@@ -69,49 +64,29 @@ test.describe("every route @both", () => {
         }
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(page.locator("footer.site-footer").getByRole("link", { name: "Contact" })).toBeVisible();
+        const scope = r === "/" ? page.locator("article.beat") : page;
         for (const text of copyFor(r))
-          await expect(page.getByText(flat(text), { exact: false }).first()).toBeVisible();
+          await expect(scope.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });
 
-    for (const r of routes)
-      test(`${r} keeps the hero name at 125% and draws no canvas`, async ({ page }) => {
-        await page.goto(r);
-        if (r === "/") await expect(page.locator("h1.name")).toHaveCSS("font-stretch", "125%");
-        await expect(page.locator(motionPieces)).toHaveCount(0);
-      });
-  });
-
-  test.describe("reduced motion", () => {
-    test.use({ reducedMotion: "reduce" });
-    for (const r of routes)
-      test(`${r} starts no harness and loads no motion code`, async ({ page }) => {
-        await page.goto("/about");
-        await page.waitForTimeout(2500);
-        const about = await jsResources(page);
-        await page.goto(r);
-        await page.waitForTimeout(2500);
-        await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
-        await expect(page.locator("html")).not.toHaveClass(/lenis/);
-        await expect(page.locator(`.pin-spacer, ${motionPieces}`)).toHaveCount(0);
-        expect(await jsResources(page)).toEqual(about);
-      });
-    for (const r of routes)
-      test(`${r} runs no animation`, async ({ page }) => {
-        await page.goto(r);
-        expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-      });
+    test("/ loads no script with JS off", async ({ page }) => {
+      const scripts: string[] = [];
+      page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
+      await page.goto("/");
+      expect(scripts).toEqual([]);
+    });
   });
 
   const scriptSrcs = (page: import("@playwright/test").Page) =>
     page.evaluate(() => [...document.scripts].map((s) => s.src).sort());
 
-  for (const r of [...routes, "/print/resume"])
+  for (const r of routes)
     test(`${r} loads the same entry scripts as the home page`, async ({ page }) => {
       await page.goto("/");
       const home = await scriptSrcs(page);
       expect(home.length).toBeLessThanOrEqual(2);
       await page.goto(r);
-      expect(await scriptSrcs(page)).toEqual(r === "/print/resume" ? [] : home);
+      expect(await scriptSrcs(page)).toEqual(home);
     });
 
   for (const r of routes)
@@ -121,12 +96,6 @@ test.describe("every route @both", () => {
         await page.goto(r);
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
       });
-
-  test("/print/resume has no axe violations in light mode", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.goto("/print/resume");
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  });
 
   for (const r of routes)
     test(`${r} does not overflow`, async ({ page }) => {

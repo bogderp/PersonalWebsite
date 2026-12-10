@@ -17,8 +17,8 @@ fetch() { curl -fsS "$@"; }
 home="$(fetch "$base/")"
 grep -q '<h1' <<<"$home" || fail "/ has no <h1"
 pass "/ is 200 and contains <h1"
-grep -q 'data-scene="signal"' <<<"$home" || fail '/ lacks data-scene="signal"'
-pass '/ contains data-scene="signal"'
+grep -q 'id="story"' <<<"$home" || fail '/ lacks id="story"'
+pass '/ contains id="story"'
 
 for p in /about /agents; do
   [ "$(code "$base$p")" = 200 ] || fail "$p is not 200"

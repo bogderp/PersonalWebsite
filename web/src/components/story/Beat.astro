@@ -1,0 +1,115 @@
+---
+import { renderMarkdown } from "../../lib/markdown";
+import { posterKey, type FlatBeat } from "../../lib/story";
+import AskInvite from "./AskInvite.astro";
+import Poster from "./Poster.astro";
+import SayHello from "./SayHello.astro";
+
+interface Props {
+  item: FlatBeat;
+  name?: [string, string] | undefined;
+}
+
+const { item, name } = Astro.props;
+const { beat, beatIndex, index, anchor } = item;
+// An act's first beat takes the act section's id, so it gets none of its own.
+const id = beatIndex === 0 ? undefined : anchor;
+---
+
+<article
+  class="beat"
+  id={id}
+  data-beat={index}
+  data-formation={beat.formation}
+  data-camera={beat.camera}
+  data-focus={beat.focus}
+>
+  <div class="beat-copy">
+    <p class="kicker t-label">
+      {beatIndex === 0 && <span class="num tnum">{item.number}</span>}
+      {beat.kicker}
+    </p>
+    {
+      name && (
+        <h1 class="name">
+          <span>{name[0]}</span>{" "}<span>{name[1]}</span>
+        </h1>
+      )
+    }
+    <h2 class="t-heading">{beat.heading}</h2>
+    <div class="body" set:html={renderMarkdown(beat.body)} />
+    {beat.more && <a class="more" href={beat.more.href}>{beat.more.label}</a>}
+    {beat.action === "ask" && <AskInvite />}
+    {beat.action === "contact" && <SayHello />}
+    {name && <a class="skip-story" href="/about">Skip the story →</a>}
+  </div>
+  <Poster posterKey={posterKey(beat)} eager={index === 0} />
+</article>
+
+<style>
+  .beat {
+    display: grid;
+    align-content: start;
+    gap: 32px;
+    min-height: 100svh;
+    padding-block: 32px 48px;
+  }
+  .beat-copy {
+    max-width: 36rem;
+    container-type: inline-size;
+  }
+  .kicker {
+    margin: 0 0 12px;
+    color: var(--c1);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .num {
+    margin-right: 0.75em;
+  }
+  .name {
+    margin: 0 0 16px;
+    font-size: clamp(36px, 18cqi, 132px);
+    font-weight: 800;
+    font-stretch: 112%;
+    line-height: 0.92;
+    letter-spacing: -0.02em;
+    padding-block: 0.08em;
+  }
+  .name > span {
+    display: block;
+  }
+  .beat-copy :global(h2) {
+    margin: 0 0 16px;
+  }
+  .body :global(p) {
+    margin: 0 0 1em;
+  }
+  .more,
+  .skip-story {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .more {
+    color: var(--c1);
+  }
+  .skip-story {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  @media (min-width: 1024px) {
+    .beat {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-content: center;
+      align-items: center;
+      gap: var(--col-gap);
+      padding-block: 64px;
+    }
+    .name {
+      font-size: clamp(36px, 16cqi, 132px);
+      font-stretch: 125%;
+    }
+  }
+</style>

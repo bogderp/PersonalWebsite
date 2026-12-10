@@ -1,0 +1,250 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { parse } from "yaml";
+import { storySchema, type Story } from "../../src/content/schemas";
+import { ABOUT_SECTIONS } from "../../src/lib/about";
+import { flattenStory } from "../../src/lib/story";
+
+const set = process.env.CONTENT_SET ?? "example";
+const dir = fileURLToPath(
+  new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url),
+);
+const yaml = <T>(file: string) => parse(readFileSync(dir + file, "utf8")) as T;
+const story: Story = storySchema.parse(yaml("story.yaml"));
+const site = yaml<{ name: string }>("site.yaml");
+const flat = flattenStory(story);
+const acts = story.acts;
+const THEMES = ["dark", "light"] as const;
+
+const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+
+// On phones the desktop list is hidden; the same links live in the popover sheet.
+async function actLinks(page: Page) {
+  if (!isPhone(page)) return page.locator("nav.timeline ol.acts a.act-link");
+  await page.locator("nav.timeline button[popovertarget=story-sheet]").click();
+  return page.locator("#story-sheet a.act-link");
+}
+
+test.describe("story home @both", () => {
+  test("renders every act and beat from content, in order", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("main#story[data-story]")).toHaveCount(1);
+    expect(await page.locator("section.act").evaluateAll((e) => e.map((s) => s.id))).toEqual(
+      acts.map((a) => a.id),
+    );
+    // The first beat shares its act's id, so its article carries none (no duplicate ids).
+    expect(
+      await page
+        .locator("article.beat")
+        .evaluateAll((e) => e.map((b) => b.id || b.closest("section")!.id)),
+    ).toEqual(flat.map((f) => f.anchor));
+    expect(
+      await page.evaluate(() => {
+        const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
+        return ids.length - new Set(ids).size;
+      }),
+    ).toBe(0);
+    for (const [i, f] of flat.entries()) {
+      const beat = page.locator("article.beat").nth(i);
+      await expect(beat.locator(".kicker")).toContainText(f.beat.kicker);
+      await expect(beat.locator("h2")).toHaveText(f.beat.heading);
+      await expect(beat.locator(".body")).toContainText(norm(f.beat.body).slice(0, 40));
+      await expect(beat).toHaveAttribute("data-formation", f.beat.formation);
+    }
+  });
+
+  test("the name is the only h1 and the LCP candidate", async ({ page }) => {
+    await page.goto("/");
+    const h1 = page.getByRole("heading", { level: 1 });
+    await expect(h1).toHaveCount(1);
+    await expect(h1).toHaveText(site.name);
+    const lcp = await page.evaluate(
+      () =>
+        new Promise<string>((res) => {
+          new PerformanceObserver((l) => {
+            const el = (l.getEntries().at(-1) as unknown as { element?: Element }).element;
+            res(el?.closest("h1") ? "h1" : (el?.tagName ?? "none"));
+          }).observe({ type: "largest-contentful-paint", buffered: true });
+          setTimeout(() => res("none"), 3000);
+        }),
+    );
+    expect(lcp).toBe("h1");
+  });
+
+  test("the stacked name fits its column", async ({ page }) => {
+    await page.goto("/");
+    const fit = await page.locator("h1 span").evaluateAll((spans) => {
+      const col = spans[0]!.closest(".beat-copy")!.getBoundingClientRect();
+      return spans.map((s) => {
+        const r = document.createRange();
+        r.selectNodeContents(s);
+        return r.getBoundingClientRect().right <= col.right + 0.5;
+      });
+    });
+    expect(fit).toEqual([true, true]);
+  });
+
+  for (const js of [true, false])
+    test.describe(`with JavaScript ${js ? "on" : "off"}`, () => {
+      test.use({ javaScriptEnabled: js });
+
+      test("timeline lists every act and beat as plain anchors", async ({ page }) => {
+        await page.goto("/");
+        const nav = page.getByRole("navigation", { name: "Story" });
+        await expect(nav).toHaveCount(1);
+        const list = nav.locator("ol.acts");
+        expect(await list.locator("a.act-link").evaluateAll((a) => a.map((x) => x.getAttribute("href")))).toEqual(
+          acts.map((a) => `#${a.id}`),
+        );
+        expect(await list.locator("ol.ticks a").evaluateAll((a) => a.map((x) => x.getAttribute("href")))).toEqual(
+          flat.map((f) => `#${f.anchor}`),
+        );
+        const last = (await actLinks(page)).last();
+        await last.click();
+        const id = acts.at(-1)!.id;
+        await expect(page).toHaveURL(new RegExp(`#${id}$`));
+        await expect.poll(() => page.locator(`section#${id}`).evaluate((s) => s.getBoundingClientRect().top)).toBeLessThan(
+          page.viewportSize()!.height / 2,
+        );
+      });
+
+      test("the first screen offers Skip the story to /about", async ({ page }) => {
+        await page.goto("/");
+        const skip = page.locator("a.skip-story");
+        await expect(skip).toHaveText("Skip the story →");
+        await expect(skip).toHaveAttribute("href", "/about");
+        const box = (await skip.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+        await skip.click();
+        await expect(page).toHaveURL(/\/about$/);
+      });
+    });
+
+  test("timeline stays in view while the page scrolls", async ({ page }) => {
+    test.skip(isPhone(page), "desktop timeline");
+    await page.goto("/");
+    await page.evaluate(() => scrollTo(0, 3 * innerHeight));
+    const box = (await page.locator("nav.timeline ol.acts").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeLessThan(page.viewportSize()!.height);
+  });
+
+  test("timeline scrolls itself when acts overflow the viewport", async ({ page }) => {
+    test.skip(acts.length < 12, "needs the 12-act fixture");
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await page.goto("/");
+    const m = await page
+      .locator("nav.timeline ol.acts")
+      .evaluate((o) => ({ sh: o.scrollHeight, ch: o.clientHeight, y: getComputedStyle(o).overflowY }));
+    expect(m.sh).toBeGreaterThan(m.ch);
+    expect(["auto", "scroll"]).toContain(m.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("phones get a rail and a sheet listing the acts", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const rail = page.locator("nav.timeline button[popovertarget=story-sheet]");
+    await expect(rail).toBeVisible();
+    const box = (await rail.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator("nav.timeline ol.acts")).toBeHidden();
+    await expect(page.locator("#story-sheet")).toBeHidden();
+    await rail.click();
+    await expect(page.locator("#story-sheet")).toBeVisible();
+    expect(
+      await page.locator("#story-sheet a.act-link").evaluateAll((a) => a.map((x) => x.getAttribute("href"))),
+    ).toEqual(acts.map((a) => `#${a.id}`));
+  });
+
+  test("the rail is hidden on desktop", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.locator("nav.timeline button[popovertarget]")).toBeHidden();
+    await expect(page.locator("nav.timeline ol.acts")).toBeVisible();
+  });
+
+  for (const scheme of THEMES)
+    test(`each act carries its colour pair in ${scheme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      for (const a of acts) {
+        const got = await page
+          .locator(`section#${a.id}`)
+          .evaluate((s) => [getComputedStyle(s).getPropertyValue("--c1").trim(), getComputedStyle(s).getPropertyValue("--c2").trim()]);
+        expect(got.map((c) => c.toLowerCase())).toEqual(a.colors[scheme].map((c) => c.toLowerCase()));
+      }
+    });
+
+  test("the accent act's pair drives the page accent", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/agents");
+    const accent = acts.find((a) => a.id === story.accent)!;
+    expect(
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c1"))).trim().toLowerCase(),
+    ).toBe(accent.colors.dark[0].toLowerCase());
+  });
+
+  test("every beat has a poster slot that keeps its box", async ({ page }) => {
+    await page.goto("/");
+    const posters = page.locator("article.beat figure.poster");
+    await expect(posters).toHaveCount(flat.length);
+    for (const p of await posters.all()) {
+      const box = (await p.boundingBox())!;
+      expect(box.height).toBeGreaterThan(50);
+      expect(box.width).toBeGreaterThan(50);
+    }
+    expect(await posters.evaluateAll((p) => p.every((x) => x.getAttribute("data-poster-key")))).toBe(true);
+  });
+
+  test("the ask beat invites to /agents and the contact beat offers a way to write without an address", async ({ page }) => {
+    await page.goto("/");
+    const withAction = flat.filter((f) => f.beat.action);
+    test.skip(withAction.length === 0, "no beat with an action in this set");
+    for (const f of withAction) {
+      const beat = f.beatIndex === 0 ? page.locator(`section#${f.act.id} article.beat`).first() : page.locator(`article#${f.anchor}`);
+      if (f.beat.action === "ask") {
+        const cta = beat.locator("a.btn[href='/agents']");
+        await expect(cta).toHaveCount(1);
+        await expect(beat.locator("p.api-status")).toBeHidden();
+        await expect(beat.locator("p.api-status")).toHaveCount(1);
+      } else {
+        await expect(beat.getByRole("link", { name: "Send me a message" })).toHaveAttribute("href", "/about#contact");
+        await expect(beat.getByRole("link", { name: "GitHub" })).toBeVisible();
+        await expect(beat.getByRole("link", { name: "LinkedIn" })).toBeVisible();
+      }
+      expect(await beat.locator("a[href^='mailto:']").count()).toBe(0);
+      expect(await beat.innerText()).not.toContain("@");
+    }
+  });
+
+  test("beats with a more-link render it under the body and it resolves", async ({ page, request }) => {
+    await page.goto("/");
+    for (const f of flat) {
+      const beat = page.locator("article.beat").nth(f.index);
+      const more = beat.locator("a.more");
+      if (!f.beat.more) {
+        await expect(more).toHaveCount(0);
+        continue;
+      }
+      await expect(more).toHaveCount(1);
+      await expect(more).toHaveAttribute("href", f.beat.more.href);
+      await expect(more).toHaveText(f.beat.more.label);
+      const { href } = f.beat.more;
+      if (href.startsWith("#")) await expect(page.locator(`[id="${href.slice(1)}"]`)).toHaveCount(1);
+      else if (href.startsWith("/about#")) expect(ABOUT_SECTIONS).toContain(href.slice(7));
+      if (href.startsWith("/")) expect((await request.get(href.split("#")[0]!)).status()).toBe(200);
+    }
+  });
+
+  test("works with 12 acts and a 6-beat act", async ({ page }) => {
+    test.skip(acts.length !== 12, "fixture only");
+    await page.goto("/");
+    await expect(page.locator("section.act")).toHaveCount(12);
+    const counts = await page.locator("section.act").evaluateAll((s) => s.map((x) => x.querySelectorAll("article.beat").length));
+    expect(Math.max(...counts)).toBe(6);
+  });
+});

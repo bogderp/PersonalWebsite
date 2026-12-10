@@ -1,0 +1,33 @@
+---
+import { getEntry } from "astro:content";
+import Button from "../ui/Button.astro";
+
+const { contact } = (await getEntry("site", "site"))!.data;
+---
+
+<div class="say-hello">
+  <Button href="/about#contact">Send me a message</Button>
+  <ul class="t-small">
+    <li><a href={contact.github}>GitHub</a></li>
+    <li><a href={contact.linkedin}>LinkedIn</a></li>
+  </ul>
+</div>
+
+<style>
+  .say-hello {
+    margin-top: 24px;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 0 24px;
+  }
+</style>

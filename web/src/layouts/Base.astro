@@ -1,21 +1,26 @@
 ---
+import { getEntry } from "astro:content";
 import { Font } from "astro:assets";
 import Footer from "../components/site/Footer.astro";
 import Header from "../components/site/Header.astro";
+import { pairStyle } from "../lib/story";
 import "../styles/global.css";
 
 interface Props {
   title: string;
   description: string;
   noindex?: boolean;
+  mainAttrs?: Record<string, string>;
 }
 
-const { title, description, noindex = false } = Astro.props;
+const { title, description, noindex = false, mainAttrs = { id: "main" } } = Astro.props;
+const story = (await getEntry("story", "story"))?.data;
+const accent = story?.acts.find((a) => a.id === story.accent);
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" style={accent ? pairStyle(accent.colors) : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -26,19 +31,16 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <Font cssVariable="--font-archivo" preload />
+    <slot name="head" />
   </head>
   <body class="font-sans">
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href={`#${mainAttrs.id}`}>Skip to content</a>
     <div class="page">
       <Header />
-      <main id="main" tabindex="-1" class="outline-none">
+      <main tabindex="-1" class="outline-none" {...mainAttrs}>
         <slot />
       </main>
       <Footer />
     </div>
-    <script>
-      import { boot } from "../scenes/boot";
-      boot();
-    </script>
   </body>
 </html>

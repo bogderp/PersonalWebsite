@@ -1,10 +1,20 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { serveDist } from "./helpers/cdn";
 
-const slugOf = async (page: Page) =>
-  (await page.locator("#work-section h3 a").first().getAttribute("href"))!
-    .split("/")
-    .pop()!;
+const workDir = fileURLToPath(
+  new URL(
+    `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}/work/`,
+    import.meta.url,
+  ),
+);
+const slugs = readdirSync(workDir)
+  .filter((f) => f.endsWith(".md"))
+  .sort()
+  .map((f) => f.replace(/\.md$/, ""));
+// The home no longer features work; Task 12 re-adds the feature-to-page tests from /about.
+const slugOf = async (_page: Page) => slugs[0]!;
 
 async function names(page: Page): Promise<string[]> {
   return page.evaluate(() =>
@@ -14,50 +24,8 @@ async function names(page: Page): Promise<string[]> {
   );
 }
 
-test("a feature title and its page heading share a transition name", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const slug = await slugOf(page);
-  expect(
-    await page
-      .locator("#work-section h3")
-      .first()
-      .evaluate((e) => getComputedStyle(e).viewTransitionName),
-  ).toBe(`work-title-${slug}`);
-  await page.goto(`/work/${slug}`);
-  expect(
-    await page
-      .locator("h1")
-      .evaluate((e) => getComputedStyle(e).viewTransitionName),
-  ).toBe(`work-title-${slug}`);
-});
-
-test("a feature visual and its page visual share a transition name", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const slug = await slugOf(page);
-  expect(
-    await page
-      .locator("#work-section .visual")
-      .first()
-      .evaluate((e) => getComputedStyle(e).viewTransitionName),
-  ).toBe(`work-visual-${slug}`);
-  await page.goto(`/work/${slug}`);
-  expect(
-    await page
-      .locator(".visual svg")
-      .evaluate((e) => getComputedStyle(e).viewTransitionName),
-  ).toBe(`work-visual-${slug}`);
-});
-
 test("transition names are unique on every route", async ({ page }) => {
-  await page.goto("/");
-  const hrefs = await page
-    .locator("#work-section h3 a")
-    .evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
-  for (const route of ["/", ...hrefs]) {
+  for (const route of ["/", ...slugs.map((s) => `/work/${s}`)]) {
     await page.goto(route);
     const all = await names(page);
     expect(new Set(all).size, route).toBe(all.length);
@@ -91,7 +59,15 @@ async function navigate(page: Page, base: string): Promise<Record> {
   await page.goto(`${base}/`);
   const slug = await slugOf(page);
   await page.addInitScript(record);
-  await page.locator("#work-section h3 a").first().click();
+  // No page links to a case study until Task 12 rehomes the featured work, so inject a link.
+  // A view transition needs the source page to have painted; two frames make sure it has.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate((s) => {
+    const a = document.createElement("a");
+    a.href = `/work/${s}`;
+    document.body.append(a);
+    a.click();
+  }, slug);
   await page.waitForURL(`**/work/${slug}`);
   await page.waitForFunction(
     () => (window as unknown as { __vt?: Record }).__vt?.animations !== -1,
@@ -136,7 +112,7 @@ test("prose headings match the heading roles", async ({ page }) => {
     const s = getComputedStyle(e);
     return [s.fontSize, s.lineHeight, s.fontStretch];
   };
-  const role = await page.locator("main h2").first().evaluate(read);
+  const role = await page.locator("main h2.t-heading").first().evaluate(read);
   const slug = await slugOf(page);
   await page.goto(`/work/${slug}`);
   const h2 = page.locator(".prose h2").first();
