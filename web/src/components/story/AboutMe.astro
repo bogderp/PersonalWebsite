@@ -2,11 +2,6 @@
 import { getEntry } from "astro:content";
 import { pairStyle } from "../../lib/story";
 
-interface Props {
-  variant: "icons" | "links";
-}
-
-const { variant } = Astro.props;
 const me = (await getEntry("me", "me"))?.data;
 
 // 11x11 dot glyphs, so the icons read as particles at rest.
@@ -29,7 +24,7 @@ const items = (me?.acts ?? []).map((a) => ({ id: a.id, label: a.title, href: `/m
 ---
 
 {
-  items.length > 0 && variant === "icons" && (
+  items.length > 0 && (
     <nav class="about-icons" aria-label="More about me">
       <ul>
         {items.map((it) => (
@@ -53,24 +48,8 @@ const items = (me?.acts ?? []).map((a) => ({ id: a.id, label: a.title, href: `/m
     </nav>
   )
 }
-{
-  items.length > 0 && variant === "links" && (
-    <nav class="about-links" aria-label="More about me">
-      <p class="t-label">More about me</p>
-      <ul>
-        {items.map((it) => (
-          <li class="pair" style={it.style}>
-            <a href={it.href}>{it.label}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
 <style>
-  .about-icons ul,
-  .about-links ul {
+  .about-icons ul {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 20px;
@@ -145,20 +124,5 @@ const items = (me?.acts ?? []).map((a) => ({ id: a.id, label: a.title, href: `/m
     .about-icons .label {
       transition: none;
     }
-  }
-  .about-links {
-    padding-block: 48px 64px;
-  }
-  .about-links p {
-    margin: 0 0 12px;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
-  .about-links a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--c1);
   }
 </style>
