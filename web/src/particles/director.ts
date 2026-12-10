@@ -4,6 +4,7 @@ import Lenis from "lenis";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import { Engine, type FrameInput, type Side } from "./engine";
+import { remoteEngine, type EngineLike } from "./engine-host";
 import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -133,7 +134,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let dispersion: 0 | 1 | 2 | 3 = 0;
 
   // lvh keeps the backing store stable while the phone's address bar shows and hides.
-  const canvas = document.createElement("canvas");
+  let canvas = document.createElement("canvas");
   canvas.id = "particles";
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
@@ -142,12 +143,29 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
 
-  let engine: Engine;
+  let engine: EngineLike;
+  let remote = true;
+  const engineOpts = { size: quality.size, simulate: true, theme } as const;
   try {
-    engine = new Engine(canvas, { size: quality.size, simulate: true, theme });
-  } catch (e) {
-    canvas.remove();
-    throw e;
+    engine = await remoteEngine(canvas, engineOpts, {
+      onFrame: (ms) => pushFrame(ms),
+      onFail: (e) => {
+        console.warn("particles stopped:", e);
+        teardown();
+      },
+    });
+  } catch {
+    // A transferred canvas can't take a main-thread context, so the fallback gets a fresh one.
+    remote = false;
+    const fresh = canvas.cloneNode() as HTMLCanvasElement;
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    try {
+      engine = new Engine(canvas, engineOpts);
+    } catch (e) {
+      canvas.remove();
+      throw e;
+    }
   }
   const waiters = new Map<number, { res: (f: Formation) => void; rej: (e: Error) => void }>();
   const n = quality.size * quality.size;
@@ -402,6 +420,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   // ---- quality ---------------------------------------------------------------------------
   const frameMs: number[] = [];
+  function pushFrame(ms: number) {
+    if (!(ms > 0 && ms < 250)) return;
+    frameMs.push(ms);
+    if (frameMs.length > 120) frameMs.shift();
+  }
   let refreshMs = 0;
   let lastCheck = 0;
   engine.setFraction(LEVELS[level]!.frac);
@@ -632,10 +655,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const rawDt = (now - last) / 1000;
       last = now;
       const dt = Math.min(rawDt, 1 / 20);
-      if (rawDt > 0 && rawDt < 0.25) {
-        frameMs.push(rawDt * 1000);
-        if (frameMs.length > 120) frameMs.shift();
-      }
+      // A worker engine reports its own frame times; the main loop's pace says nothing about the GPU.
+      if (!remote) pushFrame(rawDt * 1000);
       lenis!.raf(now);
       if (layoutDirty) layout();
       else if (sizeDirty) applySize();

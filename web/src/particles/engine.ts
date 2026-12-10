@@ -46,6 +46,7 @@ const MAX_STEP = 1 / 110;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+export const VIEW_H = 10;
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
@@ -74,7 +75,7 @@ export class Engine {
   readonly simulated: boolean;
   readonly renderer: string;
   readonly size: number;
-  readonly viewH = 10;
+  readonly viewH = VIEW_H;
   readonly fov = (35 * Math.PI) / 180;
   readonly camZ: number;
   private gl: GL;
@@ -100,7 +101,7 @@ export class Engine {
   };
 
   constructor(
-    private canvas: HTMLCanvasElement,
+    private canvas: HTMLCanvasElement | OffscreenCanvas,
     o: { size: 320 | 192; simulate: boolean; theme: Theme; preserve?: boolean },
   ) {
     const gl = canvas.getContext("webgl2", {
@@ -108,7 +109,7 @@ export class Engine {
       alpha: false,
       powerPreference: "high-performance",
       preserveDrawingBuffer: !!o.preserve,
-    });
+    }) as GL | null;
     if (!gl) throw new Error("WebGL2 unavailable");
     this.gl = gl;
     this.size = o.size;

@@ -120,6 +120,17 @@ export async function instrumentFrames(page: Page): Promise<void> {
       wrap(C.prototype, "texSubImage2D", upload);
       wrap(C.prototype, "bufferData", upload);
     }
+    // The story's engine runs in a worker, so its uploads and sim dt are read off the messages to it.
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, m: { op?: string; f?: { dt?: number } }, ...rest: never[]) {
+      // pos + aux, as the main-thread engine's two texImage2D calls.
+      if (inRaf && m?.op === "formation") {
+        upload();
+        upload();
+      }
+      if (inRaf && m?.op === "frame") frameDt += m.f?.dt ?? 0;
+      return (post as (...a: unknown[]) => void).call(this, m, ...rest);
+    } as typeof post;
     // Locations carry their uniform name so the sim step (uDt) can be summed per frame.
     const glp = WebGL2RenderingContext.prototype;
     const getLoc = glp.getUniformLocation;
