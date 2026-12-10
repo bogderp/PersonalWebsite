@@ -34,6 +34,14 @@ services:
       PUBLIC_HOST: ${PUBLIC_HOST:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASK_DAILY_SPEND_CAP: ${ASK_DAILY_SPEND_CAP:-}
+      CONTACT_TO: ${CONTACT_TO:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      CONTACT_DAILY_CAP: ${CONTACT_DAILY_CAP:-}
+      CONTACT_MIN_MS: ${CONTACT_MIN_MS:-}
     volumes:
       - api-data:/data
     healthcheck:

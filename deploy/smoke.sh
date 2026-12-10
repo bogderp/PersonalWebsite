@@ -37,6 +37,15 @@ pass "/healthz is 200"
 grep -q '"status":"ok"' <<<"$(fetch "$base/api/status")" || fail '/api/status lacks "status":"ok"'
 pass '/api/status is 200 with "status":"ok"'
 
+# Honeypot-filled, so it answers like a success but mails nobody.
+contact="$(curl -s -w '\n%{http_code}' -X POST "$base/api/contact" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  -d '{"name":"Smoke","email":"smoke@example.com","message":"Honeypot smoke check.","website":"x"}')"
+[ "${contact##*$'\n'}" = 200 ] || fail "/api/contact honeypot post is not 200"
+grep -q '"status":"sent"' <<<"$contact" || fail '/api/contact lacks "status":"sent"'
+case "$contact" in *@*) fail "/api/contact response contains @" ;; esac
+pass "/api/contact honeypot post is 200 sent"
+
 [ "$(code "$base/no-such-page")" = 404 ] || fail "/no-such-page is not 404"
 grep -q 'off-piste' <<<"$(curl -s "$base/no-such-page")" || fail "404 body lacks off-piste"
 pass "/no-such-page is 404 with off-piste body"

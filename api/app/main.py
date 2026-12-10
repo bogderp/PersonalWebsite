@@ -4,8 +4,10 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
-from app import status
+from app import contact, status
 from app.config import Settings
+from app.mailer import SmtpMailer
+from app.ratelimit import RateLimiter
 
 
 def create_app() -> FastAPI:
@@ -14,6 +16,9 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.started_at = datetime.now(UTC)
+        app.state.limiter = RateLimiter(
+            settings.data_dir / "contact.sqlite3", settings.contact_daily_cap
+        )
         yield
 
     app = FastAPI(
@@ -23,7 +28,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.mailer = SmtpMailer(settings) if settings.smtp_configured else None
     app.include_router(status.router)
+    app.include_router(contact.router)
     return app
 
 

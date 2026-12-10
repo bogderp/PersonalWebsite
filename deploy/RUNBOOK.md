@@ -101,6 +101,14 @@ Source step:
 | `PUBLIC_HOST` | `soap.pozderca.com` |
 | `ANTHROPIC_API_KEY` | leave unset in phase 0 |
 | `ASK_DAILY_SPEND_CAP` | leave unset in phase 0 |
+| `CONTACT_TO` | owner-only: set in Portainer, never in the repo |
+| `SMTP_HOST` | owner-only: set in Portainer, never in the repo |
+| `SMTP_PORT` | owner-only: set in Portainer, never in the repo (blank means 587) |
+| `SMTP_USER` | owner-only: set in Portainer, never in the repo |
+| `SMTP_PASSWORD` | owner-only: set in Portainer, never in the repo |
+| `SMTP_FROM` | owner-only: set in Portainer, never in the repo |
+| `CONTACT_DAILY_CAP` | optional (blank means 50) |
+| `CONTACT_MIN_MS` | optional (blank means 3000) |
 
 - Deploy the stack.
 
