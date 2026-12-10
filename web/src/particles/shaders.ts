@@ -243,9 +243,10 @@ void main() {
   float rr = sqrt(r2);
   vec2 dir = d.xy / (rr + 1e-4);
   float wave = sin(rr * 7.0 - uTime * 5.0);
-  acc.xy += dir * f * (5.0 + 4.0 * wave);
-  acc.z += f * 9.0 * wave;
-  acc.xyz += uMouseVel * f * 0.8;
+  // Bounded on purpose: spring stiffness caps the displacement near 0.5 world units.
+  acc.xy += dir * f * (2.5 + 2.0 * wave);
+  acc.z += f * 4.5 * wave;
+  acc.xyz += uMouseVel * f * 0.4;
 
   vec3 vel = V.xyz + acc * uDt;
   vec3 pos = P.xyz + vel * uDt;
@@ -285,6 +286,8 @@ const renderTail = /* glsl */ `
     vCol = col * depth * uGain;
     vA = 1.0;
   }
+  vCol *= 1.0 - uDim * float(uLight < 0.5);
+  vA *= 1.0 - uDim * float(uLight > 0.5);
 `;
 
 export const renderVert = /* glsl */ `#version 300 es
@@ -293,7 +296,7 @@ precision highp int;
 uniform highp sampler2D uPos, uVel;
 uniform int uSize;
 uniform mat4 uProj, uView;
-uniform float uPoint, uCamZ, uGain;
+uniform float uPoint, uCamZ, uGain, uDim;
 out vec3 vCol;
 out float vA;
 ${common}
@@ -323,7 +326,7 @@ precision highp float;
 precision highp int;
 uniform int uSize;
 uniform mat4 uProj, uView;
-uniform float uPoint, uCamZ, uGain;
+uniform float uPoint, uCamZ, uGain, uDim;
 out vec3 vCol;
 out float vA;
 ${common}

@@ -1,5 +1,6 @@
 import { rendererString } from "./gl";
 import { GROUND } from "./ground";
+import { mulberry } from "./rand";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { Formation, Theme } from "./types";
 
@@ -33,6 +34,8 @@ export interface FrameInput {
   dispersion: 0 | 1 | 2 | 3;
   alt: Float32Array; // 3 x rgb
   pulse: number; // 0..1
+  /** 0..1 brightness removed from every particle; default 0. */
+  dim?: number;
 }
 
 type GL = WebGL2RenderingContext;
@@ -122,10 +125,12 @@ export class Engine {
       this.simProg = compile(gl, quadVert, simFrag);
       const n = o.size * o.size;
       const init = new Float32Array(n * 4);
+      // Seeded so a fixed-clock run is reproducible.
+      const rnd = mulberry(1);
       for (let i = 0; i < n; i++) {
-        init[i * 4] = (Math.random() - 0.5) * 30;
-        init[i * 4 + 1] = (Math.random() - 0.5) * 18;
-        init[i * 4 + 2] = (Math.random() - 0.5) * 10 - 2;
+        init[i * 4] = (rnd() - 0.5) * 30;
+        init[i * 4 + 1] = (rnd() - 0.5) * 18;
+        init[i * 4 + 2] = (rnd() - 0.5) * 10 - 2;
       }
       for (let k = 0; k < 2; k++) {
         const pos = this.tex(init);
@@ -256,6 +261,7 @@ export class Engine {
     const density = this.count / (this.cssW * this.cssH);
     gl.uniform1f(this.u(p, "uPoint"), 2.3 * this.dpr * (this.cssW < 700 ? 0.85 : 1));
     gl.uniform1f(this.u(p, "uCamZ"), this.camZ);
+    gl.uniform1f(this.u(p, "uDim"), f.dim ?? 0);
     gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)));
     gl.enable(gl.BLEND);
     if (light) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

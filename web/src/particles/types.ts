@@ -19,6 +19,8 @@ export interface Camera {
   pitch: number;
   zoom: number;
   pan: [number, number, number];
+  /** 0..1 fraction of brightness removed, e.g. to quiet particles behind a button. Default 0. */
+  dim?: number;
 }
 
 export interface BuildCtx {
@@ -50,6 +52,8 @@ export type PaletteId = "story" | "night";
 export interface FormationDef {
   build(n: number, ctx: BuildCtx): Formation;
   view: View;
+  /** Overrides of `view` when the viewport is taller than wide. */
+  portrait?: Partial<View>;
   cameras?: Record<string, Camera>;
   /** `.bin` URL fetched on the main thread and handed to `build` as `ctx.data`. */
   data?: string;

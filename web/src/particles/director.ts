@@ -8,10 +8,11 @@ import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
+import { createInput, dragStep, type DragState } from "./input";
 import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
-import { beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat } from "./scroll";
+import { beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
 import type {
   BuildCtx,
   DispersionId,
@@ -20,6 +21,7 @@ import type {
   StoryApi,
   StoryOptions,
   Theme,
+  View,
 } from "./types";
 
 declare global {
@@ -135,7 +137,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.id = "particles";
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
-    "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
+    "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block;touch-action:pan-y";
   canvas.dataset.theme = theme;
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
@@ -176,6 +178,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     canvas.remove();
     if (nameEl) nameEl.style.opacity = "";
+    main.style.touchAction = "";
     if (window.__particles === api) delete window.__particles;
     root.dataset.gl = "off";
   }
@@ -305,6 +308,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let cw = 1;
   let ch = 1;
   let mobile = mobileMq.matches;
+  let portrait = innerWidth < innerHeight;
   let k = 1;
   let lastW = innerWidth;
   let lastH = innerHeight;
@@ -312,6 +316,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let sizedW = 0;
   let sizedH = 0;
   let sizedDpr = 0;
+  const dragRegion = new Float32Array(4);
 
   function nameRect(): { x: number; y: number; w: number; h: number } | null {
     if (!nameEl) return null;
@@ -336,6 +341,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     cw = canvas.clientWidth || vw;
     ch = canvas.clientHeight || vh;
     mobile = mobileMq.matches;
+    portrait = vw < vh;
     canvas.dataset.layout = mobile ? "mobile" : "desktop";
     nameBox = nameRect();
     tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
@@ -360,15 +366,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const region = mobile
       ? { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5 }
       : { x: (copyEnd + vw) / 2, y: vh / 2, w: vw - copyEnd - 40, h: vh - 120 };
+    dragRegion[0] = region.x - region.w / 2;
+    dragRegion[1] = region.y - region.h / 2;
+    dragRegion[2] = region.x + region.w / 2;
+    dragRegion[3] = region.y + region.h / 2;
     const box = nameBox;
     for (const b of beats) {
       const def = (defs.get(b.id)?.def ?? placeholder);
+      const view = viewFor(def, portrait);
       const p = place[b.index]!;
       // The stand-in sphere would sit on the real h1, so it takes the side region instead.
       const anchored = b.index === 0 && b.id === "name" && defs.get("name")?.fallback === false && box;
       const w = anchored ? box.w : region.w;
       const h = anchored ? box.h : region.h;
-      const fit = Math.min((w * k) / def.view.w, (h * k) / def.view.h);
+      const fit = Math.min((w * k) / view.w, (h * k) / view.h);
       p.scale = anchored ? fit : Math.min(fit, 1.25);
       p.off[0] = ((anchored ? box.x : region.x) - cw / 2) * k;
       p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : region.y)) * k;
@@ -475,7 +486,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let mouseOn = 0;
   const mouse = new Float32Array([99, 99, 0]);
   const mouseVel = new Float32Array(3);
+  const drags: DragState[] = beats.map(() => ({ yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }));
+  const stepped = beats.map(() => 0);
+  let yawShownAt = 0;
+  canvas.dataset.yaw = "0";
+  main.style.touchAction = "pan-y pinch-zoom";
+  const input = createInput({
+    signal: listeners.signal,
+    canDrag: () => viewFor(activeDef, portrait).drag,
+    inRegion: (x, y) => x >= dragRegion[0]! && x <= dragRegion[2]! && y >= dragRegion[1]! && y <= dragRegion[3]!,
+    onUse: () => (root.dataset.dragUsed = "1"),
+  });
   const onPointer = (e: PointerEvent) => {
+    if (e.pointerType === "touch") {
+      mouseWant = 0;
+      return;
+    }
     rawX = e.clientX;
     rawY = e.clientY;
     mouseWant = 1;
@@ -485,7 +511,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   on(document, "pointerleave", () => (mouseWant = 0));
 
   // ---- frame state, allocated once ---------------------------------------------------------
-  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0 };
+  const cam = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, panZ: 0, dim: 0 };
   const offA = new Float32Array(3);
   const offB = new Float32Array(3);
   const mkSide = (off: Float32Array): Side => ({
@@ -504,10 +530,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
-    const v = def.view;
+    const v = viewFor(def, portrait);
     const p = place[b.index]!;
+    const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time, v.tilt, v.pitch, 0);
+    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time) + user.yaw, v.tilt, v.pitch, v.drag ? user.pitch : 0);
     const d = deltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
       const pr = prevRot[slot]!;
@@ -530,12 +557,55 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     s.c1 = pair[1]!;
   }
 
+  let lit: HTMLElement | null = null;
+  function markDraggable() {
+    const el = viewFor(activeDef, portrait).drag ? beats[active]!.el : null;
+    if (el === lit) return;
+    if (lit) delete lit.dataset.draggable;
+    if (el) el.dataset.draggable = "1";
+    lit = el;
+  }
+
+  // Each formation in view keeps its own user rotation; only the active one takes input.
+  const uploaded = new WeakSet<Formation>();
+  function announce(b: BeatInfo) {
+    const f = builds!.cpu.get(b.key);
+    if (!f || uploaded.has(f)) return;
+    uploaded.add(f);
+    canvas.dispatchEvent(new CustomEvent("formation:load", { bubbles: true, detail: { id: b.id, buildKey: b.key } }));
+  }
+  const take = input.take;
+  function stepDrag(idx: number, dt: number, m: { dx: number; dy: number; held: boolean }, now: number) {
+    if (stepped[idx] === frameNo) return;
+    stepped[idx] = frameNo;
+    const b = beats[idx]!;
+    const v: View = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
+    const s = drags[idx]!;
+    const live = idx === active && v.drag;
+    const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
+    if (!rest) {
+      drags[idx] = dragStep(
+        s,
+        { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle: v.swing ? 0 : v.spin, swing: v.swing > 0 },
+        dt,
+      );
+    }
+    if (idx === active && now - yawShownAt > 250) {
+      yawShownAt = now;
+      const y = String(Math.round(drags[idx]!.yaw * 100) / 100);
+      if (canvas.dataset.yaw !== y) canvas.dataset.yaw = y;
+    }
+  }
+
   function onActive(next: number) {
     mark(next);
     active = next;
     canvas.dataset.beat = String(next);
     const b = beats[next]!;
+    if (b.camera) canvas.dataset.camera = b.camera;
+    else delete canvas.dataset.camera;
     activeDef = defs.get(b.id)?.def ?? placeholder;
+    markDraggable();
     altCache = null;
     void ensureDef(b.id);
     if (b.actionAsk && opts.status && !b.actionAsk.dataset.checked) {
@@ -581,6 +651,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       // camera preset of the beat in focus, eased
       const nb = beats[active]!;
+      const live = defs.get(nb.id)?.def;
+      if (live && live !== activeDef) {
+        activeDef = live;
+        altCache = null;
+        markDraggable();
+      }
       const preset = nb.camera ? activeDef.cameras?.[nb.camera] : undefined;
       const ca = damp(3, dt);
       cam.yaw += ((preset?.yaw ?? 0) - cam.yaw) * ca;
@@ -589,6 +665,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       cam.panX += ((preset?.pan[0] ?? 0) - cam.panX) * ca;
       cam.panY += ((preset?.pan[1] ?? 0) - cam.panY) * ca;
       cam.panZ += ((preset?.pan[2] ?? 0) - cam.panZ) * ca;
+      cam.dim += ((preset?.dim ?? 0) - cam.dim) * ca;
 
       for (let b = 0; b < draw.length; b++) {
         const d = Math.abs(pos - b);
@@ -598,6 +675,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       const ba = beats[i]!;
       const bb = beats[j]!;
+      const m = take();
+      stepDrag(active, dt, m, now);
+      stepDrag(i, dt, m, now);
+      stepDrag(j, dt, m, now);
       const keep = [ba.key, bb.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(ba.key, builds!.cpu, keep);
       const sb = slots.slotFor(bb.key, builds!.cpu, keep);
@@ -614,6 +695,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         ka = bb;
       }
       if (ua >= 0) {
+        announce(ka);
+        announce(kb);
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
         frame.morph = ua === ub ? 0 : p.t;
@@ -627,7 +710,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         mouse[0] = tx;
         mouse[1] = ty;
       }
-      mouseOn += ((now - lastMove > 2500 ? 0 : mouseWant) - mouseOn) * damp(6, dt);
+      mouseOn += ((now - lastMove > 2500 || input.dragging ? 0 : mouseWant) - mouseOn) * damp(6, dt);
       if (hasPointer && dt > 0) {
         const px = mouse[0]!, py = mouse[1]!;
         const a = damp(22, dt);
@@ -654,6 +737,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.mouseOn = mouseOn;
       frame.yaw = cam.yaw;
       frame.pitch = cam.pitch;
+      frame.dim = cam.dim;
       frame.dispersion = dispersion;
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;

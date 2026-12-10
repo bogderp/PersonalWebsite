@@ -1,10 +1,12 @@
 // Dev page driver (/dev/particles, built only with DEV_PAGES=1): renders one formation with the real
-// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed.
+// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed, hover=x,y (world).
 import { Engine, type FrameInput, type Side } from "./engine";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATION_IDS, type FormationId } from "./ids";
+import { createInput, dragStep, type DragState } from "./input";
 import { loadFormation } from "./registry";
+import { viewFor } from "./scroll";
 import { LEVELS, startQuality } from "./quality";
 import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
 import { MODE, Writer, gauss, mulberry } from "./writer";
@@ -40,6 +42,10 @@ function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pi
 // One cell per mode (5 x 3 grid), each with a plausible parameterisation of its aux fields.
 const modes: FormationDef = {
   view: { w: 12, h: 7, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0 },
+  cameras: {
+    plain: { yaw: 0, pitch: 0, zoom: 1, pan: [0, 0, 0] },
+    dimmed: { yaw: 0, pitch: 0, zoom: 1, pan: [0, 0, 0], dim: 0.6 },
+  },
   build(n, ctx) {
     const r = mulberry(ctx.seed ?? 1);
     const w = new Writer(n);
@@ -109,6 +115,13 @@ const modes: FormationDef = {
 };
 
 const KNOWN = ["modes", ...FORMATION_IDS];
+
+/** Build context for a def, fetching the `.bin` it declares so data-backed formations render. */
+export async function devCtx(def: FormationDef, focus: number | undefined, get: typeof fetch = fetch): Promise<BuildCtx> {
+  const ctx: BuildCtx = focus ? { focus } : {};
+  if (def.data) ctx.data = await (await get(def.data)).arrayBuffer();
+  return ctx;
+}
 
 export async function start(): Promise<void> {
   const q = new URLSearchParams(location.search);
@@ -182,9 +195,7 @@ export async function start(): Promise<void> {
   if (cam) canvas.dataset.camera = q.get("camera")!;
   await document.fonts.ready;
   const font = getComputedStyle(document.documentElement).getPropertyValue("--font-archivo").trim() || "sans-serif";
-  const ctx: BuildCtx = { font, ...(focus ? { focus } : {}) };
-  if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
-  const form: Formation = def.build(size * size, ctx);
+  const form: Formation = def.build(size * size, { ...(await devCtx(def, focus)), font });
   engine.setFormation(0, form);
   const dispersion = Math.max(0, DISPERSIONS.indexOf((q.get("dispersion") ?? "flow") as (typeof DISPERSIONS)[number])) as 0 | 1 | 2 | 3;
 
@@ -192,8 +203,9 @@ export async function start(): Promise<void> {
   let scale = 1;
   const layout = () => {
     engine.resize(innerWidth, innerHeight, dpr);
-    const fitW = (0.85 * engine.viewH * engine.aspect) / def.view.w;
-    const fitH = (0.85 * engine.viewH) / def.view.h;
+    const v = viewFor(def, innerWidth < innerHeight);
+    const fitW = (0.85 * engine.viewH * engine.aspect) / v.w;
+    const fitH = (0.85 * engine.viewH) / v.h;
     scale = Math.min(fitW, fitH) * (cam?.zoom ?? 1);
   };
   layout();
@@ -224,6 +236,7 @@ export async function start(): Promise<void> {
     mouse: new Float32Array([99, 99, 0]),
     mouseVel: new Float32Array(3),
     mouseOn: 0,
+    dim: cam?.dim ?? 0,
     yaw: cam?.yaw ?? 0,
     pitch: cam?.pitch ?? 0,
     hot: new Float32Array([1, 0.93, 0.88]),
@@ -232,6 +245,15 @@ export async function start(): Promise<void> {
     alt: def.alt?.(theme) ?? ALT,
     pulse: 0,
   };
+  const hover = (q.get("hover") ?? "").split(",").map(Number);
+  if (hover.length === 2 && hover.every(Number.isFinite)) {
+    frame.mouse[0] = hover[0]!;
+    frame.mouse[1] = hover[1]!;
+    frame.mouseOn = 1;
+  }
+  let drag: DragState = { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 };
+  const input = createInput({ signal: new AbortController().signal, canDrag: () => def.view.drag, inRegion: () => true });
+  canvas.dataset.yaw = "0";
   const fixed = q.get("clock") === "fixed";
   const still = q.get("still") === "1";
   let t = 0;
@@ -240,8 +262,12 @@ export async function start(): Promise<void> {
 
   const advance = (dt: number) => {
     t += dt;
-    const v = def.view;
-    writeMat3(a.rot, reduced ? 0 : t * v.spin, v.tilt, v.pitch, 0);
+    const v = viewFor(def, innerWidth < innerHeight);
+    const m = input.take();
+    drag = dragStep(drag, { dx: m.dx, dy: m.dy, held: m.held, idle: reduced ? 0 : v.spin, swing: v.swing > 0 }, dt);
+    const yaw = String(Math.round(drag.yaw * 100) / 100);
+    if (canvas.dataset.yaw !== yaw) canvas.dataset.yaw = yaw;
+    writeMat3(a.rot, (reduced ? 0 : t * v.spin) + drag.yaw, v.tilt, v.pitch, v.drag ? drag.pitch : 0);
     b.rot.set(a.rot);
     for (let col = 0; col < 3; col++)
       for (let row = 0; row < 3; row++)
