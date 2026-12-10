@@ -98,10 +98,10 @@ Claims inside a wave are disjoint; the lead merges a wave's tasks one at a time 
 - Wave 4: Tasks 11, 12. (Formations wait for the scroll fix.)
 - Wave 5: Tasks 13, 14, 15, 16, 17.
 - Wave 6: Tasks 18, 19.
-- Wave 7: Task 20.
+- Wave 7: Tasks 20, 24.
 - Wave 8: Task 21.
 
-Tasks 22 (contact API) and 23 (contact form) are numbered after Task 21 so earlier numbers stay stable; they run in waves 1 and 3.
+Tasks 22 (contact API) and 23 (contact form) are numbered after Task 21 so earlier numbers stay stable; they run in waves 1 and 3. Task 24 (the build showcase) runs in wave 7, after Task 19 has finished editing `schemas.ts` and the `site.yaml` files; the lead refreshes its real figures before Task 21.
 
 ## Shared Interfaces
 
@@ -807,6 +807,52 @@ test("axe is clean on the form in both themes", ...);
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4:** Run the Step 2 command, then **Gates** with ports 4623/4673 (the scan from Task 9 must pass on both sets).
 - [ ] **Step 5:** Commit: `Add a progressively enhanced contact form that degrades to LinkedIn`.
+
+### Task 24: The build showcase (/making-of)
+
+Wave 7, beside Task 20 (claims `content/{example,real}/build-log.yaml`, `web/tests/fixtures/content/{example,real}/build-log.yaml`, `web/src/content/schemas.ts`, `web/src/content.config.ts`, `web/src/lib/build-log.ts`, `web/src/pages/making-of.astro`, `web/src/components/making-of/**`, `web/src/components/site/Footer.astro`, `web/src/pages/agents.astro`, and the tests below; Task 20 touches none of them). Spec: "About this site (the build showcase)", plus "Mobile".
+
+**Files:**
+- Create: `web/src/lib/build-log.ts`, `web/src/pages/making-of.astro`, `web/src/components/making-of/{Figures,Pipeline,Stories}.astro`, `content/example/build-log.yaml`, `web/tests/fixtures/content/example/build-log.yaml`, `web/tests/unit/build-log.test.ts`, `web/tests/e2e/making-of.spec.ts`
+- Modify: `web/src/content/schemas.ts` (`buildLogSchema`), `web/src/content.config.ts` (`buildLog` collection), `web/src/components/site/Footer.astro` ("About this site" link), `web/src/pages/agents.astro` (one closing link line), `web/tests/e2e/footer.spec.ts`, `web/tests/e2e/agents.spec.ts`
+- Lead part (not the worker): `content/real/build-log.yaml`, written from the private showcase draft and read by the owner; `web/tests/fixtures/content/real/` gets no build log, so the fixture real set covers the "no page, no link" path.
+
+**Interfaces:**
+- Consumes: `contentSetDir()` (Task 1), tokens and the shared shell (Task 3), the story `accent` pair (Task 6), the contact output scan (Task 9).
+- Produces: `buildLogSchema` per the spec's content model (`asOf`, `intro`, `figures` 4–10 of `{ id, label, value, unit?, how }`, `stages` 5–12 of `{ id, title, body }`, `stories` 1–12 of `{ id, kind: "pivot" | "caught", title, before, after, outcome }`, `human`, `links` of `{ label, href }` with `href` matching `^(\/|https:\/\/)\S*$`; ids unique per list) and `type BuildLog`; the `buildLog` collection via `glob({ pattern: "build-log.yaml", base: dir })`; `lintBuildLog(log: BuildLog): string[]` in `lib/build-log.ts`, returning `"<path>: <reason>"` for each email address, `mailto:`, `#123` or `ABC-123` reference, `PR`/`ticket` plus a number, hex run of 7+ characters that includes a digit, `.jsonl` or `.superpowers` path, and straight or curly double-quoted span, in every string field. `/making-of` (title "How this site was built"): intro, figures with a "How these are counted" list of each `how`, the pipeline (an `aria-hidden` inline SVG from `stages`, the fix loop as a curve back from review, one hollow "retired" branch per `pivot` story, plus an `<ol>` of the stages), the stories, the human part and the links. No script, no canvas, no import from `particles/`. Optional CSS-only dash motion under `prefers-reduced-motion: no-preference`. Built only when the collection has an entry. Footer: an "About this site" link to `/making-of` after LinkedIn, only when the collection has an entry. `/agents`: a last line "See how this site was built" linking `/making-of`, only when the collection has an entry.
+
+- [ ] **Step 1: Write failing tests.** `build-log.test.ts`:
+
+```ts
+it.each(["content/example", "web/tests/fixtures/content/example"])("accepts the build log in %s", (dir) => ...);
+it("accepts the real build log when it exists and it lints clean", ...);   // skipped while content/real/build-log.yaml is absent
+it("rejects duplicate ids, fewer than 4 or more than 10 figures, a negative value and a mailto href", ...);
+it("lints planted leaks", () => {
+  const hits = lintBuildLog(withIntro('Mail a@example.org, see #42, ABC-123, PR 7, a1b2c3d, x.jsonl, .superpowers/sdd, "quoted", “curly”'));
+  expect(hits).toHaveLength(9);
+});
+it("does not flag ordinary copy", () => expect(lintBuildLog(withIntro("Built in 3 days with 120 commits and 13 fix rounds."))).toEqual([]));
+```
+
+`making-of.spec.ts` (`@both`; every test skips when the set has no `build-log.yaml`):
+
+```ts
+test("renders intro, figures, pipeline, stories and links in order", ...);       // headings in spec order; one tile per figure with value and label
+test("lists how every figure is counted", ...);                                  // each figure's `how` text under "How these are counted"
+test("the diagram is a hidden SVG with one node per stage and a list with the same stages", ...);   // svg[aria-hidden=true] [data-stage] count === stages.length; ol li text === stage titles
+test("draws one retired branch per pivot story", ...);
+test("loads no JavaScript and no canvas", ...);                                   // jsResources empty, no canvas
+test("fits phones: no horizontal overflow at 320, 375 and 1440, two tile columns at 375, links ≥ 44×44", ...);
+test("diagram motion is off with reduced motion", ...);                           // computed animation-name "none" on the dash
+test("axe is clean in both themes", ...);
+```
+
+`footer.spec.ts`: "footer links About this site to /making-of when the set has a build log, and not otherwise" (run with the fixture sets too: `CONTENT_DIR=tests/fixtures/content` example has it, real has not). `agents.spec.ts`: "ends with a link to /making-of when the set has a build log".
+- [ ] **Step 2:** Run `cd web && npm test -- tests/unit/build-log.test.ts && E2E_PORT=4624 npx playwright test tests/e2e/making-of.spec.ts tests/e2e/footer.spec.ts tests/e2e/agents.spec.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Example and fixture build logs: placeholder copy, round numbers, the nine spec stages, at least two `pivot` and two `caught` stories, no real employer names, and they lint clean. Mobile first: at 375×812 the diagram is a vertical line with branches to the right, drawn from the same stage data (two SVG layouts switched by a CSS media query, no JS). Check Astro's current `glob` loader docs through Context7 for an empty match.
+- [ ] **Step 4:** Run the Step 2 command, then `CONTENT_DIR=tests/fixtures/content E2E_PORT=4624 npx playwright test tests/e2e/footer.spec.ts`, then **Gates** with ports 4624/4674. Expected: all pass; `/making-of` is in the budget and Lighthouse lists for the example set at the other-routes thresholds; the contact scan passes.
+- [ ] **Step 5:** Commit: `Add the build showcase page and its footer link`. Body: figures come from a curated build log, never from the private records at build time.
+- [ ] **Step 6 (lead, after merge):** write `content/real/build-log.yaml` from the private showcase draft, run `lintBuildLog` (the unit test) and the banned-terms grep on the diff, and send it to the owner to read. Just before Task 21, refresh every figure and `asOf` with the spec's recipes, re-run the unit test and the real-set gates, and commit `Refresh the build showcase figures`. Task 21's review then checks the page against the spec's sanitization rules.
 
 ---
 
