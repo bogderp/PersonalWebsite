@@ -10,19 +10,18 @@ describe("chunk report", () => {
     expect(
       attribute(
         {
-          sources: ["../node_modules/gsap/Flip.js", "../src/scenes/career.ts"],
+          sources: ["../node_modules/lenis/dist/lenis.mjs", "../src/lib/a.ts"],
           sourcesContent: ["x".repeat(300), "x".repeat(100)],
         },
         4000,
       ),
     ).toEqual([
-      { pkg: "gsap/Flip", bytes: 3000 },
-      { pkg: "src/scenes/career.ts", bytes: 1000 },
+      { pkg: "lenis", bytes: 3000 },
+      { pkg: "src/lib/a.ts", bytes: 1000 },
     ]));
 
-  it("names a package by its folder, a gsap plugin by its file", () => {
+  it("names a package by its folder", () => {
     expect(packageName("../node_modules/lenis/dist/lenis.mjs")).toBe("lenis");
-    expect(packageName("../node_modules/gsap/MotionPathPlugin.js")).toBe("gsap/MotionPathPlugin");
     expect(packageName("../node_modules/@scope/pkg/index.js")).toBe("@scope/pkg");
     expect(packageName("../src/lib/paths.ts")).toBe("src/lib/paths.ts");
   });
@@ -30,13 +29,13 @@ describe("chunk report", () => {
   it("merges sources of one package and sums to the gzip size", () => {
     const rows = attribute(
       {
-        sources: ["../node_modules/gsap/gsap-core.js", "../node_modules/gsap/index.js", "../src/a.ts"],
+        sources: ["../node_modules/lenis/a.js", "../node_modules/lenis/b.js", "../src/a.ts"],
         sourcesContent: ["x".repeat(100), "x".repeat(50), "x".repeat(150)],
       },
       3000,
     );
     expect(rows).toEqual([
-      { pkg: "gsap", bytes: 1500 },
+      { pkg: "lenis", bytes: 1500 },
       { pkg: "src/a.ts", bytes: 1500 },
     ]);
     expect(rows.reduce((n: number, r: { bytes: number }) => n + r.bytes, 0)).toBe(3000);

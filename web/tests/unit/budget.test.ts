@@ -10,7 +10,6 @@ import {
   parseBudget,
   perfLevel,
   reachableChunks,
-  routeChunks,
   scriptsInHtml,
   staticChunks,
 } from "../../scripts/budget-lib.mjs";
@@ -132,7 +131,7 @@ describe("budget lib", () => {
     expect(() => perfLevel("off")).toThrow(/warn or error/));
 });
 
-describe("per-route reachability", () => {
+describe("route reachability", () => {
   const files: Record<string, string> = {
     "/_astro/entry.js": 'import{t as e}from"./preload.js";var a=()=>e(()=>import(`./lazy.js`));',
     "/_astro/preload.js": "",
@@ -141,12 +140,12 @@ describe("per-route reachability", () => {
   const html = '<script type="module" src="/_astro/entry.js"></script>';
 
   it("counts the entry and everything it can reach, lazy chunks included", () =>
-    expect(routeChunks(html, scriptsInHtml(html), (p: string) => files[p]).sort()).toEqual([
+    expect(reachableChunks(scriptsInHtml(html), (p: string) => files[p]).sort()).toEqual([
       "/_astro/entry.js",
       "/_astro/lazy.js",
       "/_astro/preload.js",
     ]));
 
   it("counts nothing on a page without a script", () =>
-    expect(routeChunks("<p>hi</p>", [], (p: string) => files[p])).toEqual([]));
+    expect(reachableChunks(scriptsInHtml("<p>hi</p>"), (p: string) => files[p])).toEqual([]));
 });

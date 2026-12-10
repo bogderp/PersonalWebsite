@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { jsResources } from "./helpers/motion";
 import { storySchema } from "../../src/content/schemas";
 
 const set = process.env.CONTENT_SET ?? "example";
@@ -69,12 +70,17 @@ test.describe("every route @both", () => {
           await expect(scope.getByText(flat(text), { exact: false }).first()).toBeVisible();
       });
 
-    test("/ loads no script with JS off", async ({ page }) => {
-      const scripts: string[] = [];
-      page.on("request", (r) => r.resourceType() === "script" && scripts.push(r.url()));
+    test("/ has no script element with JS off", async ({ page }) => {
       await page.goto("/");
-      expect(scripts).toEqual([]);
+      await expect(page.locator("script")).toHaveCount(0);
     });
+  });
+
+  test("/ loads no script resource and has no script element", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForTimeout(1000);
+    expect(await jsResources(page)).toEqual([]);
+    await expect(page.locator("script")).toHaveCount(0);
   });
 
   const scriptSrcs = (page: import("@playwright/test").Page) =>

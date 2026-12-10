@@ -71,9 +71,6 @@ function walk(entries, read, re, withMapDeps = false) {
   return [...seen];
 }
 
-// Every route budgets what its entries can reach; no scene chunk is excluded by markup any more.
-export const routeChunks = (_html, entries, read) => reachableChunks(entries, read);
-
 export function htmlRoutes(dist) {
   const out = [];
   const walk = (dir, rel) => {

@@ -2,9 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { htmlRoutes, routeChunks, scriptsInHtml } from "./budget-lib.mjs";
-
-const GSAP_CORE = new Set(["index", "gsap-core", "CSSPlugin", "all"]);
+import { htmlRoutes, reachableChunks, scriptsInHtml } from "./budget-lib.mjs";
 
 export function packageName(source) {
   const nm = source.lastIndexOf("node_modules/");
@@ -14,10 +12,7 @@ export function packageName(source) {
     return i === -1 ? clean : clean.slice(i);
   }
   const parts = source.slice(nm + "node_modules/".length).split("/");
-  const scope = parts[0].startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
-  if (scope !== "gsap") return scope;
-  const file = (parts[1] ?? "").replace(/\.[cm]?js$/, "");
-  return parts.length === 2 && !GSAP_CORE.has(file) ? `gsap/${file}` : "gsap";
+  return parts[0].startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
 }
 
 // Splits a chunk's gzip size across packages by source length; the rounding remainder goes to the largest row.
@@ -64,7 +59,7 @@ function main() {
   };
   for (const route of htmlRoutes(dist).sort()) {
     const html = read(route.endsWith("/") ? `${route}index.html` : route);
-    const chunks = routeChunks(html, scriptsInHtml(html), read);
+    const chunks = reachableChunks(scriptsInHtml(html), read);
     const byPkg = new Map();
     for (const c of chunks)
       for (const { pkg, bytes } of rowsFor(c)) byPkg.set(pkg, (byPkg.get(pkg) ?? 0) + bytes);

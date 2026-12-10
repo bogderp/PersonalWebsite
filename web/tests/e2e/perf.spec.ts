@@ -17,19 +17,30 @@ const workRoutes = readdirSync(workDir)
 const level = perfLevel(process.env.PERF_GATES);
 
 test("@both the LCP element is the prerendered name", async ({ page }) => {
+  const server = await (await page.request.get("/")).text();
   await page.goto("/", { waitUntil: "load" });
   await page.waitForTimeout(1500);
-  const tag = await page.evaluate(
-    () =>
-      new Promise<string>((res) => {
+  const lcp = await page.evaluate(
+    (html) =>
+      new Promise<{ tag: string; same: boolean }>((res) => {
         let last: { element?: Element } | undefined;
         new PerformanceObserver((l) => {
           last = l.getEntries().at(-1) as unknown as typeof last;
         }).observe({ type: "largest-contentful-paint", buffered: true });
-        setTimeout(() => res(last?.element?.closest("h1") ? "h1" : (last?.element?.tagName ?? "none")), 300);
+        setTimeout(() => {
+          const h1 = last?.element?.closest("h1");
+          const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+          const src = new DOMParser().parseFromString(html, "text/html").querySelector("h1");
+          res({
+            tag: h1 ? "h1" : (last?.element?.tagName ?? "none"),
+            same: !!h1 && norm(h1.textContent) === norm(src?.textContent),
+          });
+        }, 300);
       }),
+    server,
   );
-  expect(tag).toBe("h1");
+  expect(lcp.tag).toBe("h1");
+  expect(lcp.same).toBe(true);
 });
 
 for (const r of ["/", "/agents", ...workRoutes])

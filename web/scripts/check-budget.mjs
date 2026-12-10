@@ -8,7 +8,7 @@ import {
   htmlRoutes,
   parseBudget,
   perfLevel,
-  routeChunks,
+  reachableChunks,
   scriptsInHtml,
   staticChunks,
 } from "./budget-lib.mjs";
@@ -43,7 +43,7 @@ for (const route of budgetRoutes(htmlRoutes(dist)).sort()) {
   const inlineBytes = inline.reduce((n, code) => n + gz(code), 0);
   const bytes = (files) => files.reduce((n, f) => n + gz(readFileSync(join(dist, f))), 0);
   const initial = (inlineBytes + bytes(staticChunks(entries, read))) / 1024;
-  const total = (inlineBytes + bytes(routeChunks(html, entries, read))) / 1024;
+  const total = (inlineBytes + bytes(reachableChunks(entries, read))) / 1024;
   console.log(`${route}  initial ${initial.toFixed(1)} KB, total ${total.toFixed(1)} KB gzip`);
   if (total > BUDGET_KB) over.push(`${route} total ${total.toFixed(1)} KB > ${BUDGET_KB} KB`);
   if (initial > INITIAL_KB) over.push(`${route} initial ${initial.toFixed(1)} KB > ${INITIAL_KB} KB`);

@@ -76,14 +76,17 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
       left: var(--gutter);
       top: 50%;
       transform: translateY(-50%);
+      width: 280px;
       max-height: calc(100svh - 96px);
       overflow-y: auto;
+      pointer-events: none;
       overscroll-behavior: contain;
       scrollbar-width: none;
       z-index: 2;
     }
     .acts a {
-      position: relative;
+      pointer-events: auto;
+      width: max-content;
       display: flex;
       align-items: center;
       min-width: 24px;
@@ -105,19 +108,20 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
       margin-inline: 10px;
       background: var(--muted);
     }
+    /* Labels grow in place: an absolutely placed one would be clipped by the scroller. */
     .acts .label {
-      position: absolute;
-      left: 100%;
-      padding: 2px 8px;
-      border-radius: 3px;
+      max-width: 0;
+      overflow: hidden;
+      padding-block: 2px;
       background: var(--bg);
       white-space: nowrap;
       font-size: 14px;
       opacity: 0;
-      pointer-events: none;
     }
     .acts a:hover .label,
     .acts a:focus-visible .label {
+      max-width: 240px;
+      padding-inline: 2px 8px;
       opacity: 1;
     }
   }

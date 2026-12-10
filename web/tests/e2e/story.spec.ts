@@ -143,6 +143,25 @@ test.describe("story home @both", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
+  for (const how of ["hover", "focus"] as const)
+    test(`a dot's label is visible and hit-testable on ${how}`, async ({ page }) => {
+      test.skip(isPhone(page), "desktop timeline");
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/");
+      const link = page.locator("nav.timeline ol.acts a.act-link").first();
+      if (how === "hover") await link.hover();
+      else await link.focus();
+      const label = link.locator(".label");
+      await expect(label).toHaveCSS("opacity", "1");
+      const hit = await label.evaluate((l) => {
+        const r = l.getBoundingClientRect();
+        const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { w: r.width, ok: el === l || l.contains(el) };
+      });
+      expect(hit.w).toBeGreaterThan(20);
+      expect(hit.ok).toBe(true);
+    });
+
   test("phones get a rail and a sheet listing the acts", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");
