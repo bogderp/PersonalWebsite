@@ -38,7 +38,7 @@ for (const w of works) {
     await expect(page.getByText(w.stack.join(", "))).toBeVisible();
     for (const h of w.h2s) await expect(page.getByRole("heading", { level: 2, name: h })).toBeVisible();
     await expect(page.getByRole("link", { name: "Next case study" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to all work" })).toHaveAttribute("href", "/#work");
+    await expect(page.getByRole("link", { name: "Back to all work" })).toHaveAttribute("href", "/about#work");
   });
 }
 
