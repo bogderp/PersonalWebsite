@@ -88,6 +88,10 @@ const buildKey = (id: string, focus: number | undefined) => `${id}${focus ? `--f
 const detailKey = (key: string, landmark: number) => `${key}--d${landmark}`;
 /** Seconds into a leg before the next landmark's variant is wanted; dots still on screen wait to swap until they are not. */
 const DETAIL_HOLD_S = 2.5;
+/** Timeline jump: morph length, copy fade each way, and how long to wait for the target's build before scrolling normally. */
+const JUMP_S = 1.4;
+const JUMP_FADE_S = 0.22;
+const JUMP_WAIT_S = 4;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -520,15 +524,27 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!a || !target) return;
     e.preventDefault();
     const y = target.getBoundingClientRect().top + scrollY;
-    lenis!.scrollTo(y, {
-      duration: jumpDuration(y - scrollY, innerHeight),
-      easing: easeInOutExpo,
-      onComplete: () => {
-        if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
-        target.focus({ preventScroll: true });
-      },
-    });
+    const land = () => {
+      if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    };
     if (a.hash !== location.hash) history.pushState(null, "", a.hash);
+    const to = nearestBeat(beatProgress(y, tops, vh), beats.length);
+    // Neighbours still scroll; a far jump would flick every formation in between past (owner), so it cuts instead.
+    if (Math.abs(to - active) <= 1) {
+      lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo, onComplete: land });
+      return;
+    }
+    const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
+    jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY };
+    main.style.transition = `opacity ${JUMP_FADE_S}s ease`;
+    main.style.opacity = "0";
+    clearTimeout(jumpTimer);
+    jumpTimer = window.setTimeout(() => {
+      lenis!.scrollTo(y, { immediate: true, force: true });
+      land();
+      main.style.opacity = "1";
+    }, JUMP_FADE_S * 1000);
   });
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
   on(main, "focusin", () => {
@@ -599,6 +615,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   };
   let altCache: Float32Array | null = null;
   let activeDef = placeholder;
+
+  // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
+  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number } | null = null;
+  let jumpTimer = 0;
+  /** Frame time, for input handlers. */
+  let clock = 0;
 
   // ---- flight: a free camera blended over the preset one ------------------------------------
   let flight: Flight | null = null;
@@ -690,7 +712,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     s.delta = d;
     off[0] = p.off[0]! + cam.panX;
-    off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
+    // A jump's departing beat stays where it was on screen while the page has already cut away under it.
+    const sy = jump && b === jump.from ? jump.fromY : scrollY;
+    off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - sy)) * k) + cam.panY;
     off[2] = cam.panZ;
     s.scale = p.scale * cam.zoom;
     // Orbit presets: pre-rotate the anchor by the inverse view so the view turns about it, not the world origin.
@@ -835,9 +859,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (d < 0.6) draw[b] = Math.min(1, draw[b]! + dt / 3.2);
         else if (d > 1.2) draw[b] = 0;
       }
+      // A jump's two beats show in full: the morph between them is the transition, not a draw-in.
+      if (jump) draw[jump.from.index] = draw[jump.to.index] = 1;
 
-      const ba = beats[i]!;
-      const bb = beats[j]!;
+      clock = time;
+      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) jump = null;
+      const ba = jump ? jump.from : beats[i]!;
+      const bb = jump ? jump.to : beats[j]!;
       const m = take();
       stepDrag(active, dt, m, now);
       stepDrag(i, dt, m, now);
@@ -893,7 +921,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         announce(kb);
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
-        frame.morph = ua === ub ? 0 : settled ? dWant : p.t;
+        if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
+        const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
+        frame.morph = ua === ub ? 0 : jump ? jt * jt * (3 - 2 * jt) : settled ? dWant : p.t;
+        const js = jump ? `${ka.key}>${kb.key}:${jump.t0 === null ? "wait" : jt.toFixed(2)}` : "";
+        if (canvas.dataset.jump !== js) canvas.dataset.jump = js;
         frame.jump = settled && ua !== ub ? 1 : 0;
       }
       // The flight runs while its beat is active; on leaving, it blends out over whichever side still shows it.
@@ -942,7 +974,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.dispersion = dispersion;
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;
-      frame.scroll = y * k;
+      // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
+      const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
+      frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * je * je * (3 - 2 * je) : y) * k;
       engine.frame(frame);
 
       if (ua >= 0 && !ready) {
