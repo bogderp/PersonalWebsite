@@ -202,15 +202,22 @@ const BOAT_COUNT = 16;
 const BOAT_CLEAR_M = 260;
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
-/** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
-const RIBBONS: [number, number, number][] = [
-  [-0.15, 20, 1.2], [0.15, 24, -0.9], [0.5, 22, 1.4], [0.85, 26, -1.1], [1.2, 18, 0.8], [1.45, 24, -1.3],
-  [1.7, 21, 1.0], [1.95, 25, -0.8], [2.3, 22, 1.3], [2.65, 26, -1.0], [3.0, 20, 0.9], [3.3, 17, -1.2],
+/** Pavilion stage in true metres (x east, z north into the shell, y up): proscenium half width and height, stage depth,
+ *  floor height and how far the stage lip sits south of the opening. */
+const PROSC = { half: 15, top: 19, depth: 18, floor: 1.4, lip: 4 };
+/** Headdress panels: [root x, root y, outward angle deg (0 east, 90 up), length, width, curl back rad, root z].
+ *  Broad stainless sheets peeling up and back off the proscenium, after photos; a little lopsided, like Gehry's. */
+const PANELS: [number, number, number, number, number, number, number][] = [
+  [-8, 19, 104, 18, 10, 1.2, 0], [2, 19, 84, 16, 11, 1.0, 0], [11, 19, 64, 19, 10, 1.3, 0],
+  [-15, 15, 148, 17, 9, 1.1, 0], [15, 14, 30, 16, 9, 1.2, 0],
+  [-15, 6, 178, 13, 8, 1.0, 0], [15, 6, 4, 12, 8, 0.9, 0],
+  [-4, 21, 96, 23, 12, 1.45, 4], [8, 21, 74, 21, 11, 1.4, 4], [-13, 19, 126, 21, 10, 1.35, 4], [15, 19, 48, 19, 10, 1.4, 4],
+  [-15, 11, 160, 15, 8, 1.3, 3], [15, 10, 18, 16, 8, 1.25, 3],
 ];
-
 /** Trellis pylons: 24 around a U (straight sides, round far end), as [metres south of the stage, metres east]. */
+const TRELLIS = { W: 50, A0: 5, A1: 135, pylon: 11, rise: 0.07 };
 const PYLONS: [number, number][] = (() => {
-  const W = 50, A0 = 5, A1 = 135;
+  const { W, A0, A1 } = TRELLIS;
   const side = A1 - A0, total = 2 * side + Math.PI * W;
   return Array.from({ length: 24 }, (_, i) => {
     const d = ((i + 0.5) / 24) * total;
@@ -220,7 +227,7 @@ const PYLONS: [number, number][] = (() => {
     return [A1 + Math.sin(th) * W, -Math.cos(th) * W] as [number, number];
   });
 })();
-/** Two mirrored families of pipes; each pair meets on the centre line (nine crossings, per the aerial). */
+/** Two mirrored families of straight pipes between pylons, crossing in a diamond lattice (nine on the centre line, per the aerial). */
 const PIPES: [number, number][] = [19, 27].flatMap((sum) =>
   Array.from({ length: 24 }, (_, k) => [k, sum - k] as [number, number]).filter(([k, j]) => k < j && j < 24 && j - k > 2),
 );
@@ -867,6 +874,63 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const [e, nn] = rinkEdge(4 * RINK.X);
     put(e, nn, r() < 0.6 ? 0 : RINK.iceM * r(), 0.05, 0.5 + r() * 0.2);
   };
+  /** x east, y up, z north of the stage front, in true metres scaled by PAV. */
+  const pav = (x: number, y: number, z: number, hue: number, bright: number, mode = 0) =>
+    put(pe0 + x * PAV, pn0 + z * PAV, (Math.max(0, y) * PAV) / 2.2, hue, bright, mode, mode ? r() : 0);
+  const pavTint = (x: number, y: number, z: number, rgb: [number, number, number], bright: number) =>
+    put(pe0 + x * PAV, pn0 + z * PAV, (y * PAV) / 2.2, 0, bright, MODE.TINT, 0, ...rgb);
+  // A point of the lawn's U at fraction f of its half width, as [metres south of the stage, metres east].
+  const lawnAt = (f: number): [number, number] => {
+    const { W, A0, A1 } = TRELLIS;
+    const side = A1 - A0;
+    const d = r() * (side * 2 + Math.PI * W);
+    if (d < side * 2) return [A0 + (d % side), (d < side ? -1 : 1) * W * f];
+    const th = (d - side * 2) / W;
+    return [A1 + Math.sin(th) * W * f, -Math.cos(th) * W * f];
+  };
+  const panelPoint = () => {
+    const [ax, ay, deg, L, Wd, k, az] = PANELS[Math.floor(r() * PANELS.length)]!;
+    const th = (deg * Math.PI) / 180;
+    const [ct, st] = [Math.cos(th), Math.sin(th)];
+    // Crisp sheets: half the points on the long edges and free end, a few on seams, the rest a shimmering fill.
+    const q = r();
+    const s = q < 0.12 ? 1 : r();
+    const t = q < 0.12 ? r() * 2 - 1 : q < 0.5 ? (r() < 0.5 ? -1 : 1) : q < 0.6 ? (r() < 0.5 ? -1 / 3 : 1 / 3) : r() * 2 - 1;
+    const ph = k * s;
+    const along = (L * Math.sin(ph)) / k;
+    const back = (L * (1 - Math.cos(ph))) / k;
+    // Width flares toward the free end; the sheet twists about its spine and cups, its hollow facing the lawn.
+    const half = (Wd / 2) * (0.75 + 0.45 * s) * t;
+    const tw = 0.5 * s * Math.sign(ct || 1);
+    const [nx, ny, nz] = [-Math.sin(ph) * ct, -Math.sin(ph) * st, Math.cos(ph)];
+    const [cx, cy] = [-st * Math.cos(tw) + nx * Math.sin(tw), ct * Math.cos(tw) + ny * Math.sin(tw)];
+    const cz = nz * Math.sin(tw);
+    const cup = Wd * 0.16 * t * t * (0.4 + s);
+    const edge = q < 0.5;
+    pav(ax + ct * along + cx * half + nx * cup, ay + st * along + cy * half + ny * cup, az + back + cz * half + nz * cup, 0.02, edge ? 0.95 : q < 0.6 ? 0.6 : 0.25 + 0.25 * r(), edge || q < 0.6 ? 0 : MODE.SHIMMER);
+  };
+  const stagePoint = () => {
+    const { half: H, top: T, depth: D, floor: F, lip } = PROSC;
+    const q = r();
+    if (q < 0.4) {
+      // The proscenium: a bright rectangular frame, echoed at the back wall and tied by the roof's edges.
+      const z = r() < 0.7 ? 0 : D;
+      const roll = r();
+      const bright = z ? 0.55 : 1;
+      if (roll < 0.6) return pav(r() < 0.5 ? -H : H, F + r() * (T - F), z, 0.05, bright);
+      if (roll < 0.85) return pav((r() * 2 - 1) * H, T, z, 0.05, bright);
+      return pav(r() < 0.5 ? -H : H, T, r() * D, 0.05, 0.6);
+    }
+    if (q < 0.75) {
+      // Stage floor, warm under the lights, with a crisp lip and its front face.
+      const roll = r();
+      if (roll < 0.35) return pav((r() * 2 - 1) * (H + 2), roll < 0.2 ? F : r() * F, -lip, 0.1, 0.9);
+      return pav((r() * 2 - 1) * H, F, -lip + r() * (D + lip), 0.1, 0.3 + 0.3 * r());
+    }
+    // The dark shell inside: back and side walls, dim so the opening reads as a void.
+    if (r() < 0.5) return pav((r() * 2 - 1) * H, F + r() * (T - F), D, 0.9, 0.12);
+    pav(r() < 0.5 ? -H : H, F + r() * (T - F), r() * D, 0.9, 0.1);
+  };
   const parkPoint = () => {
     const q0 = r();
     if (q0 < RINK_Q) return rinkPoint();
@@ -882,45 +946,34 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       const glint = r() < 0.25;
       // Long axis north-south, parallel to Michigan Avenue (owner).
       put(be + px(across * 6.5), bn + px(along * 10), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
+    } else if (q < 0.48) {
+      panelPoint();
     } else if (q < 0.6) {
-      // Bandshell: twisted steel ribbons radiating from the proscenium, curling back (north) and out.
-      const k = Math.floor(r() * RIBBONS.length);
-      const [ang, len, twist] = RIBBONS[k]!;
-      const s = r();
-      // Half the points trace the two ribbon edges, so each sheet reads as a clean curved band.
-      const edge = r() < 0.5;
-      const across = edge ? (r() < 0.5 ? -8 : 8) + (r() - 0.5) * 0.6 : (r() - 0.5) * 16;
-      const dir = ang + 0.7 * s * Math.sign(twist);
-      const rad = 10 + s * len;
-      const tw = twist * s;
-      const tan = across * Math.cos(tw);
-      const ce = -4 - 14 * s + 10 * s * s * s + across * Math.sin(tw);
-      const cn = Math.cos(dir) * rad - Math.sin(dir) * tan;
-      const ch = Math.max(0, 14 + (Math.sin(dir) * rad + Math.cos(dir) * tan) * 0.8);
-      put(pe0 + cn * PAV, pn0 - ce * PAV, (ch * PAV) / 2.2, 0.02, edge ? 0.95 : 0.3 + r() * 0.3, edge ? 0 : MODE.SHIMMER, r());
-    } else if (q < 0.72) {
-      // Seating: arced rows fanning out from the stage front.
-      const row = Math.floor(r() * 9);
-      const ang = (r() - 0.5) * 2.4;
-      const rr = 14 + row * 4.5;
-      put(pe0 + Math.sin(ang) * rr * PAV, pn0 - Math.cos(ang) * rr * 0.85 * PAV, 0.5, 0.05, 0.35 + r() * 0.25);
-    } else if (q < 0.78) {
-      // Pylons: lit columns that carry the pipe ends.
+      stagePoint();
+    } else if (q < 0.68) {
+      // Fixed seating: straight rows cut by aisles, bowed slightly toward the stage.
+      const row = Math.floor(r() * 18);
+      const x = (r() * 2 - 1) * 30;
+      if ([-20, -10, 10, 20].some((ax) => Math.abs(x - ax) < 1.2)) return;
+      pav(x, 0.4 + row * 0.12, -(PROSC.lip + 5 + row * 2.6) + x * x * 0.004, 0.05, 0.3 + (row % 2) * 0.15);
+    } else if (q < 0.76) {
+      // The Great Lawn: open grass inside the trellis, its edge path a faint line.
+      const [pa, pb] = lawnAt(r() < 0.25 ? 1.04 : Math.sqrt(r()));
+      if (pa < PROSC.lip + 55 && Math.abs(pb) < 32) return;
+      pavTint(pb, 0.1, -pa, [0.22, 0.75, 0.3], 0.45);
+    } else if (q < 0.81) {
+      // Pylons: slim columns carrying the pipe ends, lit at the top.
       const [pa, pb] = PYLONS[Math.floor(r() * PYLONS.length)]!;
-      const top = r() < 0.3;
-      put(pe0 + pb * PAV, pn0 - pa * PAV, ((top ? 9 : r() * 9) * PAV) / 2.2, top ? 0.1 : 0.02, top ? 1 : 0.55 + r() * 0.3);
+      const top = r() < 0.25;
+      pav(pb + (r() - 0.5) * 0.8, top ? TRELLIS.pylon : r() * TRELLIS.pylon, -pa, top ? 0.1 : 0.02, top ? 1 : 0.55 + r() * 0.25);
     } else {
-      // Trellis pipes: bowed toward the lawn's far end, arching up between pylon tops.
+      // Trellis: each pipe straight in plan, arching between pylon tops, so the two families read as a clean lattice.
       const [p0, p1] = PIPES[Math.floor(r() * PIPES.length)]!;
       const [a0, b0] = PYLONS[p0]!;
       const [a1, b1] = PYLONS[p1]!;
       const t = r();
-      const ca = (a0 + a1) / 2 + Math.abs(b1 - b0) * 0.35;
-      const cb = (b0 + b1) / 2;
-      const u = 1 - t;
-      const pa = u * u * a0 + 2 * u * t * ca + t * t * a1;
-      const pb = u * u * b0 + 2 * u * t * cb + t * t * b1;
-      put(pe0 + pb * PAV, pn0 - pa * PAV, ((9 + 7 * Math.sin(Math.PI * t)) * PAV) / 2.2, 0.02, 0.6 + r() * 0.35);
+      const len = Math.hypot(a1 - a0, b1 - b0);
+      pav(b0 + (b1 - b0) * t, TRELLIS.pylon + len * TRELLIS.rise * Math.sin(Math.PI * t), -(a0 + (a1 - a0) * t), 0.02, 0.7 + r() * 0.25);
     }
   };
   while (w.i < parkEnd && !w.full) parkPoint();
