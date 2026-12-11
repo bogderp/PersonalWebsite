@@ -6,16 +6,73 @@ const { contact } = (await getEntry("site", "site"))!.data;
 ---
 
 <div class="say-hello">
-  <ContactForm returnTo="/" />
+  <!-- Phones keep the fly-by clear: the form waits behind this button while the city is drawn. -->
+  <button class="btn btn-primary reveal" type="button" aria-expanded="false" aria-controls="say-hello-form">Write me a message</button>
+  <div class="panel" id="say-hello-form">
+    <button class="hide t-label" type="button">Hide form</button>
+    <ContactForm returnTo="/" />
+  </div>
   <ul class="t-small">
     <li><a href={contact.github}>GitHub</a></li>
     <li><a href={contact.linkedin}>LinkedIn</a></li>
   </ul>
 </div>
 
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>(".say-hello")) {
+    const reveal = root.querySelector<HTMLButtonElement>(".reveal")!;
+    const set = (open: boolean) => {
+      root.toggleAttribute("data-open", open);
+      reveal.setAttribute("aria-expanded", String(open));
+    };
+    reveal.addEventListener("click", () => {
+      set(true);
+      root.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: true });
+    });
+    root.querySelector(".hide")!.addEventListener("click", () => {
+      set(false);
+      reveal.focus();
+    });
+    // A no-JS submit returns to a #contact-* note, which must not land behind the closed panel.
+    if (location.hash.startsWith("#contact")) set(true);
+  }
+</script>
+
 <style>
   .say-hello {
     margin-top: 24px;
+  }
+  .reveal,
+  .hide {
+    display: none;
+  }
+  /* Only while the city is drawn (data-gl=on); the poster fallback shows the form as before. */
+  @media (max-width: 767.98px) {
+    :global(html[data-gl="on"]) .say-hello:not([data-open]) .panel {
+      display: none;
+    }
+    :global(html[data-gl="on"]) .say-hello:not([data-open]) .reveal {
+      display: inline-flex;
+    }
+    :global(html[data-gl="on"]) .say-hello[data-open] .panel {
+      position: relative;
+      padding: 16px;
+      margin-inline: -16px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent);
+      backdrop-filter: blur(6px);
+    }
+    :global(html[data-gl="on"]) .say-hello[data-open] .hide {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      margin: -8px 0 4px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+    }
   }
   ul {
     display: flex;
