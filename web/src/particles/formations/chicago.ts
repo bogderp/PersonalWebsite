@@ -212,7 +212,8 @@ export const HELI_LOOP: HeliLoop = {
 };
 /** Model enlargement; the points are baked nose north at the lap's start, and the shader moves them. */
 export const HELI = { scale: 5 };
-const HELI_SHARE = 0.005;
+// A fixed count, not a share: the craft is small, so every device can afford it at full detail.
+const HELI_N = 2400;
 /** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
 const BOAT_SHARE = 0.008;
 const BOAT_COUNT = 16;
@@ -832,7 +833,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
 
   // ---- the helicopter hovering over the lakefront: tap target for the fly-by's pilot egg ----
   {
-    const heliEnd = w.i + Math.floor(n * HELI_SHARE);
+    const heliEnd = w.i + Math.min(HELI_N, Math.floor(n * 0.03));
     const start = heliPose(HELI_LOOP, 0);
     const [fe, fn, le, ln] = [0, 1, 1, 0];
     const [hubX, hubY, hubZ] = planToWorld(start.e, start.n, start.h);
