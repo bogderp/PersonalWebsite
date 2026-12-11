@@ -118,6 +118,7 @@ export class Engine {
   private proj = new Float32Array(16);
   private projLens = new Float32Array(16);
   private viewM = new Float32Array(16);
+  private seeVP = new Float32Array(16);
   private drawBufs: number[];
   private onLost = (e: Event) => {
     e.preventDefault();
@@ -374,6 +375,20 @@ export class Engine {
     this.bindSide(p, f.b, unit0 + 2, false);
     gl.uniform1f(this.u(p, "uMorph"), f.morph);
     gl.uniform1f(this.u(p, "uJump"), f.jump ?? 0);
+    if (f.jump && f.fly) {
+      // Same lens-shifted projection as the render, times the fly view, for the shader's off-screen test.
+      const pr = this.projLens, v = f.fly.view, o = this.seeVP;
+      pr.set(this.proj);
+      pr[8] = -f.fly.lens[0]!;
+      pr[9] = -f.fly.lens[1]!;
+      for (let c = 0; c < 4; c++)
+        for (let r = 0; r < 4; r++) {
+          let s = 0;
+          for (let k = 0; k < 4; k++) s += pr[k * 4 + r]! * v[c * 4 + k]!;
+          o[c * 4 + r] = s;
+        }
+      gl.uniformMatrix4fv(this.u(p, "uSeeVP"), false, o);
+    }
     gl.uniform1f(this.u(p, "uTime"), f.time);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1f(this.u(p, "uBeat"), f.beat);

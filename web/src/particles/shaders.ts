@@ -15,10 +15,16 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump;
+uniform mat4 uSeeVP;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
-float gVis, gDust, gMove;
+float gVis, gDust, gMove, gLatch;
+// Off-screen (with a margin for the dot's size) under the fly-by camera.
+float hidden(vec3 p) {
+  vec4 c = uSeeVP * vec4(p, 1.0);
+  return float(c.w < 0.1 || abs(c.x) > 1.15 * c.w || abs(c.y) > 1.15 * c.w);
+}
 // 0..1 visibility a mode can set for points that should vanish (not just dim) between appearances.
 float gFade;
 
@@ -155,12 +161,11 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
   float m = smoothstep(m0, m0 + mix(0.6, 0.3, sky), uMorph);
   gMove = step(1e-5, distance(a, b));
-  // Jump morphs (fly-by detail): a moving point blinks out, swaps place, and blinks in; it never travels.
+  // Jump morphs (fly-by detail): a point keeps its side (gLatch) and swaps only when both spots are off-screen.
   float jump = uJump * gMove;
-  float mj = 0.1 + 0.8 * h;
-  m = mix(m, step(mj, uMorph), jump);
+  m = mix(m, mix(gLatch, uMorph, hidden(a) * hidden(b)), jump);
   vec3 p = mix(a, b, m);
-  bright = mix(bA, bB, m) * mix(1.0, smoothstep(0.02, 0.1, abs(uMorph - mj)), jump);
+  bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
   gDust = mix(dA, dB, m);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
@@ -255,6 +260,7 @@ void main() {
   vec4 V = texelFetch(uVel, c, 0);
   float hA, hB, bright;
   vec4 tint;
+  gLatch = step(0.5, floor(V.w / 8.0) / 63.0);
   vec4 T = target(c, id, hA, hB, bright, tint);
   float h = hash1(id * 1.37);
   vec3 ctr = mix(uOffA, uOffB, T.w);
@@ -373,6 +379,7 @@ void main() {
   // Tones come from the targets, not the state texels, which have no room for them.
   float tA, tB, tBright;
   vec4 tint;
+  gLatch = m;
   target(c, id, tA, tB, tBright, tint);
   ${renderTail}
 }`;
@@ -394,6 +401,7 @@ void main() {
   float id = float(i);
   float hA, hB, bright;
   vec4 tint;
+  gLatch = uMorph;
   vec4 T = target(c, id, hA, hB, bright, tint);
   vec3 pos = T.xyz;
   float m = T.w;

@@ -86,8 +86,8 @@ function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pi
 
 const buildKey = (id: string, focus: number | undefined) => `${id}${focus ? `--f${focus}` : ""}`;
 const detailKey = (key: string, landmark: number) => `${key}--d${landmark}`;
-/** Seconds to morph between fly-by detail variants. */
-const DETAIL_S = 1.6;
+/** Seconds into a leg before the next landmark's variant is wanted; dots still on screen wait to swap until they are not. */
+const DETAIL_HOLD_S = 2.5;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -314,7 +314,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let active = -1;
   // Fly-by detail: variant keys wanted, shown on sides A/B ("" = the plain city), and the morph between them.
   let detailWant: string[] = [];
-  let dA = "", dB = "", dM = 0;
+  let dA = "", dB = "", dWant = 0, legKey = "", legT0 = 0;
   function plan() {
     const here = Math.max(0, active);
     const act = beats[here]!.act;
@@ -847,10 +847,18 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           detailWant = ahead;
           plan();
         }
-        if (dM >= 1) [dA, dM] = [dB, 0];
-        if (dM === 0 && dB === dA && ahead[0] && ahead[0] !== dA) dB = ahead[0];
+        const [lt = "", ln] = ahead;
+        if (lt !== legKey) [legKey, legT0] = [lt, time];
+        const cur = dWant ? dB : dA;
+        const goal = cur !== lt && cur !== ln ? lt : cur === lt && ln && time - legT0 > DETAIL_HOLD_S ? ln : cur;
+        // The goal goes into the side the dots have left, and only once it is on the GPU, so no target ever jumps under a dot.
+        if (goal !== cur && slots.slotFor(goal, builds!.cpu, [dA || ba.key, dB || ba.key, ba.key]) >= 0) {
+          if (dWant) dA = goal;
+          else dB = goal;
+          dWant = 1 - dWant;
+        }
       } else if (dA || dB || detailWant.length) {
-        [dA, dB, dM, detailWant] = ["", "", 0, []];
+        [dA, dB, dWant, legKey, detailWant] = ["", "", 0, "", []];
         plan();
       }
       const keyA = settled ? dA || ba.key : ba.key;
@@ -858,8 +866,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
-      if (settled && sa >= 0 && sb >= 0 && keyA !== keyB) dM = Math.min(1, dM + dt / DETAIL_S);
-      if (canvas.dataset.detail !== dA) canvas.dataset.detail = dA;
+      const dNow = dWant ? dB : dA;
+      if (canvas.dataset.detail !== dNow) canvas.dataset.detail = dNow;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
       let ka = ba, kb = bb, ua = -1, ub = -1;
       if (sa >= 0 && sb >= 0) {
@@ -877,7 +885,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         announce(kb);
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
-        frame.morph = ua === ub ? 0 : settled ? dM : p.t;
+        frame.morph = ua === ub ? 0 : settled ? dWant : p.t;
         frame.jump = settled && ua !== ub ? 1 : 0;
       }
       // The flight runs while its beat is active; on leaving, it blends out over whichever side still shows it.
