@@ -1,0 +1,45 @@
+accent: hobbies
+acts:
+  - id: roots
+    title: Lorem
+    colors:
+      dark:
+        - "#ff7a59"
+        - "#8a6bff"
+      light:
+        - "#c14221"
+        - "#8a6bff"
+    beats:
+      - id: roots
+        kicker: Sit
+        heading: Adipiscing elit sed
+        body: Do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud.
+        formation: roots
+  - id: hobbies
+    title: Incididunt
+    colors:
+      dark:
+        - "#b8f35a"
+        - "#ff6bd6"
+      light:
+        - "#487a00"
+        - "#e14eba"
+    beats:
+      - id: games
+        kicker: Et
+        heading: Aliqua
+        body: Ad minim veniam quis nostrud exercitation.
+        formation: games
+      - id: snowboarding
+        kicker: Quis
+        heading: Ullamco
+        body: Ut aliquip ex.
+        formation: snowboard
+      - id: music
+        kicker: Ea
+        heading: Lorem ipsum dolor
+        body: Sit amet consectetur adipiscing elit sed do.
+        formation: music
+        more:
+          href: /
+          label: Adipiscing elit sed do
