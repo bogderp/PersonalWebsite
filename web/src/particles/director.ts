@@ -9,6 +9,7 @@ import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { flightAhead, flightPose, flightStop, lookAt, startFlight, type Flight, type V3 } from "./flight";
 import { createMarker } from "./marks";
+import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -219,6 +220,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     canvas.remove();
     if (nameEl) nameEl.style.opacity = "";
     main.style.touchAction = "";
+    stopReveal();
+    main.style.opacity = "";
     if (window.__particles === api) delete window.__particles;
     root.dataset.gl = "off";
   }
@@ -531,19 +534,24 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (a.hash !== location.hash) history.pushState(null, "", a.hash);
     const to = nearestBeat(beatProgress(y, tops, vh), beats.length);
     // Neighbours still scroll; a far jump would flick every formation in between past (owner), so it cuts instead.
+    stopReveal();
     if (Math.abs(to - active) <= 1) {
+      if (jump?.seq) jump.seq = false;
+      main.style.opacity = "1";
       lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo, onComplete: land });
       return;
     }
     const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
-    jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY };
+    jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY,
+      seq: !!a.closest("nav.timeline"),
+    };
     main.style.transition = `opacity ${JUMP_FADE_S}s ease`;
     main.style.opacity = "0";
     clearTimeout(jumpTimer);
     jumpTimer = window.setTimeout(() => {
       lenis!.scrollTo(y, { immediate: true, force: true });
       land();
-      main.style.opacity = "1";
+      if (!jump?.seq) main.style.opacity = "1";
     }, JUMP_FADE_S * 1000);
   });
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
@@ -617,8 +625,34 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let activeDef = placeholder;
 
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
-  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number } | null = null;
+  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean } | null = null;
   let jumpTimer = 0;
+  let reveal: AbortController | null = null;
+  const stopReveal = () => {
+    reveal?.abort();
+    reveal = null;
+    delete root.dataset.reveal;
+  };
+  // Timeline picks only (owner): after the morph the spine draws in, then the copy types in.
+  const revealCopy = async (b: BeatInfo) => {
+    stopReveal();
+    const ctl = (reveal = new AbortController());
+    for (const t of ["wheel", "touchmove", "keydown"]) addEventListener(t, stopReveal, { once: true, signal: ctl.signal });
+    root.dataset.reveal = "line";
+    const drawn = new Promise<void>((done) => {
+      const detail = { done, signal: ctl.signal, handled: false };
+      if (!reduceMq.matches) document.dispatchEvent(new CustomEvent("spine:draw", { detail }));
+      if (!detail.handled) done();
+    });
+    main.style.transition = "none";
+    main.style.opacity = "1";
+    await drawn;
+    if (ctl.signal.aborted) return;
+    root.dataset.reveal = "type";
+    const copy = b.el.querySelector<HTMLElement>(".beat-copy");
+    if (copy && !reduceMq.matches) await typeIn(copy, ctl.signal);
+    if (reveal === ctl) stopReveal();
+  };
   /** Frame time, for input handlers. */
   let clock = 0;
 
@@ -863,7 +897,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (jump) draw[jump.from.index] = draw[jump.to.index] = 1;
 
       clock = time;
-      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) jump = null;
+      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) {
+        if (jump.seq) void revealCopy(jump.to);
+        jump = null;
+      }
       const ba = jump ? jump.from : beats[i]!;
       const bb = jump ? jump.to : beats[j]!;
       const m = take();

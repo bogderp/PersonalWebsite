@@ -55,6 +55,13 @@ export function lengthAt(pts: SpinePoint[], y: number): number {
 }
 
 const total = (pts: SpinePoint[]) => lengthAt(pts, Infinity);
+const DRAW_S = 0.6;
+
+export interface SpineDraw {
+  done: () => void;
+  signal: AbortSignal;
+  handled: boolean;
+}
 
 /** Draws the story's spine into `svg` and fills it in act colours as the reader scrolls. */
 export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
@@ -66,6 +73,7 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
   let ys: number[] = [];
   let len = 1;
   let raf = 0;
+  let draw: { t0: number; detail: SpineDraw } | null = null;
 
   const build = () => {
     if (getComputedStyle(svg).display === "none") return;
@@ -119,10 +127,47 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
   const update = () => {
     raf = 0;
     if (!pts.length) return;
-    const y = scrollY + innerHeight * 0.5 - (story.getBoundingClientRect().top + scrollY);
-    fill.style.strokeDashoffset = String(len - lengthAt(pts, y));
-    nodes.querySelectorAll("circle").forEach((c, i) => c.classList.toggle("on", ys[i]! <= y));
+    const top = story.getBoundingClientRect().top + scrollY;
+    const y = scrollY + innerHeight * 0.5 - top;
+    // While drawing in, the fill grows down from the viewport's top and the base runs ahead to its bottom.
+    let reach = y;
+    let ahead = Infinity;
+    if (draw) {
+      const k = Math.min(1, (performance.now() - draw.t0) / (DRAW_S * 1000));
+      const e = 1 - (1 - k) ** 3;
+      const from = scrollY - top;
+      reach = from + (y - from) * e;
+      ahead = from + innerHeight * e;
+      if (k >= 1) endDraw();
+      else raf = requestAnimationFrame(update);
+    }
+    fill.style.strokeDashoffset = String(len - lengthAt(pts, reach));
+    base.style.strokeDasharray = ahead === Infinity ? "" : `${len} ${len}`;
+    base.style.strokeDashoffset = ahead === Infinity ? "" : String(len - lengthAt(pts, ahead));
+    nodes.querySelectorAll("circle").forEach((c, i) => {
+      c.classList.toggle("on", ys[i]! <= reach);
+      c.classList.toggle("off", ys[i]! > ahead);
+    });
   };
+  const endDraw = () => {
+    const d = draw;
+    draw = null;
+    if (!d) return;
+    d.detail.signal.removeEventListener("abort", endDraw);
+    d.detail.done();
+    raf ||= requestAnimationFrame(update);
+  };
+
+  document.addEventListener("spine:draw", (ev) => {
+    const detail = (ev as CustomEvent<SpineDraw>).detail;
+    if (!pts.length || getComputedStyle(svg).display === "none" || detail.signal.aborted) return;
+    detail.handled = true;
+    if (draw) endDraw();
+    cancelAnimationFrame(raf);
+    draw = { t0: performance.now(), detail };
+    detail.signal.addEventListener("abort", endDraw, { once: true });
+    update();
+  });
 
   new ResizeObserver(build).observe(story);
   addEventListener("scroll", () => (raf ||= requestAnimationFrame(update)), { passive: true });

@@ -515,3 +515,28 @@ body {
     margin-top: 128px;
   }
 }
+
+/* Timeline jump reveal (director revealCopy): copy waits for the spine, then types in. */
+html[data-reveal="line"] .beat-copy {
+  opacity: 0;
+}
+::highlight(untyped) {
+  color: transparent;
+  text-decoration-color: transparent;
+  text-shadow: none;
+}
+.type-wait {
+  opacity: 0;
+}
+html[data-reveal="type"] .beat-copy > * {
+  transition: opacity 0.25s ease;
+}
+.type-caret {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 2px;
+  background: currentColor;
+  pointer-events: none;
+  z-index: 50;
+}
