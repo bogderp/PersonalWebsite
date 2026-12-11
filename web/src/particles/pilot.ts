@@ -141,9 +141,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     note.setAttribute("role", "status");
     note.setAttribute("aria-live", "polite");
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    note.style.cssText = `position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);margin:0;z-index:50;pointer-events:none;font:12px/1.4 system-ui,sans-serif;letter-spacing:.04em;color:#fff;opacity:${calm ? 0.75 : 0};transition:${calm ? "none" : "opacity .8s ease"};text-shadow:0 1px 6px #000`;
+    note.style.cssText = `position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);margin:0;z-index:50;pointer-events:none;font:12px/1.4 system-ui,sans-serif;letter-spacing:.04em;color:#fff;background:rgba(20,20,24,.72);padding:.4em .9em;border-radius:99px;opacity:${calm ? 1 : 0};transition:${calm ? "none" : "opacity .8s ease"}`;
     document.body.append(note);
-    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => note && (note.style.opacity = "0.75")));
+    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => note && (note.style.opacity = "1")));
   }
   function engage() {
     typed = "";
