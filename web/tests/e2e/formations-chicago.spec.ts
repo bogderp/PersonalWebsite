@@ -1,9 +1,18 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { storySchema } from "../../src/content/schemas";
+import { flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const FIRST = 60_000;
+const dir = join(process.env.CONTENT_DIR ?? "../content", process.env.CONTENT_SET ?? "example");
+const contact = flattenStory(storySchema.parse(parse(readFileSync(join(dir, "story.yaml"), "utf8")))).find(
+  (f) => f.beat.action === "contact",
+)!;
 const canvas = (page: Page) => page.locator("canvas#particles");
 const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
 
@@ -34,12 +43,14 @@ test.describe("chicago formation @both", () => {
         sent = route.request().postDataJSON();
         return route.fulfill({ json: { status: "sent" } });
       });
-      await page.goto("/#chicago-hello");
+      await page.goto(`/#${contact.anchor}`);
       await ready(page);
+      // Phones keep the form behind a button while the city is drawn.
+      if (page.viewportSize()!.width < 768) await page.getByRole("button", { name: "Write me a message" }).click();
       const form = page.locator("form#contact");
       await form.scrollIntoViewIfNeeded();
-      await expect(canvas(page)).toHaveAttribute("data-camera", "skyline");
-      await expect(canvas(page)).toHaveAttribute("data-beat", (await page.locator("article.beat[data-camera=skyline]").getAttribute("data-beat"))!);
+      await expect(canvas(page)).toHaveAttribute("data-camera", contact.beat.camera!);
+      await expect(canvas(page)).toHaveAttribute("data-beat", (await page.locator(`article.beat#${contact.anchor}`).getAttribute("data-beat"))!);
 
       // The canvas never sits on top of a control, so every field is reachable by pointer.
       for (const name of ["Name", "Email", "Message"]) {
