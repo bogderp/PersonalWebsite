@@ -80,6 +80,8 @@ export function createPager(lenis: Lenis, getStops: () => number[], signal: Abor
 
   const virtualScroll = ({ deltaX, deltaY, event }: VirtualScrollData): boolean => {
     if (event.ctrlKey || skip(event.target) || Math.abs(deltaX) > Math.abs(deltaY)) return true;
+    // Cancelling touchstart/touchend would also cancel a tap's click on buttons and links.
+    if (event.type === "touchstart" || event.type === "touchend") return false;
     if (event.cancelable) event.preventDefault();
     if (event.type !== "wheel") return false;
     if (isFresh(performance.now(), Math.abs(deltaY))) request(deltaY > 0 ? 1 : -1);
