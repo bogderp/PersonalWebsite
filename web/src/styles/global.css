@@ -540,3 +540,12 @@ html[data-reveal="type"] .beat-copy > * {
   pointer-events: none;
   z-index: 50;
 }
+html[data-reveal="show"] .beat-copy {
+  animation: reveal-show 0.4s ease both;
+}
+@keyframes reveal-show {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

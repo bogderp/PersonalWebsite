@@ -90,7 +90,7 @@ const detailKey = (key: string, landmark: number) => `${key}--d${landmark}`;
 /** Seconds into a leg before the next landmark's variant is wanted; dots still on screen wait to swap until they are not. */
 const DETAIL_HOLD_S = 2.5;
 /** Timeline jump: morph length, copy fade each way, and how long to wait for the target's build before scrolling normally. */
-const JUMP_S = 1.4;
+const JUMP_S = 2.6;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 4;
 
@@ -648,9 +648,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     main.style.opacity = "1";
     await drawn;
     if (ctl.signal.aborted) return;
-    root.dataset.reveal = "type";
+    // The landing and Say hello fade in instead: typing a name or a form reads as awkward (owner).
+    const plain = b.act === 0 || b.act === sections.length - 1;
+    root.dataset.reveal = plain ? "show" : "type";
     const copy = b.el.querySelector<HTMLElement>(".beat-copy");
-    if (copy && !reduceMq.matches) await typeIn(copy, ctl.signal);
+    if (plain) await new Promise((r) => setTimeout(r, 450));
+    else if (copy && !reduceMq.matches) await typeIn(copy, ctl.signal);
     if (reveal === ctl) stopReveal();
   };
   /** Frame time, for input handlers. */
@@ -961,6 +964,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
         frame.morph = ua === ub ? 0 : jump ? jt * jt * (3 - 2 * jt) : settled ? dWant : p.t;
+        frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         const js = jump ? `${ka.key}>${kb.key}:${jump.t0 === null ? "wait" : jt.toFixed(2)}` : "";
         if (canvas.dataset.jump !== js) canvas.dataset.jump = js;
         frame.jump = settled && ua !== ub ? 1 : 0;

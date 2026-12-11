@@ -22,6 +22,8 @@ export interface FrameInput {
   morph: number;
   /** 1 while morphing between fly-by detail variants: moved points swap place unseen instead of flying. */
   jump?: number;
+  /** 0..1 through a timeline jump's drop-and-print transition; 0 = off. */
+  print?: number;
   time: number;
   dt: number;
   intro: number;
@@ -375,6 +377,7 @@ export class Engine {
     this.bindSide(p, f.b, unit0 + 2, false);
     gl.uniform1f(this.u(p, "uMorph"), f.morph);
     gl.uniform1f(this.u(p, "uJump"), f.jump ?? 0);
+    gl.uniform1f(this.u(p, "uPrint"), f.print ?? 0);
     if (f.jump && f.fly) {
       // Same lens-shifted projection as the render, times the fly view, for the shader's off-screen test.
       const pr = this.projLens, v = f.fly.view, o = this.seeVP;

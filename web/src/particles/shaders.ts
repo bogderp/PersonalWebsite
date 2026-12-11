@@ -14,12 +14,12 @@ uniform highp sampler2D uTA, uXA, uTB, uXB;
 uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
-uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump;
+uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 uniform mat4 uSeeVP;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
-float gVis, gDust, gMove, gLatch, gSnap;
+float gVis, gDust, gMove, gLatch, gSnap, gPrint;
 // Off-screen (with a margin for the dot's size) under the fly-by camera.
 float hidden(vec3 p) {
   vec4 c = uSeeVP * vec4(p, 1.0);
@@ -139,6 +139,16 @@ vec3 skyPos(vec4 t, vec4 x) {
   return vec3(t.x * uField.x * 0.99, -uField.y * 0.97 + t.y * hs + uField.w * 0.8, t.z);
 }
 
+float bounceOut(float t) {
+  if (t < 1.0 / 2.75) return 7.5625 * t * t;
+  if (t < 2.0 / 2.75) { t -= 1.5 / 2.75; return 7.5625 * t * t + 0.75; }
+  if (t < 2.5 / 2.75) { t -= 2.25 / 2.75; return 7.5625 * t * t + 0.9375; }
+  t -= 2.625 / 2.75;
+  return 7.5625 * t * t + 0.984375;
+}
+// Window bottom at depth z, for a camera on the z axis.
+float floorAt(float z) { return -uField.y * (uField.z - z) / uField.z; }
+
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
   float bA, bB;
@@ -162,6 +172,27 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
   float m = smoothstep(m0, m0 + mix(0.6, 0.3, sky), uMorph);
   gMove = step(1e-5, distance(a, b));
+  gPrint = 0.0;
+  // Timeline jumps print (owner): dots drop and bounce to the window's floor, then a rising scan
+  // line lays the next model down layer by layer, each dot flaring as it is deposited.
+  if (uPrint > 0.0 && gMove > 0.5) {
+    gPrint = 1.0;
+    float fy = floorAt(a.z) * 0.985 + hash1(id * 3.1) * 0.14;
+    float drop = bounceOut(clamp((uPrint - h * 0.1) / 0.28, 0.0, 1.0));
+    vec3 pile = vec3(a.x, mix(a.y, fy, drop), a.z);
+    float yn = clamp(b.y / -floorAt(b.z), -1.0, 1.0);
+    float at = 0.42 + 0.5 * (yn * 0.5 + 0.5);
+    float k = clamp((uPrint - at + 0.09) / 0.09, 0.0, 1.0);
+    vec3 pr;
+    pr.xz = mix(pile.xz, b.xz, smoothstep(0.0, 0.55, k));
+    pr.y = mix(pile.y, b.y, k * k * (3.0 - 2.0 * k));
+    bright = mix(bA, bB, k) + 2.2 * exp(-pow((uPrint - at) / 0.025, 2.0));
+    tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gDust = 0.0;
+    gSnap = 0.0;
+    gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
+    return vec4(pr, k);
+  }
   // Jump morphs (fly-by detail): a point keeps its side (gLatch) and swaps only when both spots are off-screen.
   float jump = uJump * gMove;
   m = mix(m, mix(gLatch, uMorph, hidden(a) * hidden(b)), jump);
@@ -274,6 +305,12 @@ void main() {
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   if (uJump * gMove > 0.5 || gSnap > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
+  // The printer path is exact; velocity is kept only so the speed tint still flares on the fall.
+  if (gPrint > 0.5) {
+    oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
+    oVel = vec4((T.xyz - P.xyz) / max(uDt, 1e-4), floor(T.w * 63.0 + 0.5) * 8.0 + min(bright, 7.9));
+    return;
+  }
 
   // Dispersion 3 swirls each target about the formation's y axis; the others act as forces below.
   if (uDispersion == 3 && gDust < 0.5) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
