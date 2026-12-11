@@ -55,7 +55,12 @@ test.describe("scroll frame cost", () => {
     await page.waitForTimeout(1500);
     const y0 = await page.evaluate(() => scrollY);
     await resetFrames(page);
-    await wheel(page, 60, 20);
+    // scrollTo, not wheel: the pager turns any wheel into a whole-beat jump that legitimately rewrites aria-current.
+    for (let i = 1; i <= 6; i++) {
+      await page.evaluate((y) => scrollTo(0, y), y0 + i * 10);
+      await page.waitForTimeout(32);
+    }
+    await page.waitForTimeout(800);
     const f = await readFrames(page);
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(y0);
     expect(f.mutations).toBe(0);
