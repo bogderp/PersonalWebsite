@@ -27,12 +27,13 @@ export interface Pilot {
   /** Aboard and still on the craft's lap: the first stick, key or look input takes over. */
   riding(): boolean;
   /** The craft's pose (plan metres) and fade-in while the chase view shows it; null in the cockpit. */
-  chase(): { e: number; n: number; h: number; hdg: number; bank: number; vis: number } | null;
+  chase(): { e: number; n: number; h: number; hdg: number; bank: number; tilt: number; vis: number } | null;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
 }
 
 import { approachS, BOARD_S, swoopAt } from "./swoop";
+import { tiltFor } from "./heli-path";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
@@ -44,7 +45,7 @@ const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
-export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number; bank: number } | null = () => null): Pilot {
+export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number; bank: number; tilt: number } | null = () => null): Pilot {
   const q = new URLSearchParams(location.search);
   const dev = q.has("pilot");
   type Mode = "off" | "on" | "out";
@@ -76,7 +77,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let noLock = !document.documentElement.requestPointerLock;
   let hdgT = hdg;
   let lockAt = 0;
-  let vF = 0, vS = 0, vR = 0, bank = 0, dip = 0;
+  let vF = 0, vS = 0, vR = 0, bank = 0, tilt = 0, dip = 0;
   const locked = () => !!document.pointerLockElement;
   const norm = (ev: KeyboardEvent) => (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
   // Hands the craft over at its lap speed, so taking control never stalls it.
@@ -356,6 +357,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         [e, n, h, hdg] = [live.e, live.n, live.h + 4, live.hdg];
         hdgT = hdg;
         bank = live.bank;
+        tilt = live.tilt;
         vF = vS = vR = dip = 0;
       }
       const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
@@ -375,9 +377,11 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         const prev = hdg;
         hdg = ease(hdg, hdgT, 0.08, dt);
         const yawRate = dt > 0 ? (hdg - prev) / dt : 0;
-        const bankTo = Math.max(-1, Math.min(1, vS / speed + yawRate / 120)) * 12;
-        bank = ease(bank, bankTo, 0.15, dt);
         const accel = Math.max(-1, Math.min(1, (tF - vF) / speed));
+        // The rotor leans the way it pushes: more speed, more lean, plus a kick while speeding up or braking.
+        const bankTo = Math.max(-35, Math.min(35, tiltFor(vS) + Math.max(-1, Math.min(1, yawRate / 120)) * 12));
+        bank = ease(bank, bankTo, 0.15, dt);
+        tilt = ease(tilt, Math.max(-35, Math.min(35, tiltFor(vF) + 8 * accel)), 0.15, dt);
         dip = ease(dip, -5 * accel, 0.15, dt);
         const a = (hdg * Math.PI) / 180;
         const [fe, fn] = [Math.sin(a), Math.cos(a)];
@@ -408,7 +412,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     },
     // The chase camera keeps the horizon level; only the craft banks.
     roll: () => (mode === "off" ? 0 : bank * (1 - tp)),
-    chase: () => (mode === "on" && tp > 0.01 ? { e, n, h: h - 4, hdg, bank, vis: tp } : null),
+    chase: () => (mode === "on" && tp > 0.01 ? { e, n, h: h - 4, hdg, bank, tilt, vis: tp } : null),
     engaged: () => mode !== "off",
     dev,
     park() {

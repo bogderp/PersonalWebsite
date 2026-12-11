@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heliPose, type HeliLoop } from "../../src/particles/heli-path";
+import { heliPose, tiltFor, type HeliLoop } from "../../src/particles/heli-path";
 
 const L: HeliLoop = { e: 500, n: -300, a: 500, b: 250, h: 170, lap: 60 };
 const wrap = (d: number) => ((d + 540) % 360) - 180;
@@ -29,4 +29,10 @@ describe("heliPose", () => {
     expect(heliPose(L, 30).bank).toBeGreaterThan(0);
   });
   it("holds its altitude", () => expect(heliPose(L, 12).h).toBe(170));
+  it("leans nose-down on its lap, more where it flies faster", () => {
+    expect(heliPose(L, 0).tilt).toBeGreaterThan(0);
+    expect(tiltFor(160)).toBeGreaterThan(tiltFor(40));
+    expect(tiltFor(-40)).toBeCloseTo(-tiltFor(40), 9);
+    expect(tiltFor(1e5)).toBeLessThanOrEqual(26);
+  });
 });

@@ -19,7 +19,14 @@ export interface HeliPose {
   hdg: number;
   /** Degrees, positive leaning right; into the turn. */
   bank: number;
+  /** Degrees, positive nose down: the rotor leans the way the craft is pushed. */
+  tilt: number;
 }
+
+const MAX_TILT = 26;
+const TILT_V = 120;
+/** Lean in degrees for a velocity along one axis (m/s): grows with speed, levelling off near MAX_TILT. */
+export const tiltFor = (v: number): number => MAX_TILT * Math.tanh(v / TILT_V);
 
 const MAX_BANK = 14;
 const BANK_PER_DEG_S = 1.1;
@@ -37,5 +44,6 @@ export function heliPose(l: HeliLoop, t: number): HeliPose {
   const dt = 0.05;
   const d = ((heading(l, th + w * dt) - heading(l, th - w * dt) + 540) % 360) - 180;
   const bank = Math.max(-MAX_BANK, Math.min(MAX_BANK, (d / (2 * dt)) * BANK_PER_DEG_S));
-  return { e: l.e + l.b * Math.sin(th), n: l.n + l.a * Math.cos(th), h: l.h, hdg, bank };
+  const v = w * Math.hypot(l.b * Math.cos(th), l.a * Math.sin(th));
+  return { e: l.e + l.b * Math.sin(th), n: l.n + l.a * Math.cos(th), h: l.h, hdg, bank, tilt: tiltFor(v) };
 }

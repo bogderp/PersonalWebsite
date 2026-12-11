@@ -757,7 +757,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // A random point on the lap per load; heliPose is periodic, so any t is valid.
   let heliT = Math.random() * 600;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
-  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, vis: 1 };
+  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1 };
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -1212,6 +1212,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         heliF.at[2] = (hp.e - hm.origin[0]) / hm.across;
         heliF.yaw = (hp.hdg * Math.PI) / 180;
         heliF.bank = (hp.bank * Math.PI) / 180;
+        heliF.tilt = (hp.tilt * Math.PI) / 180;
         if (chase) heliF.vis = chase.vis;
         else heliF.vis += ((pilot.engaged() && !pilot.boarding() ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;

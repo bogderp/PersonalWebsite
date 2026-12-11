@@ -52,7 +52,7 @@ export interface FrameInput {
   scroll?: number;
   fly?: FlyView | undefined;
   /** The helicopter's live hub (formation space), yaw and bank in radians; absent leaves it at its baked pose. */
-  heli?: { at: V3; yaw: number; bank: number; vis: number } | undefined;
+  heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number } | undefined;
 }
 
 /** A free camera that replaces yaw/pitch; `w` is how far the blend into it has gone (fades the page dust). */
@@ -420,7 +420,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uTime"), f.time);
     const hl = f.heli;
     gl.uniform4f(this.u(p, "uHeli"), hl?.at[0] ?? 0, hl?.at[1] ?? 0, hl?.at[2] ?? 0, hl?.yaw ?? 0);
-    gl.uniform3f(this.u(p, "uHeliB"), hl?.bank ?? 0, hl ? 1 : 0, hl?.vis ?? 1);
+    gl.uniform4f(this.u(p, "uHeliB"), hl?.bank ?? 0, hl ? 1 : 0, hl?.vis ?? 1, hl?.tilt ?? 0);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);
