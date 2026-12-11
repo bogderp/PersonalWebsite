@@ -45,6 +45,8 @@ test("@both the LCP element is the prerendered name", async ({ page }) => {
 
 for (const r of ["/", "/agents", ...workRoutes])
   test(`@both ${r} CLS while scrolling`, async ({ page }, info) => {
+    // The pager takes the story one stop per wheel burst, so the long page needs more than the default.
+    test.setTimeout(120_000);
     await page.goto(r);
     await scrollThrough(page);
     const cls = await layoutShift(page);
