@@ -81,7 +81,7 @@ export function initKonami(): void {
   const feed = (s: Step) => {
     const now = performance.now();
     // A pause this long means the visitor wandered off, not that they are mid-code.
-    if (now - lastAt > 6000) det.reset();
+    if (now - lastAt > 12000) det.reset();
     lastAt = now;
     const r = det.feed(s);
     if (r.ok && !r.done) void import("../particles").then((m) => m.loadHint()).then((h) => h.flash(s, r.at)).catch(() => {});
