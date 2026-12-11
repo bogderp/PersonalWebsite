@@ -29,8 +29,7 @@ const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("in
 // One-pole ease: a time constant of ~1/3 of the settle time reaches 95%.
 const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
 
-const EGG_HEAD = "Easter egg found — you can fly now";
-const EGG_LINE = "WASD · mouse · Space up · Ctrl down · Esc to hand it back";
+const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\nEsc      free the mouse\nEsc ×2   hand it back";
 const EGG_HEAD_MS = 4500;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
@@ -141,24 +140,23 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     note = null;
     if (!on) return;
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const el = (note = document.createElement("p"));
-    const head = document.createElement("strong");
-    head.textContent = EGG_HEAD;
-    const line = document.createElement("span");
-    line.textContent = EGG_LINE;
-    el.append(head, line);
+    // A static wrapper so one remove() drops both fixed children.
+    const el = (note = document.createElement("div"));
+    const head = document.createElement("p");
+    head.textContent = "Easter egg found — you can fly now";
+    const pad = document.createElement("p");
+    pad.textContent = EGG_KEYS;
+    el.append(head, pad);
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
-    const tr = (p: string) => (calm ? "none" : `${p} .7s ease`);
-    el.style.cssText = `position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);margin:0;z-index:50;pointer-events:none;display:grid;justify-items:center;gap:.15em;font:inherit;font-size:12px;line-height:1.4;letter-spacing:.04em;color:#fff;background:rgba(20,20,24,.72);backdrop-filter:blur(6px);padding:.5em 1.1em;border-radius:1.2em;text-align:center;opacity:${calm ? 1 : 0};transition:${tr("opacity")}`;
-    head.style.cssText = `font-size:15px;font-weight:600;letter-spacing:.01em;overflow:hidden;max-height:1.6em;opacity:1;transition:${calm ? "none" : "opacity .7s ease, max-height .7s ease"}`;
+    const fade = calm ? "none" : "opacity .7s ease";
+    const pill = `position:fixed;margin:0;z-index:50;pointer-events:none;color:#fff;background:rgba(20,20,24,.72);backdrop-filter:blur(6px);opacity:${calm ? 1 : 0};transition:${fade}`;
+    head.style.cssText = `${pill};left:50%;bottom:1.5rem;transform:translateX(-50%);font:inherit;font-size:15px;font-weight:600;letter-spacing:.01em;padding:.5em 1.1em;border-radius:1.2em;text-align:center;white-space:nowrap`;
+    // Bottom right like ?debug's panel; monospace so the key column lines up.
+    pad.style.cssText = `${pill};right:8px;bottom:8px;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;border-radius:6px;white-space:pre`;
     document.body.append(el);
-    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => (el.style.opacity = "1")));
-    // The headline folds away, leaving the controls as a compact hint for the flight.
-    settle = window.setTimeout(() => {
-      head.style.opacity = "0";
-      head.style.maxHeight = "0";
-    }, EGG_HEAD_MS);
+    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => (head.style.opacity = pad.style.opacity = "1")));
+    settle = window.setTimeout(() => (head.style.opacity = "0"), EGG_HEAD_MS);
   }
   function engage() {
     typed = "";
