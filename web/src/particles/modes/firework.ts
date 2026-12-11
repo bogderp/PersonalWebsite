@@ -13,7 +13,8 @@ vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout floa
     float r = clamp(ph / rise - 0.3 * hash1(id * 1.3), 0.0, 1.0);
     gFade = step(ph, rise) * (1.0 - r * 0.5);
     gTint = vec4(1.0, 0.85, 0.6, 1.0);
-    return mix(t.xyz + x.xyz, t.xyz, r);
+    // Once spent, wait unseen at the launch spot so the springs never show a shell sinking back down.
+    return ph > rise ? t.xyz + x.xyz : mix(t.xyz + x.xyz, t.xyz, r);
   }
   bool willow = kind > 0.3;
   float s = max(0.0, ph - rise);
