@@ -31,8 +31,11 @@ async function insideH1(page: Page, pts: { x: number; y: number }[]) {
       const q = range.getBoundingClientRect();
       l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
     }
-    return { l, t, r, b };
+    return { l, t, r, b, h: innerHeight };
   });
+  // The skyline backdrop fills the lower viewport; only the dots above it are the name.
+  pts = pts.filter((p) => p.y < box.h * 0.6);
+  expect(pts.length).toBeGreaterThan(20);
   const mx = (box.r - box.l) * 0.1;
   const my = (box.b - box.t) * 0.1;
   const inside = pts.filter((p) => p.x >= box.l - mx && p.x <= box.r + mx && p.y >= box.t - my && p.y <= box.b + my);
