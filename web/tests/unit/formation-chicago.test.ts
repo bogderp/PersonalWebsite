@@ -6,6 +6,7 @@ import {
   FLIGHT,
   FOUNTAIN,
   LANDMARK_PLAN,
+  WHEEL_PLAN,
   GROUND_Y,
   TOWERS,
   VM,
@@ -104,8 +105,14 @@ describe("chicago formation", () => {
   });
 
   it("anchors the fly-by landmarks on the packed outlines", () => {
-    const pc = centroid(plan.pier);
-    expect(dist(LANDMARK_PLAN.wheel as unknown as number[], [pc[0]! + 35, pc[1]!])).toBeLessThan(1);
+    const we = plan.wheel.map((p) => p[0]!);
+    const wn = plan.wheel.map((p) => p[1]!);
+    expect(dist([...WHEEL_PLAN], [(Math.min(...we) + Math.max(...we)) / 2, (Math.min(...wn) + Math.max(...wn)) / 2])).toBeLessThan(1);
+    expect(plan.pierBuildings).toHaveLength(9);
+    for (const b of plan.pierBuildings) {
+      const [e, n] = centroid(b) as [number, number];
+      expect(e > 1400 && e < 2430 && n > 970 && n < 1170, `${e},${n} on the pier`).toBe(true);
+    }
     for (const [k, i] of [["willis", 0], ["hancock", 1], ["trump", 2]] as const)
       expect(dist(LANDMARK_PLAN[k] as unknown as number[], centroid(plan.towers[i]!))).toBeLessThan(1);
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(["fountain", "hancock", "park", "trump", "wheel", "willis"]);

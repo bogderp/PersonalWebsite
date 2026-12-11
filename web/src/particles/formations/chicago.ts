@@ -1,6 +1,8 @@
 // Downtown Chicago: the river, the lakeshore from the Museum Campus to Navy Pier, Buckingham Fountain
 // and the ten tallest towers. Plan is in metres from State and Madison (the address-grid origin).
 // Towers: Wikipedia "List of tallest buildings in Chicago", pinnacle table, retrieved 2026-12-10.
+// Navy Pier: building and Centennial Wheel outlines from OSM (Overpass, 2026-12-11); wheel height from its OSM tag,
+// 200 ft rim and 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
 import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FlightSpec } from "../flight";
@@ -16,26 +18,33 @@ export interface ChicagoPlan {
   pier: Pt[];
   fountain: Pt[];
   towers: Pt[][];
+  /** Outlines in PIER_BUILDINGS order, and the Centennial Wheel's base outline. */
+  pierBuildings: Pt[][];
+  wheel: Pt[];
 }
 
 export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
   const v = new DataView(buf);
   if (v.getUint32(0, true) !== 0x31494843) throw new Error("chicago.bin: bad magic");
-  const out: Pt[][] = [];
+  const byKind: Pt[][][] = [];
   let o = 6;
   for (let i = v.getUint16(4, true); i > 0; i--) {
+    const kind = v.getUint8(o);
     const n = v.getUint16(o + 1, true);
     o += 3;
     const pts: Pt[] = [];
     for (let k = 0; k < n; k++, o += 4) pts.push([v.getInt16(o, true) / 2, v.getInt16(o + 2, true) / 2]);
-    out.push(pts);
+    (byKind[kind] ??= []).push(pts);
   }
+  const one = (k: number) => byKind[k]![0]!;
   return {
-    river: [out[0]!, out[1]!, out[2]!],
-    shore: out[3]!,
-    pier: out[4]!,
-    fountain: out[5]!,
-    towers: out.slice(6),
+    river: [one(0), one(1), one(2)],
+    shore: one(3),
+    pier: one(4),
+    fountain: one(5),
+    towers: byKind[6]!,
+    pierBuildings: byKind[7] ?? [],
+    wheel: byKind[8]?.[0] ?? [],
   };
 }
 
@@ -71,6 +80,22 @@ const CAR_SHARE = 0.05;
 const CAR_SEG = 240;
 const LANE_M = 7;
 const CAR_MAX_N = 2100;
+/** Navy Pier buildings in chicago.bin order: height m; Crystal Gardens is glass, the Aon Grand Ballroom domed. */
+const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean }[] = [
+  { name: "Family Pavilion", h: 18 },
+  { name: "Peoples Energy Welcome Pavilion", h: 12 },
+  { name: "Crystal Gardens", h: 15, glass: true },
+  { name: "Self Park West Garage", h: 14 },
+  { name: "Chicago Shakespeare Theater", h: 22 },
+  { name: "Festival Hall", h: 20 },
+  { name: "West Terminal Building", h: 9 },
+  { name: "Lakeview Terrace", h: 12 },
+  { name: "Aon Grand Ballroom", h: 30, dome: true },
+];
+/** Centennial Wheel hub in plan metres (centre of its OSM outline); rim radius, hub height, axle half-depth, leg spread in metres. */
+export const WHEEL_PLAN = [1684.5, 1080] as const;
+const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
+const PIER_SHARE = 0.045;
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
 /** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
@@ -381,16 +406,8 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
       put(pc[0]!, pc[1]!, 1.5, 0.08, 0.5);
     },
   });
-  // Ferris wheel on the pier: a ring of lit gondolas.
   prims.push({
-    weight: 140,
-    sample: () => {
-      const a = r() * Math.PI * 2;
-      put(pc[0]! + 35, pc[1]! + Math.cos(a) * 30, 34 + Math.sin(a) * 30, a % 0.5 < 0.06 ? 0.05 : 0.88, 0.8);
-    },
-  });
-  prims.push({
-    weight: 2200,
+    weight: 1900,
     sample: () => {
       const e = 230 + r() * 740;
       const nn = -1340 + r() * 1700;
@@ -414,7 +431,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     },
   });
   prims.push({
-    weight: 14000,
+    weight: 11500,
     sample: () => {
       const nn = -1500 + r() * 3600;
       put(shoreE(nn) + 30 + r() * r() * 1500, nn, -0.4, 0.97, 0.12 + r() * 0.2, MODE.SHIMMER, r());
@@ -472,6 +489,80 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
         const hv = fx(4 + r() * 3) * VM;
         const vy = Math.sqrt(12 * hv);
         sprayAt(cx, cn, fx(13), s.angle + Math.PI + (r() - 0.5) * 0.5, (3 * fx(14) * WM) / vy, vy, 0.97);
+      }
+    }
+  }
+
+  // ---- Navy Pier: the OSM buildings and the Centennial Wheel ----
+  const pierEnd = w.i + Math.floor(n * PIER_SHARE);
+  const halls = plan.pierBuildings.map((poly, i) => {
+    const lens = poly.map((p, k) => Math.hypot(poly[(k + 1) % poly.length]![0]! - p[0]!, poly[(k + 1) % poly.length]![1]! - p[1]!));
+    const edges = cumulative(lens);
+    const h = PIER_BUILDINGS[i]?.h ?? 10;
+    return { poly, lens, edges, h, c: centroid(poly), glass: PIER_BUILDINGS[i]?.glass, dome: PIER_BUILDINGS[i]?.dome };
+  });
+  const hallCdf = cumulative(halls.map((b) => b.edges.at(-1)! * (b.h + 12)));
+  const [we, wn] = WHEEL_PLAN;
+  // The rim is drawn in height metres; widen north-south by the vertical exaggeration so it stays round.
+  const rimAt = (a: number, side: number, rad = WHEEL.r): [number, number, number] => [we + side * WHEEL.halfDepth, wn + Math.cos(a) * rad * (VM / WM), WHEEL.hub + Math.sin(a) * rad];
+  while (w.i < pierEnd && !w.full && halls.length) {
+    const q = r();
+    if (q < 0.5) {
+      const side = r() < 0.5 ? -1 : 1;
+      if (q < 0.17) {
+        const [e, nn, h] = rimAt(r() * Math.PI * 2, side);
+        put(e, nn, h, 0.05, 0.75 + r() * 0.2);
+      } else if (q < 0.27) {
+        const a = (Math.floor(r() * 42) * Math.PI * 2) / 42;
+        const [e, nn, h] = rimAt(a, side, WHEEL.r * r());
+        put(e, nn, h, 0.08, 0.4 + r() * 0.2);
+      } else if (q < 0.39) {
+        // Gondolas hang just inside the rim, one per spoke, lit.
+        const a = (Math.floor(r() * 42) * Math.PI * 2) / 42;
+        const [, nn, h] = rimAt(a, 0, WHEEL.r - 2.5);
+        put(we + (r() - 0.5) * 3, nn + (r() - 0.5) * 4, h - 1.5 + (r() - 0.5) * 2.5, r() < 0.5 ? 0.02 : 0.9, 0.9);
+      } else if (q < 0.42) {
+        put(we + (r() - 0.5) * WHEEL.halfDepth * 2, wn + (r() - 0.5) * 4, WHEEL.hub + (r() - 0.5) * 3, 0.1, 1);
+      } else {
+        // A-frame legs: from the hub down to splayed feet on each side of the rim.
+        const foot = r() < 0.5 ? -1 : 1;
+        const t = r();
+        put(we + side * (WHEEL.halfDepth + 4 * t), wn + foot * WHEEL.foot * t * (VM / WM), WHEEL.hub * (1 - t), 0.85, 0.55);
+      }
+      continue;
+    }
+    const b = halls[pick(hallCdf, r)]!;
+    const k = pick(b.edges, r);
+    const a = b.poly[k]!;
+    const z = b.poly[(k + 1) % b.poly.length]!;
+    const u = r();
+    const e = a[0]! + (z[0]! - a[0]!) * u;
+    const nn = a[1]! + (z[1]! - a[1]!) * u;
+    const roll = r();
+    const wallH = b.dome ? b.h * 0.6 : b.h;
+    const hue = b.glass ? 0.95 : 0.08;
+    if (b.dome && roll < 0.35) {
+      // Ballroom dome: meridians and rings over the hall's centre.
+      const rad = Math.min(...b.poly.map((p) => Math.hypot(p[0]! - b.c[0]!, p[1]! - b.c[1]!))) * 0.9;
+      const ring = r() < 0.5;
+      const th = ring ? (Math.floor(r() * 5) + 1) * (Math.PI / 12) : r() * (Math.PI / 2);
+      const ph = ring ? r() * Math.PI * 2 : (Math.floor(r() * 16) * Math.PI) / 8;
+      put(b.c[0]! + Math.cos(ph) * Math.cos(th) * rad, b.c[1]! + Math.sin(ph) * Math.cos(th) * rad, wallH + Math.sin(th) * (b.h - wallH), 0.05, 0.75);
+    } else if (roll < 0.3) put(e, nn, wallH, hue, 0.8);
+    else if (roll < 0.4) put(a[0]!, a[1]!, r() * wallH, hue, 0.6);
+    else if (roll < 0.85) {
+      const floor = Math.floor((r() * wallH) / 4.5);
+      const lit = hash(floor, Math.floor((u * b.lens[k]!) / 5) + k * 7, b.h) > (b.glass ? 0.2 : 0.55);
+      put(e, nn, (floor + 0.5) * 4.5, hue, lit ? 0.6 + r() * 0.3 : 0.12);
+    } else {
+      const [e0, n0] = b.c as [number, number];
+      for (let t = 0; t < 12; t++) {
+        const ee = e0 + (r() - 0.5) * 300;
+        const en = n0 + (r() - 0.5) * 120;
+        if (inside(b.poly, ee, en)) {
+          put(ee, en, wallH, hue, 0.2);
+          break;
+        }
       }
     }
   }
@@ -578,12 +669,11 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
 
 const FOCUS = (yaw: number, pitch: number, zoom: number) => ({ yaw, pitch, zoom, pan: [0, 0, 0] as [number, number, number] });
 
-/** Plan centroids of tower outlines 0-2 and the Ferris wheel's hub (pier centroid + 35 m east); a test checks them against the data. */
+/** Plan centroids of tower outlines 0-2; a test checks them against the data. */
 export const LANDMARK_PLAN = {
   willis: [-674.6, -364.4],
   hancock: [398.3, 1867.0],
   trump: [111.3, 767.2],
-  wheel: [2152, 1090.7],
 } as const;
 
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
@@ -598,7 +688,8 @@ export const FLIGHT: FlightSpec = {
   landmarks: [
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540),
-    flyBy("wheel", LANDMARK_PLAN.wheel[0], LANDMARK_PLAN.wheel[1], 34, 150, 330),
+    // The wheel's rim faces east-west, so its pass runs along the pier (local z) to see it face-on.
+    { ...flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 110, 220), axis: [0, 1] as [number, number] },
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
