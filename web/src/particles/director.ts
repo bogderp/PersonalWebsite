@@ -17,7 +17,7 @@ import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
-import { beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
+import { NAME_FADE_S, beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
 import type {
   BuildCtx,
   DispersionId,
@@ -942,7 +942,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (first.id === "name" && nameShownAt === null && slots.keys.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
       if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS: INTRO_S, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
         nameFaded = true;
-        nameEl.style.transition = "opacity 0.8s ease";
+        nameEl.style.transition = `opacity ${NAME_FADE_S}s ease`;
         nameEl.style.opacity = "0";
       }
       if (debug) {
