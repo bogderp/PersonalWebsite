@@ -181,3 +181,19 @@ describe("planned routes", () => {
     }
   });
 });
+
+describe("stop cooldown", () => {
+  it("never revisits within 6 stops and usually waits about 12", () => {
+    const gaps: number[] = [];
+    for (let seed = 1; seed <= 20; seed++) {
+      const keys = planStops(FLIGHT, mulberry(seed), 60).map((c) => c.key);
+      keys.forEach((k, i) => {
+        const j = keys.slice(0, i).lastIndexOf(k);
+        if (j >= 0) gaps.push(i - j);
+      });
+    }
+    gaps.sort((a, b) => a - b);
+    expect(gaps[0]).toBeGreaterThan(6);
+    expect(gaps[Math.floor(gaps.length / 2)]).toBeGreaterThanOrEqual(11);
+  });
+});
