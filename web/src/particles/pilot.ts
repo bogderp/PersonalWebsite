@@ -20,6 +20,8 @@ export interface Pilot {
   engaged(): boolean;
   /** True for `?pilot` (dev HUD, copy link); false for the type-`fly` egg. */
   readonly dev: boolean;
+  /** The mouse is over the helicopter: the scene slows so a click can land. */
+  hovering(): boolean;
   /** Between a tap on the helicopter and arriving in its seat. */
   boarding(): boolean;
   /** The fly-by left the screen: drop an egg session without a blend. */
@@ -137,29 +139,41 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   }, opts);
   addEventListener("pointerup", () => (drag = null), opts);
   // A tap or click that lands on the helicopter boards it; a drag or a press on a link or button does not.
-  let down: [number, number, number] | null = null;
-  const solid = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("a, button, input, textarea, select, label");
+  let down: [number, number, number, HeliHit] | null = null;
+  const solid = (t: EventTarget | null, coarse = false) => {
+    const el = t as Element | null;
+    // A finger gets the helicopter over page links and buttons, but never over the cheat controls.
+    return !!el?.closest?.(coarse ? ".cheat-btn, .cheat-panel" : "a, button, input, textarea, select, label");
+  };
   const hit = (x: number, y: number, coarse: boolean) => {
     const h = mode === "off" && active() ? heli() : null;
     return h && heliHit(h, x, y, coarse) ? h : null;
   };
   addEventListener("pointerdown", (ev) => {
-    down = ev.button === 0 && !solid(ev.target) && hit(ev.clientX, ev.clientY, ev.pointerType !== "mouse") ? [ev.clientX, ev.clientY, performance.now()] : null;
+    const coarse = ev.pointerType !== "mouse";
+    // Tested here, not on release: the craft moves during a tap.
+    const h = ev.button === 0 && !solid(ev.target, coarse) ? hit(ev.clientX, ev.clientY, coarse) : null;
+    down = h ? [ev.clientX, ev.clientY, performance.now(), h] : null;
   }, opts);
   addEventListener("pointerup", (ev) => {
     const d = down;
     down = null;
     if (!d || Math.hypot(ev.clientX - d[0], ev.clientY - d[1]) > 10 || performance.now() - d[2] > 600) return;
-    const h = hit(ev.clientX, ev.clientY, ev.pointerType !== "mouse");
-    if (h) boardHeli(h);
+    if (mode === "off" && active()) boardHeli(d[3]);
   }, opts);
   let hover = false;
-  addEventListener("pointermove", (ev) => {
-    if (ev.pointerType !== "mouse") return;
-    const on = !!hit(ev.clientX, ev.clientY, false) && !solid(ev.target);
+  // Re-tested every frame as well: the camera drifts, so the craft can sweep under a still cursor.
+  let mouse: [number, number, boolean] | null = null;
+  const setHover = () => {
+    const on = !!mouse && !mouse[2] && !!hit(mouse[0], mouse[1], false);
     if (on === hover) return;
     hover = on;
     document.documentElement.toggleAttribute("data-heli-hover", on);
+  };
+  addEventListener("pointermove", (ev) => {
+    if (ev.pointerType !== "mouse") return;
+    mouse = [ev.clientX, ev.clientY, solid(ev.target)];
+    setHover();
   }, { signal, passive: true });
   document.addEventListener("pointerlockerror", () => (noLock = true), { signal });
   document.addEventListener("pointerlockchange", () => {
@@ -218,6 +232,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       pad.focusLand();
     }
     flying(true);
+    hover = false;
+    document.documentElement.removeAttribute("data-heli-hover");
     say(true);
   }
   function boardHeli(h: HeliHit) {
@@ -264,6 +280,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
 
   return {
     pose(dt, m, eye, aim) {
+      if (mouse) setHover();
       if (mode === "off" || !m) return false;
       dt = Math.min(dt, 0.1);
       if (seed) {
@@ -363,6 +380,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       say(false);
     },
     boarding: () => !!board || !!swoop,
+    hovering: () => hover,
     hud: () =>
       `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,
   };

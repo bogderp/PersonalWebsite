@@ -20,9 +20,13 @@ export function stickVector(dx: number, dy: number, radius: number, dead = 0.2):
   return { x: (dx / len) * s, y: (-dy / len) * s };
 }
 
-/** A tap or click lands on the helicopter: its drawn radius with slack, never under a finger's 44px. */
+// The craft drifts ~100 px/s, so a mouse needs more than a speck-wide target too.
+export const TOUCH_HIT_R = 48;
+export const MOUSE_HIT_R = 24;
+
+/** A tap or click lands on the helicopter: its drawn radius with slack, at least 48px on touch, so a finger on a distant speck still boards. */
 export function heliHit(h: Pick<HeliHit, "x" | "y" | "r">, px: number, py: number, coarse: boolean): boolean {
-  return Math.hypot(px - h.x, py - h.y) <= Math.max(h.r * 1.15, coarse ? 24 : 12);
+  return Math.hypot(px - h.x, py - h.y) <= Math.max(h.r * 1.15, coarse ? TOUCH_HIT_R : MOUSE_HIT_R);
 }
 
 /** Speed multipliers the touch button cycles; 1x is the wheel's starting speed. */

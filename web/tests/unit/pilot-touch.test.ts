@@ -31,11 +31,16 @@ describe("heliHit", () => {
     expect(heliHit(h, 200 + 34, 300, false)).toBe(true);
     expect(heliHit(h, 200 + 40, 300, false)).toBe(false);
   });
-  it("keeps a 44px touch target when the craft is tiny", () => {
+  it("gives a mouse a 24px radius so a drifting speck can be clicked", () => {
+    const tiny = { x: 100, y: 100, r: 3 };
+    expect(heliHit(tiny, 100 + 23, 100, false)).toBe(true);
+    expect(heliHit(tiny, 100 + 26, 100, false)).toBe(false);
+  });
+  it("gives a finger a 48px radius when the craft is tiny", () => {
     const tiny = { x: 100, y: 100, r: 4 };
-    expect(heliHit(tiny, 100 + 22, 100, true)).toBe(true);
-    expect(heliHit(tiny, 100 + 30, 100, true)).toBe(false);
-    expect(heliHit(tiny, 100 + 22, 100, false)).toBe(false);
+    expect(heliHit(tiny, 100 + 47, 100, true)).toBe(true);
+    expect(heliHit(tiny, 100 + 52, 100, true)).toBe(false);
+    expect(heliHit(tiny, 100 + 28, 100, false)).toBe(false);
   });
 });
 

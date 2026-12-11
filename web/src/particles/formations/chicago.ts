@@ -211,7 +211,7 @@ export const HELI_LOOP: HeliLoop = {
   lap: 60,
 };
 /** Model enlargement; the points are baked nose north at the lap's start, and the shader moves them. */
-export const HELI = { scale: 3.6 };
+export const HELI = { scale: 5 };
 const HELI_SHARE = 0.005;
 /** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
 const BOAT_SHARE = 0.008;

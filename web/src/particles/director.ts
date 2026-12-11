@@ -749,6 +749,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let heliNow: HeliHit | null = null;
   let eyeShownAt = 0;
   let lensK = 1;
+  // Hovering the helicopter slows the route camera and the craft together, so a click lands where it was aimed.
+  let hoverK = 1;
   // The player is the helicopter while hand-flown: it fades out, its clock stops, and it fades back in on the loop.
   let heliT = 0;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
@@ -794,6 +796,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flown = true;
       flyT0 = time;
     }
+    hoverK += ((pilot.hovering() ? 0.12 : 1) - hoverK) * damp(8, dt);
+    if (!pilot.engaged()) flyT0 += dt * (1 - hoverK);
     let pull = flightPose(flight, time - flyT0, eyeL, aimL);
     if (pilot.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
@@ -1181,7 +1185,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
       const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
       if (hs && hm) {
-        if (!pilot.engaged() || pilot.boarding()) heliT += dt;
+        if (!pilot.engaged() || pilot.boarding()) heliT += dt * hoverK;
         heliP = heliPose(hs.loop, heliT);
         heliF.at[0] = (heliP.n - hm.origin[1]) / hm.across;
         heliF.at[1] = hm.ground + heliP.h / hm.up;
