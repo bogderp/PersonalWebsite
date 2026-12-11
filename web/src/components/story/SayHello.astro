@@ -80,7 +80,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
     display: none;
     position: absolute;
     inset-inline-end: 0;
-    top: calc(100svh - 84px);
+    top: calc(100svh - 60px - env(safe-area-inset-bottom));
     align-items: center;
     min-height: 44px;
     padding-inline: 14px;
@@ -96,6 +96,10 @@ const { contact } = (await getEntry("site", "site"))!.data;
   }
   :global(html[data-gl="on"]) .see {
     display: inline-flex;
+  }
+  /* Shares the bottom row with the cheat button once unlocked. */
+  :global(body:has(.cheat-btn)) .see {
+    margin-inline-end: 56px;
   }
   ul {
     display: flex;
