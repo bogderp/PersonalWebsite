@@ -645,6 +645,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const mouseVel = new Float32Array(3);
   const drags: DragState[] = beats.map(() => ({ yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }));
   const stepped = beats.map(() => 0);
+  // Yaw taken back from the idle spin while phone tilt steers, so the spin resumes where it paused.
+  const spinHeld = beats.map(() => 0);
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
   const input = createInput({
@@ -827,7 +829,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
+    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time + spinHeld[b.index]!) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
     const d = deltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
       const pr = prevRot[slot]!;
@@ -901,6 +903,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // Polled here because the def loads after the beat turns active.
     if (idx === active) phone.setActive(!!v.phoneTilt);
     const tilted = v.phoneTilt ? phone.step(dt, input.dragging) : null;
+    // Owner: with motion on, only the phone should turn the shape.
+    if (v.phoneTilt && idx === active && phone.live(now)) spinHeld[idx]! -= v.spin * dt;
     const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
     if (tilted) drags[idx] = { ...s, yaw: tilted.yaw, pitch: tilted.pitch };
     else if (!rest) {

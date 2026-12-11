@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { TILT_GAIN, TILT_MAX, tiltSmooth, tiltTarget } from "../../src/particles/tilt";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createTilt, TILT_GAIN, TILT_MAX, TILT_STALE_MS, tiltSmooth, tiltTarget } from "../../src/particles/tilt";
 
 const D = (Math.PI / 180) * TILT_GAIN;
 
@@ -30,5 +30,33 @@ describe("tiltSmooth", () => {
     expect(c.yaw).toBeLessThan(0.4);
     for (let i = 0; i < 300; i++) c = tiltSmooth(c, { yaw: 0.4, pitch: 0 }, 1 / 60);
     expect(c.yaw).toBeCloseTo(0.4, 3);
+  });
+});
+
+describe("createTilt live", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const orient = (et: EventTarget) => et.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 10, gamma: 5 }));
+  const setup = () => {
+    const et = new EventTarget();
+    vi.stubGlobal("addEventListener", et.addEventListener.bind(et));
+    vi.stubGlobal("removeEventListener", et.removeEventListener.bind(et));
+    const t = createTilt({ allowed: () => true });
+    t.setActive(true);
+    return { et, t };
+  };
+
+  it("is live only while orientation events keep arriving", () => {
+    const { et, t } = setup();
+    expect(t.live(performance.now())).toBe(false);
+    orient(et);
+    const at = performance.now();
+    expect(t.live(at)).toBe(true);
+    expect(t.live(at + TILT_STALE_MS + 1)).toBe(false);
+  });
+  it("drops out when the beat deactivates", () => {
+    const { et, t } = setup();
+    orient(et);
+    t.setActive(false);
+    expect(t.live(performance.now())).toBe(false);
   });
 });

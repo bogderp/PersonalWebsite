@@ -5,6 +5,8 @@ export const TILT_MAX = 0.5;
 // The model is a flat plate, so 1:1 reads timid; 1.6x makes a wrist flick register.
 export const TILT_GAIN = 1.6;
 const RATE = 7;
+// Phones fire deviceorientation continuously even when held still, so a gap this long means the sensor stopped.
+export const TILT_STALE_MS = 2500;
 
 export interface Pose {
   beta: number;
@@ -41,6 +43,8 @@ export interface TiltInput {
   setActive(on: boolean): void;
   /** Smoothed tilt, easing back to zero when off; null once settled at rest. */
   step(dt: number, held: boolean): Tilt | null;
+  /** True while orientation events keep arriving for the active beat. */
+  live(now: number): boolean;
 }
 
 type Ask = { requestPermission?: () => Promise<string> };
@@ -49,6 +53,7 @@ export function createTilt(o: TiltOptions): TiltInput {
   let ctl: AbortController | null = null;
   let ref: Pose | null = null;
   let latest: Pose | null = null;
+  let lastAt = -Infinity;
   const zero: Tilt = { yaw: 0, pitch: 0 };
   let cur = zero;
 
@@ -59,6 +64,7 @@ export function createTilt(o: TiltOptions): TiltInput {
       (e) => {
         if (e.beta == null || e.gamma == null) return;
         latest = { beta: e.beta, gamma: e.gamma };
+        lastAt = performance.now();
         ref ??= latest;
       },
       { signal: c.signal, passive: true },
@@ -71,6 +77,7 @@ export function createTilt(o: TiltOptions): TiltInput {
         ctl?.abort();
         ctl = null;
         latest = ref = null;
+        lastAt = -Infinity;
         return;
       }
       if (ctl || !o.allowed()) return;
@@ -98,6 +105,9 @@ export function createTilt(o: TiltOptions): TiltInput {
         return null;
       }
       return cur;
+    },
+    live(now) {
+      return !!ctl && now - lastAt < TILT_STALE_MS;
     },
   };
 }
