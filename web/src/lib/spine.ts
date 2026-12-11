@@ -142,11 +142,12 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
     if (!ST || max <= 0 || draw) return;
     const val = (s: number, eps = 0) => `${len - lengthAt(pts, s + innerHeight * 0.5 - top - eps)}px`;
     const frames: Keyframe[] = [{ offset: 0, strokeDashoffset: val(0) }];
-    let prev = 0;
-    for (const s of [...new Set(pts.map((p) => Math.round(p.y + top - innerHeight * 0.5)))].sort((a, b) => a - b)) {
-      if (s <= 0 || s >= max) continue;
-      const offset = Math.max(prev, s / max);
-      prev = offset;
+    let last = 0;
+    for (const { y } of pts) {
+      const s = y + top - innerHeight * 0.5;
+      if (s <= last || s >= max) continue;
+      last = s;
+      const offset = s / max;
       frames.push({ offset, strokeDashoffset: val(s, 0.01) }, { offset, strokeDashoffset: val(s) });
     }
     frames.push({ offset: 1, strokeDashoffset: val(max) });
