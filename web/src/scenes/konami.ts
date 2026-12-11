@@ -1,0 +1,136 @@
+// Konami detector plus the persistent unlock. Stays in the main bundle, so it imports nothing heavy.
+export type Step = "up" | "down" | "left" | "right" | "b" | "a" | "tap";
+export const CODE: readonly Step[] = ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"];
+/** Touch: the eight arrows are swipes, then two taps stand in for B and A. */
+export const SWIPE_MIN_PX = 40;
+
+const KEYS: Record<string, Step> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", b: "b", B: "b", a: "a", A: "a" };
+export const stepForKey = (key: string): Step | null => KEYS[key] ?? null;
+
+export function swipeStep(dx: number, dy: number): Step | null {
+  if (Math.hypot(dx, dy) < SWIPE_MIN_PX) return null;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+}
+
+const matches = (want: Step, got: Step) => want === got || (got === "tap" && (want === "b" || want === "a"));
+
+export interface Detector {
+  /** Feeds a step; `ok` is true when it advanced the code, `done` when the code completed. */
+  feed(s: Step): { ok: boolean; done: boolean; at: number };
+  readonly at: number;
+  reset(): void;
+}
+
+export function createDetector(): Detector {
+  let at = 0;
+  return {
+    feed(s) {
+      if (matches(CODE[at]!, s)) at++;
+      else at = matches(CODE[0]!, s) ? 1 : 0;
+      const done = at === CODE.length;
+      const out = { ok: at > 0, done, at };
+      if (done) at = 0;
+      return out;
+    },
+    get at() {
+      return at;
+    },
+    reset() {
+      at = 0;
+    },
+  };
+}
+
+// ---- unlock flag --------------------------------------------------------------------------
+export const UNLOCK_KEY = "site-unlock";
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const store = (): Store | null => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export function isUnlocked(s: Store | null = store()): boolean {
+  try {
+    return s?.getItem(UNLOCK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setUnlocked(on: boolean, s: Store | null = store()): void {
+  try {
+    if (on) s?.setItem(UNLOCK_KEY, "1");
+    else s?.removeItem(UNLOCK_KEY);
+  } catch {
+    /* private mode or quota: the code still works this session */
+  }
+}
+
+// ---- wiring -------------------------------------------------------------------------------
+const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let wired = false;
+export function initKonami(): void {
+  if (wired || typeof document === "undefined") return;
+  wired = true;
+  const det = createDetector();
+  let lastAt = 0;
+  const feed = (s: Step) => {
+    const now = performance.now();
+    // A pause this long means the visitor wandered off, not that they are mid-code.
+    if (now - lastAt > 6000) det.reset();
+    lastAt = now;
+    const r = det.feed(s);
+    if (r.ok && !r.done) void import("../particles").then((m) => m.loadHint()).then((h) => h.flash(s, r.at)).catch(() => {});
+    if (r.done) void unlock();
+  };
+  addEventListener("keydown", (e) => {
+    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const s = stepForKey(e.key);
+    if (s && s !== "tap") feed(s);
+    else if (e.key.length === 1) det.reset();
+  });
+  let t0: { x: number; y: number } | null = null;
+  addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    t0 = e.touches.length === 1 && t && !typing(e.target) ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  addEventListener("touchend", (e) => {
+    const t = e.changedTouches[0];
+    if (!t0 || !t) return;
+    const s = swipeStep(t.clientX - t0.x, t.clientY - t0.y);
+    t0 = null;
+    if (s) feed(s);
+    else if (det.at >= 8 && window.__particles?.screen?.()?.id === "games") feed("tap");
+  }, { passive: true });
+  if (isUnlocked()) void mountCheats();
+}
+
+async function unlock() {
+  setUnlocked(true);
+  if (reduced() || !window.__particles?.screen) {
+    const m = await import("./konami-ui");
+    m.calmMessage(reduced());
+  } else {
+    const { loadArcade } = await import("../particles");
+    const a = await loadArcade();
+    a.startArcade(window.__particles);
+  }
+  void mountCheats();
+}
+
+export async function mountCheats(): Promise<void> {
+  if (document.getElementById("cheat-btn")) return;
+  const btn = document.createElement("button");
+  btn.id = "cheat-btn";
+  btn.type = "button";
+  btn.className = "cheat-btn";
+  btn.setAttribute("aria-label", "Cheat menu");
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.textContent = "✦";
+  btn.addEventListener("click", () => void import("./cheats").then((m) => m.toggleMenu(btn)));
+  document.body.append(btn);
+}
