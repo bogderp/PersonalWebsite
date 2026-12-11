@@ -157,6 +157,8 @@ const WEST_LOOP = { e: -1700, n: [-760, 420] as [number, number] };
 /** Detail variants: share of points moved to the landmark, taken only from beyond this plan distance (m). */
 const DETAIL_SHARE = 0.1;
 const DETAIL_FAR_M = 900;
+// Most donors stay put, split across the route's landmarks: a 3-stop variant once emptied whole districts (owner).
+const DETAIL_DONOR_CAP = 0.3;
 /** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
 const FW_SHARE = 0.035;
 const FW_ENLARGE = 2.4;
@@ -1431,8 +1433,9 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       [donors[i], donors[j]] = [donors[j]!, donors[i]!];
     }
     let used = 0;
+    const per = Math.floor(Math.min(n * DETAIL_SHARE, (donors.length * DETAIL_DONOR_CAP) / lms.length));
     for (const lm of lms) {
-      w = new Writer(Math.min(donors.length - used, Math.floor(n * DETAIL_SHARE)));
+      w = new Writer(Math.min(donors.length - used, per));
       const tp = towerPrims[["willis", "hancock", "trump"].indexOf(lm.key)];
       const tw = tp ? cumulative(tp.map((p) => p.weight)) : [];
       for (let guard = 0; !w.full && guard < w.n * 8; guard++) {
