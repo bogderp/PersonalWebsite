@@ -186,6 +186,10 @@ body {
   outline: 3px solid var(--c1);
   outline-offset: 3px;
 }
+/* Sections focused by script after a jump aren't controls; a screen-high ring reads as stray bars. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 
 @view-transition {
   navigation: auto;
