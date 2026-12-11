@@ -19,6 +19,12 @@ export interface FlightSpec {
   landmarks: Landmark[];
   /** Height for long transits, above the filler blocks. */
   cruise: number;
+  /** Content the view must keep in frame; `home` is where the aim falls back to when none is. */
+  anchors: V3[];
+  home: V3;
+  /** Eye limits once past the entry dive: x/z box, and towers as (x, z, radius, top y) to stay out of. */
+  box: [number, number, number, number];
+  obstacles: [number, number, number, number][];
   /** Lowest eye height the spline may dip to. */
   floor: number;
   perRoute: number;
@@ -153,6 +159,71 @@ export function flightPose(f: Flight, t: number, eye: V3, aim: V3) {
     aim[c] = cr(k0.aim[c]!, k1.aim[c]!, k2.aim[c]!, k3.aim[c]!, k0.t, k1.t, k2.t, k3.t, tt);
   }
   eye[1] = Math.max(eye[1], f.spec.floor);
+  if (t > ENTRY_S) guard(f.spec, eye, aim);
+}
+
+// Desktop framing (35 deg vertical, 16:10, image centre shifted right into the art region).
+const FY = 1 / Math.tan((35 * Math.PI) / 360);
+const FX = FY / 1.6;
+const LENS = 0.48;
+/** Anchor margin inside the frame edge (NDC) at which the aim is left alone / fully turned to an anchor. */
+const EDGE_IN = 0.3;
+const EDGE_OUT = 0.05;
+/** Nearer than this an anchor is inside the near fade and shows nothing. */
+const ANCHOR_NEAR = 0.5;
+/** A target this close would fill the lens and swing as the eye passes it. */
+const TARGET_NEAR = 1;
+const scratch = new Float32Array(16);
+
+/** Keeps the eye over the map and out of towers, and turns the aim home when nothing would be in frame. */
+function guard(spec: FlightSpec, eye: V3, aim: V3) {
+  const [x0, x1, z0, z1] = spec.box;
+  eye[0] = Math.min(x1, Math.max(x0, eye[0]));
+  eye[2] = Math.min(z1, Math.max(z0, eye[2]));
+  for (const [ox, oz, r, top] of spec.obstacles) {
+    const dx = eye[0] - ox;
+    const dz = eye[2] - oz;
+    const d = Math.hypot(dx, dz);
+    if (eye[1] < top && d < r) {
+      eye[0] = ox + (dx / (d || 1)) * r;
+      eye[2] = oz + (dz / (d || 1)) * r;
+    }
+  }
+  const m = scratch;
+  lookAt(m, eye, aim, [0, 1, 0]);
+  let best = -1;
+  let pick: V3 | null = null;
+  for (const a of spec.anchors) {
+    const w = -(m[2]! * a[0] + m[6]! * a[1] + m[10]! * a[2] + m[14]!);
+    if (w < ANCHOR_NEAR) continue;
+    const px = (FX * (m[0]! * a[0] + m[4]! * a[1] + m[8]! * a[2] + m[12]!)) / w + LENS;
+    const py = (FY * (m[1]! * a[0] + m[5]! * a[1] + m[9]! * a[2] + m[13]!)) / w;
+    const sc = 1 - Math.max(Math.abs(px), Math.abs(py));
+    if (sc > best) [best, pick] = [sc, a];
+  }
+  const v = unit3(aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]);
+  const k = Math.min(1, Math.max(0, (best - EDGE_OUT) / (EDGE_IN - EDGE_OUT)));
+  const w = k * k * (3 - 2 * k);
+  // Blend directions, not points: a near aim lerped toward a home behind the eye flips the view.
+  // Turn toward the anchor nearest the frame (it slides inward), else the smallest turn away.
+  let h = unit3(spec.home[0] - eye[0], spec.home[1] - eye[1], spec.home[2] - eye[2]);
+  let hc = v[0] * h[0] + v[1] * h[1] + v[2] * h[2];
+  if (pick && best > -0.5) h = unit3(pick[0] - eye[0], pick[1] - eye[1], pick[2] - eye[2]);
+  else if (w < 1)
+    for (const a of spec.anchors) {
+      if (Math.hypot(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2]) < TARGET_NEAR) continue;
+      const d = unit3(a[0] - eye[0], a[1] - eye[1], a[2] - eye[2]);
+      const c = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+      if (c > hc) [h, hc] = [d, c];
+    }
+  const u = unit3(v[0] * w + h[0] * (1 - w), v[1] * w + h[1] * (1 - w), v[2] * w + h[2] * (1 - w));
+  const len = Math.max(1, Math.hypot(aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]));
+  for (let c = 0; c < 3; c++) aim[c] = eye[c]! + u[c]! * len;
+}
+
+const unit3 = (x: number, y: number, z: number): V3 => {
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
 }
 
 /** Column-major view matrix looking from `eye` at `aim`. */

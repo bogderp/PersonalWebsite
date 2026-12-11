@@ -701,12 +701,13 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
 
 const FOCUS = (yaw: number, pitch: number, zoom: number) => ({ yaw, pitch, zoom, pan: [0, 0, 0] as [number, number, number] });
 
-/** Plan centroids of tower outlines 0-2; a test checks them against the data. */
-export const LANDMARK_PLAN = {
-  willis: [-674.6, -364.4],
-  hancock: [398.3, 1867.0],
-  trump: [111.3, 767.2],
-} as const;
+/** Plan centroids and outline radii (m) of the ten cited towers, in TOWERS order; a test checks them against the data. */
+export const TOWER_PLAN: [number, number, number][] = [
+  [-674.6, -364.4, 77], [398.3, 1867.0, 59], [111.3, 767.2, 57], [870.5, 582.2, 60], [518.3, 362.8, 39],
+  [-570.7, -188.4, 48], [425.2, 375.1, 42], [-657.0, -499.4, 63], [392.6, 317.9, 76], [395.5, -1665.6, 50],
+];
+const LANDMARK_PLAN = { willis: TOWER_PLAN[0]!, hancock: TOWER_PLAN[1]!, trump: TOWER_PLAN[2]! };
+const local2 = (e: number, nn: number) => planToWorld(e, nn, 0);
 
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
 const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number) => ({
@@ -732,6 +733,23 @@ export const FLIGHT: FlightSpec = {
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
   ],
   cruise: GROUND_Y + 520 * VM,
+  anchors: [
+    ...TOWER_PLAN.map(([e, nn], i) => planToWorld(e, nn, TOWERS[i]!.roofM * 0.6)),
+    planToWorld(FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30),
+    planToWorld(BEAN.center[0]!, BEAN.center[1]!, 15),
+    planToWorld(WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub),
+    // Along the pier deck (OSM: e 1496..2425, n ~1080).
+    ...[1600, 2000, 2350].map((e) => planToWorld(e, 1080, 15)),
+    planToWorld(FW_BARGE[0], FW_BARGE[1], 240),
+    planToWorld(0, 150, 150),
+  ],
+  // Downtown, between the Loop's towers and the river.
+  home: planToWorld(0, 150, 150),
+  box: [local2(0, -1950)[0], local2(0, 2300)[0], local2(-1100, 0)[2], local2(2100, 0)[2]],
+  obstacles: TOWER_PLAN.map(([e, nn, r], i) => {
+    const [x, , z] = planToWorld(e, nn, 0);
+    return [x, z, (r * FOOT + 40) * WM, planToWorld(e, nn, TOWERS[i]!.roofM + 30)[1]] as [number, number, number, number];
+  }),
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
 };

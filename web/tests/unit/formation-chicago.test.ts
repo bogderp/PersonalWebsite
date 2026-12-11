@@ -5,7 +5,7 @@ import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
 import {
   FLIGHT,
   FOUNTAIN,
-  LANDMARK_PLAN,
+  TOWER_PLAN,
   WHEEL_PLAN,
   GROUND_Y,
   TOWERS,
@@ -15,6 +15,8 @@ import {
   formations,
   planToWorld,
 } from "../../src/particles/formations/chicago";
+import { flightPose, lookAt, startFlight, type V3 } from "../../src/particles/flight";
+import { mulberry } from "../../src/particles/rand";
 import { MODE } from "../../src/particles/writer";
 import type { FormationDef } from "../../src/particles/types";
 import { expectWellFormed } from "./helpers/formation";
@@ -113,8 +115,11 @@ describe("chicago formation", () => {
       const [e, n] = centroid(b) as [number, number];
       expect(e > 1400 && e < 2430 && n > 970 && n < 1170, `${e},${n} on the pier`).toBe(true);
     }
-    for (const [k, i] of [["willis", 0], ["hancock", 1], ["trump", 2]] as const)
-      expect(dist(LANDMARK_PLAN[k] as unknown as number[], centroid(plan.towers[i]!))).toBeLessThan(1);
+    TOWER_PLAN.forEach(([e, n, r], i) => {
+      const c = centroid(plan.towers[i]!);
+      expect(dist([e, n], c)).toBeLessThan(1);
+      expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
+    });
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(["fountain", "hancock", "park", "trump", "wheel", "willis"]);
   });
 
@@ -137,6 +142,40 @@ describe("chicago formation", () => {
     expect(tones.size).toBe(5);
     expect([...kinds].sort()).toEqual(["peony", "trail", "willow"]);
     expect(phases.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("keeps landmarks in frame on every flight frame, over the map and out of the towers", () => {
+    // Desktop framing: 16:10, 35 deg vertical, the image centre shifted into the art region on the right.
+    const f = 1 / Math.tan((35 * Math.PI) / 360);
+    const aspect = 1.6;
+    const lens = 0.48;
+    const spec = real.flight!;
+    const view = new Float32Array(16);
+    const eye: V3 = [0, 0, 0];
+    const aim: V3 = [0, 0, 0];
+    const bad: string[] = [];
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const fl = startFlight(spec, [0, 1.5, 28], [0, 0, 0], mulberry(seed));
+      for (let t = 7; t < 240; t += 0.25) {
+        flightPose(fl, t, eye, aim);
+        lookAt(view, eye, aim, [0, 1, 0]);
+        let seen = 0;
+        for (const a of spec.anchors) {
+          const vx = view[0]! * a[0] + view[4]! * a[1] + view[8]! * a[2] + view[12]!;
+          const vy = view[1]! * a[0] + view[5]! * a[1] + view[9]! * a[2] + view[13]!;
+          const w = -(view[2]! * a[0] + view[6]! * a[1] + view[10]! * a[2] + view[14]!);
+          if (w < 0.5) continue;
+          const x = (f / aspect) * (vx / w) + lens;
+          const y = f * (vy / w);
+          if (Math.abs(x) < 1 && Math.abs(y) < 1) seen++;
+        }
+        if (seen < 1) bad.push(`${seed}@${t} eye ${eye.map((v) => v.toFixed(2))} aim ${aim.map((v) => v.toFixed(2))}`);
+        const [x0, x1, z0, z1] = spec.box;
+        expect(eye[0] >= x0 - 1e-6 && eye[0] <= x1 + 1e-6 && eye[2] >= z0 - 1e-6 && eye[2] <= z1 + 1e-6, `${seed}@${t} ${eye} box ${spec.box}`).toBe(true);
+        for (const [ox, oz, r, top] of spec.obstacles) if (eye[1] < top) expect(Math.hypot(eye[0] - ox, eye[2] - oz)).toBeGreaterThanOrEqual(r - 1e-6);
+      }
+    }
+    expect(bad, "frames with no anchor in view").toEqual([]);
   });
 
   it("drives about 5% of points as two-way traffic on dry street segments", () => {

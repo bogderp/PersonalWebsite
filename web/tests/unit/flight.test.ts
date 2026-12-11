@@ -6,6 +6,10 @@ const spec: FlightSpec = {
   landmarks: ["a", "b", "c", "d", "e", "f"].map((key, i) => ({ key, at: [Math.cos(i) * 4, 0.5, Math.sin(i) * 4] as V3, eyeY: 1, reach: 0.6 })),
   cruise: 2,
   floor: 0.1,
+  anchors: [[0, 0.5, 0]],
+  home: [0, 0.5, 0],
+  box: [-100, 100, -100, 100],
+  obstacles: [],
   perRoute: 3,
 };
 const fly = (seed: number) => startFlight(spec, [0, 3, 28], [0, 0, 0], mulberry(seed));
