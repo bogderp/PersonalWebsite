@@ -678,6 +678,8 @@ html[data-egg-here] .cheat-btn {
   display: grid;
   grid-template-rows: 0fr;
   margin-top: -8px;
+  /* Zero intrinsic width, so the riddle wraps to the buttons' width instead of widening the panel. */
+  contain: inline-size;
   transition: grid-template-rows 0.3s ease, margin-top 0.3s ease;
 }
 .cheat-hint-slot.open {
@@ -716,7 +718,6 @@ html[data-egg-here] body:has(.cheat-panel) .cheat-btn {
   padding: 4px 6px;
   border-radius: 6px;
   font-size: 0.75em;
-  max-width: 220px;
   animation: cheat-pulse 1.6s ease-in-out 0.3s 1;
 }
 @media (prefers-reduced-motion: reduce) {
