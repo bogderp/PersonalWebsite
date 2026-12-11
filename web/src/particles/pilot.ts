@@ -1,5 +1,6 @@
 // `?pilot`: the owner flies the fly-by camera by hand and copies a `?cam=` link that reproduces the shot headless.
 import type { V3 } from "./flight";
+import { heliHit, mountTouchPad, type HeliHit, type TouchPad } from "./pilot-touch";
 
 /** Metres per local unit across and up, the ground's local y, and the plan point at the local origin. */
 export interface Metres {
@@ -33,7 +34,7 @@ const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtr
 const EGG_HEAD_MS = 4500;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
-export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
+export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null): Pilot {
   const q = new URLSearchParams(location.search);
   const dev = q.has("pilot");
   type Mode = "off" | "on" | "out";
@@ -45,6 +46,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
   let note: HTMLElement | null = null;
   const fine = () => matchMedia("(pointer: fine)").matches;
   let typed = "";
+  let pad: TouchPad | null = null;
+  // Boarding: ease from the route's pose to the helicopter's seat.
+  let board: HeliHit | null = null;
+  let swoop: { t: number; from: number[]; to: number[] } | null = null;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -107,7 +112,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     { ...opts, passive: false },
   );
   addEventListener("pointerdown", (ev) => {
-    if (mode !== "on" || !active() || ev.button !== 0 || locked() || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
+    if (mode !== "on" || !active() || ev.button !== 0 || locked() || ev.pointerType === "touch" || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
     if (noLock) drag = [ev.clientX, ev.clientY];
     else {
       try {
@@ -122,11 +127,36 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     if (mode === "on" && active() && locked()) turn(ev.movementX, ev.movementY);
   }, opts);
   addEventListener("pointermove", (ev) => {
-    if (!drag || locked()) return;
+    if (!drag || locked() || ev.pointerType === "touch") return;
     turn((ev.clientX - drag[0]) * 1.25, (ev.clientY - drag[1]) * 1.25);
     drag = [ev.clientX, ev.clientY];
   }, opts);
   addEventListener("pointerup", () => (drag = null), opts);
+  // A tap or click that lands on the helicopter boards it; a drag or a press on a link or button does not.
+  let down: [number, number, number] | null = null;
+  const solid = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("a, button, input, textarea, select, label");
+  const hit = (x: number, y: number, coarse: boolean) => {
+    const h = mode === "off" && active() ? heli() : null;
+    return h && heliHit(h, x, y, coarse) ? h : null;
+  };
+  addEventListener("pointerdown", (ev) => {
+    down = ev.button === 0 && !solid(ev.target) && hit(ev.clientX, ev.clientY, ev.pointerType !== "mouse") ? [ev.clientX, ev.clientY, performance.now()] : null;
+  }, opts);
+  addEventListener("pointerup", (ev) => {
+    const d = down;
+    down = null;
+    if (!d || Math.hypot(ev.clientX - d[0], ev.clientY - d[1]) > 10 || performance.now() - d[2] > 600) return;
+    const h = hit(ev.clientX, ev.clientY, ev.pointerType !== "mouse");
+    if (h) boardHeli(h);
+  }, opts);
+  let hover = false;
+  addEventListener("pointermove", (ev) => {
+    if (ev.pointerType !== "mouse") return;
+    const on = !!hit(ev.clientX, ev.clientY, false) && !solid(ev.target);
+    if (on === hover) return;
+    hover = on;
+    document.documentElement.toggleAttribute("data-heli-hover", on);
+  }, { signal, passive: true });
   document.addEventListener("pointerlockerror", () => (noLock = true), { signal });
   document.addEventListener("pointerlockchange", () => {
     keys.clear();
@@ -146,43 +176,62 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     // A static wrapper so one remove() drops both fixed children.
     const el = (note = document.createElement("div"));
     const head = document.createElement("p");
-    head.textContent = "Easter egg found — you can fly now";
-    const pad = document.createElement("p");
-    pad.textContent = EGG_KEYS;
-    pad.className = "pilot-keys";
-    el.append(head, pad);
+    const touch = !!pad;
+    head.textContent = touch ? "You're flying — left stick moves, drag to look" : "Easter egg found — you can fly now";
+    const keys = document.createElement("p");
+    keys.textContent = EGG_KEYS;
+    keys.className = "pilot-keys";
+    el.append(head);
+    if (!touch) el.append(keys);
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
     const fade = calm ? "none" : "opacity .7s ease, bottom .4s ease";
     const pill = `position:fixed;margin:0;z-index:50;pointer-events:none;color:#fff;background:rgba(20,20,24,.72);backdrop-filter:blur(6px);opacity:${calm ? 1 : 0};transition:${fade}`;
-    head.style.cssText = `${pill};left:50%;bottom:1.5rem;transform:translateX(-50%);font:inherit;font-size:15px;font-weight:600;letter-spacing:.01em;padding:.5em 1.1em;border-radius:1.2em;text-align:center;white-space:nowrap`;
+    head.style.cssText = `${pill};left:50%;${touch ? "top:calc(132px + env(safe-area-inset-top))" : "bottom:1.5rem"};transform:translateX(-50%);font:inherit;font-size:15px;font-weight:600;letter-spacing:.01em;padding:.5em 1.1em;border-radius:1.2em;text-align:center;white-space:nowrap`;
     // Bottom right like ?debug; monospace aligns the keys.
-    pad.style.cssText = `${pill};right:8px;bottom:8px;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;border-radius:6px;white-space:pre`;
+    keys.style.cssText = `${pill};right:8px;bottom:8px;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;border-radius:6px;white-space:pre`;
     document.body.append(el);
     // Lifted clear of the "See the view" link only while it's on screen.
-    const see = document.querySelector("a.see");
+    const see = touch ? null : document.querySelector("a.see");
     if (see) {
-      seeWatch = new IntersectionObserver(([en]) => (pad.style.bottom = en?.isIntersecting ? "96px" : "8px"));
+      seeWatch = new IntersectionObserver(([en]) => (keys.style.bottom = en?.isIntersecting ? "96px" : "8px"));
       seeWatch.observe(see);
     }
-    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => (head.style.opacity = pad.style.opacity = "1")));
+    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => (head.style.opacity = keys.style.opacity = "1")));
     settle = window.setTimeout(() => (head.style.opacity = "0"), EGG_HEAD_MS);
   }
-  function engage() {
+  function engage(from?: HeliHit) {
     typed = "";
     mode = "on";
     seed = true;
     keys.clear();
+    board = from ?? null;
+    swoop = null;
+    // Taps and typed `fly` alike get the sticks on a touch-first device.
+    if (matchMedia("(pointer: coarse)").matches) {
+      pad = mountTouchPad(turn, release);
+      document.documentElement.dataset.piloting = "touch";
+    }
     say(true);
+  }
+  function boardHeli(h: HeliHit) {
+    engage(h);
+  }
+  function unpad() {
+    pad?.destroy();
+    pad = null;
+    delete document.documentElement.dataset.piloting;
   }
   function release() {
     mode = "out";
     back = 1;
     keys.clear();
     drag = null;
+    swoop = null;
+    unpad();
     say(false);
   }
-  signal.addEventListener("abort", () => say(false));
+  signal.addEventListener("abort", () => (unpad(), say(false)));
 
   const link = () => {
     const u = new URL(location.href);
@@ -215,6 +264,20 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
         hdg = hdgT = (Math.atan2(de, dn) * 180) / Math.PI;
         pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
         vF = vS = vR = bank = dip = 0;
+        if (board) {
+          swoop = { t: 0, from: [e, n, h, hdg, pitch], to: [board.e, board.n, board.h + 4, board.hdg, -6] };
+          board = null;
+        }
+      }
+      if (swoop) {
+        swoop.t += dt / 1.3;
+        const k = Math.min(1, swoop.t), sm = k * k * (3 - 2 * k);
+        const [f, t] = [swoop.from, swoop.to] as [number[], number[]];
+        const mix = (i: number) => f[i]! + (t[i]! - f[i]!) * sm;
+        e = mix(0); n = mix(1); h = mix(2); pitch = mix(4);
+        // Shortest way round, so a swoop never spins the long way.
+        hdg = hdgT = f[3]! + ((((t[3]! - f[3]!) % 360) + 540) % 360 - 180) * sm;
+        if (k >= 1) swoop = null;
       }
       if (mode === "out") {
         back = ease(back, 0, 0.35, dt);
@@ -232,10 +295,12 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
       const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
       hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
       pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
-      const top = speed * (keys.has("Shift") ? 2.5 : 1);
-      const tF = (k("w") - k("s")) * top;
-      const tS = (k("d") - k("a")) * top;
-      const tR = (k(" ") - k("Control")) * top;
+      const top = speed * (keys.has("Shift") || pad?.axes.boost ? 2.5 : 1);
+      const ax = pad?.axes;
+      const lim = (v: number) => Math.max(-1, Math.min(1, v));
+      const tF = lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
+      const tS = lim(k("d") - k("a") + (ax?.strafe ?? 0)) * top;
+      const tR = lim(k(" ") - k("Control") + (ax?.climb ?? 0)) * top;
       // Slower to stop than to start, like rotor inertia.
       const tau = (to: number, v: number) => (Math.abs(to) < Math.abs(v) ? 0.27 : 0.2);
       vF = ease(vF, tF, tau(tF, vF), dt);
@@ -277,6 +342,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
       if (dev || mode === "off") return;
       mode = "off";
       keys.clear();
+      swoop = null;
+      unpad();
       say(false);
     },
     hud: () =>

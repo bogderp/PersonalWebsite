@@ -11,6 +11,7 @@ import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, ty
 import { pickIntro } from "./intro";
 import { createMarker } from "./marks";
 import { createPilot } from "./pilot";
+import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -254,6 +255,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     },
     destroy: teardown,
     screen: () => screenMap(),
+    heli: () => heliNow,
     hold: (v) => (holdTo = v),
     slow: (f) => (slow = f),
   };
@@ -742,9 +744,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let flyT0 = 0;
   let flyW = 0;
   let eggHere = "";
+  // The tappable helicopter this frame, in viewport CSS px; null off the fly-by or off screen.
+  let heliNow: HeliHit | null = null;
+  let eyeShownAt = 0;
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
+  const heliW: V3 = [0, 0, 0];
   const v3: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   const toWorld = (s: Side, p: V3, o: V3, scale: number) => {
     for (let i = 0; i < 3; i++) o[i] = (s.rot[i]! * p[0] + s.rot[3 + i]! * p[1] + s.rot[6 + i]! * p[2]) * scale + s.off[i]!;
@@ -765,6 +771,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const s = want ?? shownFly;
     if (!s || flyW < 0.002) {
       flyW = 0;
+      heliNow = null;
       pilot.park();
       if (flight) {
         flight = null;
@@ -788,6 +795,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
     const route = flight.route.join(",");
     if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
+    // Throttled like data-yaw: lets a headless run see a hand-flown camera move.
+    if (pilot.engaged() && time - eyeShownAt > 0.1) {
+      eyeShownAt = time;
+      canvas.dataset.eye = eyeL.map((c) => c.toFixed(3)).join(",");
+    }
     const st = flightStop(flight, time - flyT0);
     const shot = st ? `${st.key}:${st.pass}${st.from ?? ""}` : "";
     if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
@@ -814,6 +826,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       uP[2] = uz * cs + (dx * uy - dy * ux) * sn + dz * dot * (1 - cs);
     }
     lookAt(fly.view, eP, aP, uP);
+    heliNow = flyW > 0.5 ? heliOnScreen(s) : null;
     // A piloted shot is framed by hand, so no shift toward the art's region.
     // The form-free view has no copy to dodge, so the city slides to centre as it scrolls in.
     const free = Number.isFinite(viewTop) ? Math.min(1, Math.max(0, (scrollY - (viewTop - vh)) / vh)) : 0;
@@ -829,6 +842,21 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
     return fly;
+  }
+
+  function heliOnScreen(s: Side): HeliHit | null {
+    const spec = activeDef.flight?.heli, m = activeDef.flight?.metres;
+    if (!spec || !m) return null;
+    toWorld(s, [(spec.n - m.origin[1]) / m.across, m.ground + spec.h / m.up, (spec.e - m.origin[0]) / m.across], heliW, s.scale);
+    const v = fly.view, x = heliW[0]!, y = heliW[1]!, z = heliW[2]!;
+    const vz = v[2]! * x + v[6]! * y + v[10]! * z + v[14]!;
+    if (vz > -0.05) return null;
+    const f = 1 / Math.tan(FOV / 2);
+    const nx = ((f / (cw / ch)) * (v[0]! * x + v[4]! * y + v[8]! * z + v[12]!)) / -vz + fly.lens[0]!;
+    const ny = (f * (v[1]! * x + v[5]! * y + v[9]! * z + v[13]!)) / -vz + fly.lens[1]!;
+    const r = ((f * spec.r * (1 / m.across) * s.scale) / -vz) * (ch / 2);
+    if (Math.abs(nx) > 1.05 || Math.abs(ny) > 1.05) return null;
+    return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: spec.e, n: spec.n, h: spec.h, hdg: spec.hdg };
   }
 
   function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
@@ -1242,7 +1270,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
   }
 
-  const pilot = createPilot(listeners.signal, () => flyW > 0.5);
+  const pilot = createPilot(listeners.signal, () => flyW > 0.5, () => heliNow);
   const debug = createDebug(pilot.dev);
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;

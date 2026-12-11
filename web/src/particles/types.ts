@@ -1,4 +1,5 @@
 import type { FlightSpec } from "./flight";
+import type { HeliHit } from "./pilot-touch";
 
 // pos = (x, y, z, 15 * brightness + hue) and aux = (x, y, z, mode + u); see shaders.ts `shape()`.
 export interface Formation {
@@ -57,6 +58,8 @@ export interface StoryApi {
   destroy(): void;
   /** Where the active beat's formation sits on screen right now; null until it is built. */
   screen(): ScreenMap | null;
+  /** The fly-by's tappable helicopter in viewport px, or null when it is not on screen. */
+  heli(): HeliHit | null;
   /** Dims every particle toward the ground (0..1), eased, e.g. while the arcade draws its own. */
   hold(v: number): void;
   /** Time scale for the whole scene, 1 = normal. */
