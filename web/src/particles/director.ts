@@ -93,6 +93,8 @@ const DETAIL_HOLD_S = 2.5;
 const JUMP_S = 2.6;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
+// After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
+const ROUTE_WAIT_S = 1.2;
 const STYLE_S = 1.6;
 /** `?morph=unravel|siphon|scan` pins one scroll transition for review; otherwise they rotate. */
 const MORPH_PIN = Math.max(0, ["unravel", "siphon", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
@@ -277,6 +279,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     worker = null;
   }
 
+  let defLoaded = (_id: FormationId) => {};
   const ensureDef = async (id: FormationId): Promise<Loaded> => {
     const hit = defs.get(id);
     if (hit) return hit;
@@ -285,6 +288,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // Outside the frame loop: re-read only the h1 box (fonts may have moved it), then place from cache.
     if (id === "name") nameBox = nameRect();
     placeDirty = true;
+    defLoaded(id);
     return l;
   };
 
@@ -327,6 +331,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let dA = "", dB = "", dWant = 0, legKey = "", legT0 = 0;
   // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
   const flyBeat = beats.find((b) => b.camera === "fly");
+  // The route variant's key needs the city's flight spec; a plan made before it loaded never asked for it.
+  defLoaded = (id) => {
+    if (id === flyBeat?.id && active >= 0) plan();
+  };
   let planned: Planned[] | null = null;
   let flown = false;
   const routeKey = (): string => {
@@ -544,17 +552,19 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   ).virtualScroll;
   on(document, "click", (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#']");
+    const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#'], .site-header a[href^='#']");
     const target = a && a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
     if (!a || !target) return;
     e.preventDefault();
-    const y = target.getBoundingClientRect().top + scrollY;
+    let y = target.getBoundingClientRect().top + scrollY;
     const land = () => {
       if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     };
     if (a.hash !== location.hash) history.pushState(null, "", a.hash);
     const to = nearestBeat(beatProgress(y, tops, vh), beats.length);
+    // The landing rests at the page top like the pager's first stop; its anchor sits a nav-height lower.
+    if (to === 0) y = 0;
     // Neighbours still scroll; a far jump would flick every formation in between past (owner), so it cuts instead.
     stopReveal();
     if (Math.abs(to - active) <= 1) {
@@ -566,6 +576,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
     jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY,
       seq: !!a.closest("nav.timeline"),
+      // What is on screen now; leaving the city drops its variants from the plan before the morph starts.
+      fromKey: from === beats[active] && shown ? slots.keys[shown[frame.morph > 0.5 ? 1 : 0]] ?? null : null,
     };
     main.style.transition = `opacity ${JUMP_FADE_S}s ease`;
     main.style.opacity = "0";
@@ -647,7 +659,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let activeDef = placeholder;
 
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
-  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean } | null = null;
+  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
   let jumpTimer = 0;
   let stylePair = "";
   let styleN = Math.floor(Math.random() * 3);
@@ -976,9 +988,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         [dA, dB, dWant, legKey, detailWant] = ["", "", 0, "", []];
         plan();
       }
-      const keyA = settled ? dA || entryKey(ba) : entryKey(ba);
+      const keyA = jump?.fromKey ?? (settled ? dA || entryKey(ba) : entryKey(ba));
       // A jump onto the city waits for the route variant rather than printing the plain city and swapping under it.
-      const keyB = settled ? dB || entryKey(ba) : jump && bb.key === flyBeat?.key && routeKey() ? routeKey() : entryKey(bb);
+      const waitRoute = jump && bb.key === flyBeat?.key && time - jump.asked < ROUTE_WAIT_S && routeKey();
+      const keyB = settled ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
@@ -1012,7 +1025,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
         // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
-        styled = frame.style && ua !== ub ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: styleM * styleM * (3 - 2 * styleM) } : null;
+        // Only while it plays: at rest the pin would hold a beat at its stop even when the page sits elsewhere.
+        styled = frame.style && ua !== ub && Math.abs(p.t - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: styleM * styleM * (3 - 2 * styleM) } : null;
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
