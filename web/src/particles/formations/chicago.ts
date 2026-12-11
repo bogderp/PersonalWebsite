@@ -936,31 +936,75 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     if (r() < 0.5) return pav((r() * 2 - 1) * H, F + r() * (T - F), D, 0.9, 0.12);
     pav(r() < 0.5 ? -H : H, F + r() * (T - F), r() * D, 0.9, 0.1);
   };
+  // Cloud Gate in true metres (x along its 20 m length, y across, z up): a superquadric pebble widest at
+  // ZC, clipped by the plaza so its ends overhang small feet, with a tunnel arch and omphalos cut beneath.
+  const BH = 10, ZC = 3.8, ARCH = [5.7, 4.1] as const;
+  // Radial extent from (0, 0, ZC) along a unit direction: plan kidney (one waisted flank, one fuller end).
+  const beanG = (dx: number, dy: number, dz: number) => {
+    const ps = Math.atan2(dy, dx);
+    const b = 6.4 * (1 + 0.05 * Math.cos(ps)) * (1 - (dy < 0 ? 0.1 * Math.exp(-((Math.cos(ps) / 0.4) ** 2)) : 0));
+    const rv = dz > 0 ? (BH - ZC) * (1 + (0.03 * dx) / Math.hypot(dx, dy, dz)) : ZC * 1.3;
+    const pl = (Math.abs(dx / 10) ** 2.3 + Math.abs(dy / b) ** 2.3) ** (1 / 2.3);
+    return (pl ** 2.15 + Math.abs(dz / rv) ** 2.15) ** (1 / 2.15);
+  };
+  // Parabolic crown, steep legs: the photo's arch peaks narrower than a semi-ellipse.
+  const archZ = (x: number) => (Math.abs(x) >= ARCH[0] ? 0 : ARCH[1] * (1 - Math.abs(x / ARCH[0]) ** 1.8) ** 0.6);
+  const navelZ = (x: number, y: number) => 2.6 * Math.exp(-((x / 2.6) ** 2 + (y / 3.2) ** 2));
+  const beanDir = (): [number, number, number] => {
+    const z = r() * 2 - 1, a = r() * Math.PI * 2, s = Math.sqrt(1 - z * z);
+    return [s * Math.cos(a), s * Math.sin(a), z];
+  };
+  // Area weight of the radial projection: rho^3 * |grad G| (G is 1-homogeneous); its max sets the rejection bound.
+  const beanW = (d: [number, number, number]) => {
+    const g = beanG(...d), rho = 1 / g, eps = 1e-3;
+    const p = d.map((c) => c * rho) as [number, number, number];
+    const grad = [0, 1, 2].map((k) => {
+      const [a, b] = [[...p], [...p]];
+      a[k]! += eps;
+      b[k]! -= eps;
+      return (beanG(a[0]!, a[1]!, a[2]!) - beanG(b[0]!, b[1]!, b[2]!)) / (2 * eps);
+    });
+    return { p, nz: grad[2]! / Math.hypot(...grad), w: rho ** 3 * Math.hypot(...grad) };
+  };
+  const beanWMax = (() => {
+    let m = 0;
+    for (let k = 0; k < 3000; k++) m = Math.max(m, beanW(beanDir()).w);
+    return m * 1.05;
+  })();
+  const beanPut = (x: number, y: number, z: number, hue: number, bright: number, mode = 0, tint = false) =>
+    put(be + px(y), bn + px(x), px(z) / 2.2, hue, bright, mode, mode === MODE.SHIMMER ? r() : 0, ...(tint ? [0.6, 0.78, 1] : [0, 0, 0]));
+  const beanPoint = () => {
+    for (let k = 0; k < 40; k++) {
+      if (r() < 0.3) {
+        // Underside: the arch vault swept across the full depth, lifting into the dark navel dome.
+        const [x, y] = [(r() * 2 - 1) * ARCH[0], (r() * 2 - 1) * 7];
+        const z = archZ(x) + navelZ(x, y);
+        // Arc-length weight (capped at the vertical feet), so the steep walls aren't sparse.
+        const arc = Math.hypot(1, (archZ(x + 0.01) - archZ(x - 0.01)) / 0.02);
+        const g = beanG(x, y, z - ZC);
+        if (g > 1 || r() * 4 > arc) continue;
+        // The lip where vault meets skin catches light, so the arch reads crisply from the side.
+        if (g > 0.93) return beanPut(x, y, z, 0.07, 0.65 + r() * 0.25);
+        return beanPut(x, y, z, 0.07, navelZ(x, y) > 0.6 ? 0.18 + r() * 0.15 : 0.3 + r() * 0.2);
+      }
+      const { p, nz, w } = beanW(beanDir());
+      const [x, y, dz] = p;
+      const z = dz + ZC;
+      if (r() * beanWMax > w || z < 0 || z < archZ(x)) continue;
+      // Mirror: sky on the crown with a skyline band across its upper third, the overhang facing the dark plaza.
+      const zf = z / BH;
+      const band = zf > 0.62 && zf < 0.78 && r() < 0.6;
+      if (zf > 0.5 && nz > 0.1) return beanPut(x, y, z, 0, band ? 1 : 0.6 + r() * 0.3, band ? MODE.SHIMMER : MODE.TINT, true);
+      if (nz > -0.3) return beanPut(x, y, z, 0.02, 0.5 + r() * 0.25);
+      return beanPut(x, y, z, 0.07, 0.3 + r() * 0.2);
+    }
+  };
   const parkPoint = () => {
     const q0 = r();
     if (q0 < RINK_Q) return rinkPoint();
     const q = (q0 - RINK_Q) / (1 - RINK_Q);
     if (q < 0.22) {
-      // Bean: a lens section swept along its length; the belly lifts into the omphalos arch, the ends drop to the plaza.
-      const u = r() * 2 - 1;
-      const au = Math.abs(u);
-      const top = 10 * Math.sqrt(1 - au ** 2.6);
-      const arch = au < 0.55 ? 3.7 * (1 - (u / 0.55) ** 2) ** 0.6 : 0;
-      const phi = r() * Math.PI * 2;
-      const [cs, sn] = [Math.cos(phi), Math.sin(phi)];
-      // Superellipse section: a broad flattened crown, and a concave navel in the underside.
-      const sp = (v: number) => Math.sign(v) * Math.abs(v) ** 0.8;
-      const wide = 6.5 * Math.sqrt(1 - au ** 2.2) * (1 - 0.14 * Math.exp(-((u / 0.35) ** 2)));
-      const across = sp(cs) * wide;
-      const navel = sn < 0 ? 0.9 * Math.exp(-((u / 0.3) ** 2 + (across / 3) ** 2)) : 0;
-      const lo = arch + navel;
-      const h = (top + lo) / 2 + (sp(sn) * (top - lo)) / 2;
-      // Mirror: a cool sky band on the crown, a shimmering highlight line, a dark reflected-street underside.
-      const band = Math.abs(sn - 0.55) < 0.12 && r() < 0.6;
-      const [e, n, z] = [be + px(across), bn + px(u * 10), px(h) / 2.2];
-      if (sn > 0.1) put(e, n, z, 0, band ? 1 : 0.6 + r() * 0.3, band ? MODE.SHIMMER : MODE.TINT, band ? r() : 0, 0.6, 0.78, 1);
-      else if (sn > -0.4) put(e, n, z, 0.02, 0.5 + r() * 0.25);
-      else put(e, n, z, 0.07, 0.3 + r() * 0.2);
+      beanPoint();
     } else if (q < 0.48) {
       panelPoint();
     } else if (q < 0.6) {
