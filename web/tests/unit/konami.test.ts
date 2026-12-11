@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CODE, createDetector, isUnlocked, setUnlocked, stepForKey, swipeStep, UNLOCK_KEY, type Step } from "../../src/scenes/konami";
+import { CODE, createDetector, isUnlocked, setUnlocked, stepForKey, suppressArrow, swipeStep, UNLOCK_KEY, type Step } from "../../src/scenes/konami";
 
 const run = (steps: Step[]) => {
   const d = createDetector();
@@ -75,5 +75,24 @@ describe("unlock storage", () => {
     expect(() => setUnlocked(true, bad)).not.toThrow();
     expect(() => setUnlocked(false, bad)).not.toThrow();
     expect(isUnlocked(null)).toBe(false);
+  });
+});
+
+describe("suppressArrow", () => {
+  it("lets the first two arrows through and swallows from the third matched step", () => {
+    const d = createDetector();
+    const seen = CODE.map((s) => {
+      const r = d.feed(s);
+      return suppressArrow(s, r.at, r.ok);
+    });
+    expect(seen.slice(0, 2)).toEqual([false, false]);
+    expect(seen.slice(2, 8).every(Boolean)).toBe(true);
+    expect(seen.slice(8)).toEqual([false, false]);
+  });
+  it("never swallows an arrow that broke the code", () => {
+    const d = createDetector();
+    for (const s of CODE.slice(0, 4)) d.feed(s);
+    const r = d.feed("down");
+    expect(suppressArrow("down", r.at, r.ok)).toBe(false);
   });
 });

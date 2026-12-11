@@ -68,6 +68,11 @@ export function setUnlocked(on: boolean, s: Store | null = store()): void {
   }
 }
 
+/** Arrows that extend a code already three steps in are swallowed so the pager does not scroll under it. */
+export const SUPPRESS_FROM = 3;
+export const suppressArrow = (step: Step, at: number, ok: boolean): boolean =>
+  ok && at >= SUPPRESS_FROM && (step === "up" || step === "down" || step === "left" || step === "right");
+
 // ---- wiring -------------------------------------------------------------------------------
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -78,21 +83,29 @@ export function initKonami(): void {
   wired = true;
   const det = createDetector();
   let lastAt = 0;
-  const feed = (s: Step) => {
+  let startY = 0;
+  const feed = (s: Step): boolean => {
     const now = performance.now();
     // A pause this long means the visitor wandered off, not that they are mid-code.
     if (now - lastAt > 12000) det.reset();
     lastAt = now;
     const r = det.feed(s);
+    if (r.at === 1) startY = scrollY;
+    // Back to the starting beat early, so the controller hint lights on the beat it belongs to.
+    if (r.at === SUPPRESS_FROM) void settleAt(startY);
     if (r.ok && !r.done) void import("../particles").then((m) => m.loadHint()).then((h) => h.flash(s, r.at)).catch(() => {});
-    if (r.done) void unlock();
+    if (r.done) void unlock(startY);
+    return suppressArrow(s, r.at, r.ok);
   };
   addEventListener("keydown", (e) => {
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     const s = stepForKey(e.key);
-    if (s && s !== "tap") feed(s);
+    // Capture phase, so the pager (which skips defaultPrevented keys) never sees the swallowed arrows.
+    if (s && s !== "tap") {
+      if (feed(s)) e.preventDefault();
+    }
     else if (e.key.length === 1) det.reset();
-  });
+  }, true);
   let t0: { x: number; y: number } | null = null;
   addEventListener("touchstart", (e) => {
     const t = e.touches[0];
@@ -109,8 +122,27 @@ export function initKonami(): void {
   if (isUnlocked()) void mountCheats();
 }
 
-async function unlock() {
+/** Waits out any pager glide the first arrows started, then snaps back to where the code began. */
+function settleAt(y: number): Promise<void> {
+  return new Promise((done) => {
+    let last = scrollY;
+    let still = performance.now();
+    const t0 = still;
+    const poll = (now: number) => {
+      if (scrollY !== last) [last, still] = [scrollY, now];
+      if (now - still > 150 || now - t0 > 1800) {
+        if (Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: "instant" });
+        return done();
+      }
+      requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+  });
+}
+
+async function unlock(y: number) {
   setUnlocked(true);
+  await settleAt(y);
   if (reduced() || !window.__particles?.screen) {
     const m = await import("./konami-ui");
     m.calmMessage(reduced());
