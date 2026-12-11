@@ -24,6 +24,7 @@ const id = beatIndex === 0 ? undefined : anchor;
   data-formation={beat.formation}
   data-camera={beat.camera}
   data-focus={beat.focus}
+  data-art={item.act.art}
 >
   <div class="beat-copy">
     <p class="kicker t-label">
@@ -143,6 +144,30 @@ const id = beatIndex === 0 ? undefined : anchor;
     .name {
       font-size: clamp(36px, 16cqi, 132px);
       font-stretch: 125%;
+    }
+    /* The director reads data-art too, so the particle art takes the space the copy leaves free. */
+    .beat[data-art="left"] .beat-copy {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .beat[data-art="above"] {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: end;
+      padding-block: 0 72px;
+    }
+    .beat[data-art="above"] .beat-copy {
+      width: 100%;
+      max-width: 44rem;
+      margin-inline: auto;
+    }
+    .beat[data-art="above"] :global(.poster) {
+      order: -1;
+      width: auto;
+      height: 46svh;
+      justify-self: center;
+    }
+    .beat[data-art="above"] .drag-hint {
+      inset-inline-start: 0;
     }
   }
 </style>

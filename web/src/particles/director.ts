@@ -1,5 +1,6 @@
 // Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
 // builds. Layout is read on resize only, never in the frame loop.
+import { createDebug } from "./debug";
 import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
 import type { BuildReply, BuildRequest } from "./build.worker";
@@ -334,6 +335,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
   let heights: number[] = [];
+  let colL = 0;
+  let colR = 0;
   let vw = innerWidth;
   let vh = innerHeight;
   let cw = 1;
@@ -378,6 +381,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     nameBox = nameRect();
     tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
     heights = beats.map((b) => b.el.getBoundingClientRect().height);
+    const r0 = beats[0]?.el.getBoundingClientRect();
+    [colL, colR] = r0 ? [r0.left, r0.right] : [0, vw];
     timeline.measure();
     applySize();
     refreshPairs();
@@ -406,18 +411,27 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     regionNdc[0] = (region.x - cw / 2) / (cw / 2);
     regionNdc[1] = (ch / 2 - region.y) / (ch / 2);
     const box = nameBox;
+    // Mirrors Beat.astro's data-art layouts, which only split into columns from 1024px.
+    const wide = !mobile && vw >= 1024;
+    const mid = (colL + colR) / 2;
+    const regions = {
+      right: region,
+      left: wide ? { x: (colL + mid) / 2 - 16, y: vh / 2, w: mid - colL - 48, h: vh - 120 } : region,
+      above: wide ? { x: mid, y: 24 + vh * 0.23, w: colR - colL, h: vh * 0.46 } : region,
+    };
     for (const b of beats) {
       const def = (defs.get(b.id)?.def ?? placeholder);
       const view = viewFor(def, portrait);
       const p = place[b.index]!;
+      const rg = regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
       // The stand-in sphere would sit on the real h1, so it takes the side region instead.
       const anchored = b.index === 0 && b.id === "name" && defs.get("name")?.fallback === false && box;
-      const w = anchored ? box.w : region.w;
-      const h = anchored ? box.h : region.h;
+      const w = anchored ? box.w : rg.w;
+      const h = anchored ? box.h : rg.h;
       const fit = Math.min((w * k) / view.w, (h * k) / view.h);
       p.scale = anchored ? fit : Math.min(fit, 1.25);
-      p.off[0] = ((anchored ? box.x : region.x) - cw / 2) * k;
-      p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : region.y)) * k;
+      p.off[0] = ((anchored ? box.x : rg.x) - cw / 2) * k;
+      p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : rg.y)) * k;
       p.trackY = anchored ? box.y : null;
     }
   }
@@ -895,6 +909,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         nameEl.style.transition = "opacity 0.8s ease";
         nameEl.style.opacity = "0";
       }
+      if (debug) {
+        for (let n = 0; n < 3; n++) look[n] = v3[1]![n]! - v3[0]![n]!;
+        debug({
+          dt: rawDt,
+          beat: nb.id,
+          pos,
+          art: nb.el.dataset.art ?? "right",
+          level,
+          cam,
+          flyW,
+          route: canvas.dataset.flight ?? "",
+          look: flyW > 0 ? look : null,
+        });
+      }
       adapt(now);
       raf = requestAnimationFrame(tick);
     } catch (e) {
@@ -903,6 +931,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
   }
 
+  const debug = createDebug();
+  const look = new Float32Array(3);
   layout();
   const start = nearestBeat(beatProgress(scrollY, tops, vh), beats.length);
   void ensureDef(beats[start]!.id);

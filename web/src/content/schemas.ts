@@ -120,6 +120,8 @@ const actSchema = z.object({
   title: text,
   years: text.optional(),
   colors: z.object({ dark: pair, light: pair }),
+  /** Where the act's particle art sits beside its copy on wide screens. */
+  art: z.enum(["right", "left", "above"]).default("right"),
   beats: z.array(beatSchema).min(1),
 });
 

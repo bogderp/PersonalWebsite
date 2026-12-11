@@ -1,0 +1,58 @@
+---
+---
+
+<svg class="spine" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="spine-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100%"></linearGradient>
+  </defs>
+  <path class="spine-base"></path>
+  <path class="spine-fill" stroke="url(#spine-grad)"></path>
+  <g class="spine-nodes"></g>
+</svg>
+
+<script>
+  import { mountSpine } from "../../lib/spine";
+  const svg = document.querySelector<SVGSVGElement>("svg.spine");
+  const story = document.getElementById("story");
+  if (svg && story) mountSpine(story, svg);
+</script>
+
+<style>
+  .spine {
+    display: none;
+  }
+  /* Beats only split into columns from 1024px; below that the copy never changes side. */
+  @media (min-width: 1024px) {
+    .spine {
+      display: block;
+      position: absolute;
+      inset: 0 0 auto;
+      width: 100%;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 1;
+    }
+  }
+  path {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+  .spine-base {
+    stroke: var(--muted);
+    opacity: 0.35;
+  }
+  .spine-fill {
+    stroke-width: 2;
+  }
+  circle {
+    fill: var(--bg);
+    stroke: var(--c);
+    stroke-width: 1.5;
+    transition: fill 0.4s, r 0.4s;
+  }
+  circle.on {
+    fill: var(--c);
+    r: 6;
+  }
+</style>
