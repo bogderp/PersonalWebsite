@@ -23,14 +23,34 @@ export function nextStop(stops: number[], y: number, dir: 1 | -1): number {
 }
 
 const SKIP = "textarea, input, select, dialog, [data-lenis-prevent], #story-sheet";
-const GAP_MS = 160; // a wheel pause this long ends a gesture, so trackpad inertia can't page twice
-const SWIPE_PX = 40;
+const GAP_MS = 120; // a wheel pause this long ends a gesture, so trackpad inertia can't page twice
+const SWIPE_PX = 30;
+
+/** Splits a wheel stream into gestures. Once a swipe has peaked its inertia only decays, so a jump or two rises is a new swipe. */
+export function createGestureTracker() {
+  let last = -Infinity;
+  let lastMag = 0;
+  let rises = 0;
+  let peaked = false;
+  return (now: number, mag: number): boolean => {
+    rises = mag > lastMag ? rises + 1 : 0;
+    if (mag < lastMag) peaked = true;
+    const fresh = now - last > GAP_MS || (peaked && (mag > lastMag * 1.6 + 4 || (rises >= 2 && mag > 6)));
+    last = now;
+    lastMag = mag;
+    if (fresh) {
+      rises = 0;
+      peaked = false;
+    }
+    return fresh && mag > 1;
+  };
+}
 
 /** Every wheel gesture, swipe or paging key moves exactly one stop; the reader never rests between beats. */
 export function createPager(lenis: Lenis, getStops: () => number[], signal: AbortSignal) {
   let busy = false;
-  let lastWheel = 0;
-  let lastMag = 0;
+  let queued: 1 | -1 | 0 = 0;
+  const isFresh = createGestureTracker();
   let touchY: number | null = null;
 
   const go = (dir: 1 | -1) => {
@@ -39,26 +59,27 @@ export function createPager(lenis: Lenis, getStops: () => number[], signal: Abor
     if (Math.abs(y - lenis.targetScroll) < 2) return;
     busy = true;
     lenis.scrollTo(y, {
-      duration: Math.min(1.1, 0.6 + Math.abs(y - lenis.scroll) / 4000),
+      duration: Math.min(0.95, 0.5 + Math.abs(y - lenis.scroll) / 4000),
       easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
       lock: true,
       force: true,
-      onComplete: () => (busy = false),
+      onComplete: () => {
+        busy = false;
+        const d = queued;
+        queued = 0;
+        if (d) go(d);
+      },
     });
   };
+  // A swipe made while a page is still moving runs once it lands, instead of being dropped.
+  const request = (dir: 1 | -1) => (busy ? (queued = dir) : go(dir));
   const skip = (t: EventTarget | null) => t instanceof Element && !!t.closest(SKIP);
 
   const virtualScroll = ({ deltaX, deltaY, event }: VirtualScrollData): boolean => {
     if (event.ctrlKey || skip(event.target) || Math.abs(deltaX) > Math.abs(deltaY)) return true;
     if (event.cancelable) event.preventDefault();
     if (event.type !== "wheel") return false;
-    const now = performance.now();
-    const mag = Math.abs(deltaY);
-    // A new gesture starts after a pause, or when the delta jumps up mid-inertia.
-    const fresh = now - lastWheel > GAP_MS || mag > lastMag * 1.6 + 4;
-    lastWheel = now;
-    lastMag = mag;
-    if (!busy && fresh && mag > 2) go(deltaY > 0 ? 1 : -1);
+    if (isFresh(performance.now(), Math.abs(deltaY))) request(deltaY > 0 ? 1 : -1);
     return false;
   };
 
@@ -67,10 +88,10 @@ export function createPager(lenis: Lenis, getStops: () => number[], signal: Abor
   addEventListener(
     "touchend",
     (e) => {
-      if (touchY === null || busy) return;
+      if (touchY === null) return;
       const dy = touchY - e.changedTouches[0]!.clientY;
       touchY = null;
-      if (Math.abs(dy) > SWIPE_PX) go(dy > 0 ? 1 : -1);
+      if (Math.abs(dy) > SWIPE_PX) request(dy > 0 ? 1 : -1);
     },
     opts,
   );
@@ -82,7 +103,7 @@ export function createPager(lenis: Lenis, getStops: () => number[], signal: Abor
       const up = ["ArrowUp", "PageUp"].includes(e.key) || (e.key === " " && e.shiftKey);
       if (!down && !up) return;
       e.preventDefault();
-      if (!busy) go(down ? 1 : -1);
+      request(down ? 1 : -1);
     },
     { signal },
   );
