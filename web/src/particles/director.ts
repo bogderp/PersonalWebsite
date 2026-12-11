@@ -808,8 +808,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
     const route = flight.route.join(",");
     if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
-    // Throttled like data-yaw: lets a headless run see a hand-flown camera move.
-    if (pilot.engaged() && time - eyeShownAt > 0.1) {
+    // Throttled like data-yaw, and `?pilot` only: lets a headless run see a hand-flown camera move.
+    if (pilot.dev && pilot.engaged() && time - eyeShownAt > 0.1) {
       eyeShownAt = time;
       canvas.dataset.eye = eyeL.map((c) => c.toFixed(3)).join(",");
       canvas.dataset.aim = aimL.map((c) => c.toFixed(3)).join(",");
