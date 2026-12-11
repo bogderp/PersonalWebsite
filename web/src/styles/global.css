@@ -827,3 +827,18 @@ html[data-piloting="touch"] a.see {
   outline: 3px solid #fff;
   outline-offset: 3px;
 }
+
+/* Boarding the helicopter shows the city alone: copy fades out, then leaves layout of the tab order and a11y tree. */
+main .beat-copy,
+main .view-only {
+  transition: opacity 0.6s ease, visibility 0s;
+}
+html[data-flying] main .beat-copy,
+html[data-flying] main .view-only {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.9s ease, visibility 0s 0.9s;
+}
+html[data-piloting="touch"] .site-header {
+  visibility: hidden;
+}

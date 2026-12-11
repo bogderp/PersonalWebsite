@@ -20,6 +20,8 @@ export interface Pilot {
   engaged(): boolean;
   /** True for `?pilot` (dev HUD, copy link); false for the type-`fly` egg. */
   readonly dev: boolean;
+  /** Between a tap on the helicopter and arriving in its seat. */
+  boarding(): boolean;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
 }
@@ -32,9 +34,11 @@ const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - c
 
 const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\nEsc      free the mouse\nEsc ×2   hand it back";
 const EGG_HEAD_MS = 4500;
+const SPEED0 = 40;
+const SWOOP_S = 2.3;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
-export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null): Pilot {
+export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number } | null = () => null): Pilot {
   const q = new URLSearchParams(location.search);
   const dev = q.has("pilot");
   type Mode = "off" | "on" | "out";
@@ -53,7 +57,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
-  let speed = 40;
+  let speed = SPEED0;
   let copied = "";
   const keys = new Set<string>();
   let drag: [number, number] | null = null;
@@ -209,13 +213,20 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     swoop = null;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
-      pad = mountTouchPad(turn, release);
+      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult));
       document.documentElement.dataset.piloting = "touch";
+      pad.focusLand();
     }
+    flying(true);
     say(true);
   }
   function boardHeli(h: HeliHit) {
     engage(h);
+  }
+  // Page copy fades out (CSS, keyed on data-flying) and leaves the accessibility tree while the pilot has the view.
+  function flying(on: boolean) {
+    document.documentElement.toggleAttribute("data-flying", on);
+    for (const el of document.querySelectorAll<HTMLElement>("main .beat-copy, main .view-only")) el.inert = on;
   }
   function unpad() {
     pad?.destroy();
@@ -229,9 +240,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     drag = null;
     swoop = null;
     unpad();
+    flying(false);
     say(false);
   }
-  signal.addEventListener("abort", () => (unpad(), say(false)));
+  signal.addEventListener("abort", () => (unpad(), flying(false), say(false)));
 
   const link = () => {
     const u = new URL(location.href);
@@ -270,7 +282,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         }
       }
       if (swoop) {
-        swoop.t += dt / 1.3;
+        // The craft keeps flying its lap during the approach, so the target is live.
+      const live = livePose();
+      if (live) swoop.to = [live.e, live.n, live.h + 4, live.hdg, -6];
+      swoop.t += dt / SWOOP_S;
         const k = Math.min(1, swoop.t), sm = k * k * (3 - 2 * k);
         const [f, t] = [swoop.from, swoop.to] as [number[], number[]];
         const mix = (i: number) => f[i]! + (t[i]! - f[i]!) * sm;
@@ -344,8 +359,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       keys.clear();
       swoop = null;
       unpad();
+      flying(false);
       say(false);
     },
+    boarding: () => !!board || !!swoop,
     hud: () =>
       `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,
   };

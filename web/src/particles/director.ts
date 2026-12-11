@@ -748,6 +748,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // The tappable helicopter this frame, in viewport CSS px; null off the fly-by or off screen.
   let heliNow: HeliHit | null = null;
   let eyeShownAt = 0;
+  let lensK = 1;
   // The player is the helicopter while hand-flown: it fades out, its clock stops, and it fades back in on the loop.
   let heliT = 0;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
@@ -835,7 +836,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // A piloted shot is framed by hand, so no shift toward the art's region.
     // The form-free view has no copy to dodge, so the city slides to centre as it scrolls in.
     const free = Number.isFinite(viewTop) ? Math.min(1, Math.max(0, (scrollY - (viewTop - vh)) / vh)) : 0;
-    const shift = pilot.engaged() ? 0 : w * (1 - free * free * (3 - 2 * free));
+    lensK += ((pilot.engaged() ? 0 : 1) - lensK) * damp(4, dt);
+    const shift = lensK * w * (1 - free * free * (3 - 2 * free));
     fly.lens[0] = regionNdc[0]! * shift;
     fly.lens[1] = regionNdc[1]! * shift;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
@@ -1179,14 +1181,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
       const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
       if (hs && hm) {
-        if (!pilot.engaged()) heliT += dt;
+        if (!pilot.engaged() || pilot.boarding()) heliT += dt;
         heliP = heliPose(hs.loop, heliT);
         heliF.at[0] = (heliP.n - hm.origin[1]) / hm.across;
         heliF.at[1] = hm.ground + heliP.h / hm.up;
         heliF.at[2] = (heliP.e - hm.origin[0]) / hm.across;
         heliF.yaw = (heliP.hdg * Math.PI) / 180;
         heliF.bank = (heliP.bank * Math.PI) / 180;
-        heliF.vis += ((pilot.engaged() ? 0 : 1) - heliF.vis) * damp(3, dt);
+        heliF.vis += ((pilot.engaged() && !pilot.boarding() ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
       } else frame.heli = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
@@ -1288,7 +1290,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
   }
 
-  const pilot = createPilot(listeners.signal, () => flyW > 0.5, () => heliNow);
+  const pilot = createPilot(listeners.signal, () => flyW > 0.5, () => heliNow, () => heliP);
   const debug = createDebug(pilot.dev);
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
