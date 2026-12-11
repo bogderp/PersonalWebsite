@@ -28,14 +28,12 @@ export interface ChicagoPlan {
   /** Convex hull of the stadium's OSM parts. */
   soldierField: Pt[];
   harbor: Pt[][];
-  /** Marina City west and east; Wrigley south and north buildings; Wolf Point East and West; Crown Fountain north and south. */
+  /** Marina City west and east; Wrigley south and north buildings; Wolf Point East and West. */
   marina: Pt[][];
   wrigley: Pt[][];
   tribune: Pt[];
   mart: Pt[];
   wolfPoint: Pt[][];
-  crownPool: Pt[];
-  crownTowers: Pt[][];
   art: Pt[];
   /** Soldier Field's colonnades (west 30 m, west 20 m, east 30 m, east 20 m) and the bowl's west and east stands. */
   sfColonnades: Pt[][];
@@ -74,8 +72,6 @@ export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
     tribune: byKind[14]?.[0] ?? [],
     mart: byKind[15]?.[0] ?? [],
     wolfPoint: byKind[16] ?? [],
-    crownPool: byKind[17]?.[0] ?? [],
-    crownTowers: byKind[18] ?? [],
     art: byKind[19]?.[0] ?? [],
     sfColonnades: byKind[20] ?? [],
     sfBowl: byKind[21] ?? [],
@@ -137,19 +133,18 @@ const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
 const MUSEUM_SHARE = 0.05;
 /** River and Michigan Avenue landmarks and Soldier Field: share of all points each, taken from filler, since the
  *  detail variants add the density up close. Anchors in plan metres; Wolf Point is the river fork west of the Mart. */
-const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, crown: 0.004, art: 0.008, soldier: 0.009 };
+const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, art: 0.008, soldier: 0.009 };
 type PoiKey = keyof typeof POI_SHARE;
 export const POI_PLAN: Record<PoiKey, Pt> = {
-  marina: [-85, 678], wrigley: [300, 888], mart: [-690, 655], crown: [335.5, -57], art: [312, -271], soldier: [915, -2175],
+  marina: [-85, 678], wrigley: [300, 888], mart: [-690, 655], art: [312, -271], soldier: [915, -2175],
 };
 export const RIVER_FORK = [-825.5, 489.5] as const;
-/** Heights (m): Wikipedia for the named towers, OSM tags for Wolf Point, Crown Fountain and Soldier Field (see the sources). */
+/** Heights (m): Wikipedia for the named towers, OSM tags for Wolf Point and Soldier Field (see the sources). */
 const MARINA = { top: 179, parkTop: 58, aptBase: 62, floors: 40, petals: 16, X: 1.4 };
 const WRIGLEY = { roof: 80, clock: [248, 829] as Pt, side: 15, top: 134, X: 1.2 };
 const TRIBUNE = { c: [342, 933] as Pt, half: 16, shaft: 102, top: 141, annex: 24, X: 1.25 };
 const MART = { roof: 75, tower: [-637, 692] as Pt, half: [24, 15], top: 105 };
 const WOLF_H = [207, 150];
-const CROWN = { h: 15.24, X: 3 };
 /** Art Institute: the Michigan Avenue block's roof and attic, its entrance, and the lions on the steps, enlarged LX about their spots. */
 const ART = { roof: 22, attic: 28, door: [311, -271] as Pt, lions: [[298, -253], [298, -289]] as Pt[], LX: 4 };
 const SOLDIER = { pitch: [915, -2190] as Pt, rim: 60, colonnadeH: [30, 20, 30, 20] };
@@ -431,7 +426,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     (Math.min(...p.map((q) => q[1]!)) + Math.max(...p.map((q) => q[1]!))) / 2,
   ];
   const wrigleyC = boxMid(plan.wrigley.flat());
-  const crownC = boxMid(plan.crownPool);
   const poiFoot = [
     ...plan.marina.map((p) => grow(p, boxMid(p), MARINA.X)),
     ...plan.wrigley.map((p) => grow(p, wrigleyC, WRIGLEY.X)),
@@ -439,7 +433,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     plan.mart,
     ...plan.wolfPoint,
     plan.art,
-    grow(plan.crownPool, crownC, CROWN.X),
   ].filter((p) => p.length > 2);
   const poiBox = poiFoot.map((p) => [Math.min(...p.map((q) => q[0]!)), Math.max(...p.map((q) => q[0]!)), Math.min(...p.map((q) => q[1]!)), Math.max(...p.map((q) => q[1]!))]);
   const inPoi = (e: number, nn: number) => poiBox.some(([e0, e1, n0, n1]) => e > e0! - 10 && e < e1! + 10 && nn > n0! - 10 && nn < n1! + 10);
@@ -1008,7 +1001,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const museumEnd = w.i + Math.floor(n * MUSEUM_SHARE);
   for (let guard = 0; w.i < museumEnd && !w.full && guard < n * 4; guard++) museumPoint(museums[pick(musShare, r)]!.key);
 
-  // ---- river and Michigan Avenue landmarks, Crown Fountain and Soldier Field: modelled in plan metres from the OSM outlines ----
+  // ---- river and Michigan Avenue landmarks and Soldier Field: modelled in plan metres from the OSM outlines ----
   type Ring = { p: Pt[]; lens: number[]; edges: number[] };
   const ringOf = (p: Pt[]): Ring => {
     const lens = p.map((q, k) => Math.hypot(p[(k + 1) % p.length]![0]! - q[0]!, p[(k + 1) % p.length]![1]! - q[1]!));
@@ -1238,59 +1231,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     }
   };
 
-  // Crown Fountain: two glass-block towers, a face on each inner side spouting into the shallow pool between.
-  const crownTowers = plan.crownTowers.map((p) => grow(p, crownC, CROWN.X));
-  const crownPool = ringOf(grow(plan.crownPool, crownC, CROWN.X));
-  const crownPoint = () => {
-    const q = r();
-    if (q < 0.62) {
-      const ti = r() < 0.5 ? 0 : 1;
-      const p = crownTowers[ti];
-      if (!p) return;
-      const [e0, n0] = boxMid(p) as [number, number];
-      const he = (Math.max(...p.map((x) => x[0]!)) - Math.min(...p.map((x) => x[0]!))) / 2;
-      const hn = (Math.max(...p.map((x) => x[1]!)) - Math.min(...p.map((x) => x[1]!))) / 2;
-      const H = CROWN.h * CROWN.X;
-      // The face side looks along the pool towards the other tower.
-      const inward = n0 > crownC[1]! ? -1 : 1;
-      const roll = r();
-      if (roll < 0.3) {
-        const u = r() * 2 - 1;
-        const y = r();
-        const ry = y * 2 - 1;
-        const face = ((u / 0.62) ** 2 + ((ry - 0.05) / 0.62) ** 2 < 1 && Math.abs(((u / 0.62) ** 2 + ((ry - 0.05) / 0.62) ** 2) - 0.85) < 0.15) ||
-          Math.hypot(Math.abs(u) - 0.25, ry - 0.2) < 0.09 || (Math.abs(u) < 0.25 && Math.abs(ry + 0.25 + u * u * 0.6) < 0.05);
-        return put(e0 + u * he, n0 + inward * hn, y * H, face ? 0.1 : 0.95, face ? 0.95 : 0.2 + 0.2 * r(), face ? 0 : MODE.SHIMMER, r());
-      }
-      if (roll < 0.62) {
-        const side = Math.floor(r() * 4);
-        const u = r() * 2 - 1;
-        const [de, dn] = side === 0 ? [u, -1] : side === 1 ? [1, u] : side === 2 ? [u, 1] : [-1, u];
-        return put(e0 + de * he, n0 + dn * hn, r() * H, 0.95, 0.25 + 0.25 * r(), MODE.SHIMMER, r());
-      }
-      const corner = Math.floor(r() * 4);
-      const [de, dn] = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as [number, number][])[corner]!;
-      if (r() < 0.6) return put(e0 + de * he, n0 + dn * hn, r() * H, 0.95, 0.8);
-      const u = r() * 2 - 1;
-      return r() < 0.5 ? put(e0 + u * he, n0 + dn * hn, H, 0.95, 0.85) : put(e0 + de * he, n0 + u * hn, H, 0.95, 0.85);
-    }
-    if (q < 0.8) {
-      const [e, nn] = onRing(crownPool);
-      return put(e, nn, 0.4, 0.08, 0.55);
-    }
-    if (q < 0.92) return fillRing(crownPool, 0.1, 0.97, 0.2 + 0.25 * r());
-    // Spout from each face's mouth out over the pool.
-    const ti = r() < 0.5 ? 0 : 1;
-    const p = crownTowers[ti];
-    if (!p) return;
-    const [e0, n0] = boxMid(p) as [number, number];
-    const hn = (Math.max(...p.map((x) => x[1]!)) - Math.min(...p.map((x) => x[1]!))) / 2;
-    const inward = n0 > crownC[1]! ? -1 : 1;
-    const hv = 4 * CROWN.X * VM;
-    const vy = Math.sqrt(12 * hv);
-    sprayAt(e0 + (r() - 0.5) * 2, n0 + inward * hn, CROWN.h * CROWN.X * 0.36, (inward * Math.PI) / 2, (3 * 14 * CROWN.X * WM) / vy, vy, 0.97);
-  };
-
   // Art Institute: the long Michigan Avenue front with its arched entrance, the galleries behind, and the two bronze lions.
   const artRing = ringOf(plan.art);
   const lionPoint = (li: number) => {
@@ -1426,7 +1366,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     if (key === "marina") marinaPoint();
     else if (key === "wrigley") wrigleyPoint();
     else if (key === "mart") martPoint();
-    else if (key === "crown") crownPoint();
     else if (key === "art") artPoint();
     else if (key === "soldier") soldierPoint();
   };
@@ -1550,7 +1489,6 @@ export const FLIGHT: FlightSpec = {
     flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380),
     flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360),
     flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430),
-    flyBy("crown", POI_PLAN.crown[0]!, POI_PLAN.crown[1]!, 18, 150, 210),
     flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 12, 120, 260),
     flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420),
   ],

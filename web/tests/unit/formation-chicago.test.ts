@@ -122,7 +122,7 @@ describe("chicago formation", () => {
       expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
     });
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(
-      ["adler", "art", "crown", "field", "fountain", "hancock", "marina", "mart", "park", "shedd", "soldier", "trump", "wheel", "willis", "wrigley"],
+      ["adler", "art", "field", "fountain", "hancock", "marina", "mart", "park", "shedd", "soldier", "trump", "wheel", "willis", "wrigley"],
     );
   });
 
@@ -146,7 +146,7 @@ describe("chicago formation", () => {
     // Wrigley's stop sits between it and Tribune Tower; the Mart's leans west toward the river fork at Wolf Point.
     const real = {
       marina: at(41.888, -87.6288), wrigley: at(41.89, -87.6241), mart: at(41.8885, -87.6355),
-      crown: at(41.8815, -87.6238), art: at(41.8796, -87.6237), soldier: at(41.8623, -87.6167),
+      art: at(41.8796, -87.6237), soldier: at(41.8623, -87.6167),
     };
     const lm = Object.fromEntries(FLIGHT.landmarks.map((l) => [l.key, l.at]));
     for (const [k, [e, n]] of Object.entries(real)) {
@@ -162,7 +162,6 @@ describe("chicago formation", () => {
       expect(Math.max(...radii)).toBeLessThan(23);
     }
     expect(dist(centroid(plan.mart), real.mart)).toBeLessThan(60);
-    expect(plan.crownTowers).toHaveLength(2);
     expect(plan.sfColonnades).toHaveLength(4);
     expect(plan.sfBowl).toHaveLength(2);
     // The towers the fly-by lifts over sit on their outlines.
@@ -174,7 +173,7 @@ describe("chicago formation", () => {
 
   it("keeps each new landmark's detail points about its anchor", () => {
     // Plan metres: the Mart's variant also lights the river's three arms at the fork.
-    const reach = { marina: 80, wrigley: 200, mart: 460, crown: 120, art: 270, soldier: 220 };
+    const reach = { marina: 80, wrigley: 200, mart: 460, art: 270, soldier: 220 };
     for (const [k, rad] of Object.entries(reach)) {
       const li = FLIGHT.landmarks.findIndex((l) => l.key === k);
       const d = chicagoDef.build(N, { seed: 7, detail: li + 1 });
