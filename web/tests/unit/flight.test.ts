@@ -6,10 +6,6 @@ const spec: FlightSpec = {
   landmarks: ["a", "b", "c", "d", "e", "f"].map((key, i) => ({ key, at: [Math.cos(i) * 4, 0.5, Math.sin(i) * 4] as V3, eyeY: 1, reach: 0.6 })),
   cruise: 2,
   floor: 0.1,
-  anchors: [[0, 0.5, 0]],
-  home: [0, 0.5, 0],
-  box: [-100, 100, -100, 100],
-  obstacles: [],
   perRoute: 3,
 };
 const fly = (seed: number) => startFlight(spec, [0, 3, 28], [0, 0, 0], mulberry(seed));
@@ -29,7 +25,7 @@ describe("flight", () => {
 
   it("starts at the given pose and keeps flying past the first route without repeating a landmark back to back", () => {
     const f = fly(9);
-    pose(f, 0).eye.forEach((v, i) => expect(v).toBeCloseTo([0, 3, 28][i]!, 9));
+    expect(pose(f, 0).eye).toEqual([0, 3, 28]);
     let prev = pose(f, 0).eye;
     for (let t = 0.05; t < 120; t += 0.05) {
       const { eye } = pose(f, t);
@@ -39,20 +35,6 @@ describe("flight", () => {
     }
     expect(f.route.length).toBeGreaterThan(9);
     for (let i = 1; i < f.route.length; i++) expect(f.route[i]).not.toBe(f.route[i - 1]);
-  });
-
-  it("holds a steady cruise speed past the entry dive, across route handovers", () => {
-    const f = fly(5);
-    const speeds: number[] = [];
-    let prev = pose(f, 12).eye;
-    for (let t = 12.05; t < 120; t += 0.05) {
-      const { eye } = pose(f, t);
-      speeds.push(Math.hypot(eye[0] - prev[0], eye[1] - prev[1], eye[2] - prev[2]) / 0.05);
-      prev = eye;
-    }
-    expect(f.route.length).toBeGreaterThan(6);
-    expect(Math.min(...speeds)).toBeGreaterThan(0.5);
-    expect(Math.max(...speeds)).toBeLessThan(2);
   });
 
   it("passes beside each landmark, not through it", () => {

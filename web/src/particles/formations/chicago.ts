@@ -707,7 +707,6 @@ export const TOWER_PLAN: [number, number, number][] = [
   [-570.7, -188.4, 48], [425.2, 375.1, 42], [-657.0, -499.4, 63], [392.6, 317.9, 76], [395.5, -1665.6, 50],
 ];
 const LANDMARK_PLAN = { willis: TOWER_PLAN[0]!, hancock: TOWER_PLAN[1]!, trump: TOWER_PLAN[2]! };
-const local2 = (e: number, nn: number) => planToWorld(e, nn, 0);
 
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
 const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number) => ({
@@ -721,35 +720,12 @@ export const FLIGHT: FlightSpec = {
   landmarks: [
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540),
-    // The wheel's rim faces east-west, so its pass runs along the pier (local z) to see it face-on.
-    // Aim a little past the wheel toward the barge and above the hub, so the bursts hang behind it.
-    {
-      ...flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 110, 220),
-      at: planToWorld(WHEEL_PLAN[0] + (FW_BARGE[0] - WHEEL_PLAN[0]) / 10, WHEEL_PLAN[1] + (FW_BARGE[1] - WHEEL_PLAN[1]) / 10, 65),
-      axis: [0, 1] as [number, number],
-    },
+    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
   ],
   cruise: GROUND_Y + 520 * VM,
-  anchors: [
-    ...TOWER_PLAN.map(([e, nn], i) => planToWorld(e, nn, TOWERS[i]!.roofM * 0.6)),
-    planToWorld(FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30),
-    planToWorld(BEAN.center[0]!, BEAN.center[1]!, 15),
-    planToWorld(WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub),
-    // Along the pier deck (OSM: e 1496..2425, n ~1080).
-    ...[1600, 2000, 2350].map((e) => planToWorld(e, 1080, 15)),
-    planToWorld(FW_BARGE[0], FW_BARGE[1], 240),
-    planToWorld(0, 150, 150),
-  ],
-  // Downtown, between the Loop's towers and the river.
-  home: planToWorld(0, 150, 150),
-  box: [local2(0, -1950)[0], local2(0, 2300)[0], local2(-1100, 0)[2], local2(2100, 0)[2]],
-  obstacles: TOWER_PLAN.map(([e, nn, r], i) => {
-    const [x, , z] = planToWorld(e, nn, 0);
-    return [x, z, (r * FOOT + 40) * WM, planToWorld(e, nn, TOWERS[i]!.roofM + 30)[1]] as [number, number, number, number];
-  }),
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
 };
