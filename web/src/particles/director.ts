@@ -7,7 +7,7 @@ import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type Planned, type V3 } from "./flight";
+import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { createMarker } from "./marks";
 import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
@@ -342,10 +342,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   };
   let planned: Planned[] | null = null;
   let flown = false;
+  // ?fly=<landmark> opens the route there, for reviewing one landmark's shots.
+  const pinStop = (spec: FlightSpec, ps: Planned[]): Planned[] => {
+    const lm = spec.landmarks.find((l) => l.key === new URLSearchParams(location.search).get("fly"));
+    return lm ? [{ key: lm.key, at: lm.at, lm }, ...ps.filter((p) => p.key !== lm.key).slice(0, ps.length - 1)] : ps;
+  };
   const routeKey = (): string => {
     const spec = flyBeat && defs.get(flyBeat.id)?.def.flight;
     if (!spec) return "";
-    planned ??= planStops(spec, Math.random, spec.perRoute);
+    planned ??= pinStop(spec, planStops(spec, Math.random, spec.perRoute));
     // Full detail: the stops still plan ahead (the flight uses them), but no variant is needed.
     if (allDetail) return "";
     const idx = planned.map((c) => spec.landmarks.findIndex((l) => l.key === c.key) + 1).filter((i) => i > 0);

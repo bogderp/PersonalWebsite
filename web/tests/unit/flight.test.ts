@@ -164,4 +164,20 @@ describe("planned routes", () => {
       expect(f.route.slice(0, 3)).toEqual(plan.map((c) => c.key));
     }
   });
+  it("passes a faced landmark only from its front, never top-down", () => {
+    const art = FLIGHT.landmarks.find((l) => l.key === "art")!;
+    const face = art.face!;
+    for (let seed = 1; seed <= 40; seed++) {
+      const at = { key: "art", at: art.at, lm: art };
+      const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed), [at]);
+      const keys = (f as unknown as { keys: { eye: V3; lm?: string; t: number }[] }).keys.filter((k) => k.lm === "art");
+      const stop = f.stops.find((s) => s.key === "art")!;
+      expect(face.passes).toContain(stop.pass);
+      for (const k of keys.filter((k) => k.t >= stop.t0)) {
+        const [vx, vz] = [k.eye[0] - art.at[0], k.eye[2] - art.at[2]];
+        const off = (Math.acos((vx * face.dir[0] + vz * face.dir[1]) / Math.hypot(vx, vz)) * 180) / Math.PI;
+        expect(off).toBeLessThan(face.arc + 10);
+      }
+    }
+  });
 });

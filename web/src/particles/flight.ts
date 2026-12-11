@@ -11,6 +11,15 @@ export interface Landmark {
   /** Eye height (local y) and horizontal offset of the pass, so the route skirts it rather than piercing it. */
   eyeY: number;
   reach: number;
+  /** A front worth seeing (owner: the Art Institute's lions, never top-down): passes stay within `arc` degrees of `dir`. */
+  face?: Face;
+}
+
+export interface Face {
+  /** Local (x, z) unit vector from the landmark toward where the camera should be. */
+  dir: [number, number];
+  arc: number;
+  passes: Pass[];
 }
 
 /** A stop with no landmark to pass: hold still from one vantage and watch `aim` (Navy Pier's fireworks). */
@@ -138,6 +147,7 @@ type Shot = { dt: number; eye: V3; aim: V3; pull?: number; still?: boolean }[];
 
 /** Keys of one pass, times relative to its first key. (dx,dz) is the travel heading, (sx,sz) the side it passes on. */
 function shoot(pass: Pass, l: Landmark, dx: number, dz: number, sx: number, sz: number, rand: Rand): Shot {
+  const arc = l.face ? (l.face.arc * Math.PI) / 180 : 0;
   const d = l.reach * (0.85 + 0.3 * rand());
   const y = l.eyeY * (0.9 + 0.2 * rand());
   const [ax, ay, az] = l.at;
@@ -146,8 +156,9 @@ function shoot(pass: Pass, l: Landmark, dx: number, dz: number, sx: number, sz: 
   const at: V3 = [ax, ay, az];
   switch (pass) {
     case "orbit": {
-      const sweep = ((60 + 80 * rand()) * Math.PI) / 180;
-      const a0 = ((25 + 35 * rand()) * Math.PI) / 180;
+      // A faced landmark keeps the whole sweep within its arc, centred on the front.
+      const sweep = arc ? Math.min(((40 + 40 * rand()) * Math.PI) / 180, 2 * arc) : ((60 + 80 * rand()) * Math.PI) / 180;
+      const a0 = arc ? -arc + rand() * (2 * arc - sweep) : ((25 + 35 * rand()) * Math.PI) / 180;
       const rise = (rand() - 0.4) * 0.3;
       const dur = (sweep * 180) / Math.PI / ORBIT_DEG_S;
       return [0, 1, 2, 3].map((k) => {
@@ -238,8 +249,11 @@ function extend(f: Flight) {
     const dl = Math.hypot(dx, dz);
     if (dl < 1e-3) [dx, dz] = [1, 0];
     else [dx, dz] = [dx / dl, dz / dl];
+    // Faced landmarks are approached from their front, whatever side the route comes from.
+    if (c.lm?.face) [dx, dz] = [-c.lm.face.dir[0], -c.lm.face.dir[1]];
     const sign = rand() < 0.5 ? -1 : 1;
-    const pass: Pass = c.lm ? PASSES[Math.floor(rand() * PASSES.length)]! : "watch";
+    const passes = c.lm?.face?.passes ?? PASSES;
+    const pass: Pass = c.lm ? passes[Math.floor(rand() * passes.length)]! : "watch";
     const shot = c.lm ? shoot(pass, c.lm, dx, dz, -dz * sign, dx * sign, rand) : watchShot(spec.watch!, c.at, rand);
     const eyes = shot.map((k) => k.eye);
     clear(spec, eyes, eyes);

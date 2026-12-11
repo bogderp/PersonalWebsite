@@ -6,7 +6,7 @@
 // 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
 import binUrl from "../data/chicago.bin?url&no-inline";
-import type { FlightSpec } from "../flight";
+import type { FlightSpec, Pass } from "../flight";
 import type { FormationId } from "../ids";
 import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
@@ -1508,13 +1508,18 @@ export const SOLIDS: [number, number, number, number][] = [
   [TRIBUNE.c[0]!, TRIBUNE.c[1]!, 37, 156], [248, 852, 60, 149], [-637, 727, 125, 120],
 ];
 
-// Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
-const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number) => ({
+// Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
+const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1] } as const satisfies Record<string, [number, number]>;
+const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => ({
   key,
   at: planToWorld(e, nn, aimM),
   eyeY: planToWorld(e, nn, eyeM)[1],
   reach: reachM * WM,
+  ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
 });
+/** Front-only passes: no top-down, no side-on swing. */
+const FRONT: Pass[] = ["push", "truck", "orbit", "orbit"];
+const FACADE: Pass[] = [...FRONT, "crane"];
 
 export const FLIGHT: FlightSpec = {
   landmarks: [
@@ -1524,13 +1529,14 @@ export const FLIGHT: FlightSpec = {
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
-    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480),
-    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400),
+    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, { from: "n", arc: 60, passes: FACADE }),
+    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, { from: "w", arc: 60, passes: FACADE }),
     flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360),
     flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380),
-    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360),
-    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430),
-    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 12, 120, 260),
+    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { from: "s", arc: 60, passes: FACADE }),
+    // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
+    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 10, 110, 300, { from: "w", arc: 30, passes: FRONT }),
     flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420),
   ],
   // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
