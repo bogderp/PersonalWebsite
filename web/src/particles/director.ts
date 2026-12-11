@@ -145,7 +145,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     cores: navigator.hardwareConcurrency || 4,
     small: Math.min(innerWidth, innerHeight) < 700,
     coarse: matchMedia("(pointer: coarse)").matches,
+    memory: (navigator as { deviceMemory?: number }).deviceMemory,
+    renderer,
+    pin: (({ "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""],
   });
+  // Enough points for every landmark in full detail: the fly-by then never swaps detail variants.
+  const allDetail = quality.size >= 512;
 
   const listeners = new AbortController();
   const on = <T extends EventTarget>(t: T, type: string, f: (e: never) => void, o: AddEventListenerOptions = {}) =>
@@ -297,7 +302,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
     const focus = Number(b.el.dataset.focus) || undefined;
-    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}) };
+    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
       // A height-neutral font swap leaves the cached h1 box stale.
@@ -341,6 +346,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const spec = flyBeat && defs.get(flyBeat.id)?.def.flight;
     if (!spec) return "";
     planned ??= planStops(spec, Math.random, spec.perRoute);
+    // Full detail: the stops still plan ahead (the flight uses them), but no variant is needed.
+    if (allDetail) return "";
     const idx = planned.map((c) => spec.landmarks.findIndex((l) => l.key === c.key) + 1).filter((i) => i > 0);
     return idx.length ? detailKey(flyBeat!.key, idx) : "";
   };
@@ -957,7 +964,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(j, dt, m, now);
       // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
       const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;
-      if (settled) {
+      if (settled && !allDetail) {
         const lms = activeDef.flight!.landmarks;
         // Watch stops have no landmark and so no variant; skip them rather than build a plain city under a new key.
         const rk = routeKey();
@@ -988,10 +995,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         [dA, dB, dWant, legKey, detailWant] = ["", "", 0, "", []];
         plan();
       }
-      const keyA = jump?.fromKey ?? (settled ? dA || entryKey(ba) : entryKey(ba));
+      const keyA = jump?.fromKey ?? (settled && !allDetail ? dA || entryKey(ba) : entryKey(ba));
       // A jump onto the city waits for the route variant rather than printing the plain city and swapping under it.
       const waitRoute = jump && bb.key === flyBeat?.key && time - jump.asked < ROUTE_WAIT_S && routeKey();
-      const keyB = settled ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
+      const keyB = settled && !allDetail ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);

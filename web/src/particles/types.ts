@@ -37,6 +37,8 @@ export interface BuildCtx {
   focus?: number;
   /** Fly-by detail variant: 1-based landmark indices whose monuments get extra points. */
   detail?: number[];
+  /** Every fly-by landmark in full detail at once (512² budget). */
+  full?: boolean;
 }
 
 export interface StoryOptions {

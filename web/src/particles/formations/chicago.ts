@@ -159,6 +159,8 @@ const DETAIL_SHARE = 0.1;
 const DETAIL_FAR_M = 900;
 // Most donors stay put, split across the route's landmarks: a 3-stop variant once emptied whole districts (owner).
 const DETAIL_DONOR_CAP = 0.3;
+/** Point count the detail share is measured against (the 320² budget), so full-detail builds add the same per landmark. */
+const DETAIL_REF_N = 320 * 320;
 /** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
 const FW_SHARE = 0.035;
 const FW_ENLARGE = 2.4;
@@ -318,8 +320,12 @@ const cumulative = (xs: number[]) => {
   return xs.map((x) => (a += x));
 };
 
-function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number[] }) {
+function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number[]; full?: boolean }) {
   if (!ctx.data) throw new Error("chicago: data missing");
+  // Full: every landmark gets a detail variant's worth of points on top of a city sampled from what is left.
+  const nAll = n;
+  const fullPer = Math.floor(DETAIL_REF_N * DETAIL_SHARE);
+  if (ctx.full) n = Math.max(DETAIL_REF_N, n - FLIGHT.landmarks.length * fullPer);
   const plan = decodeChicago(ctx.data);
   // Reassigned for the detail pass, so every sampler below writes there with a fresh stream.
   let r = mulberry(ctx.seed ?? 0);
@@ -1418,6 +1424,34 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   while (!w.full) prims[pick(cdf, r)]!.sample();
 
   // ---- detail variant: far filler points re-sample the route's landmarks; every other index stays put, so the morph only moves those ----
+  if (ctx.full) {
+    const city = w;
+    const all = new Writer(nAll);
+    all.pos.set(city.pos.subarray(0, city.i * 4));
+    all.aux.set(city.aux.subarray(0, city.i * 4));
+    all.i = city.i;
+    r = mulberry((ctx.seed ?? 0) * 31 + 7);
+    for (const lm of FLIGHT.landmarks) {
+      w = new Writer(Math.min(fullPer, all.n - all.i));
+      const tp = towerPrims[["willis", "hancock", "trump"].indexOf(lm.key)];
+      const tw = tp ? cumulative(tp.map((p) => p.weight)) : [];
+      for (let guard = 0; !w.full && guard < w.n * 8; guard++) {
+        if (lm.key === "fountain") fountainPoint(w.i);
+        else if (lm.key === "park") parkPoint();
+        else if (lm.key === "wheel") pierPoint();
+        else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
+        else if (lm.key in POI_SHARE) poiPoint(lm.key);
+        else if (tp) tp[pick(tw, r)]!.sample();
+      }
+      all.pos.set(w.pos.subarray(0, w.i * 4), all.i * 4);
+      all.aux.set(w.aux.subarray(0, w.i * 4), all.i * 4);
+      all.i += w.i;
+    }
+    // Any shortfall (a sampler that rejects too often) goes back to the city's own mix.
+    w = all;
+    while (!w.full) prims[pick(cdf, r)]!.sample();
+    return w.finish();
+  }
   const lms = (ctx.detail ?? []).map((d) => FLIGHT.landmarks[d - 1]).filter((l) => !!l);
   if (lms.length) {
     const city = w;

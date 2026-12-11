@@ -131,7 +131,7 @@ export class Engine {
 
   constructor(
     private canvas: HTMLCanvasElement | OffscreenCanvas,
-    o: { size: 320 | 192; simulate: boolean; theme: Theme; preserve?: boolean },
+    o: { size: number; simulate: boolean; theme: Theme; preserve?: boolean },
   ) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,

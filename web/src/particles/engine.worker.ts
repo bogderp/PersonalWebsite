@@ -4,7 +4,7 @@ import type { Formation, Theme } from "./types";
 
 // Messages carry `op`, never `id`: e2e hooks read `id` off every Worker message as a build request.
 export type EngineCall =
-  | { op: "init"; canvas: OffscreenCanvas; size: 320 | 192; simulate: boolean; theme: Theme }
+  | { op: "init"; canvas: OffscreenCanvas; size: number; simulate: boolean; theme: Theme }
   | { op: "fraction"; frac: number }
   | { op: "theme"; theme: Theme }
   | { op: "formation"; slot: number; f: Formation }

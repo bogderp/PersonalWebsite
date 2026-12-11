@@ -32,7 +32,7 @@ export interface EngineLike {
  */
 export function remoteEngine(
   canvas: HTMLCanvasElement,
-  o: { size: 320 | 192; simulate: boolean; theme: Theme },
+  o: { size: number; simulate: boolean; theme: Theme },
   hooks: { onFrame(ms: number): void; onFail(e: Error): void },
 ): Promise<EngineLike> {
   return new Promise((resolve, reject) => {

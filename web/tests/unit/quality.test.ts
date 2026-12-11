@@ -17,8 +17,13 @@ describe("quality", () => {
   it("starts software GL at the lowest level", () => {
     expect(startQuality({ ...base, software: true })).toEqual({ size: 192, level: 4, maxDpr: 1 });
   });
-  it("starts desktops at 320² and phones at 192²", () => {
-    expect(startQuality(base)).toEqual({ size: 320, level: 0, maxDpr: 2 });
+  it("starts roomy desktops at 512², other desktops and phones at 320²", () => {
+    expect(startQuality(base)).toEqual({ size: 512, level: 0, maxDpr: 2 });
+    expect(startQuality({ ...base, cores: 4 })).toEqual({ size: 320, level: 0, maxDpr: 2 });
+    expect(startQuality({ ...base, memory: 4 })).toEqual({ size: 320, level: 0, maxDpr: 2 });
+    expect(startQuality({ ...base, renderer: "ANGLE (Intel, Intel(R) UHD Graphics 620, D3D11)" })).toEqual({ size: 320, level: 0, maxDpr: 2 });
+    expect(startQuality({ ...base, renderer: "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max)" }).size).toBe(512);
+    expect(startQuality({ ...base, pin: 320 }).size).toBe(320);
     expect(startQuality({ ...base, small: true })).toEqual({ size: 320, level: 0, maxDpr: 3 });
     expect(startQuality({ ...base, coarse: true })).toEqual({ size: 320, level: 0, maxDpr: 3 });
     expect(startQuality({ ...base, saveData: true })).toEqual({ size: 192, level: 4, maxDpr: 1 });
