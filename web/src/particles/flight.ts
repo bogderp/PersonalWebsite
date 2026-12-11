@@ -26,6 +26,8 @@ interface Key {
   t: number;
   eye: V3;
   aim: V3;
+  /** Landmark this key approaches or passes. */
+  lm?: string;
 }
 
 export interface Flight {
@@ -78,11 +80,11 @@ function extend(f: Flight) {
         entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : Math.max(spec.cruise, prev.eye[1], y),
         prev.eye[2] + (p1[2] - prev.eye[2]) * k,
       ];
-      f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...l.at] });
+      f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...l.at], lm: l.key });
     }
-    f.keys.push({ t: prev.t + span, eye: p1, aim: [...l.at] });
+    f.keys.push({ t: prev.t + span, eye: p1, aim: [...l.at], lm: l.key });
     // Aim stays on the landmark through the pass so it holds the art region while the camera swings round it.
-    f.keys.push({ t: prev.t + span + PASS_S, eye: p2, aim: [...l.at] });
+    f.keys.push({ t: prev.t + span + PASS_S, eye: p2, aim: [...l.at], lm: l.key });
     f.route.push(l.key);
     f.last = l.key;
   }
@@ -119,6 +121,13 @@ export function flightPose(f: Flight, t: number, eye: V3, aim: V3) {
     aim[c] = cr(k0.aim[c]!, k1.aim[c]!, k2.aim[c]!, k3.aim[c]!, k0.t, k1.t, k2.t, k3.t, tt);
   }
   eye[1] = Math.max(eye[1], f.spec.floor);
+}
+
+/** Landmark the camera is heading to or passing at time `t` (switching as a pass ends), then the one after. */
+export function flightAhead(f: Flight, t: number): string[] {
+  const out: string[] = [];
+  for (const k of f.keys) if (k.t > t && k.lm && out.at(-1) !== k.lm && out.push(k.lm) >= 2) break;
+  return out;
 }
 
 /** Column-major view matrix looking from `eye` at `aim`. */

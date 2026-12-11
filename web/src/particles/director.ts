@@ -7,7 +7,7 @@ import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightPose, lookAt, startFlight, type Flight, type V3 } from "./flight";
+import { flightAhead, flightPose, lookAt, startFlight, type Flight, type V3 } from "./flight";
 import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -85,6 +85,9 @@ function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pi
 }
 
 const buildKey = (id: string, focus: number | undefined) => `${id}${focus ? `--f${focus}` : ""}`;
+const detailKey = (key: string, landmark: number) => `${key}--d${landmark}`;
+/** Seconds to morph between fly-by detail variants. */
+const DETAIL_S = 1.6;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -275,12 +278,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return l;
   };
 
-  async function build(b: BeatInfo): Promise<Formation> {
+  async function build(b: BeatInfo, detail?: number): Promise<Formation> {
     const { def, fallback } = await ensureDef(b.id);
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
     const focus = Number(b.el.dataset.focus) || undefined;
-    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}) };
+    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
       // A height-neutral font swap leaves the cached h1 box stale.
@@ -304,8 +307,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   const byKey = new Map(beats.map((b) => [b.key, b]));
-  builds = new BuildCache((key) => build(byKey.get(key)!), () => placeholder.build(n, {}));
+  builds = new BuildCache((key) => {
+    const d = /^(.*)--d(\d+)$/.exec(key);
+    return d ? build(byKey.get(d[1]!)!, Number(d[2])) : build(byKey.get(key)!);
+  }, () => placeholder.build(n, {}));
   let active = -1;
+  // Fly-by detail: variant keys wanted, shown on sides A/B ("" = the plain city), and the morph between them.
+  let detailWant: string[] = [];
+  let dA = "", dB = "", dM = 0;
   function plan() {
     const here = Math.max(0, active);
     const act = beats[here]!.act;
@@ -314,7 +323,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       .filter((b) => b.act >= act - 1 && b.act <= act + 1)
       .sort((a, b) => Math.abs(a.index - here) - Math.abs(b.index - here) || a.index - b.index)
       .filter((b) => !seen.has(b.key) && !!seen.add(b.key))
-      .map((b) => b.key);
+      .map((b) => b.key)
+      .concat(detailWant);
     for (const [k, tries] of retry) {
       if (tries >= 2 || !builds!.cpu.has(k) || builds!.isBuilding(k)) continue;
       builds!.invalidate(k);
@@ -828,9 +838,28 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(active, dt, m, now);
       stepDrag(i, dt, m, now);
       stepDrag(j, dt, m, now);
-      const keep = [ba.key, bb.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
-      const sa = slots.slotFor(ba.key, builds!.cpu, keep);
-      const sb = slots.slotFor(bb.key, builds!.cpu, keep);
+      // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
+      const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;
+      if (settled) {
+        const lms = activeDef.flight!.landmarks;
+        const ahead = flightAhead(flight!, time - flyT0).map((l) => detailKey(ba.key, lms.findIndex((x) => x.key === l) + 1));
+        if (ahead.join() !== detailWant.join()) {
+          detailWant = ahead;
+          plan();
+        }
+        if (dM >= 1) [dA, dM] = [dB, 0];
+        if (dM === 0 && dB === dA && ahead[0] && ahead[0] !== dA) dB = ahead[0];
+      } else if (dA || dB || detailWant.length) {
+        [dA, dB, dM, detailWant] = ["", "", 0, []];
+        plan();
+      }
+      const keyA = settled ? dA || ba.key : ba.key;
+      const keyB = settled ? dB || ba.key : bb.key;
+      const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
+      const sa = slots.slotFor(keyA, builds!.cpu, keep);
+      const sb = slots.slotFor(keyB, builds!.cpu, keep);
+      if (settled && sa >= 0 && sb >= 0 && keyA !== keyB) dM = Math.min(1, dM + dt / DETAIL_S);
+      if (canvas.dataset.detail !== dA) canvas.dataset.detail = dA;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
       let ka = ba, kb = bb, ua = -1, ub = -1;
       if (sa >= 0 && sb >= 0) {
@@ -848,7 +877,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         announce(kb);
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
-        frame.morph = ua === ub ? 0 : p.t;
+        frame.morph = ua === ub ? 0 : settled ? dM : p.t;
+        frame.jump = settled && ua !== ub ? 1 : 0;
       }
       // The flight runs while its beat is active; on leaving, it blends out over whichever side still shows it.
       const flyOn = !!preset?.fly && !!activeDef.flight && ua >= 0 && !reduceMq.matches;

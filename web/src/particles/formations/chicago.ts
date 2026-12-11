@@ -96,6 +96,9 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 export const WHEEL_PLAN = [1684.5, 1080] as const;
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
+/** Detail variants: share of points moved to the landmark, taken only from beyond this plan distance (m). */
+const DETAIL_SHARE = 0.1;
+const DETAIL_FAR_M = 900;
 /** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
 const FW_SHARE = 0.035;
 const FW_ENLARGE = 2.4;
@@ -251,11 +254,12 @@ const cumulative = (xs: number[]) => {
   return xs.map((x) => (a += x));
 };
 
-function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
+function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number }) {
   if (!ctx.data) throw new Error("chicago: data missing");
   const plan = decodeChicago(ctx.data);
-  const r = mulberry(ctx.seed);
-  const w = new Writer(n);
+  // Reassigned for the detail pass, so every sampler below writes there with a fresh stream.
+  let r = mulberry(ctx.seed ?? 0);
+  let w = new Writer(n);
   const prims: Prim[] = [];
   const put = (e: number, nn: number, h: number, hue: number, bright: number, mode = 0, u = 0, ax = 0, ay = 0, az = 0) => {
     const [x, y, z] = planToWorld(e, nn, h);
@@ -322,7 +326,9 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
 
   // ---- cited towers: a beacon at the exact pinnacle first, then the body ----
   const occupied: [number, number, number][] = [];
+  const towerPrims: Prim[][] = [];
   TOWERS.forEach((t, i) => {
+    const first = prims.length;
     const poly = plan.towers[i]!;
     const c = centroid(poly);
     const span = Math.sqrt(poly.reduce((m, p) => Math.max(m, (p[0]! - c[0]!) ** 2 + (p[1]! - c[1]!) ** 2), 0));
@@ -343,6 +349,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
         },
       });
     }
+    towerPrims[i] = prims.slice(first);
   });
 
   // ---- filler blocks, seeded, in the built-up zones ----
@@ -466,8 +473,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
   const fountainEnd = Math.min(n, fountainN);
   const base = w.i;
   const rims = FOUNTAIN.basins;
-  while (w.i < base + fountainEnd) {
-    const k = w.i - base;
+  const fountainPoint = (k: number) => {
     const q = r();
     if (k % 10 < 3) {
       const b = rims[Math.floor(r() * 3)]!;
@@ -505,7 +511,8 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
         sprayAt(cx, cn, fx(13), s.angle + Math.PI + (r() - 0.5) * 0.5, (3 * fx(14) * WM) / vy, vy, 0.97);
       }
     }
-  }
+  };
+  while (w.i < base + fountainEnd) fountainPoint(w.i - base);
 
   // ---- Navy Pier: the OSM buildings and the Centennial Wheel ----
   const pierEnd = w.i + Math.floor(n * PIER_SHARE);
@@ -519,7 +526,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
   const [we, wn] = WHEEL_PLAN;
   // The rim is drawn in height metres; widen north-south by the vertical exaggeration so it stays round.
   const rimAt = (a: number, side: number, rad = WHEEL.r): [number, number, number] => [we + side * WHEEL.halfDepth, wn + Math.cos(a) * rad * (VM / WM), WHEEL.hub + Math.sin(a) * rad];
-  while (w.i < pierEnd && !w.full && halls.length) {
+  const pierPoint = () => {
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
@@ -543,7 +550,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
         const t = r();
         put(we + side * (WHEEL.halfDepth + 4 * t), wn + foot * WHEEL.foot * t * (VM / WM), WHEEL.hub * (1 - t), 0.85, 0.55);
       }
-      continue;
+      return;
     }
     const b = halls[pick(hallCdf, r)]!;
     const k = pick(b.edges, r);
@@ -579,7 +586,8 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
         }
       }
     }
-  }
+  };
+  while (w.i < pierEnd && !w.full && halls.length) pierPoint();
 
   // ---- fireworks off a barge past the pier's east end, staggered so a burst is usually up ----
   const fwEnd = w.i + Math.floor(n * FW_SHARE);
@@ -605,7 +613,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
   const [be, bn] = BEAN.center as [number, number];
   const [pe0, pn0] = PRITZKER.stage as [number, number];
   const px = (m: number) => m * 2.5;
-  while (w.i < parkEnd && !w.full) {
+  const parkPoint = () => {
     const q = r();
     if (q < 0.22) {
       // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
@@ -657,7 +665,8 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
       const pb = u * u * b0 + 2 * u * t * cb + t * t * b1;
       put(pe0 + pb * PAV, pn0 - pa * PAV, ((9 + 7 * Math.sin(Math.PI * t)) * PAV) / 2.2, 0.02, 0.6 + r() * 0.35);
     }
-  }
+  };
+  while (w.i < parkEnd && !w.full) parkPoint();
 
   // ---- traffic: two lanes per street, cut into short dry segments that cars loop along ----
   const segs: { e: number; n: number; de: number; dn: number }[] = [];
@@ -696,7 +705,39 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
   }
 
   // ---- everything else by weight ----
+  const rest = w.i;
   while (!w.full) prims[pick(cdf, r)]!.sample();
+
+  // ---- detail variant: far filler points re-sample one landmark; every other index stays put, so the morph only moves those ----
+  const lm = ctx.detail ? FLIGHT.landmarks[ctx.detail - 1] : undefined;
+  if (lm) {
+    const city = w;
+    r = mulberry((ctx.seed ?? 0) * 31 + ctx.detail!);
+    const far = (DETAIL_FAR_M * WM) ** 2;
+    const donors: number[] = [];
+    for (let i = rest; i < n; i++) {
+      const o = i * 4;
+      if ((city.pos[o]! - lm.at[0]) ** 2 + (city.pos[o + 2]! - lm.at[2]) ** 2 > far) donors.push(i);
+    }
+    for (let i = donors.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [donors[i], donors[j]] = [donors[j]!, donors[i]!];
+    }
+    w = new Writer(Math.min(donors.length, Math.floor(n * DETAIL_SHARE)));
+    const tp = towerPrims[["willis", "hancock", "trump"].indexOf(lm.key)];
+    const tw = tp ? cumulative(tp.map((p) => p.weight)) : [];
+    for (let guard = 0; !w.full && guard < w.n * 8; guard++) {
+      if (lm.key === "fountain") fountainPoint(w.i);
+      else if (lm.key === "park") parkPoint();
+      else if (lm.key === "wheel") pierPoint();
+      else if (tp) tp[pick(tw, r)]!.sample();
+    }
+    for (let k = 0; k < w.i; k++) {
+      city.pos.set(w.pos.subarray(k * 4, k * 4 + 4), donors[k]! * 4);
+      city.aux.set(w.aux.subarray(k * 4, k * 4 + 4), donors[k]! * 4);
+    }
+    w = city;
+  }
   return w.finish();
 }
 

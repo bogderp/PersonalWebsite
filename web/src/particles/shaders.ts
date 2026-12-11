@@ -14,11 +14,11 @@ uniform highp sampler2D uTA, uXA, uTB, uXB;
 uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
-uniform float uMorph, uTime, uIntro, uBeat, uPulse;
+uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
-float gVis, gDust;
+float gVis, gDust, gMove;
 // 0..1 visibility a mode can set for points that should vanish (not just dim) between appearances.
 float gFade;
 
@@ -154,8 +154,13 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float sky = max(sA, sB);
   float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
   float m = smoothstep(m0, m0 + mix(0.6, 0.3, sky), uMorph);
+  gMove = step(1e-5, distance(a, b));
+  // Jump morphs (fly-by detail): a moving point blinks out, swaps place, and blinks in; it never travels.
+  float jump = uJump * gMove;
+  float mj = 0.1 + 0.8 * h;
+  m = mix(m, step(mj, uMorph), jump);
   vec3 p = mix(a, b, m);
-  bright = mix(bA, bB, m);
+  bright = mix(bA, bB, m) * mix(1.0, smoothstep(0.02, 0.1, abs(uMorph - mj)), jump);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
   gDust = mix(dA, dB, m);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
@@ -260,6 +265,7 @@ void main() {
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
+  if (uJump * gMove > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
 
   // Dispersion 3 swirls each target about the formation's y axis; the others act as forces below.
   if (uDispersion == 3 && gDust < 0.5) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
@@ -269,7 +275,8 @@ void main() {
   vec3 acc = (T.xyz - P.xyz) * k - V.xyz * (2.0 * sqrt(k) * 0.62);
 
   // transit turbulence peaks mid-morph so shapes dissolve through a current
-  float transit = sin(3.14159 * T.w);
+  // Only points that change place: a detail morph leaves the rest of the city still.
+  float transit = sin(3.14159 * T.w) * gMove;
   float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
   acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
 

@@ -156,6 +156,27 @@ describe("chicago formation", () => {
     expect(fwd / cars).toBeLessThan(0.6);
   });
 
+  it("detail variants move only far points, packing about 10% more onto the landmark", () => {
+    FLIGHT.landmarks.forEach((lm, li) => {
+      const d = chicagoDef.build(N, { seed: 7, detail: li + 1 });
+      const near = (pos: Float32Array) => {
+        let c = 0;
+        for (let i = 0; i < N; i++) if (Math.hypot(pos[i * 4]! - lm.at[0], pos[i * 4 + 2]! - lm.at[2]) < 300 * WM) c++;
+        return c;
+      };
+      let moved = 0;
+      for (let i = 0; i < N; i++) {
+        const o = i * 4;
+        if (d.pos[o] === built.pos[o] && d.pos[o + 1] === built.pos[o + 1] && d.pos[o + 2] === built.pos[o + 2]) continue;
+        moved++;
+        expect(Math.hypot(built.pos[o]! - lm.at[0], built.pos[o + 2]! - lm.at[2]), lm.key).toBeGreaterThan(800 * WM);
+      }
+      expect(moved / N, lm.key).toBeGreaterThan(0.08);
+      expect(moved / N, lm.key).toBeLessThanOrEqual(0.1);
+      expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.07);
+    });
+  });
+
   it("keeps the packed data in sync with its sources and within budget", () => {
     const src = JSON.parse(readFileSync(new URL("../../scripts/data/chicago-sources.json", import.meta.url), "utf8"));
     expect(Buffer.compare(buildChicagoBin(src), bin)).toBe(0);

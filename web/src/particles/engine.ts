@@ -20,6 +20,8 @@ export interface FrameInput {
   a: Side;
   b: Side;
   morph: number;
+  /** 1 while morphing between fly-by detail variants: moved points swap place unseen instead of flying. */
+  jump?: number;
   time: number;
   dt: number;
   intro: number;
@@ -371,6 +373,7 @@ export class Engine {
     this.bindSide(p, f.a, unit0, true);
     this.bindSide(p, f.b, unit0 + 2, false);
     gl.uniform1f(this.u(p, "uMorph"), f.morph);
+    gl.uniform1f(this.u(p, "uJump"), f.jump ?? 0);
     gl.uniform1f(this.u(p, "uTime"), f.time);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1f(this.u(p, "uBeat"), f.beat);
