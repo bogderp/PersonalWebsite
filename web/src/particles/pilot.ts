@@ -26,18 +26,20 @@ export interface Pilot {
   boarding(): boolean;
   /** Aboard and still on the craft's lap: the first stick, key or look input takes over. */
   riding(): boolean;
+  /** The craft's pose (plan metres) and fade-in while the chase view shows it; null in the cockpit. */
+  chase(): { e: number; n: number; h: number; hdg: number; bank: number; vis: number } | null;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
 }
 
 import { approachS, BOARD_S, swoopAt } from "./swoop";
-const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  C copy link  H hide copy";
+const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
 // One-pole ease: a time constant of ~1/3 of the settle time reaches 95%.
 const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
 
-const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\nEsc      free the mouse\nEsc ×2   hand it back";
+const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back";
 const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
 
@@ -60,6 +62,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let swoop: { t: number; dur: number; door: number; from: number[]; to: number[] } | null = null;
   let ride = false;
   let rideV = 0;
+  // Chase view: the camera sits behind and above the craft, which is drawn at the player's pose.
+  let third = false;
+  let tp = 0;
+  const CHASE_BACK = 230, CHASE_UP = 50;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -106,7 +112,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       }
       // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
       if (ev.ctrlKey && !MOVE.has(k)) return;
-      if (k === "c") void copy();
+      if (k === "3" || k === "1") third = k === "3";
+      else if (k === "c") void copy();
       else if (k === "h") {
         const main = document.querySelector<HTMLElement>("main");
         if (main) main.style.visibility = main.style.visibility ? "" : "hidden";
@@ -238,9 +245,11 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     board = from ?? null;
     swoop = null;
     ride = false;
+    third = false;
+    tp = 0;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
-      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult));
+      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third = !third));
       document.documentElement.dataset.piloting = "touch";
       pad.focusLand();
     }
@@ -382,20 +391,24 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       }
       const a = (hdg * Math.PI) / 180;
       const [fe, fn] = [Math.sin(a), Math.cos(a)];
+      tp = ease(tp, third && !swoop ? 1 : 0, 0.25, dt);
       const p = ((pitch + dip) * Math.PI) / 180;
       const toL = (pe: number, pn: number, ph: number, o: V3) => {
         o[0] = (pn - m.origin[1]) / m.across;
         o[1] = m.ground + ph / m.up;
         o[2] = (pe - m.origin[0]) / m.across;
       };
-      toL(e, n, h, eye);
-      // Aim 100 m ahead, so the view's tilt is true in metres despite the city's vertical stretch.
+      const [ce, cn, ch] = [e - fe * CHASE_BACK * tp, n - fn * CHASE_BACK * tp, h + CHASE_UP * tp];
+      toL(ce, cn, ch, eye);
+      // Aim 100 m ahead of the craft (not the eye), in metres despite the vertical stretch, so the chase view keeps it in frame.
       toL(e + fe * Math.cos(p) * 100, n + fn * Math.cos(p) * 100, h + Math.sin(p) * 100, aim);
       from[0] = [eye[0]!, eye[1]!, eye[2]!];
       from[1] = [aim[0]!, aim[1]!, aim[2]!];
       return true;
     },
-    roll: () => (mode === "off" ? 0 : bank),
+    // The chase camera keeps the horizon level; only the craft banks.
+    roll: () => (mode === "off" ? 0 : bank * (1 - tp)),
+    chase: () => (mode === "on" && tp > 0.01 ? { e, n, h: h - 4, hdg, bank, vis: tp } : null),
     engaged: () => mode !== "off",
     dev,
     park() {

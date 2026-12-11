@@ -52,7 +52,7 @@ const STICK = 140;
 const THUMB = 58;
 
 /** Mounts the sticks and buttons; `look` receives drag deltas in px from the right half, `land` the Land button. */
-export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void, speed: (mult: number) => void): TouchPad {
+export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void, speed: (mult: number) => void, view: () => void = () => {}): TouchPad {
   const axes: TouchAxes = { fwd: 0, strafe: 0, climb: 0, boost: false };
   const root = document.createElement("div");
   root.className = "pilot-touch";
@@ -102,6 +102,11 @@ export function mountTouchPad(look: (dx: number, dy: number) => void, land: () =
     speed(mult);
   });
   hold(boost, () => (axes.boost = true), () => (axes.boost = false));
+  const cam = btn("Switch between cockpit and chase view", "3rd", `right:calc(${right} + 130px);bottom:${inset("bottom")};width:52px;height:52px;`);
+  cam.addEventListener("click", () => {
+    view();
+    cam.textContent = cam.textContent === "3rd" ? "1st" : "3rd";
+  });
 
   const landBtn = document.createElement("button");
   landBtn.type = "button";
