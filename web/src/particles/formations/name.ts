@@ -48,6 +48,20 @@ export const name: FormationDef = {
     const img = c.getImageData(0, 0, cv.width, cv.height).data;
     const on: number[] = [];
     for (let y = 0; y < cv.height; y += 2) for (let x = 0; x < cv.width; x += 2) if (img[(y * cv.width + x) * 4 + 3]! > 120) on.push(x, y);
+    // Glyph per sample, so the letters intro can assemble the name one glyph at a time; lines are
+    // inked alone because one line's descenders overlap the next line's caps.
+    const inks = LINES.map((l, k) => {
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.fillText(l, 0, asc + k * step);
+      return c.getImageData(0, 0, cv.width, cv.height).data;
+    });
+    const edges = LINES.map((l) => [...l].map((_, k) => c.measureText(l.slice(0, k + 1)).width));
+    const glyphs = LINES.join("").length;
+    const glyphAt = (px: number, py: number) => {
+      const line = Math.max(0, inks.findIndex((d) => d[(py * cv.width + px) * 4 + 3]! > 0));
+      const k = edges[line]!.findIndex((e) => px < e);
+      return LINES.slice(0, line).join("").length + (k < 0 ? edges[line]!.length - 1 : k);
+    };
     const s = VIEW_W / frameW;
     const sky = ctx.data ? new Int16Array(ctx.data) : new Int16Array(0);
     const skyN = sky.length ? Math.floor(n * SKY) : 0;
@@ -57,7 +71,8 @@ export const name: FormationDef = {
       const px = on[j]! + (r() * 2 - 1) * 1.6;
       const py = on[j + 1]! + (r() * 2 - 1) * 1.6;
       const t = 0.75 * (px / frameW) + 0.25 * (py / frameH);
-      w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(r) * 0.05, t * 0.94 + r() * 0.06, 0.2 + r() * 0.45);
+      // aux x = 1 + glyph order (mode 0 ignores aux), read only by the intro.
+      w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(r) * 0.05, t * 0.94 + r() * 0.06, 0.2 + r() * 0.45, MODE.STATIC, 0, 1 + glyphAt(on[j]!, on[j + 1]!) / glyphs);
     }
     // The shader spans these across the viewport bottom: x in -1..1, y 0..1 of the skyline height.
     for (let k = 0; k < skyN; k++) {

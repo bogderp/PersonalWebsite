@@ -79,6 +79,9 @@ function stubCanvas() {
     fillText(t: string, x: number, y: number) {
       boxes.push({ x, y: y - 150, w: t.length * 100, h: 150 });
     },
+    clearRect() {
+      boxes.length = 0;
+    },
     getImageData(_x: number, _y: number, w: number, h: number) {
       const d = new Uint8ClampedArray(w * h * 4);
       for (const b of boxes)
@@ -102,5 +105,19 @@ describe("name", () => {
     let cnt = 0;
     for (let i = 0; i < N; i++) if (Math.floor(f.aux[i * 4 + 3]!) === MODE.STATIC && f.pos[i * 4 + 2]! > -1) (sx += f.pos[i * 4]!), cnt++;
     expect(Math.abs(sx / cnt)).toBeLessThan(name.view.w * 0.15);
+  });
+  it("tags each name dot with its glyph, left to right then line by line", () => {
+    vi.stubGlobal("document", { createElement: () => stubCanvas() });
+    const f = name.build(N, { seed: 7, font: "Archivo" });
+    const pts: { x: number; y: number; g: number }[] = [];
+    for (let i = 0; i < N; i++)
+      if (f.aux[i * 4]! >= 1 && Math.floor(f.aux[i * 4 + 3]!) === MODE.STATIC) pts.push({ x: f.pos[i * 4]!, y: f.pos[i * 4 + 1]!, g: f.aux[i * 4]! - 1 });
+    expect(pts.length).toBeGreaterThan(N * 0.5);
+    const top = pts.filter((p) => p.y > 0.3);
+    const low = pts.filter((p) => p.y < -0.3);
+    expect(Math.max(...top.map((p) => p.g))).toBeLessThan(Math.min(...low.map((p) => p.g)));
+    const left = top.filter((p) => p.x < -3);
+    const right = top.filter((p) => p.x > 3);
+    expect(Math.max(...left.map((p) => p.g))).toBeLessThan(Math.min(...right.map((p) => p.g)));
   });
 });
