@@ -14,6 +14,23 @@ export function whenIdle(
   else win.setTimeout(fn, 200);
 }
 
+// Idle can fire before a starved compositor presents the first paint; wait for it, capped.
+function afterFirstPaint(f: () => void): void {
+  if (performance.getEntriesByName("first-contentful-paint").length) return f();
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    f();
+  };
+  try {
+    new PerformanceObserver((_, o) => (o.disconnect(), go())).observe({ type: "paint", buffered: true });
+  } catch {
+    return go();
+  }
+  setTimeout(go, 1000);
+}
+
 // A rejected import is dropped so a later start can retry it.
 export function memoLoader<K extends string, V>(fns: Record<K, () => Promise<V>>): (k: K) => Promise<V> {
   const loading = new Map<K, Promise<V>>();
@@ -56,7 +73,7 @@ function browserEnv(): StoryEnv {
     root: document.documentElement,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)"),
     hasWebGL2: "WebGL2RenderingContext" in window,
-    whenIdle: (f) => whenIdle(window, f),
+    whenIdle: (f) => whenIdle(window, () => afterFirstPaint(f)),
     warm: warmGl,
     load: loadDirector,
     setTimeout: (f, ms) => window.setTimeout(f, ms),
