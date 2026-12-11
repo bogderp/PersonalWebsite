@@ -105,6 +105,11 @@ export const FOUNTAIN = {
 // Plan metres from OSM outlines: Cloud Gate; Pritzker's stage front faces south onto the Great Lawn.
 export const BEAN = { center: [370, 76] as Pt };
 export const PRITZKER = { stage: [490, 157] as Pt };
+/** McCormick Tribune Ice Rink, west of Cloud Gate on Michigan: centre, true half size (e, n) and ice depth in metres. */
+export const RINK = { center: [312, 64] as Pt, half: [12, 25] as Pt, X: 1.6, iceM: -2, corner: 6 };
+const RINK_Q = 0.2;
+const SKATERS = 36;
+const CROSSERS = 8;
 /** Traffic: share of all points, segment length and lane offset in metres. */
 const CAR_SHARE = 0.05;
 const CAR_SEG = 240;
@@ -792,12 +797,73 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   }
 
   // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----
-  const parkEnd = w.i + Math.floor(n * 0.06);
+  // The rink's share comes on top, from filler, so the Bean and Pavilion keep their density.
+  const parkEnd = w.i + Math.floor(n * 0.06 / (1 - RINK_Q));
   const [be, bn] = BEAN.center as [number, number];
   const [pe0, pn0] = PRITZKER.stage as [number, number];
   const px = (m: number) => m * 2.5;
-  const parkPoint = () => {
+  const [re, rn] = RINK.center as [number, number];
+  const [rhe, rhn] = [RINK.half[0]! * RINK.X, RINK.half[1]! * RINK.X];
+  const rc = RINK.corner * RINK.X;
+  // A point on the rink's rounded outline grown by `out` metres.
+  const rinkEdge = (out: number): [number, number] => {
+    const [se, sn, cr] = [rhe - rc, rhn - rc, rc + out];
+    const lens = [2 * se, 2 * sn, 2 * se, 2 * sn, 2 * Math.PI * cr];
+    let s = r() * lens.reduce((a, b) => a + b);
+    for (let k = 0; k < 4; k++) {
+      if (s < lens[k]!) {
+        const t = s - lens[k]! / 2;
+        return k === 0 ? [re + t, rn - sn - cr] : k === 1 ? [re + se + cr, rn + t] : k === 2 ? [re - t, rn + sn + cr] : [re - se - cr, rn - t];
+      }
+      s -= lens[k]!;
+    }
+    const a = s / cr;
+    return [re + Math.sign(Math.cos(a)) * se + Math.cos(a) * cr, rn + Math.sign(Math.sin(a)) * sn + Math.sin(a) * cr];
+  };
+  // Skaters come from their own stream, so every variant laps the same ones; loopers first, then E-W crossers.
+  const skaters = (() => {
+    const sr = mulberry(41);
+    return Array.from({ length: SKATERS }, (_, k) => {
+      const cross = k >= SKATERS - CROSSERS;
+      const oe = (sr() - 0.5) * (cross ? 2 : 6);
+      const on = (sr() - 0.5) * (cross ? 2 * (rhn - 8) : 8);
+      const roomE = rhe - 3 - Math.abs(oe);
+      const roomN = rhn - 3 - Math.abs(on);
+      // Long semi-axis in plan metres (e, n) and the short one's ratio; most lap the same way, as on a real rink.
+      const [ae, an] = cross ? [roomE * (0.75 + 0.2 * sr()), 0] : [0, roomN * (0.55 + 0.4 * sr())];
+      const short = cross ? 0.08 + 0.15 * sr() : (roomE * (0.5 + 0.45 * sr())) / an;
+      return { e: re + oe, n: rn + on, ae, an, ratio: short * (sr() < 0.8 ? 1 : -1), u: sr() };
+    });
+  })();
+  const rinkPoint = () => {
     const q = r();
+    if (q < 0.28) {
+      // Skater: a short column of dots, legs to head, that all lap together.
+      const s = skaters[Math.floor(r() * SKATERS)]!;
+      const [x0, y0, z0] = planToWorld(s.e, s.n, RINK.iceM + (0.4 + r() * 1.4) * RINK.X);
+      return w.put(x0, y0, z0, 0.1, 0.9, MODE.SKATE, s.u, s.an * WM, s.ratio, s.ae * WM);
+    }
+    if (q < 0.55) {
+      let e = 0, nn = 0;
+      do [e, nn] = [(r() - 0.5) * 2 * rhe, (r() - 0.5) * 2 * rhn];
+      while (Math.max(Math.abs(e) - rhe + rc, 0) ** 2 + Math.max(Math.abs(nn) - rhn + rc, 0) ** 2 > rc * rc);
+      const sheen = r() < 0.3;
+      return put(re + e, rn + nn, RINK.iceM, 0.97, sheen ? 0.5 : 0.22 + r() * 0.2, sheen ? MODE.SHIMMER : 0, r());
+    }
+    if (q < 0.9) {
+      // Dasher boards with a bright top rail.
+      const [e, nn] = rinkEdge(0);
+      const rail = r() < 0.5;
+      return put(e, nn, RINK.iceM + (rail ? 1.1 : r() * 1.1) * RINK.X, 0.97, rail ? 0.95 : 0.55 + r() * 0.2);
+    }
+    // The plaza's edge, a step up from the ice.
+    const [e, nn] = rinkEdge(4 * RINK.X);
+    put(e, nn, r() < 0.6 ? 0 : RINK.iceM * r(), 0.05, 0.5 + r() * 0.2);
+  };
+  const parkPoint = () => {
+    const q0 = r();
+    if (q0 < RINK_Q) return rinkPoint();
+    const q = (q0 - RINK_Q) / (1 - RINK_Q);
     if (q < 0.22) {
       // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
       const th = Math.acos(1 - 2 * r());
