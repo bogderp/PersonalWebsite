@@ -137,6 +137,59 @@ sudo nginx -t && sudo systemctl reload nginx
 
 If `nginx -t` fails, do not reload; restore the backup (see Rollback).
 
+## 5b. HTTP/2 + HTTP/3 + headers
+
+Run after section 5. The configs add HTTP/3 (QUIC), `Alt-Svc`, and HSTS (`max-age` only; no
+`includeSubDomains` or `preload`, since other `pozderca.com` subdomains are not ours). The app
+headers (CSP, COOP, Permissions-Policy) ship in the container image, not here.
+
+1. Check this nginx has HTTP/3. If it prints nothing, keep HTTP/2 only: delete the `listen ... quic`
+   lines from both conf files before copying, and skip the UDP and `Alt-Svc` steps.
+
+   ```sh
+   nginx -V 2>&1 | grep -o with-http_v3_module
+   ```
+
+2. Open UDP 443 in ufw and in the DigitalOcean cloud firewall (Networking, Firewalls, inbound
+   rule UDP 443). Without the cloud rule browsers fall back to HTTP/2, which is harmless but silent.
+
+   ```sh
+   sudo ufw allow 443/udp
+   ```
+
+3. Back up, then copy from `~/stacks/site-staging/nginx/`. `reuseport` appears once per
+   address:port across the whole droplet, on the soap block only; the prod block must never add it.
+
+   ```sh
+   sudo cp /etc/nginx/sites-available/pozderca-develop ~/pozderca-develop.bak
+   sudo cp ~/stacks/site-staging/nginx/soap.pozderca.com.conf /etc/nginx/sites-available/pozderca-develop
+   ```
+
+   When the prod block goes live (Production cutover), back up and replace its file the same way.
+
+4. `sudo nginx -t && sudo systemctl reload nginx`. A restart is not needed. If `nginx -t` fails,
+   restore the backup (see Rollback).
+
+5. Verify from your laptop. HTTP/3 shows on the second request, after `Alt-Svc` is cached;
+   `curl --http3` needs a curl built with it, otherwise use https://http3check.net.
+
+   ```sh
+   curl -sI --http2 https://soap.pozderca.com/ | grep -iE '^(HTTP/2|strict-transport|alt-svc)'
+   curl -sI --http3 https://soap.pozderca.com/ | head -1
+   ```
+
+   Expect `HTTP/2 200`, `strict-transport-security: max-age=63072000`, and
+   `alt-svc: h3=":443"; ma=86400`.
+
+Not enabled on purpose: `ssl_early_data` (0-RTT can replay `POST /api/contact`) and OCSP stapling
+(Let's Encrypt ended OCSP). Brotli would need `libnginx-mod-http-brotli-filter` and
+`-static` from Ubuntu plus `load_module` lines; it is a possible later step, as the container
+already serves pre-gzipped files.
+
+Rollback: restore the backup as in Rollback, and `sudo ufw delete allow 443/udp` if wanted.
+HSTS is cached by browsers for two years once seen, so removing the header does not unset it
+(set `max-age=0` and let browsers see it once to clear).
+
 ## 6. Smoke test
 
 Run it from your local clone against the URL, not on the droplet. A fresh clone needs
@@ -160,6 +213,9 @@ Every line passes. Also open the site in a browser: the status light turns green
   sudo cp ~/pozderca-develop.bak /etc/nginx/sites-available/pozderca-develop
   sudo nginx -t && sudo systemctl reload nginx
   ```
+
+  If HTTP/3 misbehaves, delete the `listen ... quic` lines and the `Alt-Svc` header, reload,
+  and clients fall back to HTTP/2 within the cached `ma` window (24 h).
 
 - Out of memory: stop the `personal-website-staging` stack in Portainer. Nothing else depends on it.
 
