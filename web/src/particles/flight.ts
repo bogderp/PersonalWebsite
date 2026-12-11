@@ -22,9 +22,18 @@ export interface Watch {
   hold: [number, number];
 }
 
+/** A tower as an upright cylinder (local units), which pass and transit keys lift over rather than sit inside. */
+export interface Solid {
+  x: number;
+  z: number;
+  r: number;
+  top: number;
+}
+
 export interface FlightSpec {
   landmarks: Landmark[];
   watch?: Watch;
+  solids?: Solid[];
   /** Height for long transits, above the filler blocks. */
   cruise: number;
   /** Lowest eye height the spline may dip to. */
@@ -179,6 +188,22 @@ function watchShot(w: Watch, v: V3, rand: Rand): Shot {
   ];
 }
 
+/** Lifts `lift` over every solid that the polyline through `path` cuts, so the spline between keys clears it too. */
+function clear(spec: FlightSpec, path: V3[], lift: V3[]) {
+  for (const s of spec.solids ?? []) {
+    let hit = false;
+    for (let i = 0; i < path.length && !hit; i++) {
+      const a = path[i]!;
+      const b = path[i + 1] ?? a;
+      for (let k = 0; k <= 8 && !hit; k++) {
+        const t = k / 8;
+        hit = a[1] + (b[1] - a[1]) * t < s.top && Math.hypot(a[0] + (b[0] - a[0]) * t - s.x, a[2] + (b[2] - a[2]) * t - s.z) < s.r * 2;
+      }
+    }
+    if (hit) for (const e of lift) e[1] = Math.max(e[1], s.top);
+  }
+}
+
 /** Appends the next `perRoute` stops. */
 function extend(f: Flight) {
   const { spec, rand } = f;
@@ -194,6 +219,8 @@ function extend(f: Flight) {
     const sign = rand() < 0.5 ? -1 : 1;
     const pass: Pass = c.lm ? PASSES[Math.floor(rand() * PASSES.length)]! : "watch";
     const shot = c.lm ? shoot(pass, c.lm, dx, dz, -dz * sign, dx * sign, rand) : watchShot(spec.watch!, c.at, rand);
+    const eyes = shot.map((k) => k.eye);
+    clear(spec, eyes, eyes);
     const p1 = shot[0]!.eye;
     const aim = shot[0]!.aim;
     const run = Math.hypot(p1[0] - prev.eye[0], p1[2] - prev.eye[2]);
@@ -207,6 +234,7 @@ function extend(f: Flight) {
         entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : run > 2.5 ? Math.max(spec.cruise, prev.eye[1], p1[1]) : (prev.eye[1] + p1[1]) / 2,
         prev.eye[2] + (p1[2] - prev.eye[2]) * k + dx * bow,
       ];
+      clear(spec, [prev.eye, mid, p1], [mid]);
       f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...aim], lm: c.key, pull: shot[0]!.pull === 0 ? 0.5 : 1 });
     }
     const t0 = prev.t + span;

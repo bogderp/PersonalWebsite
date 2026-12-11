@@ -1,5 +1,6 @@
 // Downtown Chicago, West Loop to the lake and South Loop to Streeterville: river, lakeshore, Buckingham Fountain, Navy Pier,
-// the Museum Campus and the ten tallest towers. Plan is in metres from State and Madison (the address-grid origin).
+// the Museum Campus, the ten tallest towers and the river and Michigan Avenue landmarks. Plan is in metres from State and
+// Madison (the address-grid origin).
 // Towers: Wikipedia "List of tallest buildings in Chicago", pinnacle table, retrieved 2026-12-10.
 // Navy Pier and Museum Campus outlines from OSM (Overpass, 2026-12-10/11); wheel height from its OSM tag, 200 ft rim and
 // 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
@@ -27,6 +28,18 @@ export interface ChicagoPlan {
   /** Convex hull of the stadium's OSM parts. */
   soldierField: Pt[];
   harbor: Pt[][];
+  /** Marina City west and east; Wrigley south and north buildings; Wolf Point East and West; Crown Fountain north and south. */
+  marina: Pt[][];
+  wrigley: Pt[][];
+  tribune: Pt[];
+  mart: Pt[];
+  wolfPoint: Pt[][];
+  crownPool: Pt[];
+  crownTowers: Pt[][];
+  art: Pt[];
+  /** Soldier Field's colonnades (west 30 m, west 20 m, east 30 m, east 20 m) and the bowl's west and east stands. */
+  sfColonnades: Pt[][];
+  sfBowl: Pt[][];
 }
 
 export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
@@ -56,6 +69,16 @@ export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
     adler: byKind[9]?.[2] ?? [],
     soldierField: byKind[10]?.[0] ?? [],
     harbor: byKind[11] ?? [],
+    marina: byKind[12] ?? [],
+    wrigley: byKind[13] ?? [],
+    tribune: byKind[14]?.[0] ?? [],
+    mart: byKind[15]?.[0] ?? [],
+    wolfPoint: byKind[16] ?? [],
+    crownPool: byKind[17]?.[0] ?? [],
+    crownTowers: byKind[18] ?? [],
+    art: byKind[19]?.[0] ?? [],
+    sfColonnades: byKind[20] ?? [],
+    sfBowl: byKind[21] ?? [],
   };
 }
 
@@ -112,6 +135,24 @@ const PIER_SHARE = 0.045;
 export const MUSEUM_PLAN = { field: [892, -1756], shedd: [1138, -1602], adler: [1741, -1741] } as const;
 const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
 const MUSEUM_SHARE = 0.05;
+/** River and Michigan Avenue landmarks and Soldier Field: share of all points each, taken from filler, since the
+ *  detail variants add the density up close. Anchors in plan metres; Wolf Point is the river fork west of the Mart. */
+const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, crown: 0.004, art: 0.008, soldier: 0.009 };
+type PoiKey = keyof typeof POI_SHARE;
+export const POI_PLAN: Record<PoiKey, Pt> = {
+  marina: [-85, 678], wrigley: [300, 888], mart: [-690, 655], crown: [335.5, -57], art: [312, -271], soldier: [915, -2175],
+};
+export const RIVER_FORK = [-825.5, 489.5] as const;
+/** Heights (m): Wikipedia for the named towers, OSM tags for Wolf Point, Crown Fountain and Soldier Field (see the sources). */
+const MARINA = { top: 179, parkTop: 58, aptBase: 62, floors: 40, petals: 16, X: 1.4 };
+const WRIGLEY = { roof: 80, clock: [248, 829] as Pt, side: 15, top: 134, X: 1.2 };
+const TRIBUNE = { c: [342, 933] as Pt, half: 16, shaft: 102, top: 141, annex: 24, X: 1.25 };
+const MART = { roof: 75, tower: [-637, 692] as Pt, half: [24, 15], top: 105 };
+const WOLF_H = [207, 150];
+const CROWN = { h: 15.24, X: 3 };
+/** Art Institute: the Michigan Avenue block's roof and attic, its entrance, and the lions on the steps, enlarged LX about their spots. */
+const ART = { roof: 22, attic: 28, door: [311, -271] as Pt, lions: [[298, -253], [298, -289]] as Pt[], LX: 4 };
+const SOLDIER = { pitch: [915, -2190] as Pt, rim: 60, colonnadeH: [30, 20, 30, 20] };
 /** Street grid: north-south pitch and the southernmost east-west line (past 18th Street), on the Loop's lines. */
 const GRID_N = 201;
 const GRID_S = -1500 - 7 * GRID_N;
@@ -383,6 +424,30 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     towerPrims[i] = prims.slice(first);
   });
 
+  // ---- landmark footprints, as drawn (enlarged where small): no filler on them and no street through them ----
+  const grow = (p: Pt[], c: Pt, X: number): Pt[] => p.map((q) => [c[0]! + (q[0]! - c[0]!) * X, c[1]! + (q[1]! - c[1]!) * X]);
+  const boxMid = (p: Pt[]): Pt => [
+    (Math.min(...p.map((q) => q[0]!)) + Math.max(...p.map((q) => q[0]!))) / 2,
+    (Math.min(...p.map((q) => q[1]!)) + Math.max(...p.map((q) => q[1]!))) / 2,
+  ];
+  const wrigleyC = boxMid(plan.wrigley.flat());
+  const crownC = boxMid(plan.crownPool);
+  const poiFoot = [
+    ...plan.marina.map((p) => grow(p, boxMid(p), MARINA.X)),
+    ...plan.wrigley.map((p) => grow(p, wrigleyC, WRIGLEY.X)),
+    grow(plan.tribune, TRIBUNE.c, TRIBUNE.X),
+    plan.mart,
+    ...plan.wolfPoint,
+    plan.art,
+    grow(plan.crownPool, crownC, CROWN.X),
+  ].filter((p) => p.length > 2);
+  const poiBox = poiFoot.map((p) => [Math.min(...p.map((q) => q[0]!)), Math.max(...p.map((q) => q[0]!)), Math.min(...p.map((q) => q[1]!)), Math.max(...p.map((q) => q[1]!))]);
+  const inPoi = (e: number, nn: number) => poiBox.some(([e0, e1, n0, n1]) => e > e0! - 10 && e < e1! + 10 && nn > n0! - 10 && nn < n1! + 10);
+  for (const p of poiFoot) {
+    const c = boxMid(p);
+    occupied.push([c[0]!, c[1]!, Math.max(...p.map((q) => Math.hypot(q[0]! - c[0]!, q[1]! - c[1]!))) + 12]);
+  }
+
   // ---- filler blocks, seeded, in the built-up zones ----
   const zones = [
     { e: [-780, 260], n: [-720, 650], count: 56, h: [60, 250] },
@@ -472,32 +537,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       if (e < shoreE(nn) - 20 && !onWater(e, nn) && !(nn > -1640 && e < 1060) && !campusFoot.some((p) => inside(p, e, nn))) put(e, nn, 0, 0.85, 0.05);
     },
   });
-  // Soldier Field: a low colonnade wall and the bowl rising inside it, around the north-south pitch.
-  const sfc = centroid(sfPoly);
-  const sfLens = sfPoly.map((p, k) => Math.hypot(sfPoly[(k + 1) % sfPoly.length]![0]! - p[0]!, sfPoly[(k + 1) % sfPoly.length]![1]! - p[1]!));
-  const sfEdges = cumulative(sfLens);
-  prims.push({
-    weight: sfPoly.length ? 900 : 0,
-    sample: () => {
-      const k = pick(sfEdges, r);
-      const a = sfPoly[k]!;
-      const b = sfPoly[(k + 1) % sfPoly.length]!;
-      const u = r();
-      const e = a[0]! + (b[0]! - a[0]!) * u;
-      const nn = a[1]! + (b[1]! - a[1]!) * u;
-      const roll = r();
-      if (roll < 0.3) put(e, nn, 22, 0.08, 0.6);
-      else if (roll < 0.55) put(e, nn, r() * 22, 0.08, Math.floor(u * sfLens[k]! / 6) % 2 ? 0.1 : 0.35);
-      else if (roll < 0.8) {
-        const s = 0.78 + 0.1 * r();
-        put(sfc[0]! + (e - sfc[0]!) * s, sfc[1]! + (nn - sfc[1]!) * s, 22 + ((s - 0.78) / 0.1) * 18, 0.95, 0.25 + r() * 0.3);
-      } else {
-        const side = r() < 0.5;
-        const t = r() * 2 - 1;
-        put(sfc[0]! + (side ? t * 34 : Math.sign(t) * 34), sfc[1]! + 18 + (side ? Math.sign(r() - 0.5) * 60 : t * 60), 0.5, 0.85, 0.3);
-      }
-    },
-  });
   const pier = plan.pier;
   const pc = centroid(pier);
   for (let i = 0; i < pier.length; i++) {
@@ -523,7 +562,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     sample: () => {
       const e = 230 + r() * 740;
       const nn = -1340 + r() * 1700;
-      if (e < shoreE(nn) - 20 && !onWater(e, nn)) put(e, nn, 0, 0.85, 0.05);
+      if (e < shoreE(nn) - 20 && !onWater(e, nn) && !inPoi(e, nn)) put(e, nn, 0, 0.85, 0.05);
     },
   });
   prims.push({
@@ -534,11 +573,11 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       if (r() < 0.5) {
         const nn = GRID_S + line * GRID_N;
         const e = WEST_LOOP.e - 20 + along * 2900;
-        if (!onWater(e, nn) && westOk(e, nn) && !(e > 740 && nn < -1640)) put(e, nn, 0, 0.95, 0.1);
+        if (!onWater(e, nn) && westOk(e, nn) && !(e > 740 && nn < -1640) && !inPoi(e, nn)) put(e, nn, 0, 0.95, 0.1);
       } else {
         const e = WEST_LOOP.e + 20 + line * 100;
         const nn = GRID_S + along * (2000 - GRID_S);
-        if (e < 1300 && !onWater(e, nn) && westOk(e, nn) && !parkland(e, nn)) put(e, nn, 0, 0.95, 0.1);
+        if (e < 1300 && !onWater(e, nn) && westOk(e, nn) && !parkland(e, nn) && !inPoi(e, nn)) put(e, nn, 0, 0.95, 0.1);
       }
     },
   });
@@ -969,6 +1008,433 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const museumEnd = w.i + Math.floor(n * MUSEUM_SHARE);
   for (let guard = 0; w.i < museumEnd && !w.full && guard < n * 4; guard++) museumPoint(museums[pick(musShare, r)]!.key);
 
+  // ---- river and Michigan Avenue landmarks, Crown Fountain and Soldier Field: modelled in plan metres from the OSM outlines ----
+  type Ring = { p: Pt[]; lens: number[]; edges: number[] };
+  const ringOf = (p: Pt[]): Ring => {
+    const lens = p.map((q, k) => Math.hypot(p[(k + 1) % p.length]![0]! - q[0]!, p[(k + 1) % p.length]![1]! - q[1]!));
+    return { p, lens, edges: cumulative(lens) };
+  };
+  // A point on the outline: [e, n, edge, metres along the edge].
+  const onRing = (g: Ring): [number, number, number, number] => {
+    const k = pick(g.edges, r);
+    const a = g.p[k]!;
+    const b = g.p[(k + 1) % g.p.length]!;
+    const s = r();
+    return [a[0]! + (b[0]! - a[0]!) * s, a[1]! + (b[1]! - a[1]!) * s, k, s * g.lens[k]!];
+  };
+  const fillRing = (g: Ring, h: number, hue: number, bright: number) => {
+    const es = g.p.map((q) => q[0]!);
+    const ns = g.p.map((q) => q[1]!);
+    for (let t = 0; t < 12; t++) {
+      const e = Math.min(...es) + r() * (Math.max(...es) - Math.min(...es));
+      const nn = Math.min(...ns) + r() * (Math.max(...ns) - Math.min(...ns));
+      if (inside(g.p, e, nn)) return put(e, nn, h, hue, bright);
+    }
+  };
+  // Lit-window wall: floors of `floorM`, bays of `bayM`, a share `lit` of them warm.
+  const windows = (e: number, nn: number, h0: number, h1: number, key: number, along: number, lit: number, floorM = 3.9, bayM = 5) => {
+    const fl = Math.floor((h0 + r() * (h1 - h0)) / floorM);
+    const l = hash(fl, Math.floor(along / bayM), key);
+    if (l > 1 - lit) put(e, nn, (fl + 0.5) * floorM, 0.05 + r() * 0.06, 0.4 + l * 0.5);
+    else if (r() < 0.3) put(e, nn, (fl + 0.5) * floorM, 0.85, 0.08);
+  };
+
+  // Marina City: two corncobs, 16 scalloped balconies a floor over a 19-floor parking spiral.
+  const marina = plan.marina.map((p) => {
+    const c = boxMid(p);
+    return { c, R: (p.reduce((s, q) => s + Math.hypot(q[0]! - c[0]!, q[1]! - c[1]!), 0) / p.length) * MARINA.X };
+  });
+  const aptStep = (MARINA.top - 3 - MARINA.aptBase) / MARINA.floors;
+  const marinaPoint = () => {
+    const ti = r() < 0.5 ? 0 : 1;
+    const t = marina[ti];
+    if (!t) return;
+    const th = r() * Math.PI * 2;
+    const at = (rad: number, h: number, hue: number, bright: number) => put(t.c[0]! + Math.cos(th) * rad * t.R, t.c[1]! + Math.sin(th) * rad * t.R, h, hue, bright);
+    const bay = (th * MARINA.petals) / (Math.PI * 2);
+    const petal = Math.sqrt(Math.max(0, 1 - (2 * (bay % 1) - 1) ** 2));
+    const q = r();
+    if (q < 0.5) {
+      const f = Math.floor(r() * MARINA.floors);
+      at(0.72 + 0.28 * petal, MARINA.aptBase + (f + 1) * aptStep, 0.02, 0.6 + 0.25 * r());
+    } else if (q < 0.56) {
+      const f = Math.floor(r() * MARINA.floors);
+      const l = hash(f, Math.floor(bay), ti + 40);
+      if (l > 0.5) at(0.68, MARINA.aptBase + (f + 0.3 + 0.5 * r()) * aptStep, 0.05 + r() * 0.06, 0.4 + 0.5 * l);
+      else if (r() < 0.3) at(0.68, MARINA.aptBase + (f + 0.5) * aptStep, 0.85, 0.08);
+    } else if (q < 0.8) {
+      // The ramp climbs one 2.75 m floor per turn, so its edge reads as a helix; cars park along it.
+      const k = Math.floor(r() * 19);
+      const h = 6 + (k + th / (Math.PI * 2)) * 2.75;
+      if (r() < 0.35) at(0.8 + 0.06 * r(), h + 0.8, [0, 0.02, 0.12, 0.95][Math.floor(r() * 4)]!, 0.5 + 0.3 * r());
+      else at(0.86 + 0.08 * petal, h, 0.02, 0.4 + 0.2 * r());
+    } else if (q < 0.86) {
+      at(0.7, MARINA.parkTop + r() * (MARINA.aptBase - MARINA.parkTop), 0.02, Math.floor(bay) === Math.round(bay) ? 0.5 : 0.12);
+    } else if (q < 0.95) {
+      at(r() < 0.6 ? 0.72 + 0.28 * petal : 0.5 * r(), MARINA.top - 3, 0.02, 0.8);
+    } else {
+      // Plinth on the river bank, round the marina at the towers' feet.
+      at(1.02 + 0.08 * r(), r() * 6, 0.08, 0.35);
+    }
+  };
+
+  // Wrigley Building (white terra-cotta, floodlit, clock tower over the bridge) facing Tribune Tower's buttressed crown.
+  const wrigleyRings = plan.wrigley.map((p) => ringOf(grow(p, wrigleyC, WRIGLEY.X)));
+  const tribuneRing = ringOf(grow(plan.tribune, TRIBUNE.c, TRIBUNE.X));
+  const [cke, ckn] = [wrigleyC[0]! + (WRIGLEY.clock[0]! - wrigleyC[0]!) * WRIGLEY.X, wrigleyC[1]! + (WRIGLEY.clock[1]! - wrigleyC[1]!) * WRIGLEY.X];
+  // A point on a square of half-side `half` about (e, n): [e, n, side, u in -1..1].
+  const square = (e: number, nn: number, half: number): [number, number, number, number] => {
+    const side = Math.floor(r() * 4);
+    const u = r() * 2 - 1;
+    const [de, dn] = side === 0 ? [u, -1] : side === 1 ? [1, u] : side === 2 ? [-u, 1] : [-1, -u];
+    return [e + de * half, nn + dn * half, side, u];
+  };
+  const wrigleyPoint = () => {
+    const q = r();
+    if (q < 0.4) {
+      const g = wrigleyRings[r() < 0.55 ? 0 : 1];
+      if (!g) return;
+      const [e, nn, k, along] = onRing(g);
+      const roll = r();
+      if (roll < 0.22) return put(e, nn, WRIGLEY.roof, 0.02, 0.85);
+      if (roll < 0.32) return put(g.p[k]![0]!, g.p[k]![1]!, r() * WRIGLEY.roof, 0.02, 0.8);
+      if (Math.floor(along / 3.2) % 2) return put(e, nn, r() * WRIGLEY.roof, 0.02, 0.45 + 0.2 * r());
+      return windows(e, nn, 0, WRIGLEY.roof, 31 + k, along, 0.35, 3.6, 3.2);
+    }
+    if (q < 0.62) {
+      // Clock tower: square shaft with a clock face on each side, a colonnaded stage, then a lantern and spire.
+      const roll = r();
+      const X = WRIGLEY.X;
+      const half = (WRIGLEY.side / 2) * X;
+      if (roll < 0.35) {
+        const [e, nn, , u] = square(cke, ckn, half);
+        return put(e, nn, WRIGLEY.roof + r() * 28, 0.02, Math.abs(u) > 0.9 ? 0.85 : 0.4 + 0.2 * r());
+      }
+      if (roll < 0.55) {
+        const side = Math.floor(r() * 4);
+        const a = r() * Math.PI * 2;
+        const rr = (r() < 0.7 ? 4.2 : 4.2 * r()) * X;
+        const [de, dn] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as [number, number][])[side]!;
+        return put(cke + de * (half + 0.5) + dn * Math.cos(a) * rr, ckn + dn * (half + 0.5) - de * Math.cos(a) * rr, 98 + Math.sin(a) * rr * 0.8, 0.12, 0.95);
+      }
+      if (roll < 0.75) {
+        const [e, nn, , u] = square(cke, ckn, half * 0.72);
+        const col = Math.abs(((u + 1) * 2.5) % 1 - 0.5) < 0.15;
+        return put(e, nn, 108 + r() * 9, 0.02, col ? 0.85 : 0.3);
+      }
+      const t = r();
+      const a = r() * Math.PI * 2;
+      const rr = (4.5 - 3.8 * t) * X;
+      return put(cke + Math.cos(a) * rr, ckn + Math.sin(a) * rr, 117 + t * (WRIGLEY.top - 117), 0.02, t > 0.95 ? 1 : 0.7);
+    }
+    if (q < 0.64) {
+      // Skybridges across the plaza between the two buildings, at the 3rd and 14th floors.
+      const [a, b] = [wrigleyRings[0]?.p, wrigleyRings[1]?.p];
+      if (!a || !b) return;
+      const n0 = Math.max(...a.map((p) => p[1]!));
+      const n1 = Math.min(...b.map((p) => p[1]!));
+      return put(wrigleyC[0]! + (r() - 0.5) * 8, n0 + r() * (n1 - n0), (r() < 0.5 ? 12 : 52) + r() * 4, 0.02, 0.5);
+    }
+    if (q < 0.9) {
+      // Tribune shaft: Gothic piers, then the octagonal crown ringed by flying buttresses and pinnacles.
+      const half = TRIBUNE.half * TRIBUNE.X;
+      const [ce, cn] = TRIBUNE.c as [number, number];
+      const roll = r();
+      if (roll < 0.45) {
+        const [e, nn, , u] = square(ce, cn, half * (r() < 0.8 ? 1 : 0.94));
+        const pier = Math.abs(((u + 1) * 5) % 1 - 0.5) < 0.12 || Math.abs(u) > 0.94;
+        if (pier) return put(e, nn, r() * TRIBUNE.shaft, 0.08, 0.6 + 0.2 * r());
+        return windows(e, nn, 0, TRIBUNE.shaft, 77, (u + 1) * half, 0.3, 3.9, 2.5);
+      }
+      const oct = (rad: number) => {
+        const a = r() * 8;
+        const j = Math.floor(a);
+        const a0 = ((j + 0.5) * Math.PI) / 4;
+        const a1 = ((j + 1.5) * Math.PI) / 4;
+        const t = a - j;
+        return [ce + rad * (Math.cos(a0) + (Math.cos(a1) - Math.cos(a0)) * t), cn + rad * (Math.sin(a0) + (Math.sin(a1) - Math.sin(a0)) * t), j] as const;
+      };
+      if (roll < 0.62) {
+        const [e, nn] = oct(9 * TRIBUNE.X);
+        return put(e, nn, TRIBUNE.shaft + r() * 24, 0.08, r() < 0.3 ? 0.85 : 0.45);
+      }
+      if (roll < 0.85) {
+        // Buttress: arcs from the shaft's corners and side centres in to the crown's octagon.
+        const j = Math.floor(r() * 8);
+        const ang = (j * Math.PI) / 4 + Math.PI / 4;
+        const t = r();
+        const r0 = half * (j % 2 ? 1 : Math.SQRT2) * 0.95;
+        const r1 = 9 * TRIBUNE.X;
+        const rad = r0 + (r1 - r0) * Math.sin((t * Math.PI) / 2);
+        return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft - 2 + t * 22, 0.08, 0.85);
+      }
+      if (roll < 0.97) {
+        const j = Math.floor(r() * 8);
+        const ang = ((j + 0.5) * Math.PI) / 4;
+        const rad = 9 * TRIBUNE.X;
+        return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft + 24 + r() * 11, 0.08, 0.9);
+      }
+      return put(ce, cn, TRIBUNE.shaft + 24 + r() * (TRIBUNE.top - TRIBUNE.shaft - 24), 0.08, 1);
+    }
+    // Tribune's low annex behind the tower.
+    const [e, nn, k, along] = onRing(tribuneRing);
+    if (Math.abs(e - TRIBUNE.c[0]!) < TRIBUNE.half * TRIBUNE.X && Math.abs(nn - TRIBUNE.c[1]!) < TRIBUNE.half * TRIBUNE.X) return;
+    if (r() < 0.3) return put(e, nn, TRIBUNE.annex, 0.08, 0.7);
+    windows(e, nn, 0, TRIBUNE.annex, 90 + k, along, 0.4);
+  };
+
+  // Merchandise Mart, a block two hundred metres long with its central tower over the river, and Wolf Point at the fork.
+  const martRing = ringOf(plan.mart);
+  const wolf = plan.wolfPoint.map(ringOf);
+  const forkPaths = plan.river.map((path, ri) => ({ path, half: ri === 0 ? 30 : 22 }));
+  const martPoint = () => {
+    const q = r();
+    if (q < 0.42) {
+      const [e, nn, k, along] = onRing(martRing);
+      const roll = r();
+      if (roll < 0.2) return put(e, nn, MART.roof, 0.08, 0.8);
+      if (roll < 0.28) return put(martRing.p[k]![0]!, martRing.p[k]![1]!, r() * (MART.roof + 6), 0.08, 0.85);
+      if (along % 6 < 1.3) return put(e, nn, r() * MART.roof, 0.08, 0.5 + 0.15 * r());
+      return windows(e, nn, 0, MART.roof, 60 + k, along, 0.3, 4.2, 6);
+    }
+    if (q < 0.5) return fillRing(martRing, MART.roof, 0.08, 0.12 + 0.08 * r());
+    if (q < 0.62) {
+      const [te, tn] = MART.tower as [number, number];
+      const [he, hn] = MART.half as [number, number];
+      const side = Math.floor(r() * 4);
+      const u = r() * 2 - 1;
+      const [e, nn] = side === 0 ? [te + u * he, tn - hn] : side === 1 ? [te + he, tn + u * hn] : side === 2 ? [te + u * he, tn + hn] : [te - he, tn + u * hn];
+      const roll = r();
+      if (roll < 0.25) return put(e, nn, MART.top, 0.08, 0.9);
+      if (Math.abs(u) > 0.92 || (u * 6) % 1 < 0.15) return put(e, nn, MART.roof + r() * (MART.top - MART.roof), 0.08, 0.7);
+      return windows(e, nn, MART.roof, MART.top, 66 + side, u * 20, 0.35, 4.2, 4);
+    }
+    if (q < 0.82) {
+      const i = r() < 0.55 ? 0 : 1;
+      const g = wolf[i];
+      if (!g) return;
+      const H = WOLF_H[i]!;
+      const [e, nn, k, along] = onRing(g);
+      const roll = r();
+      if (roll < 0.15) return put(e, nn, H, 0.95, 0.85);
+      if (roll < 0.25) return put(g.p[k]![0]!, g.p[k]![1]!, r() * H, 0.95, 0.75);
+      return windows(e, nn, 0, H, 70 + i * 9 + k, along, 0.4, 3.4, 4);
+    }
+    // The fork: bright riverwalk edges along all three arms near Wolf Point.
+    const { path, half } = forkPaths[Math.floor(r() * 3)]!;
+    for (let t = 0; t < 8; t++) {
+      const i = Math.floor(r() * (path.length - 1));
+      const a = path[i]!;
+      const b = path[i + 1]!;
+      const s = r();
+      const e = a[0]! + (b[0]! - a[0]!) * s;
+      const nn = a[1]! + (b[1]! - a[1]!) * s;
+      if (Math.hypot(e - RIVER_FORK[0], nn - RIVER_FORK[1]) > 260) continue;
+      const len = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) || 1;
+      const side = r() < 0.5 ? -1 : 1;
+      const off = half * (0.9 + 0.1 * r()) * side;
+      const water = r() < 0.35;
+      return put(e - ((b[1]! - a[1]!) / len) * (water ? off * r() : off), nn + ((b[0]! - a[0]!) / len) * (water ? off * r() : off), water ? 0 : 1, water ? 0.97 : 0.9, water ? 0.3 + 0.2 * r() : 0.7, water ? MODE.SHIMMER : 0, r());
+    }
+  };
+
+  // Crown Fountain: two glass-block towers, a face on each inner side spouting into the shallow pool between.
+  const crownTowers = plan.crownTowers.map((p) => grow(p, crownC, CROWN.X));
+  const crownPool = ringOf(grow(plan.crownPool, crownC, CROWN.X));
+  const crownPoint = () => {
+    const q = r();
+    if (q < 0.62) {
+      const ti = r() < 0.5 ? 0 : 1;
+      const p = crownTowers[ti];
+      if (!p) return;
+      const [e0, n0] = boxMid(p) as [number, number];
+      const he = (Math.max(...p.map((x) => x[0]!)) - Math.min(...p.map((x) => x[0]!))) / 2;
+      const hn = (Math.max(...p.map((x) => x[1]!)) - Math.min(...p.map((x) => x[1]!))) / 2;
+      const H = CROWN.h * CROWN.X;
+      // The face side looks along the pool towards the other tower.
+      const inward = n0 > crownC[1]! ? -1 : 1;
+      const roll = r();
+      if (roll < 0.3) {
+        const u = r() * 2 - 1;
+        const y = r();
+        const ry = y * 2 - 1;
+        const face = ((u / 0.62) ** 2 + ((ry - 0.05) / 0.62) ** 2 < 1 && Math.abs(((u / 0.62) ** 2 + ((ry - 0.05) / 0.62) ** 2) - 0.85) < 0.15) ||
+          Math.hypot(Math.abs(u) - 0.25, ry - 0.2) < 0.09 || (Math.abs(u) < 0.25 && Math.abs(ry + 0.25 + u * u * 0.6) < 0.05);
+        return put(e0 + u * he, n0 + inward * hn, y * H, face ? 0.1 : 0.95, face ? 0.95 : 0.2 + 0.2 * r(), face ? 0 : MODE.SHIMMER, r());
+      }
+      if (roll < 0.62) {
+        const side = Math.floor(r() * 4);
+        const u = r() * 2 - 1;
+        const [de, dn] = side === 0 ? [u, -1] : side === 1 ? [1, u] : side === 2 ? [u, 1] : [-1, u];
+        return put(e0 + de * he, n0 + dn * hn, r() * H, 0.95, 0.25 + 0.25 * r(), MODE.SHIMMER, r());
+      }
+      const corner = Math.floor(r() * 4);
+      const [de, dn] = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as [number, number][])[corner]!;
+      if (r() < 0.6) return put(e0 + de * he, n0 + dn * hn, r() * H, 0.95, 0.8);
+      const u = r() * 2 - 1;
+      return r() < 0.5 ? put(e0 + u * he, n0 + dn * hn, H, 0.95, 0.85) : put(e0 + de * he, n0 + u * hn, H, 0.95, 0.85);
+    }
+    if (q < 0.8) {
+      const [e, nn] = onRing(crownPool);
+      return put(e, nn, 0.4, 0.08, 0.55);
+    }
+    if (q < 0.92) return fillRing(crownPool, 0.1, 0.97, 0.2 + 0.25 * r());
+    // Spout from each face's mouth out over the pool.
+    const ti = r() < 0.5 ? 0 : 1;
+    const p = crownTowers[ti];
+    if (!p) return;
+    const [e0, n0] = boxMid(p) as [number, number];
+    const hn = (Math.max(...p.map((x) => x[1]!)) - Math.min(...p.map((x) => x[1]!))) / 2;
+    const inward = n0 > crownC[1]! ? -1 : 1;
+    const hv = 4 * CROWN.X * VM;
+    const vy = Math.sqrt(12 * hv);
+    sprayAt(e0 + (r() - 0.5) * 2, n0 + inward * hn, CROWN.h * CROWN.X * 0.36, (inward * Math.PI) / 2, (3 * 14 * CROWN.X * WM) / vy, vy, 0.97);
+  };
+
+  // Art Institute: the long Michigan Avenue front with its arched entrance, the galleries behind, and the two bronze lions.
+  const artRing = ringOf(plan.art);
+  const lionPoint = (li: number) => {
+    const [le, ln] = ART.lions[li] as [number, number];
+    const X = ART.LX;
+    // Local frame: f forward (west, onto Michigan), l north, h up; metres before enlarging.
+    const at = (f: number, l: number, h: number, hue: number, bright: number) => put(le - f * X, ln + l * X, h * X, hue, bright);
+    const sph = () => {
+      const th = Math.acos(1 - 2 * r());
+      const ph = r() * Math.PI * 2;
+      return [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)] as const;
+    };
+    const head = li ? 3.15 : 2.95;
+    const q = r();
+    if (q < 0.22) {
+      const face = Math.floor(r() * 3);
+      const u = r() * 2 - 1;
+      const v = r();
+      if (face === 0) return at(u * 1.7, (r() < 0.5 ? -1 : 1) * 0.7, v * 1.4, 0.08, Math.abs(u) > 0.95 ? 0.6 : 0.25);
+      if (face === 1) return at((r() < 0.5 ? -1 : 1) * 1.7, u * 0.7, v * 1.4, 0.08, 0.35);
+      return at(u * 1.7, (v * 2 - 1) * 0.7, 1.4, 0.08, 0.55);
+    }
+    if (q < 0.55) {
+      const [x, y, z] = sph();
+      return at(x * 1.25, y * 0.45, 2.35 + z * 0.48, 0.9, 0.3 + 0.2 * r());
+    }
+    if (q < 0.72) {
+      const [x, y, z] = sph();
+      return at(0.95 + x * 0.5, y * 0.55, 2.65 + (head - 2.95) * 0.5 + z * 0.55, 0.9, 0.4 + 0.2 * r());
+    }
+    if (q < 0.84) {
+      const [x, y, z] = sph();
+      const snout = r() < 0.25;
+      return snout ? at(1.72 + x * 0.17, y * 0.16, head - 0.1 + z * 0.15, 0.9, 0.6) : at(1.38 + x * 0.36, y * 0.36, head + z * 0.36, 0.9, 0.5);
+    }
+    if (q < 0.95) {
+      const leg = Math.floor(r() * 4);
+      const a = r() * Math.PI * 2;
+      return at((leg < 2 ? 0.85 : -0.85) + Math.cos(a) * 0.14, (leg % 2 ? 0.28 : -0.28) + Math.sin(a) * 0.14, 1.4 + r() * 0.7, 0.9, 0.45);
+    }
+    const t = r();
+    return at(-1.2 - 0.45 * t, 0.1 * Math.sin(t * 3), 2.5 - 0.9 * t + 0.3 * Math.sin(t * Math.PI), 0.9, 0.45);
+  };
+  const artPoint = () => {
+    const q = r();
+    if (q < 0.2) return lionPoint(r() < 0.5 ? 0 : 1);
+    const [de, dn] = ART.door as [number, number];
+    if (q < 0.62) {
+      // Michigan Avenue front: paired columns on the upper storey, arched windows below, then the cornice.
+      const nn = -320 + r() * 98;
+      const e = nn > -286 && nn < -257 ? de : 315;
+      const roll = r();
+      const centre = Math.abs(nn - dn) < 14;
+      if (roll < 0.2) return put(e, nn, ART.roof + (centre ? (ART.attic - ART.roof) * r() : 0), 0.08, 0.85);
+      if (centre && roll < 0.5) {
+        // Three entrance arches.
+        const k = Math.floor(r() * 3) - 1;
+        const a = r() * Math.PI;
+        return put(e - 0.5, dn + k * 7 + Math.cos(a) * 2.8, 7 + Math.sin(a) * 3.2 + (r() < 0.3 ? -7 * r() : 0), 0.1, 0.9);
+      }
+      const bay = Math.round((nn - dn) / 4.2);
+      if (Math.abs(nn - dn - bay * 4.2) < 0.5 && r() < 0.7) return put(e, nn, 11 + r() * 9, 0.08, 0.75);
+      if (r() < 0.5) {
+        const a = r() * Math.PI;
+        return put(e, dn + bay * 4.2 + Math.cos(a) * 1.4, 6 + Math.sin(a) * 1.6, 0.1, hash(bay, 3, 5) > 0.4 ? 0.75 : 0.3);
+      }
+      return put(e, nn, r() * ART.roof, 0.08, 0.2 + 0.15 * r());
+    }
+    if (q < 0.7) {
+      // The steps up from the sidewalk, between the lions.
+      const s = Math.floor(r() * 6);
+      return put(de - 1 - s * 1.4, dn + (r() * 2 - 1) * 15, 3 - s * 0.5, 0.08, 0.45);
+    }
+    const [e, nn, k, along] = onRing(artRing);
+    const roll = r();
+    const front = e < 372;
+    const H = front ? ART.roof : 18;
+    if (roll < 0.3) return put(e, nn, H, 0.08, 0.75);
+    if (roll < 0.4) return put(artRing.p[k]![0]!, artRing.p[k]![1]!, r() * H, 0.08, 0.65);
+    if (roll < 0.85) return windows(e, nn, 0, H, 50 + k, along, 0.3, 6, 4);
+    fillRing(artRing, H, 0.08, 0.1 + 0.08 * r());
+  };
+
+  // Soldier Field: Doric colonnades east and west, the new bowl rising inside them, stands down to the pitch.
+  const colonnades = plan.sfColonnades.map(ringOf);
+  const bowl = plan.sfBowl.map(ringOf);
+  const [sfe, sfn] = SOLDIER.pitch as [number, number];
+  const soldierPoint = () => {
+    const q = r();
+    if (q < 0.32) {
+      const ci = Math.floor(r() * colonnades.length);
+      const g = colonnades[ci];
+      if (!g) return;
+      const H = SOLDIER.colonnadeH[ci] ?? 20;
+      const [e, nn, k, along] = onRing(g);
+      if (r() < 0.3) return put(e, nn, H - 3 + 3 * r(), 0.08, 0.8);
+      // Columns every 4.5 m along each side.
+      const s = Math.round(along / 4.5) * 4.5;
+      const a = g.p[k]!;
+      const b = g.p[(k + 1) % g.p.length]!;
+      const t = Math.min(1, s / (g.lens[k]! || 1));
+      return put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, r() * (H - 3), 0.08, 0.6 + 0.2 * r());
+    }
+    if (q < 0.58) {
+      const g = bowl[Math.floor(r() * bowl.length)];
+      if (!g) return;
+      const [e, nn] = onRing(g);
+      if (r() < 0.35) return put(e, nn, SOLDIER.rim, 0.95, 0.85);
+      return put(e, nn, 22 + r() * (SOLDIER.rim - 22), 0.95, 0.2 + 0.3 * r(), MODE.SHIMMER, r());
+    }
+    if (q < 0.84) {
+      // Stands: rounded-rectangle rows stepping up and out from the pitch to the bowl's rim.
+      const row = Math.floor(r() * 16);
+      const f = (row + 0.5) / 16;
+      const a = r() * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      const se = Math.sign(c) * Math.abs(c) ** 0.5;
+      const sn = Math.sign(s) * Math.abs(s) ** 0.5;
+      return put(sfe + se * (34 + 50 * f), sfn + sn * (64 + 50 * f), 3 + f * (SOLDIER.rim - 8), 0.08, row % 2 ? 0.2 : 0.4);
+    }
+    // Pitch: sidelines, end lines and a yard line every ten yards.
+    const roll = r();
+    if (roll < 0.4) {
+      const u = r() * 2 - 1;
+      return r() < 0.6 ? put(sfe + Math.sign(r() - 0.5) * 24.4, sfn + u * 55, 0.5, 0.85, 0.5) : put(sfe + u * 24.4, sfn + Math.sign(r() - 0.5) * 55, 0.5, 0.85, 0.5);
+    }
+    if (roll < 0.8) return put(sfe + (r() * 2 - 1) * 24.4, sfn + (Math.floor(r() * 11) - 5) * 9.144, 0.5, 0.85, 0.4);
+    put(sfe + (r() * 2 - 1) * 24.4, sfn + (r() * 2 - 1) * 55, 0.3, 0.85, 0.12);
+  };
+
+  const poiPoint = (key: string) => {
+    if (key === "marina") marinaPoint();
+    else if (key === "wrigley") wrigleyPoint();
+    else if (key === "mart") martPoint();
+    else if (key === "crown") crownPoint();
+    else if (key === "art") artPoint();
+    else if (key === "soldier") soldierPoint();
+  };
+  for (const [key, share] of Object.entries(POI_SHARE)) {
+    const end = w.i + Math.floor(n * share);
+    for (let guard = 0; w.i < end && !w.full && guard < n; guard++) poiPoint(key);
+  }
+
   // ---- traffic: two lanes per street, cut into short dry segments that cars loop along ----
   const segs: { e: number; n: number; de: number; dn: number }[] = [];
   const street = (e0: number, n0: number, de: number, dn: number, len: number, ok: (e: number, nn: number) => boolean) => {
@@ -988,9 +1454,9 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   // Bright enough to count as structure, so traffic stops at the framed north edge, unlike the faint grid.
   for (let line = 0; line < 31; line++) {
     const nn = GRID_S + line * GRID_N;
-    if (nn <= CAR_MAX_N) street(WEST_LOOP.e - 20, nn, 1, 0, 2900, (e, n2) => !onWater(e, n2) && westOk(e, n2) && !(e > 740 && n2 < -1640));
+    if (nn <= CAR_MAX_N) street(WEST_LOOP.e - 20, nn, 1, 0, 2900, (e, n2) => !onWater(e, n2) && westOk(e, n2) && !(e > 740 && n2 < -1640) && !inPoi(e, n2));
     const e = WEST_LOOP.e + 20 + line * 100;
-    if (e <= 920) street(e, GRID_S, 0, 1, 2000 - GRID_S, (ee, n2) => n2 <= CAR_MAX_N && !onWater(ee, n2) && westOk(ee, n2) && !parkland(ee, n2));
+    if (e <= 920) street(e, GRID_S, 0, 1, 2000 - GRID_S, (ee, n2) => n2 <= CAR_MAX_N && !onWater(ee, n2) && westOk(ee, n2) && !parkland(ee, n2) && !inPoi(ee, n2));
   }
   const carEnd = w.i + Math.floor(n * CAR_SHARE);
   while (w.i < carEnd && !w.full && segs.length) {
@@ -1033,6 +1499,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       else if (lm.key === "park") parkPoint();
       else if (lm.key === "wheel") pierPoint();
       else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
+      else if (lm.key in POI_SHARE) poiPoint(lm.key);
       else if (tp) tp[pick(tw, r)]!.sample();
     }
     for (let k = 0; k < w.i; k++) {
@@ -1053,6 +1520,14 @@ export const TOWER_PLAN: [number, number, number][] = [
 ];
 const LANDMARK_PLAN = { willis: TOWER_PLAN[0]!, hancock: TOWER_PLAN[1]!, trump: TOWER_PLAN[2]! };
 
+/** Towers the camera must not sit in, as [plan e, plan n, radius, roof] in metres, with a little clearance; a test checks the data. */
+export const SOLIDS: [number, number, number, number][] = [
+  ...TOWER_PLAN.map(([e, nn, rad], i) => [e, nn, rad * FOOT + 8, TOWERS[i]!.roofM + 15] as [number, number, number, number]),
+  [-111.4, 664, 38, 194], [-58, 691.5, 38, 194],
+  [-742.5, 645, 38, 222], [-867.5, 626.5, 40, 165],
+  [TRIBUNE.c[0]!, TRIBUNE.c[1]!, 37, 156], [248, 852, 60, 149], [-637, 727, 125, 120],
+];
+
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset].
 const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number) => ({
   key,
@@ -1072,6 +1547,12 @@ export const FLIGHT: FlightSpec = {
     flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480),
     flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400),
     flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360),
+    flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380),
+    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360),
+    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430),
+    flyBy("crown", POI_PLAN.crown[0]!, POI_PLAN.crown[1]!, 18, 150, 210),
+    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 12, 120, 260),
+    flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420),
   ],
   // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
   watch: {
@@ -1087,6 +1568,10 @@ export const FLIGHT: FlightSpec = {
     ],
     hold: [5, 8],
   },
+  solids: SOLIDS.map(([e, nn, rad, top]) => {
+    const [x, , z] = planToWorld(e, nn, 0);
+    return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
+  }),
   cruise: GROUND_Y + 520 * VM,
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,

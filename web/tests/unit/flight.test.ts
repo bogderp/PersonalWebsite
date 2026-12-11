@@ -124,6 +124,24 @@ describe("flight", () => {
     expect(rates[Math.floor(rates.length / 2)]).toBeLessThan(30);
   });
 
+  it("lifts passes over the towers, so the eye rarely sits inside one", () => {
+    const share = (spec: FlightSpec) => {
+      let inside = 0;
+      let total = 0;
+      for (let seed = 1; seed <= 40; seed++) {
+        const f = startFlight(spec, [0, 3, 28], [0, 0, 0], mulberry(seed));
+        for (let t = 0; t < 150; t += 0.1, total++) {
+          const { eye } = pose(f, t);
+          if (FLIGHT.solids!.some((s) => eye[1] < s.top && Math.hypot(eye[0] - s.x, eye[2] - s.z) < s.r)) inside++;
+        }
+      }
+      return inside / total;
+    };
+    const lifted = share(FLIGHT);
+    expect(lifted).toBeLessThan(0.005);
+    expect(lifted).toBeLessThan(share({ ...FLIGHT, solids: [] }) * 0.5);
+  });
+
   it("builds a view matrix that puts the aim straight ahead", () => {
     const m = new Float32Array(16);
     lookAt(m, [1, 2, 3], [4, 0, -1], [0, 1, 0]);

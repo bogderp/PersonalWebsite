@@ -6,6 +6,8 @@ import {
   FLIGHT,
   FOUNTAIN,
   FW_BURSTS,
+  POI_PLAN,
+  SOLIDS,
   TOWER_PLAN,
   WHEEL_PLAN,
   GROUND_Y,
@@ -120,7 +122,7 @@ describe("chicago formation", () => {
       expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
     });
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(
-      ["adler", "field", "fountain", "hancock", "park", "shedd", "trump", "wheel", "willis"],
+      ["adler", "art", "crown", "field", "fountain", "hancock", "marina", "mart", "park", "shedd", "soldier", "trump", "wheel", "willis", "wrigley"],
     );
   });
 
@@ -136,6 +138,55 @@ describe("chicago formation", () => {
     for (const [k, [e, n]] of Object.entries(real)) {
       const w = planToWorld(e!, n!, 0);
       expect(Math.hypot(lm[k]![0] - w[0], lm[k]![2] - w[2]) / WM, k).toBeLessThan(80);
+    }
+  });
+
+  it("places the river and Michigan Avenue landmarks at their real locations", () => {
+    const at = (lat: number, lon: number) => [(lon + 87.6278) * 111320 * Math.cos((41.882 * Math.PI) / 180), (lat - 41.882) * 111320];
+    // Wrigley's stop sits between it and Tribune Tower; the Mart's leans west toward the river fork at Wolf Point.
+    const real = {
+      marina: at(41.888, -87.6288), wrigley: at(41.89, -87.6241), mart: at(41.8885, -87.6355),
+      crown: at(41.8815, -87.6238), art: at(41.8796, -87.6237), soldier: at(41.8623, -87.6167),
+    };
+    const lm = Object.fromEntries(FLIGHT.landmarks.map((l) => [l.key, l.at]));
+    for (const [k, [e, n]] of Object.entries(real)) {
+      const w = planToWorld(e!, n!, 0);
+      expect(Math.hypot(lm[k]![0] - w[0], lm[k]![2] - w[2]) / WM, k).toBeLessThan(100);
+      expect(dist(POI_PLAN[k as keyof typeof POI_PLAN], [e!, n!]), k).toBeLessThan(100);
+    }
+    expect(plan.marina).toHaveLength(2);
+    for (const t of plan.marina) {
+      const c = centroid(t);
+      const radii = t.map((p) => dist(p, c));
+      expect(Math.min(...radii), "Marina City is round").toBeGreaterThan(17);
+      expect(Math.max(...radii)).toBeLessThan(23);
+    }
+    expect(dist(centroid(plan.mart), real.mart)).toBeLessThan(60);
+    expect(plan.crownTowers).toHaveLength(2);
+    expect(plan.sfColonnades).toHaveLength(4);
+    expect(plan.sfBowl).toHaveLength(2);
+    // The towers the fly-by lifts over sit on their outlines.
+    for (const p of [...plan.marina, ...plan.wolfPoint, plan.mart]) {
+      const c = centroid(p);
+      expect(Math.min(...SOLIDS.map((s) => dist(s, c)))).toBeLessThan(25);
+    }
+  });
+
+  it("keeps each new landmark's detail points about its anchor", () => {
+    // Plan metres: the Mart's variant also lights the river's three arms at the fork.
+    const reach = { marina: 80, wrigley: 200, mart: 460, crown: 120, art: 270, soldier: 220 };
+    for (const [k, rad] of Object.entries(reach)) {
+      const li = FLIGHT.landmarks.findIndex((l) => l.key === k);
+      const d = chicagoDef.build(N, { seed: 7, detail: li + 1 });
+      const [ax, , az] = planToWorld(POI_PLAN[k as keyof typeof POI_PLAN][0]!, POI_PLAN[k as keyof typeof POI_PLAN][1]!, 0);
+      let moved = 0;
+      for (let i = 0; i < N; i++) {
+        const o = i * 4;
+        if (d.pos[o] === built.pos[o] && d.pos[o + 1] === built.pos[o + 1] && d.pos[o + 2] === built.pos[o + 2]) continue;
+        moved++;
+        expect(Math.hypot(d.pos[o]! - ax, d.pos[o + 2]! - az) / WM, k).toBeLessThan(rad);
+      }
+      expect(moved, k).toBeGreaterThan(N * 0.08);
     }
   });
 
