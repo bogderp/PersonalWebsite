@@ -23,39 +23,40 @@ export function nextStop(stops: number[], y: number, dir: 1 | -1): number {
 }
 
 const SKIP = "textarea, input, select, dialog, [data-lenis-prevent], #story-sheet";
-const GAP_MS = 120; // a wheel pause this long ends a gesture, so trackpad inertia can't page twice
+const GAP_MS = 140; // a wheel pause this long ends a gesture
+const LOCK_MS = 450; // after a page, wobble and inertia from the same swipe can't count again
 const SWIPE_PX = 30;
 
-/** Splits a wheel stream into gestures. Mid-swipe the deltas wobble, so only a rise out of a deep lull (under 40% of the peak) is a new swipe. */
+/**
+ * Splits a wheel stream into gestures, so a light flick and a long hard swipe both count once.
+ * A new gesture is a pause, or (as in Lethargy.js) the recent deltas running well above the ones
+ * just before: inertia only decays, so that means a finger is pushing again.
+ */
 export function createGestureTracker() {
   let last = -Infinity;
-  let lastMag = 0;
-  let rises = 0;
-  let peak = 0;
-  let trough = Infinity;
+  let fired = -Infinity;
+  const hist: number[] = [];
   return (now: number, mag: number): boolean => {
-    rises = mag > lastMag ? rises + 1 : 0;
-    if (mag >= peak) {
-      peak = mag;
-      trough = Infinity;
-    } else trough = Math.min(trough, mag);
-    const lull = trough < peak * 0.4;
-    const fresh = now - last > GAP_MS || (lull && rises >= 2 && mag > trough * 1.6 + 4);
+    const gap = now - last > GAP_MS;
     last = now;
-    lastMag = mag;
+    if (gap) hist.length = 0;
+    hist.push(mag);
+    if (hist.length > 8) hist.shift();
+    const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+    const pushing = hist.length === 8 && mean(hist.slice(4)) > mean(hist.slice(0, 4)) * 1.5 + 2;
+    const fresh = mag > 0.5 && (gap || (pushing && now - fired > LOCK_MS));
     if (fresh) {
-      rises = 0;
-      peak = mag;
-      trough = Infinity;
+      fired = now;
+      hist.length = 0;
+      hist.push(mag);
     }
-    return fresh && mag > 1;
+    return fresh;
   };
 }
 
-/** Every wheel gesture, swipe or paging key moves exactly one stop; the reader never rests between beats. */
+/** Every wheel gesture, swipe or paging key moves exactly one stop; input during a move is dropped, never queued. */
 export function createPager(lenis: Lenis, getStops: () => number[], signal: AbortSignal) {
   let busy = false;
-  let queued: 1 | -1 | 0 = 0;
   const isFresh = createGestureTracker();
   let touchY: number | null = null;
 
@@ -69,16 +70,12 @@ export function createPager(lenis: Lenis, getStops: () => number[], signal: Abor
       easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2),
       lock: true,
       force: true,
-      onComplete: () => {
-        busy = false;
-        const d = queued;
-        queued = 0;
-        if (d) go(d);
-      },
+      onComplete: () => (busy = false),
     });
   };
-  // A swipe made while a page is still moving runs once it lands, instead of being dropped.
-  const request = (dir: 1 | -1) => (busy ? (queued = dir) : go(dir));
+  const request = (dir: 1 | -1) => {
+    if (!busy) go(dir);
+  };
   const skip = (t: EventTarget | null) => t instanceof Element && !!t.closest(SKIP);
 
   const virtualScroll = ({ deltaX, deltaY, event }: VirtualScrollData): boolean => {
