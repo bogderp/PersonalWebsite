@@ -28,7 +28,7 @@ export interface Pilot {
   park(): void;
 }
 
-import { swoopAt } from "./swoop";
+import { approachS, BOARD_S, swoopAt } from "./swoop";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
@@ -38,7 +38,6 @@ const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - c
 const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\nEsc      free the mouse\nEsc ×2   hand it back";
 const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
-const SWOOP_S = 2.3;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
 export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number } | null = () => null): Pilot {
@@ -56,7 +55,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let pad: TouchPad | null = null;
   // Boarding: ease from the route's pose to the helicopter's seat.
   let board: HeliHit | null = null;
-  let swoop: { t: number; from: number[]; to: number[] } | null = null;
+  let swoop: { t: number; dur: number; door: number; from: number[]; to: number[] } | null = null;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -295,17 +294,18 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
         vF = vS = vR = bank = dip = 0;
         if (board) {
-          swoop = { t: 0, from: [e, n, h, hdg, pitch], to: [board.e, board.n, board.h + 4, board.hdg, -6] };
+          const far = approachS(Math.hypot(board.e - e, board.n - n, board.h - h));
+          swoop = { t: 0, dur: far + BOARD_S, door: far / (far + BOARD_S), from: [e, n, h, hdg, pitch], to: [board.e, board.n, board.h + 4, board.hdg, -6] };
           board = null;
         }
       }
       if (swoop) {
         // The craft keeps flying its lap during the approach, so the target is live.
-      const live = livePose();
-      if (live) swoop.to = [live.e, live.n, live.h + 4, live.hdg, -6];
-      swoop.t += dt / SWOOP_S;
+        const live = livePose();
+        if (live) swoop.to = [live.e, live.n, live.h + 4, live.hdg, -6];
+        swoop.t += dt / swoop.dur;
         const k = Math.min(1, swoop.t);
-        [e, n, h, hdg, pitch] = swoopAt(k, swoop.from, swoop.to) as [number, number, number, number, number];
+        [e, n, h, hdg, pitch] = swoopAt(k, swoop.from, swoop.to, swoop.door) as [number, number, number, number, number];
         hdgT = hdg;
         if (k >= 1) swoop = null;
       }

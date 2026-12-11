@@ -1,22 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { swoopAt, TURN_AT } from "../../src/particles/swoop";
+import { approachS, DOOR_M, swoopAt } from "../../src/particles/swoop";
 
-const from = [0, 0, 50, 10, -14], to = [100, 200, 20, 170, -6];
+const from = [0, -2000, 300, 10, -14], to = [0, 0, 170, 90, -6];
+// Heading 90 (east): the starboard door is DOOR_M south of the craft.
+const door = [0, -DOOR_M, 170];
+
 describe("swoopAt", () => {
-  it("covers distance linearly", () => {
-    const d = (k: number) => Math.hypot(swoopAt(k, from, to)[0]!, swoopAt(k, from, to)[1]!);
-    expect(d(0.5) / d(1)).toBeCloseTo(0.5, 6);
-    expect(d(0.25)).toBeCloseTo(d(0.5) / 2, 6);
+  it("flies a straight line to the side door at constant speed", () => {
+    const at = (k: number) => swoopAt(k, from, to, 0.6);
+    const d = (k: number) => Math.hypot(at(k)[0]! - from[0]!, at(k)[1]! - from[1]!, at(k)[2]! - from[2]!);
+    expect(d(0.3) / d(0.6)).toBeCloseTo(0.5, 6);
+    at(0.6).slice(0, 3).forEach((v, i) => expect(v).toBeCloseTo(door[i]!, 6));
   });
-  it("keeps the start look until the turn begins", () => {
-    for (const k of [0, 0.3, TURN_AT]) {
-      const r = swoopAt(k, from, to);
-      expect(r[3]).toBeCloseTo(10, 6);
-      expect(r[4]).toBeCloseTo(-14, 6);
-    }
+  it("keeps the start look at k=0 and faces the craft from the door", () => {
+    expect(swoopAt(0, from, to, 0.6)[3]).toBeCloseTo(10, 6);
+    const r = swoopAt(0.6, from, to, 0.6);
+    expect(r[3]).toBeCloseTo(0, 6);
+    expect(r[4]).toBeCloseTo(0, 6);
   });
-  it("ends on the target pose, turning the short way", () => {
-    expect(swoopAt(1, from, to)).toEqual([100, 200, 20, 170, -6]);
-    expect(swoopAt(1, [0, 0, 0, 350, 0], [0, 0, 0, 10, 0])[3]).toBeCloseTo(370, 6);
+  it("turns from facing the craft to its heading while stepping aboard", () => {
+    const mid = swoopAt(0.8, from, to, 0.6);
+    expect(mid[3]).toBeCloseTo(45, 6);
+    expect(swoopAt(1, from, to, 0.6)).toEqual([0, 0, 170, 90, -6]);
+  });
+  it("gives far starts longer approaches, within bounds", () => {
+    expect(approachS(100)).toBe(1.8);
+    expect(approachS(4000)).toBeGreaterThan(approachS(1000));
+    expect(approachS(1e6)).toBe(4);
   });
 });

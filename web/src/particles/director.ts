@@ -754,7 +754,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Hovering the helicopter slows the route camera and the craft together, so a click lands where it was aimed.
   let hoverK = 1;
   // The player is the helicopter while hand-flown: it fades out, its clock stops, and it fades back in on the loop.
-  let heliT = 0;
+  // A random point on the lap per load; heliPose is periodic, so any t is valid.
+  let heliT = Math.random() * 600;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
   const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, vis: 1 };
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
