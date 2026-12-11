@@ -422,14 +422,42 @@ body {
 }
 
 
-/* Header and footer; every link is a 44px target for phones. */
+/* Header and footer; every link is a 44px target for phones. Fixed (owner): story pages scroll under it. */
+:root {
+  --header-h: 68px;
+}
+
 .site-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0 var(--col-gap);
   padding-block: 12px;
+  padding-inline: max(var(--gutter), (100vw - 1600px) / 2 + var(--gutter));
+  background: color-mix(in oklab, var(--bg) 72%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Story pages run full-bleed beneath the header; everything else starts below it. */
+.page:not(:has(> main[data-story])) {
+  padding-top: var(--header-h);
+}
+
+.nav-icon {
+  color: var(--muted);
+}
+
+.nav-icon:hover {
+  color: var(--fg, currentColor);
+}
+
+.nav-short {
+  display: none;
 }
 
 .site-name,
@@ -488,6 +516,27 @@ body {
 
   .site-nav a {
     padding-inline: 4px;
+  }
+
+  .site-header {
+    padding-block: 2px;
+  }
+
+  :root {
+    --header-h: 92px;
+  }
+
+  .nav-short {
+    display: inline;
+  }
+
+  .nav-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

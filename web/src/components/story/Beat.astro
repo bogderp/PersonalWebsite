@@ -59,7 +59,8 @@ const id = beatIndex === 0 ? undefined : anchor;
     align-content: start;
     gap: 32px;
     min-height: 100svh;
-    padding-block: 32px 48px;
+    /* Clears the fixed site header. */
+    padding-block: calc(var(--header-h) + 16px) 48px;
   }
   .drag-hint {
     display: none;
