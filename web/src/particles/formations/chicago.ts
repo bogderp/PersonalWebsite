@@ -1090,7 +1090,7 @@ export const FLIGHT: FlightSpec = {
   cruise: GROUND_Y + 520 * VM,
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
-  near: 1100 * WM,
+  near: 1000 * WM,
 };
 
 export const chicago: FormationDef = {

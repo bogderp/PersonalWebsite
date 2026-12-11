@@ -61,7 +61,7 @@ export interface Flight {
   spec: FlightSpec;
   rand: Rand;
   keys: Key[];
-  /** Last two stops, never picked again straight away. */
+  /** Last RECENT stops, never picked again straight away. */
   recent: string[];
   lastAt: V3 | null;
   /** Landmark keys in visit order, for tests and the e2e probe. */
@@ -70,6 +70,8 @@ export interface Flight {
 }
 
 const ENTRY_S = 5;
+/** Stops a route must clear before revisiting, so it moves on from a cluster instead of circling it. */
+const RECENT = 4;
 /** Orbit sweep rate (deg/s); the calm tour the owner approved turned at about 30. */
 const ORBIT_DEG_S = 26;
 const PASSES: Pass[] = ["swing", "orbit", "orbit", "push", "crane", "truck", "top"];
@@ -95,7 +97,7 @@ function pickStop(f: Flight): Cand {
   const pool = all.filter((c) => !f.recent.includes(c.key));
   const from = f.lastAt;
   // Each vantage counts half, so the fireworks come up about as often as one landmark.
-  const w = pool.map((c) => (c.lm ? 1 : 0.5) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 2) : 1));
+  const w = pool.map((c) => (c.lm ? 1 : 0.5) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));
   let r = rand() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) if ((r -= w[i]!) <= 0) return pool[i]!;
   return pool[pool.length - 1]!;
@@ -212,7 +214,7 @@ function extend(f: Flight) {
     f.route.push(c.key);
     f.stops.push({ key: c.key, pass, ...(c.from !== undefined ? { from: c.from } : {}), t0, t1: t0 + shot.at(-1)!.dt });
     if (f.stops.length > 48) f.stops.shift();
-    f.recent = [c.key, ...f.recent].slice(0, 2);
+    f.recent = [c.key, ...f.recent].slice(0, RECENT);
     f.lastAt = c.at;
   }
 }

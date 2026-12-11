@@ -63,13 +63,13 @@ describe("flight", () => {
     return { f, stops };
   };
 
-  it("weights the next stop by distance, so Adler to Hancock is rare and never revisits the last two", () => {
+  it("weights the next stop by distance, so Adler to Hancock is rare and never revisits the last four", () => {
     let fromAdler = 0, toHancock = 0, toShedd = 0;
     for (let seed = 1; seed <= 150; seed++) {
       const { stops } = tour(seed, 240);
       for (let i = 1; i < stops.length; i++) {
         expect(stops[i]!.key).not.toBe(stops[i - 1]!.key);
-        if (i > 1) expect(stops[i]!.key).not.toBe(stops[i - 2]!.key);
+        for (let k = 2; k <= Math.min(4, i); k++) expect(stops[i]!.key).not.toBe(stops[i - k]!.key);
         if (stops[i - 1]!.key !== "adler") continue;
         fromAdler++;
         if (stops[i]!.key === "hancock") toHancock++;
