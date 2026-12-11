@@ -79,3 +79,16 @@ pass "/ is no-cache"
 grep -qiE '^content-encoding:.*gzip' <<<"$(curl -sI -H 'Accept-Encoding: gzip' "$base/")" \
   || fail "/ is not gzip-encoded"
 pass "/ is gzip-encoded"
+
+hdrs="$(curl -sI "$base/")"
+for h in 'x-content-type-options: nosniff' 'cross-origin-opener-policy: same-origin' \
+  "content-security-policy:.*frame-ancestors 'none'" 'permissions-policy:.*accelerometer=\(self\)'; do
+  grep -qiE "^$h" <<<"$hdrs" || fail "/ lacks header $h"
+done
+pass "/ carries nosniff, COOP, CSP frame-ancestors, Permissions-Policy"
+# HSTS is set at the TLS edge, so only an https base can show it.
+case "$base" in
+  https://*)
+    grep -qiE '^strict-transport-security: max-age=[0-9]+' <<<"$hdrs" || fail "/ lacks HSTS"
+    pass "/ carries HSTS" ;;
+esac
