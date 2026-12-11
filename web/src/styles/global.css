@@ -674,9 +674,17 @@ html[data-egg-here] .cheat-btn {
   }
 }
 .cheat-hint {
-  margin: 0;
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 6px;
   font-size: 0.85em;
   max-width: 220px;
+  animation: cheat-pulse 1.6s ease-in-out 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheat-hint {
+    animation: none;
+  }
 }
 .cheat-btn:hover {
   opacity: 1;
