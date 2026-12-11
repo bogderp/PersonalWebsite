@@ -936,16 +936,26 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     if (q0 < RINK_Q) return rinkPoint();
     const q = (q0 - RINK_Q) / (1 - RINK_Q);
     if (q < 0.22) {
-      // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
-      const th = Math.acos(1 - 2 * r());
-      const ph = r() * Math.PI * 2;
-      const along = Math.sin(th) * Math.cos(ph);
-      const across = Math.sin(th) * Math.sin(ph);
-      let h = 5 + Math.cos(th) * 5;
-      if (h < 3.6 && Math.abs(along) < 0.55) h = 3.6 + (1 - Math.abs(along) / 0.55) * 1.2;
-      const glint = r() < 0.25;
-      // Long axis north-south, parallel to Michigan Avenue (owner).
-      put(be + px(across * 6.5), bn + px(along * 10), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
+      // Bean: a lens section swept along its length; the belly lifts into the omphalos arch, the ends drop to the plaza.
+      const u = r() * 2 - 1;
+      const au = Math.abs(u);
+      const top = 10 * Math.sqrt(1 - au ** 2.6);
+      const arch = au < 0.55 ? 3.7 * (1 - (u / 0.55) ** 2) ** 0.6 : 0;
+      const phi = r() * Math.PI * 2;
+      const [cs, sn] = [Math.cos(phi), Math.sin(phi)];
+      // Superellipse section: a broad flattened crown, and a concave navel in the underside.
+      const sp = (v: number) => Math.sign(v) * Math.abs(v) ** 0.8;
+      const wide = 6.5 * Math.sqrt(1 - au ** 2.2) * (1 - 0.14 * Math.exp(-((u / 0.35) ** 2)));
+      const across = sp(cs) * wide;
+      const navel = sn < 0 ? 0.9 * Math.exp(-((u / 0.3) ** 2 + (across / 3) ** 2)) : 0;
+      const lo = arch + navel;
+      const h = (top + lo) / 2 + (sp(sn) * (top - lo)) / 2;
+      // Mirror: a cool sky band on the crown, a shimmering highlight line, a dark reflected-street underside.
+      const band = Math.abs(sn - 0.55) < 0.12 && r() < 0.6;
+      const [e, n, z] = [be + px(across), bn + px(u * 10), px(h) / 2.2];
+      if (sn > 0.1) put(e, n, z, 0, band ? 1 : 0.6 + r() * 0.3, band ? MODE.SHIMMER : MODE.TINT, band ? r() : 0, 0.6, 0.78, 1);
+      else if (sn > -0.4) put(e, n, z, 0.02, 0.5 + r() * 0.25);
+      else put(e, n, z, 0.07, 0.3 + r() * 0.2);
     } else if (q < 0.48) {
       panelPoint();
     } else if (q < 0.6) {
