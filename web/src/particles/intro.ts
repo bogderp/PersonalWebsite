@@ -2,8 +2,8 @@
 export const INTROS = ["swarm", "spiral", "rain", "burst", "sweep", "letters", "santa"] as const;
 export type IntroName = (typeof INTROS)[number];
 
-/** Share of December loads that get Santa instead of a random pick (owner ask). */
-export const SANTA_DECEMBER_ODDS = 1;
+/** Share of December loads that get Santa; the rest pick at random (owner: bias, not always). */
+export const SANTA_DECEMBER_ODDS = 0.5;
 
 export interface IntroPick {
   name: IntroName;

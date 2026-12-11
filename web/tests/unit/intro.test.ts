@@ -14,8 +14,9 @@ describe("pickIntro", () => {
   it("ignores an unknown pin", () => {
     expect(pickIntro({ pin: "nope", month: 0, rand: seq(0.6, 0) }).name).toBe("swarm");
   });
-  it("gives Santa in December", () => {
-    expect(pickIntro({ pin: null, month: 11, rand: seq(0.5, 0.99, 0) }).name).toBe("santa");
+  it("favours Santa in December without always picking him", () => {
+    expect(pickIntro({ pin: null, month: 11, rand: seq(0.5, 0.2, 0) }).name).toBe("santa");
+    expect(pickIntro({ pin: null, month: 11, rand: seq(0.5, 0.9, 0) }).name).toBe("swarm");
   });
   it("never picks santa outside December, and can reach every other pattern", () => {
     const seen = new Set<string>();
