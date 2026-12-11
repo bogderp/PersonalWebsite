@@ -748,10 +748,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // The tappable helicopter this frame, in viewport CSS px; null off the fly-by or off screen.
   let heliNow: HeliHit | null = null;
   let eyeShownAt = 0;
-  // Frozen while hand-flown (the player is in it); the pose feeds the shader and the hit test alike.
+  // The player is the helicopter while hand-flown: it fades out, its clock stops, and it fades back in on the loop.
   let heliT = 0;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
-  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0 };
+  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, vis: 1 };
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -831,7 +831,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       uP[2] = uz * cs + (dx * uy - dy * ux) * sn + dz * dot * (1 - cs);
     }
     lookAt(fly.view, eP, aP, uP);
-    heliNow = flyW > 0.5 ? heliOnScreen(s) : null;
+    heliNow = flyW > 0.5 && heliF.vis > 0.5 ? heliOnScreen(s) : null;
     // A piloted shot is framed by hand, so no shift toward the art's region.
     // The form-free view has no copy to dodge, so the city slides to centre as it scrolls in.
     const free = Number.isFinite(viewTop) ? Math.min(1, Math.max(0, (scrollY - (viewTop - vh)) / vh)) : 0;
@@ -1186,6 +1186,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         heliF.at[2] = (heliP.e - hm.origin[0]) / hm.across;
         heliF.yaw = (heliP.hdg * Math.PI) / 180;
         heliF.bank = (heliP.bank * Math.PI) / 180;
+        heliF.vis += ((pilot.engaged() ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
       } else frame.heli = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);

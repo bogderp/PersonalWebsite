@@ -2,7 +2,7 @@
 // vertical. Snapped, since a spring would smear a 9 rad/s blade.
 export const HELI_SPIN = 9;
 export const heli = /* glsl */ `
-// x.xyz is the baked hub (nose north); uHeli is its live position and yaw, uHeliB the bank and an on flag.
+// x.xyz is the baked hub (nose north); uHeli is its live position and yaw, uHeliB the bank, an on flag and a 0..1 fade.
 vec3 modeHeli(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
   vec3 d = t.xyz - x.xyz;
   if (u >= 0.5) {
@@ -18,5 +18,6 @@ vec3 modeHeli(vec4 t, vec4 x, float id, float u, inout float hue, inout float br
     at = uHeli.xyz;
   }
   gSnap = 1.0;
+  gFade = uHeliB.z;
   return at + d;
 }`;
