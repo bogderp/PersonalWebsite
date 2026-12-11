@@ -27,10 +27,10 @@ export function textDots(score: number, total: number, w: number, h: number): { 
   const big = Math.min(w * 0.16, 120);
   g.font = `700 ${big}px sans-serif`;
   g.fillText(`${score} / ${total}`, w / 2, h * 0.4);
-  g.font = `500 ${Math.min(w * 0.06, 34)}px sans-serif`;
+  g.font = `500 ${Math.min(w * 0.075, 44)}px sans-serif`;
   g.fillText(SIGN_OFF, w / 2, h * 0.4 + big * 0.9);
   const px = g.getImageData(0, 0, w, h).data;
-  const step = w < 600 ? 4 : 5;
+  const step = 3;
   const out: { x: number; y: number }[] = [];
   for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (px[(y * w + x) * 4 + 3]! > 128) out.push({ x, y });
   return out;
