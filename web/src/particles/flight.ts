@@ -1,5 +1,6 @@
 // Fly-through camera: a random route past a formation's landmarks, in formation-local units.
 // Keys are (time, eye, aim); both are sampled with a time-parameterised Catmull-Rom so speed stays smooth.
+import type { Metres } from "./pilot";
 import type { Rand } from "./rand";
 
 export type V3 = [number, number, number];
@@ -50,6 +51,8 @@ export interface FlightSpec {
   perRoute: number;
   /** Stops a route may open on; the fly-in reads best onto tall or bright things (owner). */
   openers?: string[];
+  /** Local units to plan metres, for the ?debug readout and ?pilot. */
+  metres?: Metres;
   /** Distance at which the next stop is half as likely as one next door, so routes wander rather than ping-pong. */
   near: number;
 }
@@ -181,10 +184,11 @@ function shoot(pass: Pass, l: Landmark, dx: number, dz: number, sx: number, sz: 
       ];
     case "truck": {
       // Sideways dolly: eye and aim slide together, so the heading barely turns.
-      const v = 0.75 * d;
+      // A faced landmark is framed closer, where the full slide carried it off screen.
+      const v = (l.face ? 0.4 : 0.75) * d;
       return [0, 1, 2].map((k) => {
         const s = k - 1;
-        return { dt: 1.7 * k, eye: p(-d, -s * v, y), aim: p(0, -s * v * 0.45, ay) };
+        return { dt: 1.7 * k, eye: p(-d, -s * v, y), aim: p(0, -s * v * (l.face ? 0.2 : 0.45), ay) };
       });
     }
     case "top": {

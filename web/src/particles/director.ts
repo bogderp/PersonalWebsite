@@ -9,6 +9,7 @@ import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { createMarker } from "./marks";
+import { createPilot } from "./pilot";
 import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -752,7 +753,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flown = true;
       flyT0 = time;
     }
-    const pull = flightPose(flight, time - flyT0, eyeL, aimL);
+    let pull = flightPose(flight, time - flyT0, eyeL, aimL);
+    if (pilot?.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
     const eyeBack = 1 + (back - 1) * pull;
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
@@ -771,8 +773,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       uP[i] = uP[i]! + (s.rot[3 + i]! - uP[i]!) * w;
     }
     lookAt(fly.view, eP, aP, uP);
-    fly.lens[0] = regionNdc[0]! * w;
-    fly.lens[1] = regionNdc[1]! * w;
+    // A piloted shot is framed by hand, so no shift toward the art's region.
+    fly.lens[0] = pilot ? 0 : regionNdc[0]! * w;
+    fly.lens[1] = pilot ? 0 : regionNdc[1]! * w;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
     fly.ref = CAM_Z + (FLY_REF * Math.sqrt(back) * s.scale - CAM_Z) * w;
     fly.fog = 1 + (FLY_FOG * back * s.scale - 1) * w;
@@ -1130,6 +1133,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           flyW,
           route: canvas.dataset.flight ?? "",
           look: flyW > 0 ? look : null,
+          dots: quality.size,
+          shot: canvas.dataset.shot ?? "",
+          detail: allDetail ? "full" : (canvas.dataset.detail ?? ""),
+          eye: flyMetres(),
+          pilot: pilot && flyW > 0.5 ? pilot.hud() : "",
         });
       }
       adapt(now);
@@ -1140,7 +1148,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
   }
 
-  const debug = createDebug();
+  const pilot = createPilot(listeners.signal, () => flyW > 0.5);
+  const debug = createDebug(!!pilot);
+  const flyMetres = (): [number, number, number] | null => {
+    const m = activeDef?.flight?.metres;
+    if (!m) return null;
+    const dist = Math.hypot((eyeL[0] - aimL[0]) * m.across, (eyeL[1] - aimL[1]) * m.up, (eyeL[2] - aimL[2]) * m.across);
+    return [(eyeL[1] - m.ground) * m.up, dist, (aimL[1] - m.ground) * m.up];
+  };
   const look = new Float32Array(3);
   layout();
   const start = nearestBeat(beatProgress(scrollY, tops, vh), beats.length);

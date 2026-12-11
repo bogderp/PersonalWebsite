@@ -146,7 +146,16 @@ const TRIBUNE = { c: [342, 933] as Pt, half: 16, shaft: 102, top: 141, annex: 24
 const MART = { roof: 75, tower: [-637, 692] as Pt, half: [24, 15], top: 105 };
 const WOLF_H = [207, 150];
 /** Art Institute: the Michigan Avenue block's roof and attic, its entrance, and the lions on the steps, enlarged LX about their spots. */
-const ART = { roof: 22, attic: 28, door: [311, -271] as Pt, lions: [[298, -253], [298, -289]] as Pt[], LX: 4 };
+const ART = {
+  face: 315,
+  door: [311, -271] as Pt,
+  lions: [[296, -253], [296, -289]] as Pt[],
+  LX: 4.5,
+  plinth: 5,
+  steps: 7,
+  // Seen metres: half width, centre pavilion half width and projection, arch width/gap/spring, column centres, bays.
+  front: { half: 49, centre: 15, project: 3, cornice: 30, attic: 6, pediment: 6, archW: 6, archGap: 9, spring: 10, cols: [-14.4, -12.9, -4.5, 4.5, 12.9, 14.4], bay: 7 },
+};
 const SOLDIER = { pitch: [915, -2190] as Pt, rim: 60, colonnadeH: [30, 20, 30, 20] };
 /** Street grid: north-south pitch and the southernmost east-west line (past 18th Street), on the Loop's lines. */
 const GRID_N = 201;
@@ -1239,87 +1248,152 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     }
   };
 
-  // Art Institute: the long Michigan Avenue front with its arched entrance, the galleries behind, and the two bronze lions.
+  // Art Institute: the Beaux-Arts Michigan Avenue front (arched entrance, columns, attic and pediment), the steps and the two bronze lions.
+  // Drawn in seen metres: heights are divided by the city's vertical stretch so arches stay round and the lions crouch.
   const artRing = ringOf(plan.art);
+  const adn = ART.door[1]!;
+  const SEEN = VM / WM;
+  /** s = metres north of the door, v = seen height, w = metres west of the wings' face. */
+  const front = (s: number, v: number, w: number, hue: number, bright: number) => put(ART.face - w, adn + s, v / SEEN, hue, bright);
+  const ell = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): [number, number, number] => {
+    const th = Math.acos(1 - 2 * r());
+    const ph = r() * Math.PI * 2;
+    return [cx + rx * Math.sin(th) * Math.cos(ph), cy + ry * Math.sin(th) * Math.sin(ph), cz + rz * Math.cos(th)];
+  };
   const lionPoint = (li: number) => {
     const [le, ln] = ART.lions[li] as [number, number];
     const X = ART.LX;
-    // Local frame: f forward (west, onto Michigan), l north, h up; metres before enlarging.
-    const at = (f: number, l: number, h: number, hue: number, bright: number) => put(le - f * X, ln + l * X, h * X, hue, bright);
-    const sph = () => {
-      const th = Math.acos(1 - 2 * r());
-      const ph = r() * Math.PI * 2;
-      return [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)] as const;
-    };
-    const head = li ? 3.15 : 2.95;
+    const top = ART.plinth;
     const q = r();
-    if (q < 0.22) {
-      const face = Math.floor(r() * 3);
-      const u = r() * 2 - 1;
-      const v = r();
-      if (face === 0) return at(u * 1.7, (r() < 0.5 ? -1 : 1) * 0.7, v * 1.4, 0.08, Math.abs(u) > 0.95 ? 0.6 : 0.25);
-      if (face === 1) return at((r() < 0.5 ? -1 : 1) * 1.7, u * 0.7, v * 1.4, 0.08, 0.35);
-      return at(u * 1.7, (v * 2 - 1) * 0.7, 1.4, 0.08, 0.55);
+    if (q < 0.16) {
+      // Pedestal: a dressed block with a bright cap and base moulding.
+      const face = r();
+      const [hf, hl] = [1.9 * X * 0.5, 0.75 * X * 0.6];
+      const v = r() * top;
+      const band = v > top - 0.6 || v < 0.6;
+      if (face < 0.55) return put(le - hf, ln + (r() * 2 - 1) * hl, v / SEEN, 0.08, band ? 0.75 : 0.3);
+      if (face < 0.8) return put(le + (r() * 2 - 1) * hf, ln + (r() < 0.5 ? -hl : hl), v / SEEN, 0.08, band ? 0.65 : 0.22);
+      return put(le + (r() * 2 - 1) * hf, ln + (r() * 2 - 1) * hl, top / SEEN, 0.08, 0.5);
     }
-    if (q < 0.55) {
-      const [x, y, z] = sph();
-      return at(x * 1.25, y * 0.45, 2.35 + z * 0.48, 0.9, 0.3 + 0.2 * r());
-    }
-    if (q < 0.72) {
-      const [x, y, z] = sph();
-      return at(0.95 + x * 0.5, y * 0.55, 2.65 + (head - 2.95) * 0.5 + z * 0.55, 0.9, 0.4 + 0.2 * r());
-    }
-    if (q < 0.84) {
-      const [x, y, z] = sph();
-      const snout = r() < 0.25;
-      return snout ? at(1.72 + x * 0.17, y * 0.16, head - 0.1 + z * 0.15, 0.9, 0.6) : at(1.38 + x * 0.36, y * 0.36, head + z * 0.36, 0.9, 0.5);
-    }
-    if (q < 0.95) {
-      const leg = Math.floor(r() * 4);
+    // Lion in its own frame: f forward (west, toward the avenue), l north, u up, metres before enlarging.
+    const at = ([f, l, u]: [number, number, number], bright: number) => put(le - f * X, ln + l * X, (top + u * X) / SEEN, 0.9, bright);
+    if (q < 0.36) return at(ell(1.0, 0, 1.72, 0.42, 0.66, 0.68), 0.55 + 0.25 * r()); // mane ruff
+    if (q < 0.46) return at(ell(1.34, 0, 1.78, 0.3, 0.3, 0.3), 0.7); // face
+    if (q < 0.5) return at(ell(1.6, 0, 1.66, 0.16, 0.17, 0.14), 0.85); // muzzle
+    if (q < 0.52) return at(ell(1.18, r() < 0.5 ? -0.2 : 0.2, 2.1, 0.07, 0.07, 0.08), 0.8); // ears
+    if (q < 0.7) return at(ell(-0.05, 0, 1.28, 1.05, 0.38, 0.36), 0.4 + 0.2 * r()); // back and belly
+    if (q < 0.78) return at(ell(-0.8, 0, 1.2, 0.42, 0.4, 0.46), 0.45); // haunches
+    if (q < 0.93) {
+      // Legs planted square, front pair a little forward, with paws.
+      const k = Math.floor(r() * 4);
+      const [lf, ll] = [k < 2 ? 0.85 : -0.85, k % 2 ? 0.24 : -0.24];
+      if (r() < 0.2) return at(ell(lf + 0.12, ll, 0.06, 0.2, 0.12, 0.07), 0.75);
       const a = r() * Math.PI * 2;
-      return at((leg < 2 ? 0.85 : -0.85) + Math.cos(a) * 0.14, (leg % 2 ? 0.28 : -0.28) + Math.sin(a) * 0.14, 1.4 + r() * 0.7, 0.9, 0.45);
+      return at([lf + Math.cos(a) * 0.13, ll + Math.sin(a) * 0.13, r() * (k < 2 ? 1.35 : 1.0)], 0.5);
     }
+    // Tail: drops from the rump and curls up at the tip.
     const t = r();
-    return at(-1.2 - 0.45 * t, 0.1 * Math.sin(t * 3), 2.5 - 0.9 * t + 0.3 * Math.sin(t * Math.PI), 0.9, 0.45);
+    return at([-1.12 - 0.4 * t, 0.12 * Math.sin(t * 2.4), 1.35 - 1.1 * t + 0.45 * t ** 4], 0.6);
+  };
+  const facadePoint = () => {
+    const F = ART.front;
+    const q = r();
+    const s = (r() * 2 - 1) * F.half;
+    const inCentre = Math.abs(s) < F.centre;
+    const w = inCentre ? F.project : 0;
+    if (q < 0.14) {
+      // Entablature and cornice right across, crisp and bright, with a deeper lip.
+      const v = F.cornice + r() * 3;
+      return front(s, v, w + (v > F.cornice + 2 ? 1.2 : 0.3), 0.08, 0.9);
+    }
+    if (q < 0.2) {
+      // Rusticated base: courses as faint horizontal lines.
+      const v = Math.floor(r() * 5) * 1;
+      return front(s, v + 0.05, w + 0.2, 0.08, 0.35 + 0.15 * r());
+    }
+    if (q < 0.38) {
+      // Three arched entrances in the centre pavilion, lit warm from inside.
+      const k = Math.floor(r() * 3) - 1;
+      const c = k * F.archGap;
+      const rad = F.archW / 2;
+      const roll = r();
+      if (roll < 0.55) {
+        // Outline: the jambs, then the half-round head with its keystone.
+        const p = r() * (2 * F.spring + Math.PI * rad);
+        if (p < 2 * F.spring) return front(c + (p < F.spring ? -rad : rad), p % F.spring, w + 0.4, 0.08, 0.95);
+        const a = (p - 2 * F.spring) / rad;
+        return front(c + Math.cos(a) * rad, F.spring + Math.sin(a) * rad, w + 0.4, 0.08, 0.95);
+      }
+      if (roll < 0.6) return front(c + (r() - 0.5) * 0.8, F.spring + rad + r() * 1.2, w + 0.5, 0.08, 1);
+      const x = (r() * 2 - 1) * rad;
+      const vmax = F.spring + Math.sqrt(rad * rad - x * x);
+      return front(c + x, r() * vmax, w + 2.5, 0.05, 0.35 + 0.25 * r());
+    }
+    if (q < 0.54) {
+      // Columns: paired engaged shafts framing the arches, base to entablature, capitals brighter.
+      const pos = F.cols[Math.floor(r() * F.cols.length)]!;
+      const a = r() * Math.PI;
+      const v = 4 + r() * (F.cornice - 4);
+      const cap = v > F.cornice - 1.5;
+      const rr = cap ? 0.95 : 0.7;
+      return front(pos + Math.cos(a) * rr, v, w + 0.3 + Math.sin(a) * rr, 0.08, cap ? 0.95 : 0.7);
+    }
+    if (q < 0.68) {
+      // Attic over the pavilion, then the low pediment with its raking cornices.
+      const roll = r();
+      const C = F.centre;
+      if (roll < 0.35) return front((r() * 2 - 1) * C, F.cornice + 3 + r() * F.attic, w + 0.2, 0.08, 0.3 + 0.2 * r());
+      if (roll < 0.5) return front((r() * 2 - 1) * C, F.cornice + 3 + F.attic, w + 0.5, 0.08, 0.9);
+      const x = (r() * 2 - 1) * C;
+      const peak = F.cornice + 3 + F.attic + F.pediment * (1 - Math.abs(x) / C);
+      if (roll < 0.85) return front(x, peak, w + 0.5, 0.08, 0.95);
+      return front(x, F.cornice + 3 + F.attic + r() * (peak - F.cornice - 3 - F.attic), w + 0.2, 0.08, 0.25);
+    }
+    if (q < 0.86) {
+      // Wings: tall arched windows between pilasters on the gallery storey, square ones below.
+      const bay = Math.round(s / F.bay);
+      const sx = s - bay * F.bay;
+      if (inCentre) return;
+      if (Math.abs(sx) > F.bay / 2 - 0.4) return front(s, 4 + r() * (F.cornice - 4), 0.3, 0.08, 0.6);
+      const half = F.bay * 0.22;
+      const roll = r();
+      if (roll < 0.5) {
+        const p = r() * (2 * 6 + Math.PI * half);
+        if (p < 12) return front(sx < 0 ? bay * F.bay - half : bay * F.bay + half, 15 + (p % 6), 0, 0.08, 0.7);
+        const a = (p - 12) / half;
+        return front(bay * F.bay + Math.cos(a) * half, 21 + Math.sin(a) * half, 0, 0.08, 0.7);
+      }
+      if (roll < 0.75) return front(bay * F.bay + (r() * 2 - 1) * half, 15 + r() * (6 + half), 0.8, 0.05, hash(bay, 7, 3) > 0.35 ? 0.4 : 0.12);
+      // Ground-storey windows and the sill band between the storeys.
+      if (roll < 0.87) return front(s, 13.5 + r() * 0.6, 0.3, 0.08, 0.6);
+      return front(bay * F.bay + (r() * 2 - 1) * half * 0.8, 6 + r() * 4, 0.6, 0.05, hash(bay, 9, 4) > 0.5 ? 0.35 : 0.1);
+    }
+    // Balustrade on the wings above the cornice.
+    if (inCentre) return;
+    const v = r() * 2.2;
+    const post = Math.abs(s % 1.2) < 0.18;
+    return front(s, F.cornice + 3 + v, 0.3, 0.08, post || v > 2 ? 0.75 : 0.15);
   };
   const artPoint = () => {
     const q = r();
-    if (q < 0.2) return lionPoint(r() < 0.5 ? 0 : 1);
-    const [de, dn] = ART.door as [number, number];
-    if (q < 0.62) {
-      // Michigan Avenue front: paired columns on the upper storey, arched windows below, then the cornice.
-      const nn = -320 + r() * 98;
-      const e = nn > -286 && nn < -257 ? de : 315;
-      const roll = r();
-      const centre = Math.abs(nn - dn) < 14;
-      if (roll < 0.2) return put(e, nn, ART.roof + (centre ? (ART.attic - ART.roof) * r() : 0), 0.08, 0.85);
-      if (centre && roll < 0.5) {
-        // Three entrance arches.
-        const k = Math.floor(r() * 3) - 1;
-        const a = r() * Math.PI;
-        return put(e - 0.5, dn + k * 7 + Math.cos(a) * 2.8, 7 + Math.sin(a) * 3.2 + (r() < 0.3 ? -7 * r() : 0), 0.1, 0.9);
-      }
-      const bay = Math.round((nn - dn) / 4.2);
-      if (Math.abs(nn - dn - bay * 4.2) < 0.5 && r() < 0.7) return put(e, nn, 11 + r() * 9, 0.08, 0.75);
-      if (r() < 0.5) {
-        const a = r() * Math.PI;
-        return put(e, dn + bay * 4.2 + Math.cos(a) * 1.4, 6 + Math.sin(a) * 1.6, 0.1, hash(bay, 3, 5) > 0.4 ? 0.75 : 0.3);
-      }
-      return put(e, nn, r() * ART.roof, 0.08, 0.2 + 0.15 * r());
+    if (q < 0.32) return lionPoint(r() < 0.5 ? 0 : 1);
+    if (q < 0.82) return facadePoint();
+    if (q < 0.9) {
+      // The wide steps down to the sidewalk between the lions: bright nosings, faint treads.
+      const k = Math.floor(r() * ART.steps);
+      const s = (r() * 2 - 1) * 14;
+      const edge = r() < 0.65;
+      const e = ART.face - ART.front.project - k * 1.6 - (edge ? 1.6 : r() * 1.6);
+      return put(e, adn + s, (ART.steps - k) * 0.55 / SEEN, 0.08, edge ? 0.7 : 0.2);
     }
-    if (q < 0.7) {
-      // The steps up from the sidewalk, between the lions.
-      const s = Math.floor(r() * 6);
-      return put(de - 1 - s * 1.4, dn + (r() * 2 - 1) * 15, 3 - s * 0.5, 0.08, 0.45);
-    }
-    const [e, nn, k, along] = onRing(artRing);
+    // Galleries behind: outline only, kept low so the front carries the read.
+    const [e, nn, k] = onRing(artRing);
+    if (e < ART.face + 4) return;
+    const H = 18;
     const roll = r();
-    const front = e < 372;
-    const H = front ? ART.roof : 18;
-    if (roll < 0.3) return put(e, nn, H, 0.08, 0.75);
-    if (roll < 0.4) return put(artRing.p[k]![0]!, artRing.p[k]![1]!, r() * H, 0.08, 0.65);
-    if (roll < 0.85) return windows(e, nn, 0, H, 50 + k, along, 0.3, 6, 4);
-    fillRing(artRing, H, 0.08, 0.1 + 0.08 * r());
+    if (roll < 0.45) return put(e, nn, H, 0.08, 0.5);
+    if (roll < 0.6) return put(artRing.p[k]![0]!, artRing.p[k]![1]!, r() * H, 0.08, 0.45);
+    put(e, nn, r() * H, 0.08, 0.12);
   };
 
   // Soldier Field: Doric colonnades east and west, the new bowl rising inside them, stands down to the pitch.
@@ -1536,7 +1610,7 @@ export const FLIGHT: FlightSpec = {
     flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { from: "s", arc: 60, passes: FACADE }),
     flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { from: "s", arc: 60, passes: FACADE }),
     // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
-    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 10, 110, 300, { from: "w", arc: 30, passes: FRONT }),
+    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { from: "w", arc: 30, passes: FRONT }),
     flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420),
   ],
   // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
@@ -1558,6 +1632,7 @@ export const FLIGHT: FlightSpec = {
     return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
   }),
   cruise: GROUND_Y + 520 * VM,
+  metres: { across: 1 / WM, up: 1 / VM, ground: GROUND_Y, origin: [FOUNTAIN.center[0]!, FOUNTAIN.center[1]!] },
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
   openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],

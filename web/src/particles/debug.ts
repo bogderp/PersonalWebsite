@@ -7,6 +7,12 @@ export interface DebugState {
   cam: { yaw: number; pitch: number; zoom: number };
   flyW: number;
   route: string;
+  dots: number;
+  shot: string;
+  detail: string;
+  /** Fly-by eye height, eye-to-aim distance, aim height (metres), when the formation knows its scale. */
+  eye: [number, number, number] | null;
+  pilot: string;
   /** Fly-by view direction, for its turn rate. */
   look: ArrayLike<number> | null;
 }
@@ -14,8 +20,8 @@ export interface DebugState {
 const deg = (r: number) => ((r * 180) / Math.PI).toFixed(1);
 
 /** `?debug` on the page: a small corner panel of live engine state. Null when the flag is absent. */
-export function createDebug(): ((s: DebugState) => void) | null {
-  if (!new URLSearchParams(location.search).has("debug")) return null;
+export function createDebug(force = false): ((s: DebugState) => void) | null {
+  if (!force && !new URLSearchParams(location.search).has("debug")) return null;
   const el = document.createElement("pre");
   el.setAttribute("aria-hidden", "true");
   el.style.cssText =
@@ -45,7 +51,11 @@ export function createDebug(): ((s: DebugState) => void) | null {
       `fps     ${fps.toFixed(0)}  level ${s.level}`,
       `beat    ${s.beat}  (${s.pos.toFixed(2)})  art ${s.art}`,
       `camera  yaw ${deg(s.cam.yaw)}°  pitch ${deg(s.cam.pitch)}°  zoom ${s.cam.zoom.toFixed(2)}`,
+      `dots    ${s.dots}²${s.detail ? `  detail ${s.detail}` : ""}`,
       `fly     ${s.flyW.toFixed(2)}${s.route ? `  ${s.route}` : ""}`,
+      s.shot ? `shot    ${s.shot}` : "",
+      s.eye && s.flyW > 0.5 ? `eye     h ${s.eye[0].toFixed(0)} m  dist ${s.eye[1].toFixed(0)} m  aim h ${s.eye[2].toFixed(0)} m` : "",
+      s.pilot,
       s.flyW > 0.5 ? `turn    ${deg(rate)}°/s  peak(3s) ${deg(peak)}°/s` : "",
     ]
       .filter(Boolean)

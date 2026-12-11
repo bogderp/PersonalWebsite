@@ -418,11 +418,13 @@ export class Engine {
     gl.uniform1i(this.u(p, "uVel"), 1);
     this.bindTargets(p, f, 2);
     gl.uniform1i(this.u(p, "uSize"), this.size);
-    gl.uniform1f(this.u(p, "uTurb"), 0.35);
+    // The fly-by sees the city from a few hundred metres, where the idle swirl alone smears a lion (owner: "low res").
+    const still = 1 - 0.95 * (f.fly?.w ?? 0);
+    gl.uniform1f(this.u(p, "uTurb"), 0.35 * still);
     gl.uniform1i(this.u(p, "uDispersion"), f.dispersion);
     gl.uniform3fv(this.u(p, "uMouse"), f.mouse);
     gl.uniform3fv(this.u(p, "uMouseVel"), f.mouseVel);
-    gl.uniform1f(this.u(p, "uMouseOn"), f.mouseOn);
+    gl.uniform1f(this.u(p, "uMouseOn"), f.mouseOn * still);
     gl.uniform1f(this.u(p, "uRadius"), Math.max(0.75, Math.min(1.25, this.viewH * this.aspect * 0.06)));
     const { steps, h } = substeps(f.dt);
     this.stepped = steps * h;
