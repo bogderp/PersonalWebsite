@@ -11,6 +11,8 @@ export interface Landmark {
   /** Eye height (local y) and horizontal offset of the pass, so the route skirts it rather than piercing it. */
   eyeY: number;
   reach: number;
+  /** Pass direction (x, z) for a landmark that only reads face-on, e.g. a wheel; either way along it. */
+  axis?: [number, number];
 }
 
 export interface FlightSpec {
@@ -37,8 +39,11 @@ export interface Flight {
   route: string[];
 }
 
-const PASS_S = 2.4;
-const ENTRY_S = 5;
+/** Cruise speed in local units per second, held through every pass so the tour never lingers. */
+const SPEED = 1.05;
+const ENTRY_S = 6;
+/** Radius of the arcs that swing the route round to a landmark behind it. */
+const TURN_R = 1.1;
 
 export function startFlight(spec: FlightSpec, eye: V3, aim: V3, rand: Rand): Flight {
   const f: Flight = { spec, rand, keys: [{ t: 0, eye, aim }], last: null, route: [] };
@@ -46,43 +51,72 @@ export function startFlight(spec: FlightSpec, eye: V3, aim: V3, rand: Rand): Fli
   return f;
 }
 
-/** Appends the next `perRoute` landmarks, never repeating the one just passed. */
+const unit2 = (x: number, z: number): [number, number] => {
+  const l = Math.hypot(x, z) || 1;
+  return [x / l, z / l];
+};
+const hdist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Appends the next `perRoute` landmarks from the current key, never repeating the one just passed. */
 function extend(f: Flight) {
   const { spec, rand } = f;
   const pool = spec.landmarks.filter((l) => l.key !== f.last);
   const picks: Landmark[] = [];
   while (picks.length < Math.min(spec.perRoute, pool.length)) picks.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]!);
+  const last = () => f.keys[f.keys.length - 1]!;
+  const at = (eye: V3, aim: V3, dt?: number) => {
+    const p = last();
+    f.keys.push({ t: p.t + Math.max(0.2, dt ?? hdist(p.eye, eye) / SPEED), eye, aim });
+  };
+  const heading = (): [number, number] | null => {
+    const ref = f.keys[f.keys.length - 2];
+    return ref ? unit2(last().eye[0] - ref.eye[0], last().eye[2] - ref.eye[2]) : null;
+  };
   for (const l of picks) {
-    const prev = f.keys[f.keys.length - 1]!;
     const entry = f.keys.length === 1;
-    let dx = l.at[0] - prev.eye[0];
-    let dz = l.at[2] - prev.eye[2];
-    const dl = Math.hypot(dx, dz);
-    if (dl < 1e-3) [dx, dz] = [1, 0];
-    else [dx, dz] = [dx / dl, dz / dl];
-    const sign = rand() < 0.5 ? -1 : 1;
-    const sx = -dz * sign;
-    const sz = dx * sign;
+    // A landmark behind would make a hairpin that stalls the spline; swing round to it in wide arcs instead.
+    for (let i = 0; i < 4; i++) {
+      const h = heading();
+      const cur = last().eye;
+      const [gx, gz] = unit2(l.at[0] - cur[0], l.at[2] - cur[2]);
+      if (!h || h[0] * gx + h[1] * gz > 0.4) break;
+      const side = h[0] * gz - h[1] * gx >= 0 ? 1 : -1;
+      at([cur[0] + (h[0] * 0.8 - h[1] * side) * TURN_R, cur[1], cur[2] + (h[1] * 0.8 + h[0] * side) * TURN_R], [...l.at]);
+    }
+    const from = last();
+    let [dx, dz] = unit2(l.at[0] - from.eye[0], l.at[2] - from.eye[2]);
+    if (l.axis) [dx, dz] = dx * l.axis[0] + dz * l.axis[1] >= 0 ? l.axis : [-l.axis[0], -l.axis[1]];
+    const dl = Math.hypot(l.at[0] - from.eye[0], l.at[2] - from.eye[2]);
     const d = l.reach * (0.85 + 0.3 * rand());
     const a = d * 0.9;
     const y = l.eyeY * (0.9 + 0.2 * rand());
-    const p1: V3 = [l.at[0] + sx * d - dx * a, y, l.at[2] + sz * d - dz * a];
-    const p2: V3 = [l.at[0] + sx * d + dx * a, y, l.at[2] + sz * d + dz * a];
-    const run = Math.hypot(p1[0] - prev.eye[0], p1[2] - prev.eye[2]);
-    const span = entry ? ENTRY_S : Math.min(4.6, Math.max(2.6, run / 1.7));
+    const pass = (sign: number): [V3, V3] => [
+      [l.at[0] - dz * sign * d - dx * a, y, l.at[2] + dx * sign * d - dz * a],
+      [l.at[0] - dz * sign * d + dx * a, y, l.at[2] + dx * sign * d + dz * a],
+    ];
+    // Usually pass on the side that bends the current heading least, so route handovers read as one line.
+    let sign = rand() < 0.5 ? -1 : 1;
+    const h = heading();
+    if (h && rand() < 0.75) {
+      const bend = (s: number) => (pass(s)[0][0] - from.eye[0]) * h[0] + (pass(s)[0][2] - from.eye[2]) * h[1];
+      sign = bend(1) >= bend(-1) ? 1 : -1;
+    }
+    const [p1, p2] = pass(sign);
     // Long hops climb over the blocks in between; the entry dive comes down from the overview.
+    const run = Math.hypot(p1[0] - from.eye[0], p1[2] - from.eye[2]);
     if (entry || run > 2.5) {
       const k = entry ? 0.6 : 0.5;
       const mid: V3 = [
-        prev.eye[0] + (p1[0] - prev.eye[0]) * k,
-        entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : Math.max(spec.cruise, prev.eye[1], y),
-        prev.eye[2] + (p1[2] - prev.eye[2]) * k,
+        from.eye[0] + (p1[0] - from.eye[0]) * k,
+        entry ? Math.max(spec.cruise, from.eye[1] * 0.25) : Math.max(spec.cruise, from.eye[1], y),
+        from.eye[2] + (p1[2] - from.eye[2]) * k,
       ];
-      f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...l.at] });
+      at(mid, [...l.at], entry ? ENTRY_S * k : undefined);
     }
-    f.keys.push({ t: prev.t + span, eye: p1, aim: [...l.at] });
-    // Aim stays on the landmark through the pass so it holds the art region while the camera swings round it.
-    f.keys.push({ t: prev.t + span + PASS_S, eye: p2, aim: [...l.at] });
+    // Too close to set up the approach: go straight into the pass.
+    if (entry || dl > a * 1.6) at(p1, [...l.at], entry ? ENTRY_S * 0.4 + 0.5 : undefined);
+    // The aim stays on the landmark through the pass, then swings to the next one on the way out.
+    at(p2, [...l.at]);
     f.route.push(l.key);
     f.last = l.key;
   }
