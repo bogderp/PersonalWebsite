@@ -16,6 +16,7 @@ import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
+import { createTilt } from "./tilt";
 import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
@@ -652,6 +653,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     inRegion: (x, y) => x >= dragRegion[0]! && x <= dragRegion[2]! && y >= dragRegion[1]! && y <= dragRegion[3]!,
     onUse: () => (root.dataset.dragUsed = "1"),
   });
+  const phone = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType === "touch") {
       mouseWant = 0;
@@ -825,7 +827,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time) + user.yaw, v.tilt, v.pitch, v.drag ? user.pitch : 0);
+    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
     const d = deltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
       const pr = prevRot[slot]!;
@@ -896,8 +898,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const v: View = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
     const s = drags[idx]!;
     const live = idx === active && dragOn(idx);
+    // Polled here because the def loads after the beat turns active.
+    if (idx === active) phone.setActive(!!v.phoneTilt);
+    const tilted = v.phoneTilt ? phone.step(dt, input.dragging) : null;
     const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
-    if (!rest) {
+    if (tilted) drags[idx] = { ...s, yaw: tilted.yaw, pitch: tilted.pitch };
+    else if (!rest) {
       drags[idx] = dragStep(
         s,
         { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle: v.swing ? 0 : v.spin, swing: v.swing > 0 },

@@ -50,7 +50,7 @@ function layout(): Cell[] {
 }
 
 const games: FormationDef = {
-  view: { w: 8.4, h: 6, spin: 0.05, tilt: 0.04, pitch: 0.05, drag: false, swing: 0 },
+  view: { w: 8.4, h: 6, spin: 0.05, tilt: 0.04, pitch: 0.05, drag: false, swing: 0, phoneTilt: true },
   build(n) {
     const r = mulberry(SEED);
     const cells = layout();

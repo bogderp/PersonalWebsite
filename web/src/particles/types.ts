@@ -14,6 +14,8 @@ export interface View {
   pitch: number;
   drag: boolean;
   swing: number;
+  /** Phone tilt (touch devices) adds yaw and pitch while this beat is active. */
+  phoneTilt?: boolean;
 }
 
 export interface Camera {
