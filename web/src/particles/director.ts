@@ -11,6 +11,7 @@ import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, ty
 import { pickIntro } from "./intro";
 import { createMarker } from "./marks";
 import { createPilot } from "./pilot";
+import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
@@ -747,6 +748,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // The tappable helicopter this frame, in viewport CSS px; null off the fly-by or off screen.
   let heliNow: HeliHit | null = null;
   let eyeShownAt = 0;
+  // Frozen while hand-flown (the player is in it); the pose feeds the shader and the hit test alike.
+  let heliT = 0;
+  let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
+  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0 };
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -847,7 +852,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   function heliOnScreen(s: Side): HeliHit | null {
     const spec = activeDef.flight?.heli, m = activeDef.flight?.metres;
     if (!spec || !m) return null;
-    toWorld(s, [(spec.n - m.origin[1]) / m.across, m.ground + spec.h / m.up, (spec.e - m.origin[0]) / m.across], heliW, s.scale);
+    const hp = heliP;
+    toWorld(s, [(hp.n - m.origin[1]) / m.across, m.ground + hp.h / m.up, (hp.e - m.origin[0]) / m.across], heliW, s.scale);
     const v = fly.view, x = heliW[0]!, y = heliW[1]!, z = heliW[2]!;
     const vz = v[2]! * x + v[6]! * y + v[10]! * z + v[14]!;
     if (vz > -0.05) return null;
@@ -856,7 +862,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const ny = (f * (v[1]! * x + v[5]! * y + v[9]! * z + v[13]!)) / -vz + fly.lens[1]!;
     const r = ((f * spec.r * (1 / m.across) * s.scale) / -vz) * (ch / 2);
     if (Math.abs(nx) > 1.05 || Math.abs(ny) > 1.05) return null;
-    return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: spec.e, n: spec.n, h: spec.h, hdg: spec.hdg };
+    return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: hp.e, n: hp.n, h: hp.h, hdg: hp.hdg };
   }
 
   function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
@@ -1171,6 +1177,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const flyOn = !!preset?.fly && !!activeDef.flight && ua >= 0 && !reduceMq.matches;
       if (flyOn && !flight) flightKey = nb.key;
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
+      const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
+      if (hs && hm) {
+        if (!pilot.engaged()) heliT += dt;
+        heliP = heliPose(hs.loop, heliT);
+        heliF.at[0] = (heliP.n - hm.origin[1]) / hm.across;
+        heliF.at[1] = hm.ground + heliP.h / hm.up;
+        heliF.at[2] = (heliP.e - hm.origin[0]) / hm.across;
+        heliF.yaw = (heliP.hdg * Math.PI) / 180;
+        heliF.bank = (heliP.bank * Math.PI) / 180;
+        frame.heli = heliF;
+      } else frame.heli = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
 
       // pointer

@@ -10,6 +10,7 @@ import type { FlightSpec, Pass } from "../flight";
 import type { FormationId } from "../ids";
 import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
+import { heliPose, type HeliLoop } from "../heli-path";
 import { MODE, Writer } from "../writer";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
 import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
@@ -198,8 +199,19 @@ export const FW_BURSTS = [
   { e: 2580, n: 640, h: 220 },
   { e: 2700, n: 720, h: 270 },
 ];
-/** The hovering helicopter (plan metres, compass heading in degrees, and a model enlargement) and its share of points. */
-export const HELI = { e: ORIGIN[0] - 40, n: ORIGIN[1] + 70, h: 130, hdg: 55, scale: 3.6 };
+/** Mid-rise tower height (m): the helicopter flies well above the park and low-rise, like the towers' shoulders. */
+export const HELI_ALT_M = 170;
+/** Its lap runs around Millennium Park to Buckingham Fountain, with a margin past the outermost landmarks. */
+export const HELI_LOOP: HeliLoop = {
+  e: (BEAN.center[0]! + FOUNTAIN.center[0]!) / 2,
+  n: (PRITZKER.stage[1]! + FOUNTAIN.center[1]!) / 2,
+  a: Math.abs(PRITZKER.stage[1]! - FOUNTAIN.center[1]!) / 2 + 130,
+  b: Math.abs(BEAN.center[0]! - FOUNTAIN.center[0]!) / 2 + 110,
+  h: HELI_ALT_M,
+  lap: 60,
+};
+/** Model enlargement; the points are baked nose north at the lap's start, and the shader moves them. */
+export const HELI = { scale: 3.6 };
 const HELI_SHARE = 0.005;
 /** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
 const BOAT_SHARE = 0.008;
@@ -821,13 +833,13 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   // ---- the helicopter hovering over the lakefront: tap target for the fly-by's pilot egg ----
   {
     const heliEnd = w.i + Math.floor(n * HELI_SHARE);
-    const a = (HELI.hdg * Math.PI) / 180;
-    const [fe, fn, le, ln] = [Math.sin(a), Math.cos(a), Math.cos(a), -Math.sin(a)];
-    const [hubX, , hubZ] = planToWorld(HELI.e, HELI.n, 0);
+    const start = heliPose(HELI_LOOP, 0);
+    const [fe, fn, le, ln] = [0, 1, 1, 0];
+    const [hubX, hubY, hubZ] = planToWorld(start.e, start.n, start.h);
     // Model metres (forward, right, up); height is shrunk by the city's vertical stretch so the craft keeps its shape.
     const hp = (f: number, l: number, v: number, bright: number, u = 0) => {
-      const [x, y, z] = planToWorld(HELI.e + (f * fe + l * le) * HELI.scale, HELI.n + (f * fn + l * ln) * HELI.scale, HELI.h + (v * HELI.scale) / (VM / WM));
-      w.put(x, y, z, 0.1, bright, MODE.HELI, u, hubX, 0, hubZ);
+      const [x, y, z] = planToWorld(start.e + (f * fe + l * le) * HELI.scale, start.n + (f * fn + l * ln) * HELI.scale, start.h + (v * HELI.scale) / (VM / WM));
+      w.put(x, y, z, 0.1, bright, MODE.HELI, u, hubX, hubY, hubZ);
     };
     const ROTOR = 6;
     while (w.i < heliEnd && !w.full) {
@@ -2013,7 +2025,7 @@ export const FLIGHT: FlightSpec = {
   }),
   cruise: GROUND_Y + 520 * VM,
   metres: { across: 1 / WM, up: 1 / VM, ground: GROUND_Y, origin: [FOUNTAIN.center[0]!, FOUNTAIN.center[1]!] },
-  heli: { e: HELI.e, n: HELI.n, h: HELI.h, hdg: HELI.hdg, r: 6.5 * HELI.scale },
+  heli: { loop: HELI_LOOP, r: 6.5 * HELI.scale },
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
   openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],

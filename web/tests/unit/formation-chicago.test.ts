@@ -6,6 +6,8 @@ import {
   FLIGHT,
   FOUNTAIN,
   HELI,
+  HELI_ALT_M,
+  HELI_LOOP,
   FW_BURSTS,
   POI_PLAN,
   SOLIDS,
@@ -19,6 +21,7 @@ import {
   formations,
   planToWorld,
 } from "../../src/particles/formations/chicago";
+import { heliPose } from "../../src/particles/heli-path";
 import { WHEEL_TURN_S } from "../../src/particles/modes/rotate";
 import { MODE } from "../../src/particles/writer";
 import type { FormationDef } from "../../src/particles/types";
@@ -45,13 +48,15 @@ describe("chicago formation", () => {
   it("hovers a helicopter over the city whose rotor points carry the spin phase", () => {
     const k = [...Array(N).keys()].filter((i) => Math.floor(built.aux[i * 4 + 3]! + 1e-4) === MODE.HELI);
     expect(k.length).toBeGreaterThan(N * 0.003);
-    const [hx, hy, hz] = planToWorld(HELI.e, HELI.n, HELI.h);
+    const start = heliPose(HELI_LOOP, 0);
+    const [hx, hy, hz] = planToWorld(start.e, start.n, start.h);
     for (const i of k) {
       expect(Math.hypot(built.pos[i * 4]! - hx, built.pos[i * 4 + 2]! - hz)).toBeLessThan(25 * HELI.scale * WM);
       expect(Math.abs(built.pos[i * 4 + 1]! - hy)).toBeLessThan(10 * HELI.scale * VM);
     }
     expect(k.some((i) => built.aux[i * 4 + 3]! % 1 >= 0.5)).toBe(true);
-    expect(FLIGHT.heli).toMatchObject({ e: HELI.e, n: HELI.n, h: HELI.h });
+    expect(FLIGHT.heli?.loop).toBe(HELI_LOOP);
+    expect(HELI_LOOP.h).toBe(HELI_ALT_M);
   });
 
   it("has exactly the ten cited towers, tallest first, at their cited heights", () => {

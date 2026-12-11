@@ -1,5 +1,6 @@
 // Fly-through camera: a random route past a formation's landmarks, in formation-local units.
 // Keys are (time, eye, aim); both are sampled with a time-parameterised Catmull-Rom so speed stays smooth.
+import type { HeliLoop } from "./heli-path";
 import type { Metres } from "./pilot";
 import type { Rand } from "./rand";
 
@@ -53,8 +54,8 @@ export interface FlightSpec {
   openers?: string[];
   /** Local units to plan metres, for the ?debug readout and ?pilot. */
   metres?: Metres;
-  /** Tappable helicopter: plan metres, compass heading, and a hit radius in metres. */
-  heli?: { e: number; n: number; h: number; hdg: number; r: number };
+  /** Tappable helicopter: its lap and a hit radius in metres. */
+  heli?: { loop: HeliLoop; r: number };
   /** Distance at which the next stop is half as likely as one next door, so routes wander rather than ping-pong. */
   near: number;
 }
