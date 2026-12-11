@@ -802,12 +802,13 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       // Bean: an ellipsoid shell on the plaza with the omphalos arch cut from its belly.
       const th = Math.acos(1 - 2 * r());
       const ph = r() * Math.PI * 2;
-      const de = Math.sin(th) * Math.cos(ph);
-      const dn = Math.sin(th) * Math.sin(ph);
+      const along = Math.sin(th) * Math.cos(ph);
+      const across = Math.sin(th) * Math.sin(ph);
       let h = 5 + Math.cos(th) * 5;
-      if (h < 3.6 && Math.abs(de) < 0.55) h = 3.6 + (1 - Math.abs(de) / 0.55) * 1.2;
+      if (h < 3.6 && Math.abs(along) < 0.55) h = 3.6 + (1 - Math.abs(along) / 0.55) * 1.2;
       const glint = r() < 0.25;
-      put(be + px(de * 10), bn + px(dn * 6.5), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
+      // Long axis north-south, parallel to Michigan Avenue (owner).
+      put(be + px(across * 6.5), bn + px(along * 10), px(h) / 2.2, 0.02, glint ? 0.95 : 0.45 + r() * 0.3, glint ? MODE.SHIMMER : 0, r());
     } else if (q < 0.6) {
       // Bandshell: twisted steel ribbons radiating from the proscenium, curling back (north) and out.
       const k = Math.floor(r() * RIBBONS.length);
