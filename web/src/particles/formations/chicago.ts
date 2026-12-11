@@ -681,24 +681,27 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const [we, wn] = WHEEL_PLAN;
   // The rim is drawn in height metres; widen north-south by the vertical exaggeration so it stays round.
   const rimAt = (a: number, side: number, rad = WHEEL.r): [number, number, number] => [we + side * WHEEL.halfDepth, wn + Math.cos(a) * rad * (VM / WM), WHEEL.hub + Math.sin(a) * rad];
+  // Rim, spokes, hub and gondolas turn (MODE.ROTATE about the hub); the legs stand still.
+  const [hubX, hubY] = planToWorld(we, wn, WHEEL.hub);
+  const spin = (e: number, nn: number, h: number, hue: number, bright: number, u = 0, pivot = 0) => put(e, nn, h, hue, bright, MODE.ROTATE, u, hubX, hubY, pivot);
   const pierPoint = () => {
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
       if (q < 0.17) {
         const [e, nn, h] = rimAt(r() * Math.PI * 2, side);
-        put(e, nn, h, 0.05, 0.75 + r() * 0.2);
+        spin(e, nn, h, 0.05, 0.75 + r() * 0.2);
       } else if (q < 0.27) {
         const a = (Math.floor(r() * 42) * Math.PI * 2) / 42;
         const [e, nn, h] = rimAt(a, side, WHEEL.r * r());
-        put(e, nn, h, 0.08, 0.4 + r() * 0.2);
+        spin(e, nn, h, 0.08, 0.4 + r() * 0.2);
       } else if (q < 0.39) {
         // Gondolas hang just inside the rim, one per spoke, lit.
-        const a = (Math.floor(r() * 42) * Math.PI * 2) / 42;
-        const [, nn, h] = rimAt(a, 0, WHEEL.r - 2.5);
-        put(we + (r() - 0.5) * 3, nn + (r() - 0.5) * 4, h - 1.5 + (r() - 0.5) * 2.5, r() < 0.5 ? 0.02 : 0.9, 0.9);
+        const k = Math.floor(r() * 42);
+        const [, nn, h] = rimAt((k * Math.PI * 2) / 42, 0, WHEEL.r - 2.5);
+        spin(we + (r() - 0.5) * 3, nn + (r() - 0.5) * 4, h - 1.5 + (r() - 0.5) * 2.5, r() < 0.5 ? 0.02 : 0.9, 0.9, 0.5 + k / 84, (WHEEL.r - 2.5) * VM);
       } else if (q < 0.42) {
-        put(we + (r() - 0.5) * WHEEL.halfDepth * 2, wn + (r() - 0.5) * 4, WHEEL.hub + (r() - 0.5) * 3, 0.1, 1);
+        spin(we + (r() - 0.5) * WHEEL.halfDepth * 2, wn + (r() - 0.5) * 4, WHEEL.hub + (r() - 0.5) * 3, 0.1, 1);
       } else {
         // A-frame legs: from the hub down to splayed feet on each side of the rim.
         const foot = r() < 0.5 ? -1 : 1;

@@ -24,6 +24,8 @@ export const MODE = {
   SKATE: 17,
   /** Static, worn in the rgb in aux xyz (a tone off the chapter pair: turf, lawn). */
   TINT: 18,
+  /** Turns about a hub (the Centennial Wheel); see modes/rotate. */
+  ROTATE: 19,
 } as const;
 
 export class Writer {

@@ -18,6 +18,7 @@ import {
   formations,
   planToWorld,
 } from "../../src/particles/formations/chicago";
+import { WHEEL_TURN_S } from "../../src/particles/modes/rotate";
 import { MODE } from "../../src/particles/writer";
 import type { FormationDef } from "../../src/particles/types";
 import { expectWellFormed } from "./helpers/formation";
@@ -292,6 +293,26 @@ describe("chicago formation", () => {
       expect(moved / N, lm.key).toBeLessThanOrEqual(0.1);
       expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.07);
     });
+  });
+
+  it("turns the wheel about its hub, with gondolas keyed to a spoke and its pivot", () => {
+    const [hx, hy] = planToWorld(WHEEL_PLAN[0], WHEEL_PLAN[1], 32.5);
+    let gondolas = 0;
+    let rigid = 0;
+    for (let k = 0; k < N; k++) {
+      if (Math.floor(built.aux[k * 4 + 3]! + 1e-4) !== MODE.ROTATE) continue;
+      expect(built.aux[k * 4]).toBeCloseTo(hx, 5);
+      expect(built.aux[k * 4 + 1]).toBeCloseTo(hy, 5);
+      const u = (built.aux[k * 4 + 3]! + 1e-6) % 1;
+      if (u >= 0.5) {
+        gondolas++;
+        expect(built.aux[k * 4 + 2]).toBeCloseTo(28 * VM, 5);
+      } else rigid++;
+    }
+    expect(gondolas).toBeGreaterThan(10);
+    expect(rigid).toBeGreaterThan(30);
+    expect(WHEEL_TURN_S).toBeGreaterThanOrEqual(60);
+    expect(WHEEL_TURN_S).toBeLessThanOrEqual(90);
   });
 
   it("keeps the packed data in sync with its sources and within budget", () => {

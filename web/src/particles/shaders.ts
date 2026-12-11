@@ -4,6 +4,7 @@ import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
 import { intro } from "./modes/intro";
 import { pulse } from "./modes/pulse";
+import { rotate } from "./modes/rotate";
 import { sequence } from "./modes/sequence";
 import { skate } from "./modes/skate";
 import { spray } from "./modes/spray";
@@ -43,6 +44,7 @@ ${spray}
 ${firework}
 ${car}
 ${skate}
+${rotate}
 
 vec3 bezier(vec3 a, vec3 b, float s) {
   vec3 d = b - a;
@@ -118,6 +120,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeSkate(t, x, id, u, hue, bright);
   } else if (mode == 18.0) {
     gTint = vec4(x.xyz, 1.0);
+  } else if (mode == 19.0) {
+    p = modeRotate(t, x, id, u, hue, bright);
   }
   return p;
 }
