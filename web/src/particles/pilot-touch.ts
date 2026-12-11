@@ -25,6 +25,10 @@ export function heliHit(h: Pick<HeliHit, "x" | "y" | "r">, px: number, py: numbe
   return Math.hypot(px - h.x, py - h.y) <= Math.max(h.r * 1.15, coarse ? 24 : 12);
 }
 
+/** Speed multipliers the touch button cycles; 1x is the wheel's starting speed. */
+export const SPEED_STEPS = [1, 2, 4] as const;
+export const nextSpeedStep = (cur: number): number => SPEED_STEPS[(SPEED_STEPS.indexOf(cur as 1) + 1) % SPEED_STEPS.length]!;
+
 export interface TouchAxes {
   fwd: number;
   strafe: number;
@@ -34,6 +38,7 @@ export interface TouchAxes {
 
 export interface TouchPad {
   axes: TouchAxes;
+  focusLand(): void;
   destroy(): void;
 }
 
@@ -43,7 +48,7 @@ const STICK = 140;
 const THUMB = 58;
 
 /** Mounts the sticks and buttons; `look` receives drag deltas in px from the right half, `land` the Land button. */
-export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void): TouchPad {
+export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void, speed: (mult: number) => void): TouchPad {
   const axes: TouchAxes = { fwd: 0, strafe: 0, climb: 0, boost: false };
   const root = document.createElement("div");
   root.className = "pilot-touch";
@@ -84,6 +89,14 @@ export function mountTouchPad(look: (dx: number, dy: number) => void, land: () =
   const climb = () => (axes.climb = upOn - downOn);
   hold(up, () => (upOn = 1, climb()), () => (upOn = 0, climb()));
   hold(down, () => (downOn = 1, climb()), () => (downOn = 0, climb()));
+  let mult: number = SPEED_STEPS[0];
+  const spd = btn("Speed, 1×", "1×", `right:calc(${right} + 70px);bottom:${inset("bottom")};width:52px;height:52px;`);
+  spd.addEventListener("click", () => {
+    mult = nextSpeedStep(mult);
+    spd.textContent = `${mult}×`;
+    spd.setAttribute("aria-label", `Speed, ${mult}×`);
+    speed(mult);
+  });
   hold(boost, () => (axes.boost = true), () => (axes.boost = false));
 
   const landBtn = document.createElement("button");
@@ -153,5 +166,5 @@ export function mountTouchPad(look: (dx: number, dy: number) => void, land: () =
   root.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
   document.body.append(root);
-  return { axes, destroy: () => root.remove() };
+  return { axes, focusLand: () => landBtn.focus({ preventScroll: true }), destroy: () => root.remove() };
 }

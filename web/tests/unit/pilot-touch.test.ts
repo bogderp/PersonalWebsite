@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heliHit, stickVector } from "../../src/particles/pilot-touch";
+import { heliHit, nextSpeedStep, stickVector } from "../../src/particles/pilot-touch";
 
 describe("stickVector", () => {
   it("is zero inside the dead zone", () => {
@@ -37,4 +37,13 @@ describe("heliHit", () => {
     expect(heliHit(tiny, 100 + 30, 100, true)).toBe(false);
     expect(heliHit(tiny, 100 + 22, 100, false)).toBe(false);
   });
+});
+
+describe("nextSpeedStep", () => {
+  it("cycles 1x, 2x, 4x and wraps", () => {
+    expect(nextSpeedStep(1)).toBe(2);
+    expect(nextSpeedStep(2)).toBe(4);
+    expect(nextSpeedStep(4)).toBe(1);
+  });
+  it("falls back to the first step after an unknown value", () => expect(nextSpeedStep(3)).toBe(1));
 });
