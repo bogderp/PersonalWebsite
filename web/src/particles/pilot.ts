@@ -152,8 +152,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     const fade = calm ? "none" : "opacity .7s ease";
     const pill = `position:fixed;margin:0;z-index:50;pointer-events:none;color:#fff;background:rgba(20,20,24,.72);backdrop-filter:blur(6px);opacity:${calm ? 1 : 0};transition:${fade}`;
     head.style.cssText = `${pill};left:50%;bottom:1.5rem;transform:translateX(-50%);font:inherit;font-size:15px;font-weight:600;letter-spacing:.01em;padding:.5em 1.1em;border-radius:1.2em;text-align:center;white-space:nowrap`;
-    // Bottom right like ?debug's panel; monospace so the key column lines up.
-    pad.style.cssText = `${pill};right:8px;bottom:8px;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;border-radius:6px;white-space:pre`;
+    // Bottom right like ?debug, lifted clear of the "See the view" link; monospace aligns the keys.
+    pad.style.cssText = `${pill};right:8px;bottom:96px;font:11px/1.45 ui-monospace,monospace;padding:8px 10px;border-radius:6px;white-space:pre`;
     document.body.append(el);
     if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => (head.style.opacity = pad.style.opacity = "1")));
     settle = window.setTimeout(() => (head.style.opacity = "0"), EGG_HEAD_MS);
