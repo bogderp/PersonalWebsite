@@ -39,6 +39,8 @@ declare global {
 }
 
 const INTRO_S = 2.6;
+// Santa crosses at a sleigh's pace, not a swarm's (owner: "he's speeding").
+const SANTA_INTRO_S = 6;
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -675,6 +677,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const sideA = mkSide(offA);
   const sideB = mkSide(offB);
   const introPick = pickIntro({ pin: new URLSearchParams(location.search).get("intro"), month: new Date().getMonth(), rand: Math.random });
+  const introS = introPick.name === "santa" ? SANTA_INTRO_S : INTRO_S;
   canvas.dataset.intro = introPick.name;
   const frame: FrameInput = {
     a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, introKind: introPick.kind, introSide: introPick.side, mouse, mouseVel, mouseOn: 0,
@@ -1120,7 +1123,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.beat = i < lastBeat ? Math.min(1, Math.max(0, (y - top) / Math.max(1, tops[i + 1]! - top))) : 0;
       frame.time = time;
       frame.dt = dt;
-      frame.intro = Math.min(1, time / INTRO_S);
+      frame.intro = Math.min(1, time / introS);
       frame.mouseOn = mouseOn * (1 - flyW);
       frame.yaw = cam.yaw;
       frame.pitch = cam.pitch;
@@ -1145,7 +1148,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         });
       }
       if (first.id === "name" && nameShownAt === null && slots.keys.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
-      if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS: INTRO_S, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
+      if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
         nameFaded = true;
         nameEl.style.transition = `opacity ${NAME_FADE_S}s ease`;
         nameEl.style.opacity = "0";
