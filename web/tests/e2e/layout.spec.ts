@@ -1,4 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { parse } from "yaml";
+import { storySchema } from "../../src/content/schemas";
+import { flattenStory } from "../../src/lib/story";
+
+const dir = join(process.env.CONTENT_DIR ?? "../content", process.env.CONTENT_SET ?? "example");
+const form = flattenStory(storySchema.parse(parse(readFileSync(join(dir, "story.yaml"), "utf8")))).find(
+  (f) => f.beat.action === "contact",
+)!.anchor;
 
 test("main nav links every page", async ({ page }) => {
   await page.goto("/");
@@ -8,7 +18,7 @@ test("main nav links every page", async ({ page }) => {
     ["Agents", "/agents"],
     ["About", "/about"],
     ["Resume", "/resume.pdf"],
-    ["Contact", "/about#contact"],
+    ["Contact", `#${form}`],
   ] as const)
     await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
 });
@@ -41,17 +51,16 @@ for (const path of ["/", "/no-such-page"]) {
   });
 }
 
-test("header and footer use the shared shell on every route", async ({ page }) => {
+test("the header is the shared shell on every route", async ({ page }) => {
   for (const p of ["/", "/about", "/no-such-page"]) {
     await page.goto(p);
     await expect(page.locator("header.site-header")).toHaveCount(1);
     await expect(page.locator("header.site-header nav").getByRole("link", { name: "Contact" })).toHaveAttribute(
       "href",
-      "/about#contact",
+      `${p === "/" ? "" : "/"}#${form}`,
     );
-    const footer = page.locator("footer.site-footer");
-    await expect(footer).toHaveCount(1);
-    for (const name of ["Contact", "GitHub", "LinkedIn"]) await expect(footer.getByRole("link", { name })).toHaveCount(1);
+    for (const name of ["GitHub", "LinkedIn"])
+      await expect(page.locator("header.site-header").getByRole("link", { name })).toHaveCount(1);
     await expect(page.locator('a[href^="mailto:"]')).toHaveCount(0);
   }
 });
@@ -69,11 +78,11 @@ for (const width of [320, 375])
     expect(nav.right).toBeLessThanOrEqual(width);
   });
 
-test("header and footer links are at least 44x44 on a phone", async ({ page }) => {
+test("header links are at least 44x44 on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const p of ["/", "/no-such-page"]) {
     await page.goto(p);
-    const links = page.locator("header.site-header a, footer.site-footer a");
+    const links = page.locator("header.site-header a");
     const n = await links.count();
     expect(n).toBeGreaterThan(5);
     for (let i = 0; i < n; i++) {

@@ -143,8 +143,10 @@ for (const { path } of PAGES) {
 test.describe("header link @both", () => {
   test("the header Contact link lands on the form", async ({ page }) => {
     await page.goto("/agents");
-    await page.getByRole("banner").getByRole("link", { name: "Contact" }).click();
-    await expect(page).toHaveURL(/\/about#contact$/);
-    await expect(page.locator("form#contact")).toBeInViewport();
+    const link = page.getByRole("banner").getByRole("link", { name: "Contact" });
+    const anchor = (await link.getAttribute("href"))!.replace(/^\/#/, "");
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/#${anchor}$`));
+    await expect(page.locator(`article.beat[id="${anchor}"]:has(form#contact)`)).toBeInViewport();
   });
 });

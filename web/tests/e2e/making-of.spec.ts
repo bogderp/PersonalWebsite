@@ -51,7 +51,7 @@ test("lists how every figure is counted @both", async ({ page }) => {
 
 test("the diagram is a hidden SVG with one node per stage and a list with the same stages @both", async ({ page }) => {
   await page.goto("/making-of");
-  const svg = page.locator("svg[aria-hidden='true']:visible");
+  const svg = page.locator("main svg[aria-hidden='true']:visible");
   await expect(svg).toHaveCount(1);
   await expect(svg.locator("[data-stage]")).toHaveCount(log.stages.length);
   await expect(page.locator("[data-stage-list] li h3")).toHaveText(log.stages.map((s) => s.title));

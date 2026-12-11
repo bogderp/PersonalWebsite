@@ -63,7 +63,7 @@ test.describe("every route @both", () => {
           await expect(f).toHaveAttribute("data-frame", "final");
         }
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-        await expect(page.locator("footer.site-footer").getByRole("link", { name: "Contact" })).toBeVisible();
+        await expect(page.locator("header.site-header").getByRole("link", { name: "Contact" })).toBeVisible();
         const scope = r === "/" ? page.locator("article.beat") : page;
         for (const text of copyFor(r))
           await expect(scope.getByText(flat(text), { exact: false }).first()).toBeVisible();
@@ -77,14 +77,14 @@ test.describe("every route @both", () => {
     });
   });
 
-  // Contract: the head script and the contact form's inline script, plus one external boot module.
+  // Contract: one external boot module; inline are the head gate, timeline, contact form and say-hello scripts.
   test("/ ships one external module script and loads no engine chunk under reduced motion", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
     await page.goto("/");
     await page.waitForTimeout(1500);
     await expect(page.locator("script[src]")).toHaveCount(1);
-    expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(2);
+    expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(4);
     const loaded = await jsResources(page);
     expect(loaded.filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
     await expect(page.locator("html")).not.toHaveAttribute("data-gl", /.*/);
