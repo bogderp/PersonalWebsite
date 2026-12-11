@@ -4,6 +4,8 @@ const port = Number(process.env.E2E_PORT ?? 4321);
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Still-mode tests wait on 480 sim frames under 60 s expects; CI draws ~10x slower than a laptop.
+  timeout: 90_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: "list",
