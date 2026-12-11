@@ -115,6 +115,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeCar(t, x, id, u, hue, bright);
   } else if (mode == 17.0) {
     p = modeSkate(t, x, id, u, hue, bright);
+  } else if (mode == 18.0) {
+    gTint = vec4(x.xyz, 1.0);
   }
   return p;
 }

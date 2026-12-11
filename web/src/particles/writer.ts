@@ -22,6 +22,8 @@ export const MODE = {
   CAR: 15,
   FIREWORK: 16,
   SKATE: 17,
+  /** Static, worn in the rgb in aux xyz (a tone off the chapter pair: turf, lawn). */
+  TINT: 18,
 } as const;
 
 export class Writer {
