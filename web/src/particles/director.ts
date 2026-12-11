@@ -772,6 +772,19 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // Formation up is the rotation's y column, so the horizon stays level with the city.
       uP[i] = uP[i]! + (s.rot[3 + i]! - uP[i]!) * w;
     }
+    const bank = pilot ? pilot.roll() * w : 0;
+    if (bank) {
+      // Rodrigues about the view direction; negative so a positive roll leans right.
+      let dx = aP[0]! - eP[0]!, dy = aP[1]! - eP[1]!, dz = aP[2]! - eP[2]!;
+      const dl = Math.hypot(dx, dy, dz) || 1;
+      dx /= dl; dy /= dl; dz /= dl;
+      const th = (-bank * Math.PI) / 180, cs = Math.cos(th), sn = Math.sin(th);
+      const ux = uP[0]!, uy = uP[1]!, uz = uP[2]!;
+      const dot = dx * ux + dy * uy + dz * uz;
+      uP[0] = ux * cs + (dy * uz - dz * uy) * sn + dx * dot * (1 - cs);
+      uP[1] = uy * cs + (dz * ux - dx * uz) * sn + dy * dot * (1 - cs);
+      uP[2] = uz * cs + (dx * uy - dy * ux) * sn + dz * dot * (1 - cs);
+    }
     lookAt(fly.view, eP, aP, uP);
     // A piloted shot is framed by hand, so no shift toward the art's region.
     fly.lens[0] = pilot ? 0 : regionNdc[0]! * w;

@@ -12,11 +12,16 @@ export interface Metres {
 export interface Pilot {
   /** Writes eye and aim (local units); false until the formation's scale is known. */
   pose(dt: number, m: Metres | undefined, eye: V3, aim: V3): boolean;
+  /** Bank angle in degrees, positive leaning right; 0 when idle so the horizon stays level. */
+  roll(): number;
   hud(): string;
 }
 
-const HELP = "WASD move  E/Q up/down  drag or arrows look  wheel speed  C copy link  H hide copy";
+const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  C copy link  H hide copy";
+const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
+// One-pole ease: a time constant of ~1/3 of the settle time reaches 95%.
+const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
 
 /** Null unless the page has `?pilot`; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the start pose. */
 export function createPilot(signal: AbortSignal, active: () => boolean): Pilot | null {
@@ -29,14 +34,25 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
   let copied = "";
   const keys = new Set<string>();
   let drag: [number, number] | null = null;
+  let noLock = !document.documentElement.requestPointerLock;
+  let hdgT = hdg;
+  let vF = 0, vS = 0, vR = 0, bank = 0, dip = 0;
+  const locked = () => !!document.pointerLockElement;
+  const norm = (ev: KeyboardEvent) => (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
+  const turn = (dx: number, dy: number) => {
+    hdgT += dx * 0.12;
+    pitch = Math.max(-85, Math.min(60, pitch - dy * 0.12));
+  };
 
   const opts = { capture: true, signal };
   // Capture phase, so the pager and smooth scroll never see the pilot's keys and wheel.
   addEventListener(
     "keydown",
     (ev) => {
-      if (!active() || typing(ev.target) || ev.metaKey || ev.ctrlKey) return;
-      const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+      if (!active() || typing(ev.target) || ev.metaKey) return;
+      const k = norm(ev);
+      // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
+      if (ev.ctrlKey && !MOVE.has(k)) return;
       if (k === "c") void copy();
       else if (k === "h") {
         const main = document.querySelector<HTMLElement>("main");
@@ -48,7 +64,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
     },
     opts,
   );
-  addEventListener("keyup", (ev) => keys.delete(ev.key.length === 1 ? ev.key.toLowerCase() : ev.key), opts);
+  addEventListener("keyup", (ev) => keys.delete(norm(ev)), opts);
   addEventListener("blur", () => keys.clear(), { signal });
   addEventListener(
     "wheel",
@@ -61,16 +77,28 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
     { ...opts, passive: false },
   );
   addEventListener("pointerdown", (ev) => {
-    if (!active() || ev.button !== 0 || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
-    drag = [ev.clientX, ev.clientY];
+    if (!active() || ev.button !== 0 || locked() || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
+    if (noLock) drag = [ev.clientX, ev.clientY];
+    else {
+      try {
+        // Older browsers return undefined, newer a promise that can reject.
+        Promise.resolve(document.documentElement.requestPointerLock()).catch(() => (noLock = true));
+      } catch {
+        noLock = true;
+      }
+    }
+  }, opts);
+  addEventListener("mousemove", (ev) => {
+    if (active() && locked()) turn(ev.movementX, ev.movementY);
   }, opts);
   addEventListener("pointermove", (ev) => {
-    if (!drag) return;
-    hdg += (ev.clientX - drag[0]) * 0.15;
-    pitch = Math.max(-85, Math.min(60, pitch - (ev.clientY - drag[1]) * 0.15));
+    if (!drag || locked()) return;
+    turn((ev.clientX - drag[0]) * 1.25, (ev.clientY - drag[1]) * 1.25);
     drag = [ev.clientX, ev.clientY];
   }, opts);
   addEventListener("pointerup", () => (drag = null), opts);
+  document.addEventListener("pointerlockerror", () => (noLock = true), { signal });
+  document.addEventListener("pointerlockchange", () => keys.clear(), { signal });
 
   const link = () => {
     const u = new URL(location.href);
@@ -92,18 +120,36 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
   return {
     pose(dt, m, eye, aim) {
       if (!m) return false;
+      dt = Math.min(dt, 0.1);
       const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
-      hdg += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
+      hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
       pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
-      const fwd = k("w") - k("s");
-      const side = k("d") - k("a");
-      const rise = k("e") - k("q");
+      const top = speed * (keys.has("Shift") ? 2.5 : 1);
+      const tF = (k("w") - k("s")) * top;
+      const tS = (k("d") - k("a")) * top;
+      const tR = (k(" ") - k("Control")) * top;
+      // Slower to stop than to start, like rotor inertia.
+      const tau = (to: number, v: number) => (Math.abs(to) < Math.abs(v) ? 0.27 : 0.2);
+      vF = ease(vF, tF, tau(tF, vF), dt);
+      vS = ease(vS, tS, tau(tS, vS), dt);
+      vR = ease(vR, tR, tau(tR, vR), dt);
+      const prev = hdg;
+      hdg = ease(hdg, hdgT, 0.08, dt);
+      const yawRate = dt > 0 ? (hdg - prev) / dt : 0;
+      const bankTo = Math.max(-1, Math.min(1, vS / speed + yawRate / 120)) * 12;
+      bank = ease(bank, bankTo, 0.15, dt);
+      const accel = Math.max(-1, Math.min(1, (tF - vF) / speed));
+      dip = ease(dip, -5 * accel, 0.15, dt);
       const a = (hdg * Math.PI) / 180;
       const [fe, fn] = [Math.sin(a), Math.cos(a)];
-      e += (fe * fwd + fn * side) * speed * dt;
-      n += (fn * fwd - fe * side) * speed * dt;
-      h = Math.max(2, h + rise * speed * dt);
-      const p = (pitch * Math.PI) / 180;
+      e += (fe * vF + fn * vS) * dt;
+      n += (fn * vF - fe * vS) * dt;
+      h += vR * dt;
+      if (h < 2) {
+        h = 2;
+        vR = Math.max(0, vR);
+      }
+      const p = ((pitch + dip) * Math.PI) / 180;
       const toL = (pe: number, pn: number, ph: number, o: V3) => {
         o[0] = (pn - m.origin[1]) / m.across;
         o[1] = m.ground + ph / m.up;
@@ -114,7 +160,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
       toL(e + fe * Math.cos(p) * 100, n + fn * Math.cos(p) * 100, h + Math.sin(p) * 100, aim);
       return true;
     },
+    roll: () => bank,
     hud: () =>
-      `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${HELP}`,
+      `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,
   };
 }
