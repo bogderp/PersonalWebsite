@@ -28,6 +28,7 @@ export interface Pilot {
   park(): void;
 }
 
+import { swoopAt } from "./swoop";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
@@ -146,7 +147,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     return !!el?.closest?.(coarse ? ".cheat-btn, .cheat-panel" : "a, button, input, textarea, select, label");
   };
   const hit = (x: number, y: number, coarse: boolean) => {
-    const h = mode === "off" && active() ? heli() : null;
+    const h = mode === "off" ? heli() : null;
     return h && heliHit(h, x, y, coarse) ? h : null;
   };
   addEventListener("pointerdown", (ev) => {
@@ -159,7 +160,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     const d = down;
     down = null;
     if (!d || Math.hypot(ev.clientX - d[0], ev.clientY - d[1]) > 10 || performance.now() - d[2] > 600) return;
-    if (mode === "off" && active()) boardHeli(d[3]);
+    if (mode === "off") boardHeli(d[3]);
   }, opts);
   let hover = false;
   // Re-tested every frame as well: the camera drifts, so the craft can sweep under a still cursor.
@@ -303,12 +304,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       const live = livePose();
       if (live) swoop.to = [live.e, live.n, live.h + 4, live.hdg, -6];
       swoop.t += dt / SWOOP_S;
-        const k = Math.min(1, swoop.t), sm = k * k * (3 - 2 * k);
-        const [f, t] = [swoop.from, swoop.to] as [number[], number[]];
-        const mix = (i: number) => f[i]! + (t[i]! - f[i]!) * sm;
-        e = mix(0); n = mix(1); h = mix(2); pitch = mix(4);
-        // Shortest way round, so a swoop never spins the long way.
-        hdg = hdgT = f[3]! + ((((t[3]! - f[3]!) % 360) + 540) % 360 - 180) * sm;
+        const k = Math.min(1, swoop.t);
+        [e, n, h, hdg, pitch] = swoopAt(k, swoop.from, swoop.to) as [number, number, number, number, number];
+        hdgT = hdg;
         if (k >= 1) swoop = null;
       }
       if (mode === "out") {

@@ -747,6 +747,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let eggHere = "";
   // The tappable helicopter this frame, in viewport CSS px; null off the fly-by or off screen.
   let heliNow: HeliHit | null = null;
+  let heliBeat = false;
+  const heliPt = new Float32Array(2), heliPt2 = new Float32Array(2);
   let eyeShownAt = 0;
   let lensK = 1;
   // Hovering the helicopter slows the route camera and the craft together, so a click lands where it was aimed.
@@ -809,6 +811,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (pilot.engaged() && time - eyeShownAt > 0.1) {
       eyeShownAt = time;
       canvas.dataset.eye = eyeL.map((c) => c.toFixed(3)).join(",");
+      canvas.dataset.aim = aimL.map((c) => c.toFixed(3)).join(",");
+      canvas.dataset.heliAt = heliF.at.map((c) => c.toFixed(3)).join(",");
     }
     const st = flightStop(flight, time - flyT0);
     const shot = st ? `${st.key}:${st.pass}${st.from ?? ""}` : "";
@@ -853,6 +857,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
     return fly;
+  }
+
+  /** The helicopter through the beat's preset camera (the overview), where the fly view is not in use. */
+  function heliOnPreset(): HeliHit | null {
+    const spec = activeDef.flight?.heli, m = activeDef.flight?.metres, sm = screenMap();
+    if (!spec || !m || !sm) return null;
+    const [x, y, z] = heliF.at;
+    sm.project(x, y, z, heliPt);
+    sm.project(x, y, z + spec.r / m.across, heliPt2);
+    if (heliPt[0]! < -20 || heliPt[0]! > cw + 20 || heliPt[1]! < -20 || heliPt[1]! > ch + 20) return null;
+    return { x: heliPt[0]!, y: heliPt[1]!, r: Math.hypot(heliPt2[0]! - heliPt[0]!, heliPt2[1]! - heliPt[1]!), e: heliP.e, n: heliP.n, h: heliP.h, hdg: heliP.hdg };
   }
 
   function heliOnScreen(s: Side): HeliHit | null {
@@ -1180,7 +1195,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         frame.jump = settled && ua !== ub ? 1 : 0;
       }
       // The flight runs while its beat is active; on leaving, it blends out over whichever side still shows it.
-      const flyOn = !!preset?.fly && !!activeDef.flight && ua >= 0 && !reduceMq.matches;
+      // Boarding from the overview enters the fly camera from the preset pose, so the zoom has no pop.
+      const flyOn = (!!preset?.fly || pilot.engaged()) && !!activeDef.flight && ua >= 0 && !reduceMq.matches;
+      heliBeat = !!activeDef.flight?.heli && ua >= 0 && !reduceMq.matches;
       if (flyOn && !flight) flightKey = nb.key;
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
       const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
@@ -1196,6 +1213,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         frame.heli = heliF;
       } else frame.heli = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
+      if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
       // pointer
       const tx = (rawX - cw / 2) * k;
@@ -1231,7 +1249,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.intro = Math.min(1, time / introS);
       frame.mouseOn = mouseOn * (1 - flyW);
       // Read by the cheat menu (pulse + hint); written only on change to keep DOM work off the frame.
-      const egg = flyW > 0.5 && !pilot.engaged() ? "pilot" : "";
+      const egg = (flyW > 0.5 || heliBeat) && !pilot.engaged() ? "pilot" : "";
       if (egg !== eggHere) {
         eggHere = egg;
         if (egg) document.documentElement.dataset.eggHere = egg;
