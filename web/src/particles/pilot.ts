@@ -26,6 +26,8 @@ export interface Pilot {
   boarding(): boolean;
   /** Aboard and still on the craft's lap: the first stick, key or look input takes over. */
   riding(): boolean;
+  /** The session began by boarding the helicopter; typed `fly` leaves it flying its lap. */
+  aboard(): boolean;
   /** The craft's pose (plan metres) and fade-in while the chase view shows it; null in the cockpit. */
   chase(): { e: number; n: number; h: number; hdg: number; bank: number; tilt: number; vis: number } | null;
   /** The fly-by left the screen: drop an egg session without a blend. */
@@ -66,6 +68,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   // Chase view: the camera sits behind and above the craft, which is drawn at the player's pose.
   let third = false;
   let tp = 0;
+  let onHeli = false;
   const CHASE_BACK = 230, CHASE_UP = 50;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
@@ -246,11 +249,12 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     board = from ?? null;
     swoop = null;
     ride = false;
-    third = false;
+    // Boarding lands in the chase view (it pulls out once seated); typed `fly` starts in the cockpit.
+    onHeli = third = !!from;
     tp = 0;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
-      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third = !third));
+      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third = !third), third);
       document.documentElement.dataset.piloting = "touch";
       pad.focusLand();
     }
@@ -427,6 +431,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     },
     boarding: () => !!board || !!swoop,
     riding: () => ride,
+    aboard: () => mode !== "off" && onHeli,
     hovering: () => hover,
     hud: () =>
       `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,

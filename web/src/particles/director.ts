@@ -1203,7 +1203,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
       const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
       if (hs && hm) {
-        if (!pilot.engaged() || pilot.boarding() || pilot.riding()) heliT += dt * hoverK;
+        const seated = pilot.aboard() && !pilot.boarding();
+        if (!seated || pilot.riding()) heliT += dt * hoverK;
         heliP = heliPose(hs.loop, heliT);
         // In the chase view the craft is drawn where the player flies it; heliP stays the lap the seat rides.
         const chase = pilot.chase(), hp = chase ?? heliP;
@@ -1214,7 +1215,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         heliF.bank = (hp.bank * Math.PI) / 180;
         heliF.tilt = (hp.tilt * Math.PI) / 180;
         if (chase) heliF.vis = chase.vis;
-        else heliF.vis += ((pilot.engaged() && !pilot.boarding() ? 0 : 1) - heliF.vis) * damp(3, dt);
+        else heliF.vis += ((seated ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
       } else frame.heli = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
