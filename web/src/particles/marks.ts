@@ -26,8 +26,8 @@ export function createMarker(
     const b = beats[beat]!;
     if (markedAct >= 0 && markedAct !== b.act) for (const a of actLinks[markedAct]!) a.removeAttribute("aria-current");
     if (markedBeat >= 0 && markedBeat !== beat) for (const a of tickLinks[markedBeat]!) a.removeAttribute("aria-current");
+    if (markedBeat !== beat) for (const a of tickLinks[beat]!) a.setAttribute("aria-current", "step");
     markedBeat = beat;
-    for (const a of tickLinks[beat]!) a.setAttribute("aria-current", "step");
     if (markedAct === b.act) return;
     for (const a of actLinks[b.act]!) a.setAttribute("aria-current", "step");
     markedAct = b.act;
