@@ -1,12 +1,12 @@
 // Packs web/scripts/data/chicago-sources.json into src/particles/data/chicago.bin.
 // Tower list: Wikipedia "List of tallest buildings in Chicago", pinnacle table (CC BY-SA 4.0), retrieved 2026-12-10.
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright), retrieved 2026-12-10;
-// Navy Pier buildings and the Centennial Wheel retrieved 2026-12-11 via Overpass.
+// Navy Pier buildings and the Centennial Wheel retrieved 2026-12-11, the Museum Campus and Burnham Harbor 2026-12-10, via Overpass.
 // Layout: "CHI1", u16 count, then per polyline u8 kind, u16 n, n x (i16 east, i16 north) in half metres from State and Madison.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const KIND = { main: 0, north: 1, south: 2, shore: 3, pier: 4, fountain: 5, tower: 6, pierBuilding: 7, wheel: 8 };
+export const KIND = { main: 0, north: 1, south: 2, shore: 3, pier: 4, fountain: 5, tower: 6, pierBuilding: 7, wheel: 8, museum: 9, soldierField: 10, harbor: 11 };
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SOURCES = `${HERE}data/chicago-sources.json`;
 const OUT = `${HERE}../src/particles/data/chicago.bin`;
@@ -58,6 +58,9 @@ export function buildChicagoBin(src) {
   for (const t of src.towers) add(KIND.tower, t.footprint, 1.2);
   for (const b of src.pierBuildings) add(KIND.pierBuilding, b.footprint, 1);
   add(KIND.wheel, src.wheel.footprint, 0.5);
+  for (const m of src.museums) add(KIND.museum, m.footprint, 1);
+  add(KIND.soldierField, src.soldierField.footprint, 2);
+  for (const b of src.harbor.basins) add(KIND.harbor, b, 4);
   let size = 6;
   for (const p of polys) size += 3 + p.pts.length * 4;
   const buf = Buffer.alloc(size);
