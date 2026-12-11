@@ -67,22 +67,38 @@ export function toggleMenu(btn: HTMLElement): void {
     b.setAttribute("aria-pressed", String(on));
     f(on);
   };
-  // Follows the section while open; a fresh <p> each time replays its one pulse.
+  // Follows the section while open; a fresh <p> each time replays its pulse and type-in.
   const slot = document.createElement("div");
   slot.className = "cheat-hint-slot";
   slot.setAttribute("aria-live", "polite");
-  p.append(slot);
+  const inner = document.createElement("div");
+  slot.append(inner);
   let shown = "";
   const syncHint = () => {
     const id = document.documentElement.dataset.eggHere ?? "";
     if (id === shown) return;
     shown = id;
     const egg = EGG_HINTS[id];
-    if (!egg) return slot.replaceChildren();
+    if (!egg) {
+      slot.classList.remove("open");
+      // Keep the text until the collapse finishes, unless a hint came back meanwhile.
+      const clear = () => !slot.classList.contains("open") && inner.replaceChildren();
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) clear();
+      else slot.addEventListener("transitionend", clear, { once: true });
+      return;
+    }
     const hint = document.createElement("p");
     hint.className = "cheat-hint";
-    hint.textContent = egg.riddle;
-    slot.replaceChildren(hint);
+    hint.setAttribute("aria-label", egg.riddle);
+    [...egg.riddle].forEach((ch, i) => {
+      const c = document.createElement("span");
+      c.textContent = ch;
+      c.setAttribute("aria-hidden", "true");
+      c.style.setProperty("--i", String(i));
+      hint.append(c);
+    });
+    inner.replaceChildren(hint);
+    requestAnimationFrame(() => slot.classList.add("open"));
   };
   syncHint();
   eggWatch = new MutationObserver(syncHint);
@@ -122,6 +138,7 @@ export function toggleMenu(btn: HTMLElement): void {
     panel = null;
     btn.remove();
   });
+  p.append(slot);
   p.addEventListener("keydown", (e) => e.key === "Escape" && (e.stopPropagation(), closeMenu(btn)));
   document.addEventListener("keydown", (e) => e.key === "Escape" && panel && closeMenu(btn), { once: true });
   document.body.append(p);
