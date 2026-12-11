@@ -78,16 +78,17 @@ export function createTilt(o: TiltOptions): TiltInput {
       const ask = (globalThis as { DeviceOrientationEvent?: Ask }).DeviceOrientationEvent?.requestPermission;
       if (typeof ask !== "function") return listen(mine);
       // iOS only grants from a user gesture; a refusal stays silent. Chromium also defines this and answers "prompt".
-      addEventListener(
-        "click",
-        () => {
-          ask.call(DeviceOrientationEvent).then(
-            (r) => r !== "denied" && listen(mine),
-            () => {},
-          );
-        },
-        { once: true, signal: mine.signal },
-      );
+      // touchend too: a drag on the canvas can swallow the click, and iOS counts touchend as a gesture.
+      const once = () => {
+        removeEventListener("touchend", once);
+        removeEventListener("click", once);
+        ask.call(DeviceOrientationEvent).then(
+          (r) => r !== "denied" && listen(mine),
+          () => {},
+        );
+      };
+      addEventListener("touchend", once, { signal: mine.signal });
+      addEventListener("click", once, { signal: mine.signal });
     },
     step(dt, held) {
       const target = ctl && latest && ref && !held ? tiltTarget(ref, latest) : zero;
