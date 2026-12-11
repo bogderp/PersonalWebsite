@@ -1203,7 +1203,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const flySide = ua < 0 ? null : ka.key === flightKey ? sideA : kb.key === flightKey ? sideB : null;
       const hs = activeDef.flight?.heli, hm = activeDef.flight?.metres;
       if (hs && hm) {
-        if (!pilot.engaged() || pilot.boarding()) heliT += dt * hoverK;
+        if (!pilot.engaged() || pilot.boarding() || pilot.riding()) heliT += dt * hoverK;
         heliP = heliPose(hs.loop, heliT);
         heliF.at[0] = (heliP.n - hm.origin[1]) / hm.across;
         heliF.at[1] = hm.ground + heliP.h / hm.up;

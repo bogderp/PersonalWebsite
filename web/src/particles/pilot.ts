@@ -24,6 +24,8 @@ export interface Pilot {
   hovering(): boolean;
   /** Between a tap on the helicopter and arriving in its seat. */
   boarding(): boolean;
+  /** Aboard and still on the craft's lap: the first stick, key or look input takes over. */
+  riding(): boolean;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
 }
@@ -40,7 +42,7 @@ const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
-export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number } | null = () => null): Pilot {
+export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number; bank: number } | null = () => null): Pilot {
   const q = new URLSearchParams(location.search);
   const dev = q.has("pilot");
   type Mode = "off" | "on" | "out";
@@ -56,6 +58,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   // Boarding: ease from the route's pose to the helicopter's seat.
   let board: HeliHit | null = null;
   let swoop: { t: number; dur: number; door: number; from: number[]; to: number[] } | null = null;
+  let ride = false;
+  let rideV = 0;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -69,7 +73,15 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let vF = 0, vS = 0, vR = 0, bank = 0, dip = 0;
   const locked = () => !!document.pointerLockElement;
   const norm = (ev: KeyboardEvent) => (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
+  // Hands the craft over at its lap speed, so taking control never stalls it.
+  const takeOver = () => {
+    if (!ride) return;
+    ride = false;
+    hdgT = hdg;
+    vF = rideV;
+  };
   const turn = (dx: number, dy: number) => {
+    takeOver();
     hdgT += dx * 0.12;
     pitch = Math.max(-85, Math.min(60, pitch - dy * 0.12));
   };
@@ -225,6 +237,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     keys.clear();
     board = from ?? null;
     swoop = null;
+    ride = false;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
       pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult));
@@ -255,6 +268,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     keys.clear();
     drag = null;
     swoop = null;
+    ride = false;
     unpad();
     flying(false);
     say(false);
@@ -307,7 +321,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         const k = Math.min(1, swoop.t);
         [e, n, h, hdg, pitch] = swoopAt(k, swoop.from, swoop.to, swoop.door) as [number, number, number, number, number];
         hdgT = hdg;
-        if (k >= 1) swoop = null;
+        if (k >= 1) {
+          swoop = null;
+          ride = true;
+        }
       }
       if (mode === "out") {
         back = ease(back, 0, 0.35, dt);
@@ -322,36 +339,49 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         }
         return true;
       }
-      const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
-      hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
-      pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
-      const top = speed * (keys.has("Shift") || pad?.axes.boost ? 2.5 : 1);
       const ax = pad?.axes;
-      const lim = (v: number) => Math.max(-1, Math.min(1, v));
-      const tF = lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
-      const tS = lim(k("d") - k("a") + (ax?.strafe ?? 0)) * top;
-      const tR = lim(k(" ") - k("Control") + (ax?.climb ?? 0)) * top;
-      // Slower to stop than to start, like rotor inertia.
-      const tau = (to: number, v: number) => (Math.abs(to) < Math.abs(v) ? 0.27 : 0.2);
-      vF = ease(vF, tF, tau(tF, vF), dt);
-      vS = ease(vS, tS, tau(tS, vS), dt);
-      vR = ease(vR, tR, tau(tR, vR), dt);
-      const prev = hdg;
-      hdg = ease(hdg, hdgT, 0.08, dt);
-      const yawRate = dt > 0 ? (hdg - prev) / dt : 0;
-      const bankTo = Math.max(-1, Math.min(1, vS / speed + yawRate / 120)) * 12;
-      bank = ease(bank, bankTo, 0.15, dt);
-      const accel = Math.max(-1, Math.min(1, (tF - vF) / speed));
-      dip = ease(dip, -5 * accel, 0.15, dt);
+      if (ride && (keys.size || ax?.fwd || ax?.strafe || ax?.climb || ax?.boost)) takeOver();
+      const live = ride ? livePose() : null;
+      if (live) {
+        rideV = dt > 0 ? Math.hypot(live.e - e, live.n - n) / dt : rideV;
+        [e, n, h, hdg] = [live.e, live.n, live.h + 4, live.hdg];
+        hdgT = hdg;
+        bank = live.bank;
+        vF = vS = vR = dip = 0;
+      }
+      const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
+      if (!live) {
+        hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
+        pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
+        const top = speed * (keys.has("Shift") || pad?.axes.boost ? 2.5 : 1);
+        const lim = (v: number) => Math.max(-1, Math.min(1, v));
+        const tF = lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
+        const tS = lim(k("d") - k("a") + (ax?.strafe ?? 0)) * top;
+        const tR = lim(k(" ") - k("Control") + (ax?.climb ?? 0)) * top;
+        // Slower to stop than to start, like rotor inertia.
+        const tau = (to: number, v: number) => (Math.abs(to) < Math.abs(v) ? 0.27 : 0.2);
+        vF = ease(vF, tF, tau(tF, vF), dt);
+        vS = ease(vS, tS, tau(tS, vS), dt);
+        vR = ease(vR, tR, tau(tR, vR), dt);
+        const prev = hdg;
+        hdg = ease(hdg, hdgT, 0.08, dt);
+        const yawRate = dt > 0 ? (hdg - prev) / dt : 0;
+        const bankTo = Math.max(-1, Math.min(1, vS / speed + yawRate / 120)) * 12;
+        bank = ease(bank, bankTo, 0.15, dt);
+        const accel = Math.max(-1, Math.min(1, (tF - vF) / speed));
+        dip = ease(dip, -5 * accel, 0.15, dt);
+        const a = (hdg * Math.PI) / 180;
+        const [fe, fn] = [Math.sin(a), Math.cos(a)];
+        e += (fe * vF + fn * vS) * dt;
+        n += (fn * vF - fe * vS) * dt;
+        h += vR * dt;
+        if (h < 2) {
+          h = 2;
+          vR = Math.max(0, vR);
+        }
+      }
       const a = (hdg * Math.PI) / 180;
       const [fe, fn] = [Math.sin(a), Math.cos(a)];
-      e += (fe * vF + fn * vS) * dt;
-      n += (fn * vF - fe * vS) * dt;
-      h += vR * dt;
-      if (h < 2) {
-        h = 2;
-        vR = Math.max(0, vR);
-      }
       const p = ((pitch + dip) * Math.PI) / 180;
       const toL = (pe: number, pn: number, ph: number, o: V3) => {
         o[0] = (pn - m.origin[1]) / m.across;
@@ -373,11 +403,13 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       mode = "off";
       keys.clear();
       swoop = null;
+      ride = false;
       unpad();
       flying(false);
       say(false);
     },
     boarding: () => !!board || !!swoop,
+    riding: () => ride,
     hovering: () => hover,
     hud: () =>
       `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,
