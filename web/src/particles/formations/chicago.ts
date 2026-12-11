@@ -96,18 +96,19 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 export const WHEEL_PLAN = [1684.5, 1080] as const;
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
-/** Fireworks: share of points, shell enlargement, and the bursts (plan metres; tone indexes the shader's FW_TONES). */
+/** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
 const FW_SHARE = 0.035;
 const FW_ENLARGE = 2.4;
 // Off the pier's south-east corner rather than dead east, so the overview's right edge doesn't crop them.
 export const FW_BARGE = [2560, 860] as const;
+// Launch spots; the shader re-rolls each burst's type, colours, size and exact spot every cycle.
 const FW_BURSTS = [
-  { e: 2540, n: 900, h: 230, tone: 0, willow: true },
-  { e: 2620, n: 1010, h: 290, tone: 1, willow: false },
-  { e: 2480, n: 760, h: 190, tone: 2, willow: false },
-  { e: 2660, n: 860, h: 260, tone: 3, willow: false },
-  { e: 2580, n: 640, h: 220, tone: 4, willow: false },
-  { e: 2700, n: 720, h: 270, tone: 1, willow: true },
+  { e: 2540, n: 900, h: 230 },
+  { e: 2620, n: 1010, h: 290 },
+  { e: 2480, n: 760, h: 190 },
+  { e: 2660, n: 860, h: 260 },
+  { e: 2580, n: 640, h: 220 },
+  { e: 2700, n: 720, h: 270 },
 ];
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
@@ -588,15 +589,15 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     const [cx, cy, cz] = planToWorld(b.e, b.n, b.h);
     if (r() < 0.1) {
       const [lx, ly, lz] = planToWorld(b.e, b.n, 0);
-      w.put(cx, cy, cz, (b.tone + 0.8) / 5, 0.8, MODE.FIREWORK, b.u, lx - cx, ly - cy, lz - cz);
+      w.put(cx, cy, cz, 0.8 / 5, 0.8, MODE.FIREWORK, b.u, lx - cx, ly - cy, lz - cz);
       continue;
     }
     const th = Math.acos(1 - 2 * r());
     const ph = r() * Math.PI * 2;
     // Speed = reach x drag (the shader's), so the shell opens to about FW radius metres, enlarged.
-    const v = (b.willow ? 90 : 115) * FW_ENLARGE * WM * (b.willow ? 1.6 : 2.4) * (0.9 + 0.1 * r());
+    const v = 115 * FW_ENLARGE * WM * 2.4 * (0.9 + 0.1 * r());
     const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
-    w.put(cx, cy, cz, (b.tone + (b.willow ? 0.45 : 0.15)) / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
+    w.put(cx, cy, cz, 0.15 / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
   }
 
   // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----
