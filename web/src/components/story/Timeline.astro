@@ -74,10 +74,11 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
       display: block;
       position: fixed;
       left: var(--gutter);
-      top: 50%;
+      /* Centred in the space under the fixed header, which would otherwise cover the first dot. */
+      top: calc(var(--header-h) + (100svh - var(--header-h)) / 2);
       transform: translateY(-50%);
       width: 280px;
-      max-height: calc(100svh - 96px);
+      max-height: calc(100svh - var(--header-h) - 24px);
       overflow-y: auto;
       pointer-events: none;
       overscroll-behavior: contain;
