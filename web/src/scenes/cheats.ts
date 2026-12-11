@@ -35,7 +35,11 @@ const EGG_HINTS: Record<string, { riddle: string }> = {
   pilot: { riddle: "Something's hidden here. What do helicopters do?" },
 };
 
+let eggWatch: MutationObserver | null = null;
+
 export function closeMenu(btn: HTMLElement) {
+  eggWatch?.disconnect();
+  eggWatch = null;
   panel?.remove();
   panel = null;
   btn.setAttribute("aria-expanded", "false");
@@ -63,13 +67,26 @@ export function toggleMenu(btn: HTMLElement): void {
     b.setAttribute("aria-pressed", String(on));
     f(on);
   };
-  const egg = EGG_HINTS[document.documentElement.dataset.eggHere ?? ""];
-  if (egg) {
+  // Follows the section while open; a fresh <p> each time replays its one pulse.
+  const slot = document.createElement("div");
+  slot.className = "cheat-hint-slot";
+  slot.setAttribute("aria-live", "polite");
+  p.append(slot);
+  let shown = "";
+  const syncHint = () => {
+    const id = document.documentElement.dataset.eggHere ?? "";
+    if (id === shown) return;
+    shown = id;
+    const egg = EGG_HINTS[id];
+    if (!egg) return slot.replaceChildren();
     const hint = document.createElement("p");
     hint.className = "cheat-hint";
     hint.textContent = egg.riddle;
-    p.append(hint);
-  }
+    slot.replaceChildren(hint);
+  };
+  syncHint();
+  eggWatch = new MutationObserver(syncHint);
+  eggWatch.observe(document.documentElement, { attributeFilter: ["data-egg-here"] });
   item("Play arcade again", async () => {
     closeMenu(btn);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -99,6 +116,8 @@ export function toggleMenu(btn: HTMLElement): void {
     toggleFps(false);
     window.__particles?.slow(1);
     document.documentElement.removeAttribute("data-cheat-bare");
+    eggWatch?.disconnect();
+    eggWatch = null;
     panel?.remove();
     panel = null;
     btn.remove();

@@ -673,6 +673,14 @@ html[data-egg-here] .cheat-btn {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-ink) 40%, transparent);
   }
 }
+.cheat-hint-slot:empty {
+  display: none;
+}
+/* The open menu carries the hint itself. */
+html[data-egg-here] body:has(.cheat-panel) .cheat-btn {
+  animation: none;
+  box-shadow: none;
+}
 .cheat-hint {
   margin: 0 -6px;
   padding: 4px 6px;
