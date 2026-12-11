@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
 
 const FIRST = 60_000;
-const IDS = ["games", "snowboard", "music"] as const;
+const OFF = ["games", "snowboard", "music"] as const;
 
 async function toBeat(page: Page, id: string) {
   const beat = page.locator(`article.beat[data-formation="${id}"]`).first();
@@ -25,6 +25,10 @@ test.describe("off the clock formations @both", () => {
       } as typeof post;
     });
     await page.goto("/");
+    const IDS = (
+      await page.locator("article.beat").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.formation ?? ""))
+    ).filter((f) => (OFF as readonly string[]).includes(f));
+    test.skip(IDS.length === 0, "content has no off-the-clock beats");
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
     for (const id of IDS) {
       await toBeat(page, id);

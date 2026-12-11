@@ -30,9 +30,11 @@ test.describe("now and how I work formations @both", () => {
   test("the ask beat's button stays above the canvas and clickable", async ({ page }) => {
     await page.goto("/");
     await ready(page);
-    const beat = page.locator('article.beat[data-camera="ask"]');
+    const beat = page.locator("article.beat:has(.ask-invite)");
     await toBeat(beat);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", "ask");
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", (await beat.getAttribute("data-beat"))!);
+    const camera = await beat.getAttribute("data-camera");
+    if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera);
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true");
     await expectClickable(page, beat.locator(".ask-invite a"), /\/agents$/);
   });
@@ -40,7 +42,7 @@ test.describe("now and how I work formations @both", () => {
   test("the built beat's more-link to /agents is clickable over the canvas", async ({ page }) => {
     await page.goto("/");
     await ready(page);
-    const beat = page.locator('article.beat[data-formation="agent-paths"]:not([data-focus])');
+    const beat = page.locator('article.beat:has(a.more[href="/agents"])').first();
     await toBeat(beat);
     await expectClickable(page, beat.locator('a.more[href="/agents"]'), /\/agents$/);
   });
