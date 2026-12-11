@@ -11,8 +11,11 @@ import type { FormationId } from "../ids";
 import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
 import { MODE, Writer } from "../writer";
+import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
 
-export type Pt = number[];
+export { GROUND_Y, planToWorld, VM, WM };
+
+export type { Pt };
 export interface ChicagoPlan {
   river: [Pt[], Pt[], Pt[]];
   shore: Pt[];
@@ -80,19 +83,11 @@ export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
 
 /** Footprint dilation and height exaggeration so towers read at this size. */
 const FOOT = 1.25;
-export const WM = 0.0026;
-export const VM = WM * 2.2;
-export const GROUND_Y = -0.6;
 /** Buckingham Fountain is a few dozen metres wide; plan and height are enlarged to be seen from here. */
 const FX = 3;
 
-/** West is -z so the default camera on +z sits over the lake; north is +x. */
-export function planToWorld(e: number, n: number, h: number): [number, number, number] {
-  return [(n - FOUNTAIN.center[1]!) * WM, GROUND_Y + h * VM, (e - FOUNTAIN.center[0]!) * WM];
-}
-
 export const FOUNTAIN = {
-  center: [731.8, -690.2] as Pt,
+  center: [...ORIGIN] as Pt,
   basins: [
     { r: 42.5, y: 0.8 },
     { r: 28, y: 4.2 },
