@@ -28,7 +28,8 @@ function afterFirstPaint(f: () => void): void {
   } catch {
     return go();
   }
-  setTimeout(go, 1000);
+  // Where paint timing exists FCP will come, just late on a starved CI runner; the cap only covers browsers without it.
+  setTimeout(go, PerformanceObserver.supportedEntryTypes?.includes("paint") ? 5000 : 1000);
 }
 
 // A rejected import is dropped so a later start can retry it.
