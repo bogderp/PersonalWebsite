@@ -1,4 +1,5 @@
 // Cheat menu, opened from the unlock button. Lazy: first open fetches this file.
+import { loadChunk } from "../lib/chunk";
 import { setUnlocked } from "./konami";
 
 let panel: HTMLElement | null = null;
@@ -106,8 +107,8 @@ export function toggleMenu(btn: HTMLElement): void {
   item("Play arcade again", async () => {
     closeMenu(btn);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || !window.__particles?.screen) return (await import("./konami-ui")).calmMessage(reduced);
-    (await import("../particles")).loadArcade().then((a) => a.startArcade(window.__particles));
+    if (reduced || !window.__particles?.screen) return (await loadChunk(() => import("./konami-ui"))).calmMessage(reduced);
+    void loadChunk(() => import("../particles").then((m) => m.loadArcade())).then((a) => a.startArcade(window.__particles));
   });
   const beats = [...document.querySelectorAll<HTMLElement>("article.beat")];
   if (beats.length) {

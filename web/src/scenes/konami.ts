@@ -1,4 +1,5 @@
 // Konami detector plus the persistent unlock. Stays in the main bundle, so it imports nothing heavy.
+import { loadChunk } from "../lib/chunk";
 export type Step = "up" | "down" | "left" | "right" | "b" | "a" | "tap";
 export const CODE: readonly Step[] = ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"];
 /** Touch: the eight arrows are swipes, then two taps stand in for B and A. */
@@ -93,7 +94,7 @@ export function initKonami(): void {
     if (r.at === 1) startY = scrollY;
     // Back to the starting beat early, so the controller hint lights on the beat it belongs to.
     if (r.at === SUPPRESS_FROM) void settleAt(startY);
-    if (r.ok && !r.done) void import("../particles").then((m) => m.loadHint()).then((h) => h.flash(s, r.at)).catch(() => {});
+    if (r.ok && !r.done) void loadChunk(() => import("../particles").then((m) => m.loadHint())).then((h) => h.flash(s, r.at)).catch(() => {});
     if (r.done) void unlock(startY);
     return suppressArrow(s, r.at, r.ok);
   };
@@ -144,10 +145,10 @@ async function unlock(y: number) {
   setUnlocked(true);
   await settleAt(y);
   if (reduced() || !window.__particles?.screen) {
-    const m = await import("./konami-ui");
+    const m = await loadChunk(() => import("./konami-ui"));
     m.calmMessage(reduced());
   } else {
-    const { loadArcade } = await import("../particles");
+    const { loadArcade } = await loadChunk(() => import("../particles"));
     const a = await loadArcade();
     a.startArcade(window.__particles);
   }
@@ -163,6 +164,6 @@ export async function mountCheats(): Promise<void> {
   btn.setAttribute("aria-label", "Cheat menu");
   btn.setAttribute("aria-haspopup", "dialog");
   btn.textContent = "✦";
-  btn.addEventListener("click", () => void import("./cheats").then((m) => m.toggleMenu(btn)));
+  btn.addEventListener("click", () => void loadChunk(() => import("./cheats")).then((m) => m.toggleMenu(btn)));
   document.body.append(btn);
 }

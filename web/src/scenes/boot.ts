@@ -1,7 +1,8 @@
+import { loadChunk } from "../lib/chunk";
 import { loadDirector, warmGl, type StoryApi, type StoryOptions } from "../particles";
 
 // Lazy so the first load stays small; only the ask beat needs it.
-const apiStatus = () => import("../lib/api").then((m) => m.getStatus());
+const apiStatus = () => loadChunk(() => import("../lib/api")).then((m) => m.getStatus());
 
 export function whenIdle(
   win: {
@@ -76,7 +77,7 @@ function browserEnv(): StoryEnv {
     hasWebGL2: "WebGL2RenderingContext" in window,
     whenIdle: (f) => whenIdle(window, () => afterFirstPaint(f)),
     warm: warmGl,
-    load: loadDirector,
+    load: () => loadChunk(loadDirector),
     setTimeout: (f, ms) => window.setTimeout(f, ms),
     clearTimeout: (t) => window.clearTimeout(t as number),
     onReady: (f) => window.addEventListener("particles:ready", f, { once: true }),
