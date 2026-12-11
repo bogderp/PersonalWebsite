@@ -15,7 +15,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
-uniform int uStyle; // scroll transition: 0 legacy drift, 1 unravel and reweave, 2 sand and wind, 3 pixel scan
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 unravel and reweave, 2 siphon and burst, 3 pixel scan, 4 scan right to left
 uniform mat4 uSeeVP;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
@@ -169,18 +169,27 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
     return mix(mix(a, th, u1), b, u2);
   }
   if (uStyle == 2) {
-    // Sand on the wind: grains peel off left to right, sink and swoop, and the next shape fills in from its left edge.
-    float st = 0.42 * mix(na.x, nb.x, 0.5) + 0.05 * s;
-    float u = clamp((M - st) / 0.55, 0.0, 1.0);
-    u = u * u * (3.0 - 2.0 * u);
-    vec3 gust = vec3(uField.x * (0.25 + 0.2 * s), -uField.y * (0.35 + 0.25 * hash1(id * 1.7)), 0.6 * (s - 0.5));
-    vec3 p1 = a + gust, p2 = b + vec3(-uField.x * 0.3, -uField.y * 0.25, 0.0);
-    float t = 1.0 - u;
-    k = u;
-    glow = 0.35 * sin(3.14159 * u);
-    return t * t * t * a + 3.0 * t * t * u * p1 + 3.0 * t * u * u * p2 + u * u * u * b;
+    // Siphon (owner): the model spirals into a tight ball at the next one's centre, which bursts into it;
+    // a fifth of the points are debris, thrown wide across the window before they settle.
+    vec3 c = uOffB;
+    vec3 dir = normalize(vec3(hash1(id * 3.7), hash1(id * 4.9), hash1(id * 6.3)) * 2.0 - 1.0 + 1e-4);
+    vec3 ball = c + dir * 0.14 * uScaleB * hash1(id * 7.7);
+    float u1 = smoothstep(0.3 * s, 0.3 * s + 0.25, M);
+    float ang = u1 * 5.0, ca = cos(ang), sa = sin(ang);
+    vec3 r = a - ball;
+    vec3 pin = ball + vec3(ca * r.x - sa * r.y, sa * r.x + ca * r.y, r.z) * pow(1.0 - u1, 1.5);
+    float e = clamp((M - 0.58) / 0.42, 0.0, 1.0);
+    vec3 p;
+    if (hash1(id * 9.1) < 0.22) {
+      vec3 far = c + dir * uField.x * (1.0 + hash1(id * 2.9));
+      p = e < 0.35 ? mix(pin, far, 1.0 - pow(1.0 - e / 0.35, 3.0)) : mix(far, b, smoothstep(0.35, 1.0, e));
+    } else p = mix(pin, b, 1.0 - pow(1.0 - e, 4.0));
+    k = e;
+    glow = 0.9 * u1 * (1.0 - e) + 2.0 * exp(-pow((M - 0.58) / 0.03, 2.0));
+    return p;
   }
-  // Pixel scan: a vertical line sweeps left to right; behind it each point is already where it belongs, nothing flies.
+  // Pixel scan: a vertical line sweeps across (style 4 right to left); behind it each point is already where it belongs.
+  if (uStyle == 4) { na.x = 1.0 - na.x; nb.x = 1.0 - nb.x; }
   float x = mix(-0.08, 1.08, M);
   float gone = step(na.x, x), here = step(nb.x, x);
   k = here;

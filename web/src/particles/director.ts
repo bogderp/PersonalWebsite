@@ -94,8 +94,8 @@ const JUMP_S = 2.6;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
 const STYLE_S = 1.6;
-/** `?morph=unravel|sand|scan` pins one scroll transition for review; otherwise they rotate. */
-const MORPH_PIN = Math.max(0, ["unravel", "sand", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
+/** `?morph=unravel|siphon|scan` pins one scroll transition for review; otherwise they rotate. */
+const MORPH_PIN = Math.max(0, ["unravel", "siphon", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -1003,7 +1003,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         // Scroll transitions rotate (owner): each new pair of beats gets the next style; scrubbing back keeps it.
         const pair = `${Math.min(ka.index, kb.index)}-${Math.max(ka.index, kb.index)}`;
         if (pair !== stylePair && ua !== ub) [stylePair, styleN, styleM] = [pair, MORPH_PIN || (styleN % 3) + 1, Math.round(p.t)];
-        frame.style = jump || settled ? 0 : styleN;
+        // Art changing sides always scans (owner), sweeping the way the art moves (4 = right to left).
+        const side = (b: BeatInfo) => b.el.dataset.art ?? "right";
+        const [sa0, sb0] = [side(ka), side(kb)];
+        const across = !MORPH_PIN && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
+        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
         styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
