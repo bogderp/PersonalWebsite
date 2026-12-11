@@ -8,3 +8,4 @@
 - { id: salut, name: Salut }
 - { id: console, name: Console }
 - { id: soapbox, name: Soap box }
+- { id: pilot, name: Pilot }

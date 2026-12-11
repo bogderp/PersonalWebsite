@@ -15,6 +15,12 @@ export interface Pilot {
   /** Bank angle in degrees, positive leaning right; 0 when idle so the horizon stays level. */
   roll(): number;
   hud(): string;
+  /** True while the camera is hand-flown or easing back to the route; the lens shift stays off. */
+  engaged(): boolean;
+  /** True for `?pilot` (dev HUD, copy link); false for the type-`fly` egg. */
+  readonly dev: boolean;
+  /** The fly-by left the screen: drop an egg session without a blend. */
+  park(): void;
 }
 
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  C copy link  H hide copy";
@@ -23,10 +29,21 @@ const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("in
 // One-pole ease: a time constant of ~1/3 of the settle time reaches 95%.
 const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
 
-/** Null unless the page has `?pilot`; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the start pose. */
-export function createPilot(signal: AbortSignal, active: () => boolean): Pilot | null {
+const EGG_LINE = "You have the stick. WASD · mouse · Esc to hand it back";
+
+/** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
+export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
   const q = new URLSearchParams(location.search);
-  if (!q.has("pilot")) return null;
+  const dev = q.has("pilot");
+  type Mode = "off" | "on" | "out";
+  let mode: Mode = dev ? "on" : "off";
+  // The egg starts from the route's current pose, captured at the first pose() call.
+  let seed = false;
+  let back = 0;
+  const from: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
+  let note: HTMLElement | null = null;
+  const fine = () => matchMedia("(pointer: fine)").matches;
+  let typed = "";
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -36,6 +53,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
   let drag: [number, number] | null = null;
   let noLock = !document.documentElement.requestPointerLock;
   let hdgT = hdg;
+  let lockAt = 0;
   let vF = 0, vS = 0, vR = 0, bank = 0, dip = 0;
   const locked = () => !!document.pointerLockElement;
   const norm = (ev: KeyboardEvent) => (ev.key.length === 1 ? ev.key.toLowerCase() : ev.key);
@@ -51,6 +69,17 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
     (ev) => {
       if (!active() || typing(ev.target) || ev.metaKey) return;
       const k = norm(ev);
+      if (mode === "off") {
+        if (ev.ctrlKey || ev.altKey || !fine()) return;
+        typed = (typed + k).slice(-3);
+        if (typed === "fly") engage();
+        return;
+      }
+      if (mode === "out") return;
+      if (k === "Escape" && !dev && !locked() && performance.now() - lockAt > 150) {
+        release();
+        return;
+      }
       // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
       if (ev.ctrlKey && !MOVE.has(k)) return;
       if (k === "c") void copy();
@@ -69,7 +98,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
   addEventListener(
     "wheel",
     (ev) => {
-      if (!active() || typing(ev.target)) return;
+      if (mode !== "on" || !active() || typing(ev.target)) return;
       speed = Math.min(400, Math.max(5, speed * (ev.deltaY > 0 ? 0.9 : 1.1)));
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -77,7 +106,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
     { ...opts, passive: false },
   );
   addEventListener("pointerdown", (ev) => {
-    if (!active() || ev.button !== 0 || locked() || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
+    if (mode !== "on" || !active() || ev.button !== 0 || locked() || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
     if (noLock) drag = [ev.clientX, ev.clientY];
     else {
       try {
@@ -89,7 +118,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
     }
   }, opts);
   addEventListener("mousemove", (ev) => {
-    if (active() && locked()) turn(ev.movementX, ev.movementY);
+    if (mode === "on" && active() && locked()) turn(ev.movementX, ev.movementY);
   }, opts);
   addEventListener("pointermove", (ev) => {
     if (!drag || locked()) return;
@@ -98,7 +127,39 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
   }, opts);
   addEventListener("pointerup", () => (drag = null), opts);
   document.addEventListener("pointerlockerror", () => (noLock = true), { signal });
-  document.addEventListener("pointerlockchange", () => keys.clear(), { signal });
+  document.addEventListener("pointerlockchange", () => {
+    keys.clear();
+    lockAt = performance.now();
+  }, { signal });
+
+  function say(on: boolean) {
+    note?.remove();
+    note = null;
+    if (!on) return;
+    note = document.createElement("p");
+    note.textContent = EGG_LINE;
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    note.style.cssText = `position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);margin:0;z-index:50;pointer-events:none;font:12px/1.4 system-ui,sans-serif;letter-spacing:.04em;color:#fff;opacity:${calm ? 0.75 : 0};transition:${calm ? "none" : "opacity .8s ease"};text-shadow:0 1px 6px #000`;
+    document.body.append(note);
+    if (!calm) requestAnimationFrame(() => requestAnimationFrame(() => note && (note.style.opacity = "0.75")));
+  }
+  function engage() {
+    typed = "";
+    mode = "on";
+    seed = true;
+    keys.clear();
+    say(true);
+  }
+  function release() {
+    mode = "out";
+    back = 1;
+    keys.clear();
+    drag = null;
+    say(false);
+  }
+  signal.addEventListener("abort", () => say(false));
 
   const link = () => {
     const u = new URL(location.href);
@@ -119,8 +180,32 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
 
   return {
     pose(dt, m, eye, aim) {
-      if (!m) return false;
+      if (mode === "off" || !m) return false;
       dt = Math.min(dt, 0.1);
+      if (seed) {
+        seed = false;
+        // Inverts toL below: local (x,y,z) is (north, up, east).
+        e = m.origin[0] + eye[2] * m.across;
+        n = m.origin[1] + eye[0] * m.across;
+        h = Math.max(2, (eye[1] - m.ground) * m.up);
+        const de = (aim[2] - eye[2]) * m.across, dn = (aim[0] - eye[0]) * m.across, dh = (aim[1] - eye[1]) * m.up;
+        hdg = hdgT = (Math.atan2(de, dn) * 180) / Math.PI;
+        pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
+        vF = vS = vR = bank = dip = 0;
+      }
+      if (mode === "out") {
+        back = ease(back, 0, 0.35, dt);
+        bank = ease(bank, 0, 0.15, dt);
+        if (back < 0.01) {
+          mode = "off";
+          return false;
+        }
+        for (let i = 0; i < 3; i++) {
+          eye[i] = eye[i]! + (from[0][i]! - eye[i]!) * back;
+          aim[i] = aim[i]! + (from[1][i]! - aim[i]!) * back;
+        }
+        return true;
+      }
       const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
       hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
       pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
@@ -158,9 +243,19 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot |
       toL(e, n, h, eye);
       // Aim 100 m ahead, so the view's tilt is true in metres despite the city's vertical stretch.
       toL(e + fe * Math.cos(p) * 100, n + fn * Math.cos(p) * 100, h + Math.sin(p) * 100, aim);
+      from[0] = [eye[0]!, eye[1]!, eye[2]!];
+      from[1] = [aim[0]!, aim[1]!, aim[2]!];
       return true;
     },
-    roll: () => bank,
+    roll: () => (mode === "off" ? 0 : bank),
+    engaged: () => mode !== "off",
+    dev,
+    park() {
+      if (dev || mode === "off") return;
+      mode = "off";
+      keys.clear();
+      say(false);
+    },
     hud: () =>
       `pilot   e ${e.toFixed(0)} n ${n.toFixed(0)} h ${h.toFixed(0)} m  hdg ${(((hdg % 360) + 360) % 360).toFixed(0)}°  pitch ${pitch.toFixed(0)}°  ${speed.toFixed(0)} m/s ${copied}\n        ${locked() ? "" : noLock ? "drag to look  " : "click to fly  "}${HELP}`,
   };

@@ -738,6 +738,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const s = want ?? shownFly;
     if (!s || flyW < 0.002) {
       flyW = 0;
+      pilot.park();
       if (flight) {
         flight = null;
         plan();
@@ -754,7 +755,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flyT0 = time;
     }
     let pull = flightPose(flight, time - flyT0, eyeL, aimL);
-    if (pilot?.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
+    if (pilot.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
     const eyeBack = 1 + (back - 1) * pull;
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
@@ -772,7 +773,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // Formation up is the rotation's y column, so the horizon stays level with the city.
       uP[i] = uP[i]! + (s.rot[3 + i]! - uP[i]!) * w;
     }
-    const bank = pilot ? pilot.roll() * w : 0;
+    const bank = pilot.roll() * w;
     if (bank) {
       // Rodrigues about the view direction; negative so a positive roll leans right.
       let dx = aP[0]! - eP[0]!, dy = aP[1]! - eP[1]!, dz = aP[2]! - eP[2]!;
@@ -787,8 +788,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     lookAt(fly.view, eP, aP, uP);
     // A piloted shot is framed by hand, so no shift toward the art's region.
-    fly.lens[0] = pilot ? 0 : regionNdc[0]! * w;
-    fly.lens[1] = pilot ? 0 : regionNdc[1]! * w;
+    fly.lens[0] = pilot.engaged() ? 0 : regionNdc[0]! * w;
+    fly.lens[1] = pilot.engaged() ? 0 : regionNdc[1]! * w;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
     fly.ref = CAM_Z + (FLY_REF * Math.sqrt(back) * s.scale - CAM_Z) * w;
     fly.fog = 1 + (FLY_FOG * back * s.scale - 1) * w;
@@ -1150,7 +1151,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           shot: canvas.dataset.shot ?? "",
           detail: allDetail ? "full" : (canvas.dataset.detail ?? ""),
           eye: flyMetres(),
-          pilot: pilot && flyW > 0.5 ? pilot.hud() : "",
+          pilot: pilot.dev && flyW > 0.5 ? pilot.hud() : "",
         });
       }
       adapt(now);
@@ -1162,7 +1163,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   const pilot = createPilot(listeners.signal, () => flyW > 0.5);
-  const debug = createDebug(!!pilot);
+  const debug = createDebug(pilot.dev);
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
     if (!m) return null;
