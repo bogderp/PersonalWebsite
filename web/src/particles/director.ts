@@ -49,6 +49,8 @@ const FLY_REF = 4;
 const FLY_FOG = 2;
 const FLY_NEAR = 0.4;
 const FLY_DIM = 0.3;
+/** Portrait screens fly this much farther back along the line of sight; a narrow frame needs more city around the landmark. */
+const FLY_BACK_PORTRAIT = 1.8;
 
 interface BeatInfo {
   el: HTMLElement;
@@ -627,6 +629,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flyT0 = time;
     }
     flightPose(flight, time - flyT0, eyeL, aimL);
+    const back = portrait ? FLY_BACK_PORTRAIT : 1;
+    for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * back;
     const route = flight.route.join(",");
     if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
     toWorld(s, eyeL, eF, s.scale);
@@ -641,10 +645,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     lookAt(fly.view, eP, aP, uP);
     fly.lens[0] = regionNdc[0]! * w;
     fly.lens[1] = regionNdc[1]! * w;
-    fly.ref = CAM_Z + (FLY_REF * s.scale - CAM_Z) * w;
-    fly.fog = 1 + (FLY_FOG * s.scale - 1) * w;
+    // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
+    fly.ref = CAM_Z + (FLY_REF * Math.sqrt(back) * s.scale - CAM_Z) * w;
+    fly.fog = 1 + (FLY_FOG * back * s.scale - 1) * w;
     fly.near = 0.25 + (FLY_NEAR * s.scale - 0.25) * w;
-    fly.gain = 1 + w;
+    // Phones also dim art behind copy; pulled back, the city needs the extra light to read.
+    fly.gain = 1 + w * (portrait ? 2.2 : 1);
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
     return fly;
