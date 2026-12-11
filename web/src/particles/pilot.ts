@@ -116,7 +116,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       }
       // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
       if (ev.ctrlKey && !MOVE.has(k)) return;
-      if (k === "3" || k === "1") third = k === "3";
+      if (k === "3") chaseView();
+      else if (k === "1") third = false;
       else if (k === "c") void copy();
       else if (k === "h") {
         const main = document.querySelector<HTMLElement>("main");
@@ -254,7 +255,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     tp = 0;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
-      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third = !third), third);
+      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third ? (third = false) : chaseView()), third);
       document.documentElement.dataset.piloting = "touch";
       pad.focusLand();
     }
@@ -262,6 +263,18 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     hover = false;
     document.documentElement.removeAttribute("data-heli-hover");
     say(true);
+  }
+  // From a typed `fly` session the chase view first flies over to the helicopter and rides its lap.
+  function chaseView(): boolean {
+    third = true;
+    const live = onHeli ? null : livePose();
+    if (!live) return true;
+    onHeli = true;
+    ride = false;
+    vF = vS = vR = 0;
+    const far = approachS(Math.hypot(live.e - e, live.n - n, live.h - h));
+    swoop = { t: 0, dur: far + BOARD_S, door: far / (far + BOARD_S), from: [e, n, h, hdg, pitch], to: [live.e, live.n, live.h + 4, live.hdg, -6] };
+    return true;
   }
   function boardHeli(h: HeliHit) {
     engage(h);
