@@ -55,6 +55,24 @@ export interface StoryApi {
   setPalette(id: PaletteId): void;
   setDispersion(id: DispersionId): void;
   destroy(): void;
+  /** Where the active beat's formation sits on screen right now; null until it is built. */
+  screen(): ScreenMap | null;
+  /** Dims every particle toward the ground (0..1), eased, e.g. while the arcade draws its own. */
+  hold(v: number): void;
+  /** Time scale for the whole scene, 1 = normal. */
+  slow(f: number): void;
+}
+
+export interface ScreenMap {
+  id: string;
+  /** Formation-space point to viewport CSS px, with the live rotation, scale and perspective. */
+  project(x: number, y: number, z: number, out: Float32Array): void;
+  pos: Float32Array;
+  aux: Float32Array;
+  c0: Float32Array;
+  c1: Float32Array;
+  ground: [number, number, number];
+  dark: boolean;
 }
 
 export type Theme = "dark" | "light";

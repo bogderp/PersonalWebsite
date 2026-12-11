@@ -16,6 +16,7 @@ export type {
   Formation,
   FormationDef,
   PaletteId,
+  ScreenMap,
   StoryApi,
   StoryOptions,
   Theme,
@@ -27,3 +28,7 @@ export { MODE, Writer } from "./writer";
 // The director (and with it the engine) is a lazy chunk; package.json `sideEffects` lets the
 // entry drop the unused engine re-export.
 export const loadDirector = () => import("./director");
+
+// Easter-egg chunks: fetched only after the first correct step (hint) or the full code (arcade).
+export const loadHint = () => import("./arcade/hint");
+export const loadArcade = () => import("./arcade/game");

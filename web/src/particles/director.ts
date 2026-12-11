@@ -27,6 +27,7 @@ import type {
   DispersionId,
   Formation,
   PaletteId,
+  ScreenMap,
   StoryApi,
   StoryOptions,
   Theme,
@@ -240,6 +241,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (window.__particles === api) delete window.__particles;
     root.dataset.gl = "off";
   }
+  let holdTo = 0;
+  let hold = 0;
+  let slow = 1;
   const api: StoryApi = {
     setPalette(id) {
       palette = id;
@@ -249,6 +253,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       dispersion = DISPERSION[id];
     },
     destroy: teardown,
+    screen: () => screenMap(),
+    hold: (v) => (holdTo = v),
+    slow: (f) => (slow = f),
   };
   signal.addEventListener("abort", teardown);
   if (signal.aborted) {
@@ -921,6 +928,40 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
   }
 
+  const scratch = new Float32Array(9);
+  function screenMap(): ScreenMap | null {
+    const b = beats[active];
+    const f = b && builds!.cpu.get(b.key);
+    if (!b || !f) return null;
+    const v = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
+    const p = place[b.index]!;
+    const user = drags[b.index]!;
+    writeMat3(scratch, (v.swing ? Math.sin(clock * 0.22) * v.swing : v.spin * clock + spinHeld[b.index]!) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
+    const rot = scratch.slice();
+    const sc = p.scale * cam.zoom;
+    const ox = p.off[0]! + cam.panX;
+    const oy = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
+    const camZ = VIEW_H / 2 / Math.tan(FOV / 2);
+    const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
+    return {
+      id: b.id,
+      project(x, y, z, out) {
+        const wx = (rot[0]! * x + rot[3]! * y + rot[6]! * z) * sc + ox;
+        const wy = (rot[1]! * x + rot[4]! * y + rot[7]! * z) * sc + oy;
+        const wz = (rot[2]! * x + rot[5]! * y + rot[8]! * z) * sc + cam.panZ;
+        const d = camZ / (camZ - wz);
+        out[0] = cw / 2 + (wx * d) / k;
+        out[1] = ch / 2 - (wy * d) / k;
+      },
+      pos: f.pos,
+      aux: f.aux,
+      c0: pair[0]!,
+      c1: pair[1]!,
+      ground: GROUND_RGB[theme] as [number, number, number],
+      dark: theme === "dark",
+    };
+  }
+
   function onActive(next: number) {
     mark(next);
     active = next;
@@ -944,7 +985,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   let last = performance.now();
-  const t0 = last;
+  let vt = 0;
   let ready = false;
 
   function tick(now: number) {
@@ -954,14 +995,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       slots.begin(frameNo);
       const rawDt = (now - last) / 1000;
       last = now;
-      const dt = Math.min(rawDt, 1 / 20);
+      const dt = Math.min(rawDt, 1 / 20) * slow;
       // A worker engine reports its own frame times; the main loop's pace says nothing about the GPU.
       if (!remote) pushFrame(rawDt * 1000);
       lenis!.raf(now);
       if (layoutDirty) layout();
       else if (sizeDirty) applySize();
       else if (placeDirty) placeBeats();
-      const time = (now - t0) / 1000;
+      vt += Math.max(0, rawDt) * slow;
+      const time = vt;
       const y = scrollY;
       const p = beatProgress(y, tops, vh);
       const near = nearestBeat(p, beats.length);
@@ -1138,7 +1180,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.yaw = cam.yaw;
       frame.pitch = cam.pitch;
       // The overview's dim fights additive pile-up; up close points stand alone, so only a light dim keeps the form legible.
-      frame.dim = cam.dim + (FLY_DIM - cam.dim) * flyW;
+      hold += (holdTo - hold) * damp(5, dt || 1 / 60);
+      frame.dim = Math.max(hold, cam.dim + (FLY_DIM - cam.dim) * flyW);
       frame.dispersion = dispersion;
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;

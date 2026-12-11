@@ -49,6 +49,9 @@ function layout(): Cell[] {
   return [...cells.values()];
 }
 
+/** Cell-space centres of each control, for the Konami hint; cells scale by CELL. */
+export const PAD_SPOTS = { up: [-9, 1], down: [-9, -3], left: [-11, -1], right: [-7, -1], b: [4.5, -1.5], a: [10.5, -1.5] } as const;
+
 const games: FormationDef = {
   view: { w: 8.4, h: 6, spin: 0.05, tilt: 0.04, pitch: 0.05, drag: false, swing: 0, phoneTilt: true },
   build(n) {
