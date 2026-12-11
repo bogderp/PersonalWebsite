@@ -8,6 +8,7 @@ import { rotate } from "./modes/rotate";
 import { sequence } from "./modes/sequence";
 import { skate } from "./modes/skate";
 import { spray } from "./modes/spray";
+import { train } from "./modes/train";
 import { travel } from "./modes/travel";
 
 // Shared target maths: both the GPGPU sim and the static (reduced-motion) renderer call target().
@@ -45,6 +46,7 @@ ${firework}
 ${car}
 ${skate}
 ${rotate}
+${train}
 
 vec3 bezier(vec3 a, vec3 b, float s) {
   vec3 d = b - a;
@@ -122,6 +124,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     gTint = vec4(x.xyz, 1.0);
   } else if (mode == 19.0) {
     p = modeRotate(t, x, id, u, hue, bright);
+  } else if (mode == 20.0) {
+    p = modeTrain(t, x, id, u, hue, bright);
   }
   return p;
 }

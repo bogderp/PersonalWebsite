@@ -12,6 +12,7 @@ import { mulberry, type Rand } from "../rand";
 import type { FormationDef } from "../types";
 import { MODE, Writer } from "../writer";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
+import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
 
 export { GROUND_Y, planToWorld, VM, WM };
 
@@ -110,6 +111,12 @@ const CAR_SHARE = 0.05;
 const CAR_SEG = 240;
 const LANE_M = 7;
 const CAR_MAX_N = 2100;
+/** The elevated L: shares of all points for the structure and the trains; girder half width, platform half length (m). */
+const L_SHARE = { structure: 0.035, trains: 0.012 };
+const L_GIRDER = 3.5;
+const L_PLATFORM = 60;
+/** Painted steel, a cool grey-green so the structure reads apart from the warm and blue city. */
+const L_STEEL: [number, number, number] = [0.5, 0.85, 0.74];
 /** Navy Pier buildings in chicago.bin order: height m; Crystal Gardens is glass, the Aon Grand Ballroom domed. */
 const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean }[] = [
   { name: "Family Pavilion", h: 18 },
@@ -1711,6 +1718,65 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const [x0, y0, z0] = planToWorld(e0, n0, 1.5);
     const [x1, , z1] = planToWorld(e0 + ue * len, n0 + un * len, 1.5);
     w.put(x0, y0, z0, fwd ? 0.2 : 0.8, 0.55 + r() * 0.35, MODE.CAR, r(), x1 - x0, 0, z1 - z0);
+  }
+
+  // ---- the elevated L: dotted girders on bents down to the street, lit platforms, and timetabled trains ----
+  {
+    const structEnd = w.i + Math.floor(n * L_SHARE.structure);
+    const lens = L_TRACKS.map((p) => arcs(p).at(-1)!);
+    // Per step: a dot on each girder, and every third step a bent of three dots a side (so four dots a step).
+    const step = (4 * lens.reduce((a, b) => a + b, 0) + L_STATIONS.length * 4 * L_PLATFORM) / Math.max(1, structEnd - w.i);
+    L_TRACKS.forEach((path, ti) => {
+      const at = arcs(path);
+      for (let k = 0, s = step / 2; s < lens[ti]! && w.i < structEnd; k++, s += step) {
+        const [e, nn, de, dn] = pathAt(path, at, s);
+        for (const side of [-1, 1]) {
+          const [ge, gn] = [e + dn * side * L_GIRDER, nn - de * side * L_GIRDER];
+          put(ge, gn, L_RUN.deck, 0, 1, MODE.TINT, 0, ...L_STEEL);
+          if (k % 3 === 0 && !onWater(ge, gn)) for (const h of [1.5, 3, 4.5]) put(ge, gn, h, 0, 0.7, MODE.TINT, 0, ...L_STEEL);
+        }
+      }
+    });
+    for (const [se, sn] of L_STATIONS as [number, number][]) {
+      let best: [number, number] = [0, 1];
+      let bd = Infinity;
+      for (const path of L_TRACKS) {
+        for (let i = 0; i + 1 < path.length; i++) {
+          const d = polyDist([path[i]!, path[i + 1]!], se, sn);
+          const len = Math.hypot(path[i + 1]![0]! - path[i]![0]!, path[i + 1]![1]! - path[i]![1]!) || 1;
+          if (d < bd) [bd, best] = [d, [(path[i + 1]![0]! - path[i]![0]!) / len, (path[i + 1]![1]! - path[i]![1]!) / len]];
+        }
+      }
+      const [de, dn] = best;
+      for (let s = -L_PLATFORM; s <= L_PLATFORM && w.i < structEnd; s += step) {
+        for (const side of [-1, 1]) put(se + de * s + dn * side * (L_GIRDER + 1.2), sn + dn * s - de * side * (L_GIRDER + 1.2), L_RUN.deck + 1, 0.05, 0.8);
+      }
+    }
+    while (w.i < structEnd && !w.full) {
+      const ti = Math.floor(r() * L_TRACKS.length);
+      const [e, nn] = pathAt(L_TRACKS[ti]!, arcs(L_TRACKS[ti]!), r() * lens[ti]!);
+      put(e, nn, L_RUN.deck, 0, 0.5, MODE.TINT, 0, ...L_STEEL);
+    }
+    // Trains: each dot keeps its service, train phase and place behind the head; the shader runs the timetable.
+    const trainEnd = w.i + Math.floor(n * L_SHARE.trains);
+    const cars = L_SERVICES.reduce((a, sv) => a + sv.cars * sv.trains, 0);
+    const per = Math.max(2, Math.floor((trainEnd - w.i) / cars));
+    L_SERVICES.forEach((sv, si) => {
+      const tt = timetable(sv);
+      const at = arcs(sv.path);
+      for (let j = 0; j < sv.trains; j++) {
+        const phase = (j + hash(si, j, 11)) / sv.trains;
+        const head = headAt(tt, phase * tt.period);
+        for (let c = 0; c < sv.cars; c++) {
+          for (let d = 0; d < per; d++) {
+            const xi = c * L_RUN.pitch + 0.4 + ((d + 0.5) / per) * (L_RUN.car - 0.8);
+            const kind = c === 0 && d === 0 ? 0.625 : c === sv.cars - 1 && d === per - 1 ? 0.875 : d % 2 ? 0.375 : 0.125;
+            const [e, nn] = pathAt(sv.path, at, Math.max(0, Math.min(tt.length, head - xi)));
+            put(e, nn, L_RUN.deck + 2.2, 0.1, 1, MODE.TRAIN, kind, si, phase, xi);
+          }
+        }
+      }
+    });
   }
 
   // ---- everything else by weight ----

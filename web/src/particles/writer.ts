@@ -26,6 +26,8 @@ export const MODE = {
   TINT: 18,
   /** Turns about a hub (the Centennial Wheel); see modes/rotate. */
   ROTATE: 19,
+  /** Rides an L service's timetabled path; see modes/train. */
+  TRAIN: 20,
 } as const;
 
 export class Writer {
