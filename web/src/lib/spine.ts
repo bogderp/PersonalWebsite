@@ -73,11 +73,17 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
   let ys: number[] = [];
   let len = 1;
   let raf = 0;
+  let top = 0; // story's document offset, measured on layout changes only
+  let circles: SVGCircleElement[] = [];
+  let anim: Animation | null = null;
+  let lastFill = "";
+  let lastBase = "";
   let draw: { t0: number; detail: SpineDraw } | null = null;
 
   const build = () => {
     if (getComputedStyle(svg).display === "none") return;
     const sr = story.getBoundingClientRect();
+    top = sr.top + scrollY;
     const acts = [...story.querySelectorAll<HTMLElement>("section[data-act]")].map((sec) => {
       const copy = sec.querySelector<HTMLElement>(".beat-copy")!.getBoundingClientRect();
       const kick = sec.querySelector<HTMLElement>(".kicker")!.getBoundingClientRect();
@@ -121,13 +127,39 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
         return c;
       }),
     );
+    circles = [...nodes.querySelectorAll("circle")];
+    lastFill = lastBase = "";
+    bindScroll();
     update();
+  };
+
+  /** Scroll-linked fill on the compositor: no per-frame script or DOM writes while reading. */
+  const bindScroll = () => {
+    anim?.cancel();
+    anim = null;
+    const ST = (window as unknown as { ScrollTimeline?: new (o: object) => AnimationTimeline }).ScrollTimeline;
+    const max = document.documentElement.scrollHeight - innerHeight;
+    if (!ST || max <= 0 || draw) return;
+    const val = (s: number, eps = 0) => `${len - lengthAt(pts, s + innerHeight * 0.5 - top - eps)}px`;
+    const frames: Keyframe[] = [{ offset: 0, strokeDashoffset: val(0) }];
+    let prev = 0;
+    for (const s of [...new Set(pts.map((p) => Math.round(p.y + top - innerHeight * 0.5)))].sort((a, b) => a - b)) {
+      if (s <= 0 || s >= max) continue;
+      const offset = Math.max(prev, s / max);
+      prev = offset;
+      frames.push({ offset, strokeDashoffset: val(s, 0.01) }, { offset, strokeDashoffset: val(s) });
+    }
+    frames.push({ offset: 1, strokeDashoffset: val(max) });
+    anim = new Animation(
+      new KeyframeEffect(fill, frames, { fill: "both", easing: "linear" }),
+      new ST({ source: document.scrollingElement }),
+    );
+    anim.play();
   };
 
   const update = () => {
     raf = 0;
     if (!pts.length) return;
-    const top = story.getBoundingClientRect().top + scrollY;
     const y = scrollY + innerHeight * 0.5 - top;
     // While drawing in, the fill grows down from the viewport's top and the base runs ahead to its bottom.
     let reach = y;
@@ -141,10 +173,14 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
       if (k >= 1) endDraw();
       else raf = requestAnimationFrame(update);
     }
-    fill.style.strokeDashoffset = String(len - lengthAt(pts, reach));
-    base.style.strokeDasharray = ahead === Infinity ? "" : `${len} ${len}`;
-    base.style.strokeDashoffset = ahead === Infinity ? "" : String(len - lengthAt(pts, ahead));
-    nodes.querySelectorAll("circle").forEach((c, i) => {
+    const f = String(Math.round(len - lengthAt(pts, reach)));
+    if (f !== lastFill && (draw || !anim)) fill.style.strokeDashoffset = lastFill = f;
+    const b = ahead === Infinity ? "" : String(Math.round(len - lengthAt(pts, ahead)));
+    if (b !== lastBase) {
+      base.style.strokeDasharray = b && `${len} ${len}`;
+      base.style.strokeDashoffset = lastBase = b;
+    }
+    circles.forEach((c, i) => {
       c.classList.toggle("on", ys[i]! <= reach);
       c.classList.toggle("off", ys[i]! > ahead);
     });
@@ -155,6 +191,7 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
     if (!d) return;
     d.detail.signal.removeEventListener("abort", endDraw);
     d.detail.done();
+    bindScroll();
     raf ||= requestAnimationFrame(update);
   };
 
@@ -164,12 +201,15 @@ export function mountSpine(story: HTMLElement, svg: SVGSVGElement) {
     detail.handled = true;
     if (draw) endDraw();
     cancelAnimationFrame(raf);
+    anim?.cancel();
+    anim = null;
     draw = { t0: performance.now(), detail };
     detail.signal.addEventListener("abort", endDraw, { once: true });
     update();
   });
 
   new ResizeObserver(build).observe(story);
+  addEventListener("resize", build);
   addEventListener("scroll", () => (raf ||= requestAnimationFrame(update)), { passive: true });
   build();
 }
