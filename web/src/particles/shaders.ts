@@ -15,6 +15,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 unravel and reweave, 2 sand and wind, 3 pixel scan
 uniform mat4 uSeeVP;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
@@ -149,6 +150,45 @@ float bounceOut(float t) {
 // Window bottom at depth z, for a camera on the z axis.
 float floorAt(float z) { return -uField.y * (uField.z - z) / uField.z; }
 
+// Screen-normalised x and y (-1..1 across the window) of a world point, for a camera on the z axis.
+vec2 screenN(vec3 p) { float g = (uField.z - p.z) / uField.z; return vec2(p.x / (uField.x * g), p.y / (uField.y * g)); }
+
+// Scroll transitions as exact paths of uMorph, so they scrub both ways; k is the point's own progress.
+vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out float vis) {
+  vec2 na = screenN(a) * 0.5 + 0.5, nb = screenN(b) * 0.5 + 0.5;
+  float s = hash1(id * 5.31 + 0.7);
+  glow = 0.0;
+  vis = 1.0;
+  if (uStyle == 1) {
+    // The model unwinds top first into one flowing thread across the window, then winds into the next from the bottom.
+    vec3 th = vec3(mix(-1.15, 1.15, s) * uField.x, (0.2 * sin(s * 9.4 + M * 6.0) + 0.07 * sin(s * 23.0 - M * 4.0)) * uField.y, 0.35 * sin(s * 5.0 + M * 3.0));
+    float u1 = smoothstep(0.32 * (1.0 - na.y), 0.32 * (1.0 - na.y) + 0.28, M);
+    float u2 = smoothstep(0.42 + 0.3 * nb.y, 0.7 + 0.3 * nb.y, M);
+    k = u2;
+    glow = 0.7 * u1 * (1.0 - u2);
+    return mix(mix(a, th, u1), b, u2);
+  }
+  if (uStyle == 2) {
+    // Sand on the wind: grains peel off left to right, sink and swoop, and the next shape fills in from its left edge.
+    float st = 0.42 * mix(na.x, nb.x, 0.5) + 0.05 * s;
+    float u = clamp((M - st) / 0.55, 0.0, 1.0);
+    u = u * u * (3.0 - 2.0 * u);
+    vec3 gust = vec3(uField.x * (0.25 + 0.2 * s), -uField.y * (0.35 + 0.25 * hash1(id * 1.7)), 0.6 * (s - 0.5));
+    vec3 p1 = a + gust, p2 = b + vec3(-uField.x * 0.3, -uField.y * 0.25, 0.0);
+    float t = 1.0 - u;
+    k = u;
+    glow = 0.35 * sin(3.14159 * u);
+    return t * t * t * a + 3.0 * t * t * u * p1 + 3.0 * t * u * u * p2 + u * u * u * b;
+  }
+  // Pixel scan: a vertical line sweeps left to right; behind it each point is already where it belongs, nothing flies.
+  float x = mix(-0.08, 1.08, M);
+  float gone = step(na.x, x), here = step(nb.x, x);
+  k = here;
+  vis = max(here, 1.0 - gone);
+  glow = 2.0 * exp(-pow((x - mix(na.x, nb.x, here)) / 0.012, 2.0));
+  return mix(a, b, here);
+}
+
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
   float bA, bB;
@@ -192,6 +232,18 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     gSnap = 0.0;
     gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
     return vec4(pr, k);
+  }
+  if (uStyle > 0 && gMove > 0.5 && uJump == 0.0 && uMorph > 0.0 && uMorph < 1.0) {
+    float k, glow, vis;
+    vec3 ps = styled(a, b, id, uMorph, k, glow, vis);
+    gPrint = 2.0;
+    bright = mix(bA, bB, k) + glow;
+    tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gDust = mix(dA, dB, k);
+    gSnap = 0.0;
+    gVis = vis * mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
+    float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
+    return vec4(mix(noiseHome(id), ps, it), k);
   }
   // Jump morphs (fly-by detail): a point keeps its side (gLatch) and swaps only when both spots are off-screen.
   float jump = uJump * gMove;
@@ -308,7 +360,8 @@ void main() {
   // The printer path is exact; velocity is kept only so the speed tint still flares on the fall.
   if (gPrint > 0.5) {
     oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
-    oVel = vec4((T.xyz - P.xyz) / max(uDt, 1e-4), floor(T.w * 63.0 + 0.5) * 8.0 + min(bright, 7.9));
+    vec3 v = gPrint > 1.5 ? vec3(0.0) : (T.xyz - P.xyz) / max(uDt, 1e-4);
+    oVel = vec4(v, floor(T.w * 63.0 + 0.5) * 8.0 + min(bright, 7.9));
     return;
   }
 
@@ -321,7 +374,7 @@ void main() {
 
   // transit turbulence peaks mid-morph so shapes dissolve through a current
   // Only points that change place: a detail morph leaves the rest of the city still.
-  float transit = sin(3.14159 * T.w) * gMove;
+  float transit = sin(3.14159 * T.w) * gMove * (uStyle == 0 ? 1.0 : 0.08);
   float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
   acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
 

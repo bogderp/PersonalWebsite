@@ -93,6 +93,9 @@ const DETAIL_HOLD_S = 2.5;
 const JUMP_S = 2.6;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
+const STYLE_S = 1.6;
+/** `?morph=unravel|sand|scan` pins one scroll transition for review; otherwise they rotate. */
+const MORPH_PIN = Math.max(0, ["unravel", "sand", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -646,6 +649,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
   let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean } | null = null;
   let jumpTimer = 0;
+  let stylePair = "";
+  let styleN = Math.floor(Math.random() * 3);
+  let styleM = 0;
+  let styled: { a: BeatInfo; b: BeatInfo; ya: number; yb: number; e: number } | null = null;
   let reveal: AbortController | null = null;
   const stopReveal = () => {
     reveal?.abort();
@@ -774,7 +781,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     s.delta = d;
     off[0] = p.off[0]! + cam.panX;
     // A jump's departing beat stays where it was on screen while the page has already cut away under it.
-    const sy = jump && b === jump.from ? jump.fromY : scrollY;
+    const sy = jump && b === jump.from ? jump.fromY : styled?.a === b ? styled.ya : styled?.b === b ? styled.yb : scrollY;
     off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - sy)) * k) + cam.panY;
     off[2] = cam.panZ;
     s.scale = p.scale * cam.zoom;
@@ -922,6 +929,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       }
       // A jump's two beats show in full: the morph between them is the transition, not a draw-in.
       if (jump) draw[jump.from.index] = draw[jump.to.index] = 1;
+      // Same for a styled scroll: the style is the reveal.
+      if (styled) draw[styled.a.index] = draw[styled.b.index] = 1;
 
       clock = time;
       if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) {
@@ -987,15 +996,27 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         ua = ub = sb;
         ka = bb;
       }
+      styled = null;
       if (ua >= 0) {
         announce(ka);
         announce(kb);
+        // Scroll transitions rotate (owner): each new pair of beats gets the next style; scrubbing back keeps it.
+        const pair = `${Math.min(ka.index, kb.index)}-${Math.max(ka.index, kb.index)}`;
+        if (pair !== stylePair && ua !== ub) [stylePair, styleN, styleM] = [pair, MORPH_PIN || (styleN % 3) + 1, Math.round(p.t)];
+        frame.style = jump || settled ? 0 : styleN;
+        // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
+        styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
+        const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
+        // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
+        styled = frame.style && ua !== ub ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: styleM * styleM * (3 - 2 * styleM) } : null;
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
         frame.morph = ua === ub ? 0 : jump ? jt * jt * (3 - 2 * jt) : settled ? dWant : p.t;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
+        if (styled) frame.morph = styled.e;
+        if (canvas.dataset.style !== String(frame.style)) canvas.dataset.style = String(frame.style);
         const js = jump ? `${ka.key}>${kb.key}:${jump.t0 === null ? "wait" : jt.toFixed(2)}` : "";
         if (canvas.dataset.jump !== js) canvas.dataset.jump = js;
         frame.jump = settled && ua !== ub ? 1 : 0;
@@ -1048,7 +1069,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.pulse = activeDef.pulse?.(time) ?? 0;
       // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
       const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
-      frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * je * je * (3 - 2 * je) : y) * k;
+      frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * je * je * (3 - 2 * je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
       engine.frame(frame);
 
       if (ua >= 0 && !ready) {
