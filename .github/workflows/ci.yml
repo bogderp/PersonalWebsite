@@ -43,11 +43,15 @@ jobs:
         run: npm run build && npm run budget && npm run lhci
         env:
           CONTENT_SET: example
+          # Owner: perf gates warn during design iteration; the perf pass flips them back to error.
+          PERF_GATES: warn
           CHROME_PATH: /usr/bin/google-chrome
       - name: Budget and Lighthouse, real set
         run: npm run build && npm run budget && npm run lhci
         env:
           CONTENT_SET: real
+          # Owner: perf gates warn during design iteration; the perf pass flips them back to error.
+          PERF_GATES: warn
           CHROME_PATH: /usr/bin/google-chrome
 
   api:
