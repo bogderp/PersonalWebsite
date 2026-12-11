@@ -3,12 +3,16 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
+import { flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url));
 const story = storySchema.parse(parse(readFileSync(dir + "story.yaml", "utf8")));
-const act = story.acts.some((a) => a.id === "msu") ? "msu" : story.acts[1]!.id;
+// Only the still Chicago beat takes drags; its fly-by and focus cameras move the camera instead.
+const drag = flattenStory(story).find((f) => f.beat.formation === "chicago" && (!f.beat.camera || f.beat.camera === "overview"))!;
+const act = drag.act.id;
+const beatId = drag.anchor;
 const FIRST = 60_000;
 
 const canvas = (page: Page) => page.locator("canvas#particles");
@@ -23,7 +27,7 @@ async function openAct(page: Page) {
   await stubStatus(page);
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
-  await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), act);
+  await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), beatId);
   await expect(page.locator(`nav.timeline a.act-link[href="#${act}"]`).first()).toHaveAttribute("aria-current", "step");
   await page.waitForTimeout(600);
 }
@@ -70,7 +74,7 @@ test.describe("desktop pointers @both", () => {
 
   test("text stays selectable over the canvas", async ({ page }) => {
     await openAct(page);
-    const body = page.locator(`#${act} .body`).first();
+    const body = page.locator(`#${beatId} .body`).first();
     const box = (await body.boundingBox())!;
     const before = await yaw(page);
     await page.mouse.move(box.x + 2, box.y + 8);
