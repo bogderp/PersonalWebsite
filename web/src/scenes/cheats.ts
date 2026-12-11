@@ -31,8 +31,8 @@ const beatLabel = (el: HTMLElement, i: number) =>
   el.querySelector("h1, h2, h3")?.textContent?.trim() || `${el.dataset.formation ?? "beat"} ${i + 1}`;
 
 // Keyed by the director's data-egg-here.
-const EGG_HINTS: Record<string, { riddle: string; answer: string }> = {
-  pilot: { riddle: "Something's hidden here. What do helicopters do?", answer: "Type fly on your keyboard." },
+const EGG_HINTS: Record<string, { riddle: string }> = {
+  pilot: { riddle: "Something's hidden here. What do helicopters do?" },
 };
 
 export function closeMenu(btn: HTMLElement) {
@@ -68,16 +68,7 @@ export function toggleMenu(btn: HTMLElement): void {
     const hint = document.createElement("p");
     hint.className = "cheat-hint";
     hint.textContent = egg.riddle;
-    const reveal = document.createElement("button");
-    reveal.type = "button";
-    reveal.textContent = "Show answer";
-    reveal.addEventListener("click", () => {
-      const ans = document.createElement("p");
-      ans.className = "cheat-hint";
-      ans.textContent = egg.answer;
-      reveal.replaceWith(ans);
-    });
-    p.append(hint, reveal);
+    p.append(hint);
   }
   item("Play arcade again", async () => {
     closeMenu(btn);
