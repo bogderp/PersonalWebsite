@@ -5,6 +5,7 @@ import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
 import {
   FLIGHT,
   FOUNTAIN,
+  HELI,
   FW_BURSTS,
   POI_PLAN,
   SOLIDS,
@@ -40,6 +41,18 @@ const centroid = (pts: number[][]) => [
 
 describe("chicago formation", () => {
   it("is well formed and deterministic", () => expectWellFormed(chicagoDef, 8192));
+
+  it("hovers a helicopter over the city whose rotor points carry the spin phase", () => {
+    const k = [...Array(N).keys()].filter((i) => Math.floor(built.aux[i * 4 + 3]! + 1e-4) === MODE.HELI);
+    expect(k.length).toBeGreaterThan(N * 0.003);
+    const [hx, hy, hz] = planToWorld(HELI.e, HELI.n, HELI.h);
+    for (const i of k) {
+      expect(Math.hypot(built.pos[i * 4]! - hx, built.pos[i * 4 + 2]! - hz)).toBeLessThan(25 * HELI.scale * WM);
+      expect(Math.abs(built.pos[i * 4 + 1]! - hy)).toBeLessThan(10 * HELI.scale * VM);
+    }
+    expect(k.some((i) => built.aux[i * 4 + 3]! % 1 >= 0.5)).toBe(true);
+    expect(FLIGHT.heli).toMatchObject({ e: HELI.e, n: HELI.n, h: HELI.h });
+  });
 
   it("has exactly the ten cited towers, tallest first, at their cited heights", () => {
     expect(TOWERS).toHaveLength(10);

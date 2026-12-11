@@ -1,4 +1,5 @@
 import { fall } from "./modes/fall";
+import { heli } from "./modes/heli";
 import { firework } from "./modes/firework";
 import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
@@ -47,6 +48,7 @@ ${car}
 ${skate}
 ${rotate}
 ${train}
+${heli}
 
 vec3 bezier(vec3 a, vec3 b, float s) {
   vec3 d = b - a;
@@ -126,6 +128,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeRotate(t, x, id, u, hue, bright);
   } else if (mode == 20.0) {
     p = modeTrain(t, x, id, u, hue, bright);
+  } else if (mode == 21.0) {
+    p = modeHeli(t, x, id, u, hue, bright);
   }
   return p;
 }

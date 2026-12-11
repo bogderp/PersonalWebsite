@@ -28,6 +28,8 @@ export const MODE = {
   ROTATE: 19,
   /** Rides an L service's timetabled path; see modes/train. */
   TRAIN: 20,
+  /** The fly-by helicopter: bobs, its rotor (u >= 0.5) spins; see modes/heli. */
+  HELI: 21,
 } as const;
 
 export class Writer {

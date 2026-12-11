@@ -198,6 +198,9 @@ export const FW_BURSTS = [
   { e: 2580, n: 640, h: 220 },
   { e: 2700, n: 720, h: 270 },
 ];
+/** The hovering helicopter (plan metres, compass heading in degrees, and a model enlargement) and its share of points. */
+export const HELI = { e: ORIGIN[0] - 40, n: ORIGIN[1] + 70, h: 130, hdg: 55, scale: 3.6 };
+const HELI_SHARE = 0.005;
 /** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
 const BOAT_SHARE = 0.008;
 const BOAT_COUNT = 16;
@@ -811,6 +814,53 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         // Cabin and mast with a running light.
         const lit = r() < 0.4;
         at(0.05 + (r() - 0.5) * 0.3, (r() - 0.5) * 0.4, lit ? 9 : 2 + r() * 3, lit ? 0.12 : 0.02, lit ? 0.85 : 0.35);
+      }
+    }
+  }
+
+  // ---- the helicopter hovering over the lakefront: tap target for the fly-by's pilot egg ----
+  {
+    const heliEnd = w.i + Math.floor(n * HELI_SHARE);
+    const a = (HELI.hdg * Math.PI) / 180;
+    const [fe, fn, le, ln] = [Math.sin(a), Math.cos(a), Math.cos(a), -Math.sin(a)];
+    const [hubX, , hubZ] = planToWorld(HELI.e, HELI.n, 0);
+    // Model metres (forward, right, up); height is shrunk by the city's vertical stretch so the craft keeps its shape.
+    const hp = (f: number, l: number, v: number, bright: number, u = 0) => {
+      const [x, y, z] = planToWorld(HELI.e + (f * fe + l * le) * HELI.scale, HELI.n + (f * fn + l * ln) * HELI.scale, HELI.h + (v * HELI.scale) / (VM / WM));
+      w.put(x, y, z, 0.1, bright, MODE.HELI, u, hubX, 0, hubZ);
+    };
+    const ROTOR = 6;
+    while (w.i < heliEnd && !w.full) {
+      const q = r();
+      if (q < 0.34) {
+        // Cabin: an ellipsoid shell, glassier toward the nose.
+        const z = r() * 2 - 1, t = r() * Math.PI * 2, s = Math.sqrt(1 - z * z);
+        const f = 0.3 + 2.6 * z, l = 1.25 * s * Math.cos(t), v = 1.4 * s * Math.sin(t);
+        hp(f, l, v, f > 1.3 && v > -0.2 ? 1 : 0.7 + r() * 0.2);
+      } else if (q < 0.46) {
+        const f = -2.2 - r() * 5.8;
+        hp(f, (r() - 0.5) * 0.4, 0.5 + (r() - 0.5) * (0.5 - 0.04 * (f + 2.2)), 0.8);
+      } else if (q < 0.52) {
+        // Tail fin and stabiliser.
+        if (r() < 0.7) hp(-7.2 - r() * 1.1, 0, 0.6 + r() * 2.1, 0.9);
+        else hp(-7.6 - r() * 0.6, (r() * 2 - 1) * 1.3, 0.7, 0.85);
+      } else if (q < 0.58) {
+        // Tail rotor disc.
+        const t = r() * Math.PI * 2;
+        hp(-8.1 + 1.1 * Math.cos(t), 0.4, 1.5 + 1.1 * Math.sin(t), 0.55);
+      } else if (q < 0.7) {
+        const side = r() < 0.5 ? -1 : 1;
+        if (r() < 0.65) hp((r() * 2 - 1) * 2.6, side * 1.5, -1.8, 0.9);
+        else hp((r() < 0.5 ? -1 : 1) * 0.9, side * (1.5 - 0.35 * r()), -1.8 + 1.1 * r(), 0.8);
+      } else if (q < 0.73) hp(0, 0, 1.3 + r() * 0.7, 0.9);
+      else if (q < 0.9) {
+        // Two crossed blades, spinning.
+        const k = Math.floor(r() * 4), rho = 0.6 + r() * (ROTOR - 0.6), t = (k * Math.PI) / 2;
+        hp(rho * Math.cos(t) + (r() - 0.5) * 0.25, rho * Math.sin(t) + (r() - 0.5) * 0.25, 2, 1, 0.5 + r() * 0.2);
+      } else {
+        // A faint rim, so the spin reads as a disc.
+        const t = r() * Math.PI * 2;
+        hp(ROTOR * Math.cos(t), ROTOR * Math.sin(t), 2, 0.4, 0.8 + r() * 0.15);
       }
     }
   }
@@ -1963,6 +2013,7 @@ export const FLIGHT: FlightSpec = {
   }),
   cruise: GROUND_Y + 520 * VM,
   metres: { across: 1 / WM, up: 1 / VM, ground: GROUND_Y, origin: [FOUNTAIN.center[0]!, FOUNTAIN.center[1]!] },
+  heli: { e: HELI.e, n: HELI.n, h: HELI.h, hdg: HELI.hdg, r: 6.5 * HELI.scale },
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
   openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],

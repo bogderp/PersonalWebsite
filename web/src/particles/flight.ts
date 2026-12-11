@@ -53,6 +53,8 @@ export interface FlightSpec {
   openers?: string[];
   /** Local units to plan metres, for the ?debug readout and ?pilot. */
   metres?: Metres;
+  /** Tappable helicopter: plan metres, compass heading, and a hit radius in metres. */
+  heli?: { e: number; n: number; h: number; hdg: number; r: number };
   /** Distance at which the next stop is half as likely as one next door, so routes wander rather than ping-pong. */
   near: number;
 }
