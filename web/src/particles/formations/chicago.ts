@@ -734,7 +734,8 @@ export const chicago: FormationDef = {
   data: binUrl,
   thread: "worker",
   view: { w: 14, h: 8.5, spin: 0, tilt: 0, pitch: 0.12, drag: true, swing: 0.05 },
-  portrait: { w: 14.8 },
+  // Narrower than the map, so on a phone the city fills the width and the ends run off the sides.
+  portrait: { w: 8.5 },
   // Cameras zoom about the fountain, which sits at the origin.
   cameras: {
     // The whole map packs every point into a small area; additive blending saturates without this.

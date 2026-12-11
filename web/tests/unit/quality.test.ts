@@ -7,7 +7,7 @@ const base = { software: false, saveData: false, cores: 8, small: false, coarse:
 describe("quality", () => {
   it("has five levels from full to 40 %", () => {
     expect(LEVELS).toEqual([
-      { dpr: 2, frac: 1 },
+      { dpr: 3, frac: 1 },
       { dpr: 1.5, frac: 1 },
       { dpr: 1.25, frac: 0.75 },
       { dpr: 1, frac: 0.55 },
@@ -19,8 +19,8 @@ describe("quality", () => {
   });
   it("starts desktops at 320² and phones at 192²", () => {
     expect(startQuality(base)).toEqual({ size: 320, level: 0, maxDpr: 2 });
-    expect(startQuality({ ...base, small: true })).toEqual({ size: 192, level: 0, maxDpr: 1.75 });
-    expect(startQuality({ ...base, coarse: true })).toEqual({ size: 192, level: 0, maxDpr: 1.75 });
+    expect(startQuality({ ...base, small: true })).toEqual({ size: 320, level: 0, maxDpr: 3 });
+    expect(startQuality({ ...base, coarse: true })).toEqual({ size: 320, level: 0, maxDpr: 3 });
     expect(startQuality({ ...base, saveData: true })).toEqual({ size: 192, level: 4, maxDpr: 1 });
     expect(startQuality({ ...base, cores: 2 })).toEqual({ size: 192, level: 4, maxDpr: 1 });
   });

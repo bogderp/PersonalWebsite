@@ -2,7 +2,7 @@ import { slowWindow } from "./slow-window";
 
 // Resolution first, then particle count; levels only ever step down to avoid oscillating.
 export const LEVELS: { dpr: number; frac: number }[] = [
-  { dpr: 2, frac: 1 },
+  { dpr: 3, frac: 1 },
   { dpr: 1.5, frac: 1 },
   { dpr: 1.25, frac: 0.75 },
   { dpr: 1, frac: 0.55 },
@@ -17,7 +17,8 @@ export function startQuality(o: {
   coarse: boolean;
 }): { size: 320 | 192; level: number; maxDpr: number } {
   if (o.software || o.saveData || o.cores <= 2) return { size: 192, level: LEVELS.length - 1, maxDpr: 1 };
-  if (o.small || o.coarse) return { size: 192, level: 0, maxDpr: 1.75 };
+  // Phones start at full detail; nextLevel steps down if one can't keep up.
+  if (o.small || o.coarse) return { size: 320, level: 0, maxDpr: 3 };
   return { size: 320, level: 0, maxDpr: 2 };
 }
 

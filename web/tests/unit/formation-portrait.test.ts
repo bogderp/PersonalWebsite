@@ -10,8 +10,8 @@ const N = 8192;
 const ENDPOINT = new Set<number>([MODE.FLOW, MODE.DRAW, MODE.CURVE, MODE.TRAVEL]);
 // Static points at most this bright are dim filler, not the shape.
 const DUST_LEVEL = 6;
-// The name is sized from the h1's own box, not from its view.
-const SKIP = new Set<FormationId>(["name", "placeholder"]);
+// The name is sized from the h1's own box, not from its view; Chicago overflows a phone on purpose.
+const SKIP = new Set<FormationId>(["name", "placeholder", "chicago"]);
 const bin = (file: string) => {
   const b = readFileSync(new URL(`../../src/particles/data/${file}.bin`, import.meta.url));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
