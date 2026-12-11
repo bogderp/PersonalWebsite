@@ -50,7 +50,8 @@ export function createDebug(force = false): ((s: DebugState) => void) | null {
     el.textContent = [
       `fps     ${fps.toFixed(0)}  level ${s.level}`,
       `beat    ${s.beat}  (${s.pos.toFixed(2)})  art ${s.art}`,
-      `camera  yaw ${deg(s.cam.yaw)}°  pitch ${deg(s.cam.pitch)}°  zoom ${s.cam.zoom.toFixed(2)}`,
+      // The preset camera sits idle under the fly-by, so its numbers would read as stuck.
+      s.flyW > 0.5 ? "camera  fly-by (eye line below)" : `camera  yaw ${deg(s.cam.yaw)}°  pitch ${deg(s.cam.pitch)}°  zoom ${s.cam.zoom.toFixed(2)}`,
       `dots    ${s.dots}²${s.detail ? `  detail ${s.detail}` : ""}`,
       `fly     ${s.flyW.toFixed(2)}${s.route ? `  ${s.route}` : ""}`,
       s.shot ? `shot    ${s.shot}` : "",
