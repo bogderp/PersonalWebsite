@@ -118,7 +118,42 @@ describe("chicago formation", () => {
       expect(dist([e, n], c)).toBeLessThan(1);
       expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
     });
-    expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(["fountain", "hancock", "park", "trump", "wheel", "willis"]);
+    expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(
+      ["adler", "field", "fountain", "hancock", "park", "shedd", "trump", "wheel", "willis"],
+    );
+  });
+
+  it("places the Museum Campus footprints at their real locations", () => {
+    // Same equirectangular projection as the packer, about State and Madison.
+    const at = (lat: number, lon: number) => [(lon + 87.6278) * 111320 * Math.cos((41.882 * Math.PI) / 180), (lat - 41.882) * 111320];
+    const real = { field: at(41.8663, -87.617), shedd: at(41.8676, -87.614), adler: at(41.8663, -87.6068) };
+    for (const k of ["field", "shedd", "adler"] as const) {
+      expect(plan[k].length, k).toBeGreaterThan(8);
+      expect(dist(centroid(plan[k]), real[k]), k).toBeLessThan(80);
+    }
+    const lm = Object.fromEntries(FLIGHT.landmarks.map((l) => [l.key, l.at]));
+    for (const [k, [e, n]] of Object.entries(real)) {
+      const w = planToWorld(e!, n!, 0);
+      expect(Math.hypot(lm[k]![0] - w[0], lm[k]![2] - w[2]) / WM, k).toBeLessThan(80);
+    }
+  });
+
+  it("reaches the South Loop and a little of the West Loop", () => {
+    const south = plan.river[2]!;
+    // The south branch runs past Roosevelt Road and the shore past 18th Street.
+    expect(south.at(-1)![1]).toBeLessThan(-1650);
+    expect(Math.min(...plan.shore.map((p) => p[1]!))).toBeLessThan(-2700);
+    let sl = 0;
+    let wl = 0;
+    for (let k = 0; k < N; k++) {
+      const e = built.pos[k * 4 + 2]! / WM + FOUNTAIN.center[0]!;
+      const n = built.pos[k * 4]! / WM + FOUNTAIN.center[1]!;
+      const tall = (built.pos[k * 4 + 1]! - GROUND_Y) / VM > 20;
+      if (tall && n < -1700 && n > -2700 && e > -500 && e < 800) sl++;
+      if (tall && e < -950 && n > -650 && n < 330) wl++;
+    }
+    expect(sl / N, "South Loop buildings").toBeGreaterThan(0.01);
+    expect(wl / N, "West Loop buildings").toBeGreaterThan(0.005);
   });
 
   it("launches about 3.5% of points as staggered fireworks past the pier, as shells and stars", () => {

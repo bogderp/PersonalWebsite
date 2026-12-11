@@ -1,8 +1,8 @@
-// Downtown Chicago: the river, the lakeshore from the Museum Campus to Navy Pier, Buckingham Fountain
-// and the ten tallest towers. Plan is in metres from State and Madison (the address-grid origin).
+// Downtown Chicago, West Loop to the lake and South Loop to Streeterville: river, lakeshore, Buckingham Fountain, Navy Pier,
+// the Museum Campus and the ten tallest towers. Plan is in metres from State and Madison (the address-grid origin).
 // Towers: Wikipedia "List of tallest buildings in Chicago", pinnacle table, retrieved 2026-12-10.
-// Navy Pier: building and Centennial Wheel outlines from OSM (Overpass, 2026-12-11); wheel height from its OSM tag,
-// 200 ft rim and 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
+// Navy Pier and Museum Campus outlines from OSM (Overpass, 2026-12-10/11); wheel height from its OSM tag, 200 ft rim and
+// 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
 import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FlightSpec } from "../flight";
@@ -21,6 +21,12 @@ export interface ChicagoPlan {
   /** Outlines in PIER_BUILDINGS order, and the Centennial Wheel's base outline. */
   pierBuildings: Pt[][];
   wheel: Pt[];
+  field: Pt[];
+  shedd: Pt[];
+  adler: Pt[];
+  /** Convex hull of the stadium's OSM parts. */
+  soldierField: Pt[];
+  harbor: Pt[][];
 }
 
 export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
@@ -45,6 +51,11 @@ export function decodeChicago(buf: ArrayBuffer): ChicagoPlan {
     towers: byKind[6]!,
     pierBuildings: byKind[7] ?? [],
     wheel: byKind[8]?.[0] ?? [],
+    field: byKind[9]?.[0] ?? [],
+    shedd: byKind[9]?.[1] ?? [],
+    adler: byKind[9]?.[2] ?? [],
+    soldierField: byKind[10]?.[0] ?? [],
+    harbor: byKind[11] ?? [],
   };
 }
 
@@ -96,6 +107,17 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 export const WHEEL_PLAN = [1684.5, 1080] as const;
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
+/** Museum anchors (plan m): the Field's main block between its porticos; Shedd rotunda and Adler dome from OSM
+ *  building:part ways 766511382 and 686342956. Plans are enlarged about them like the fountain's. */
+export const MUSEUM_PLAN = { field: [892, -1756], shedd: [1138, -1602], adler: [1741, -1741] } as const;
+const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
+const MUSEUM_SHARE = 0.05;
+/** Street grid: north-south pitch and the southernmost east-west line (past 18th Street), on the Loop's lines. */
+const GRID_N = 201;
+const GRID_S = -1500 - 7 * GRID_N;
+const MAP_S = -2950;
+/** West Loop strip west of the river (Lake St to Van Buren, out to Halsted). */
+const WEST_LOOP = { e: -1700, n: [-760, 420] as [number, number] };
 /** Detail variants: share of points moved to the landmark, taken only from beyond this plan distance (m). */
 const DETAIL_SHARE = 0.1;
 const DETAIL_FAR_M = 900;
@@ -277,7 +299,12 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     }
     return s[s.length - 1]![0]!;
   };
-  const onWater = (e: number, nn: number) => e > shoreE(nn) - 4 || plan.river.some((p) => polyDist(p, e, nn) < 40) || inside(plan.pier, e, nn);
+  const inHarbor = (e: number, nn: number) => plan.harbor.some((b) => inside(b, e, nn));
+  const onWater = (e: number, nn: number) =>
+    e > shoreE(nn) - 4 || plan.river.some((p) => polyDist(p, e, nn) < 40) || inside(plan.pier, e, nn) || inHarbor(e, nn);
+  // Grant Park, then the Museum Campus and Burnham Park east of Lake Shore Drive: no grid there.
+  const parkland = (e: number, nn: number) => (e > 220 && nn < 400 && nn > -1640) || (e > 740 && nn <= -1640);
+  const westOk = (e: number, nn: number) => e > -850 || (e > WEST_LOOP.e && nn > WEST_LOOP.n[0] && nn < WEST_LOOP.n[1]);
 
   const tower = (poly: Pt[], t: Pick<Tower, "roofM" | "tiers" | "xbrace" | "lit" | "white">, importance: number, seedKey: number) => {
     const c = centroid(poly);
@@ -360,6 +387,10 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     { e: [250, 1000], n: [780, 1000], count: 12, h: [60, 200] },
     { e: [-780, 250], n: [790, 1700], count: 44, h: [40, 190] },
     { e: [140, 1100], n: [1050, 1950], count: 38, h: [40, 220] },
+    // South Loop: Printer's Row to the Prairie District, and the Museum Park towers by Central Station.
+    { e: [-540, 220], n: [MAP_S + 150, -1500], count: 46, h: [25, 190] },
+    { e: [230, 720], n: [MAP_S + 150, -1660], count: 20, h: [30, 220] },
+    { e: [WEST_LOOP.e, -880], n: WEST_LOOP.n, count: 30, h: [20, 110] },
   ];
   for (const z of zones) {
     let placed = 0;
@@ -407,6 +438,62 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const b = plan.shore[i + 1]!;
     prims.push({ weight: Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * 6, sample: () => { const t = r(); put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, 0, 0.97, 0.45); } });
   }
+  for (const basin of plan.harbor) {
+    for (let i = 0; i + 1 < basin.length; i++) {
+      const a = basin[i]!;
+      const b = basin[i + 1]!;
+      prims.push({ weight: Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * 4, sample: () => { const t = r(); put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, 0, 0.97, 0.4); } });
+    }
+  }
+  const hb = plan.harbor.flat();
+  const [he0, he1, hn0, hn1] = [Math.min(...hb.map((p) => p[0]!)), Math.max(...hb.map((p) => p[0]!)), Math.min(...hb.map((p) => p[1]!)), Math.max(...hb.map((p) => p[1]!))];
+  prims.push({
+    weight: hb.length ? 700 : 0,
+    sample: () => {
+      for (let k = 0; k < 20; k++) {
+        const e = he0 + r() * (he1 - he0);
+        const nn = hn0 + r() * (hn1 - hn0);
+        if (inHarbor(e, nn)) return put(e, nn, -0.4, 0.97, 0.12 + r() * 0.2, MODE.SHIMMER, r());
+      }
+    },
+  });
+  // Faint ground over the Museum Campus, Burnham Park and Northerly Island, so the harbour reads by contrast.
+  const sfPoly = plan.soldierField;
+  const campusFoot = [plan.field, plan.shedd, plan.adler, sfPoly];
+  prims.push({
+    weight: 1100,
+    sample: () => {
+      const e = 740 + r() * 1110;
+      const nn = MAP_S + r() * (-1500 - MAP_S);
+      if (e < shoreE(nn) - 20 && !onWater(e, nn) && !(nn > -1640 && e < 1060) && !campusFoot.some((p) => inside(p, e, nn))) put(e, nn, 0, 0.85, 0.05);
+    },
+  });
+  // Soldier Field: a low colonnade wall and the bowl rising inside it, around the north-south pitch.
+  const sfc = centroid(sfPoly);
+  const sfLens = sfPoly.map((p, k) => Math.hypot(sfPoly[(k + 1) % sfPoly.length]![0]! - p[0]!, sfPoly[(k + 1) % sfPoly.length]![1]! - p[1]!));
+  const sfEdges = cumulative(sfLens);
+  prims.push({
+    weight: sfPoly.length ? 900 : 0,
+    sample: () => {
+      const k = pick(sfEdges, r);
+      const a = sfPoly[k]!;
+      const b = sfPoly[(k + 1) % sfPoly.length]!;
+      const u = r();
+      const e = a[0]! + (b[0]! - a[0]!) * u;
+      const nn = a[1]! + (b[1]! - a[1]!) * u;
+      const roll = r();
+      if (roll < 0.3) put(e, nn, 22, 0.08, 0.6);
+      else if (roll < 0.55) put(e, nn, r() * 22, 0.08, Math.floor(u * sfLens[k]! / 6) % 2 ? 0.1 : 0.35);
+      else if (roll < 0.8) {
+        const s = 0.78 + 0.1 * r();
+        put(sfc[0]! + (e - sfc[0]!) * s, sfc[1]! + (nn - sfc[1]!) * s, 22 + ((s - 0.78) / 0.1) * 18, 0.95, 0.25 + r() * 0.3);
+      } else {
+        const side = r() < 0.5;
+        const t = r() * 2 - 1;
+        put(sfc[0]! + (side ? t * 34 : Math.sign(t) * 34), sfc[1]! + 18 + (side ? Math.sign(r() - 0.5) * 60 : t * 60), 0.5, 0.85, 0.3);
+      }
+    },
+  });
   const pier = plan.pier;
   const pc = centroid(pier);
   for (let i = 0; i < pier.length; i++) {
@@ -439,22 +526,23 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     weight: 4200,
     sample: () => {
       const along = r();
-      const line = Math.floor(r() * 24);
+      const line = Math.floor(r() * 31);
       if (r() < 0.5) {
-        const nn = -1500 + line * 201;
-        const e = -820 + along * 2000;
-        if (!onWater(e, nn)) put(e, nn, 0, 0.95, 0.1);
+        const nn = GRID_S + line * GRID_N;
+        const e = WEST_LOOP.e - 20 + along * 2900;
+        if (!onWater(e, nn) && westOk(e, nn) && !(e > 740 && nn < -1640)) put(e, nn, 0, 0.95, 0.1);
       } else {
-        const e = -780 + line * 100;
-        const nn = -1500 + along * 3500;
-        if (e < 1300 && !onWater(e, nn) && !(e > 220 && nn < 400 && nn > -1400)) put(e, nn, 0, 0.95, 0.1);
+        const e = WEST_LOOP.e + 20 + line * 100;
+        const nn = GRID_S + along * (2000 - GRID_S);
+        if (e < 1300 && !onWater(e, nn) && westOk(e, nn) && !parkland(e, nn)) put(e, nn, 0, 0.95, 0.1);
       }
     },
   });
   prims.push({
-    weight: 10000,
+    // Under its share of the shore's length, so the long lake doesn't drain points from the city.
+    weight: 11500,
     sample: () => {
-      const nn = -1500 + r() * 3600;
+      const nn = MAP_S + r() * (2100 - MAP_S);
       put(shoreE(nn) + 30 + r() * r() * 1500, nn, -0.4, 0.97, 0.12 + r() * 0.2, MODE.SHIMMER, r());
     },
   });
@@ -668,6 +756,173 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   };
   while (w.i < parkEnd && !w.full) parkPoint();
 
+  // ---- Museum Campus: each modelled in metres about its anchor (u east, v north), the outline from OSM ----
+  const museums = (["field", "shedd", "adler"] as const).map((key) => {
+    const [ce, cn] = MUSEUM_PLAN[key];
+    const X = MUSEUM_X[key];
+    const ring = plan[key].map((p) => [p[0]! - ce, p[1]! - cn]);
+    const lens = ring.map((p, k) => Math.hypot(ring[(k + 1) % ring.length]![0]! - p[0]!, ring[(k + 1) % ring.length]![1]! - p[1]!));
+    return { key, ce, cn, X, ring, lens, edges: cumulative(lens) };
+  });
+  type Museum = (typeof museums)[number];
+  const mput = (m: Museum, u: number, v: number, h: number, hue: number, bright: number, mode = 0) =>
+    put(m.ce + u * m.X, m.cn + v * m.X, h * m.X, hue, bright, mode, mode ? r() : 0);
+  // A point on the OSM outline, optionally only on edges whose midpoint passes `keep` (u, v).
+  const onOutline = (m: Museum, keep?: (u: number, v: number) => boolean): [number, number, number, number] | null => {
+    for (let t = 0; t < 8; t++) {
+      const k = pick(m.edges, r);
+      const a = m.ring[k]!;
+      const b = m.ring[(k + 1) % m.ring.length]!;
+      if (keep && !keep((a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2)) continue;
+      const s = r();
+      return [a[0]! + (b[0]! - a[0]!) * s, a[1]! + (b[1]! - a[1]!) * s, k, s * m.lens[k]!];
+    }
+    return null;
+  };
+  const columns = (m: Museum, u0: number, u1: number, v: number, count: number, h: number, alongV = false) => {
+    const c = Math.floor(r() * count);
+    const t = u0 + ((u1 - u0) * c) / (count - 1) + (r() - 0.5) * 0.8;
+    const top = r() < 0.15;
+    mput(m, alongV ? v : t, alongV ? t : v, top ? h : r() * h, 0.1, top ? 1 : 0.7 + r() * 0.2);
+  };
+  const FIELD_H = 26;
+  // Field Museum: the long neoclassical block, Stanley Field Hall's raised roof along it, Ionic porticos north and south.
+  const fieldPoint = (m: Museum) => {
+    const q = r();
+    if (q < 0.38) {
+      const p = onOutline(m);
+      if (!p) return;
+      const [u, v, k, along] = p;
+      const roll = r();
+      if (roll < 0.35) mput(m, u, v, FIELD_H, 0.08, 0.8);
+      else if (roll < 0.45) mput(m, m.ring[k]![0]!, m.ring[k]![1]!, r() * FIELD_H, 0.08, 0.65);
+      else {
+        // Pilastered bays: every other one a lit window column.
+        const bay = Math.floor(along / 5);
+        if (bay % 2) return mput(m, u, v, FIELD_H * (0.9 + 0.1 * r()), 0.08, 0.5);
+        const fl = Math.floor(r() * 3);
+        mput(m, u, v, (fl + 0.3 + r() * 0.4) * (FIELD_H / 3), 0.1, hash(bay, k * 3 + fl, 9) > 0.45 ? 0.7 : 0.1);
+      }
+    } else if (q < 0.6) {
+      const u = (r() * 2 - 1) * 80;
+      const roll = r();
+      if (roll < 0.4) mput(m, u, Math.sign(r() - 0.5) * 15, FIELD_H + r() * 10, 0.1, Math.floor((u + 80) / 6) % 2 ? 0.2 : 0.6);
+      else if (roll < 0.7) mput(m, u, 0, FIELD_H + 16, 0.08, 0.85);
+      else {
+        const v = r() * 2 - 1;
+        mput(m, u, v * 15, FIELD_H + 10 + 6 * (1 - Math.abs(v)), 0.08, 0.35 + r() * 0.2);
+      }
+    } else if (q < 0.93) {
+      const side = r() < 0.5 ? -1 : 1;
+      const face = side > 0 ? 62 : -66;
+      const roll = r();
+      if (roll < 0.6) columns(m, -24, 24, face, 8, FIELD_H - 2);
+      else if (roll < 0.85) mput(m, (r() * 2 - 1) * 28, face + (r() - 0.5) * 2, FIELD_H - 2 + r() * 5, 0.1, 0.85);
+      else {
+        const s = Math.floor(r() * 6);
+        mput(m, (r() * 2 - 1) * 30, face + side * (2 + s * 2.4), 4 - s * 0.7, 0.1, 0.35);
+      }
+    } else {
+      for (let t = 0; t < 10; t++) {
+        const u = (r() * 2 - 1) * 110;
+        const v = (r() * 2 - 1) * 66;
+        if (inside(m.ring, u, v)) return mput(m, u, v, FIELD_H, 0.08, 0.12 + r() * 0.1);
+      }
+    }
+  };
+  // Shedd Aquarium: octagonal galleries round a rotunda with a stepped roof and lantern, a Doric portico to the west,
+  // and the Oceanarium's glass curving along the lake side.
+  const octa = (rad: number, a: number) => {
+    const j = Math.floor(a * 8);
+    const t = a * 8 - j;
+    const a0 = ((j + 0.5) * Math.PI) / 4;
+    const a1 = ((j + 1.5) * Math.PI) / 4;
+    return [rad * (Math.cos(a0) + (Math.cos(a1) - Math.cos(a0)) * t), rad * (Math.sin(a0) + (Math.sin(a1) - Math.sin(a0)) * t), j] as const;
+  };
+  const sheddPoint = (m: Museum) => {
+    const q = r();
+    if (q < 0.22) {
+      const [u, v, j] = octa(46, r());
+      const roll = r();
+      if (u > 40) return;
+      if (roll < 0.35) mput(m, u, v, 18, 0.08, 0.8);
+      else mput(m, u, v, r() * 18, 0.08, (Math.floor(r() * 7) + j) % 3 ? 0.15 : 0.5);
+    } else if (q < 0.34) {
+      const [u, v] = octa(13, r());
+      mput(m, u, v, 18 + r() * 6, 0.1, r() < 0.5 ? 0.75 : 0.3);
+    } else if (q < 0.54) {
+      const a = r();
+      const t = r();
+      const rib = r() < 0.5;
+      const [u, v] = octa(13 * (1 - 0.8 * t), rib ? Math.floor(a * 8) / 8 : a);
+      const top = r() < 0.06;
+      mput(m, top ? u * 0.3 : u, top ? v * 0.3 : v, top ? 30 + r() * 2.5 : 24 + 6 * Math.sin(t * Math.PI * 0.5), 0.05, top ? 1 : rib ? 0.8 : 0.45);
+    } else if (q < 0.72) {
+      const roll = r();
+      if (roll < 0.55) columns(m, -14, 14, -50, 6, 18, true);
+      else if (roll < 0.85) {
+        const t = r() * 2 - 1;
+        mput(m, -50, t * 16, 18 + (1 - Math.abs(t)) * 7 * (r() < 0.6 ? 1 : r()), 0.1, 0.85);
+      } else {
+        const s = Math.floor(r() * 5);
+        mput(m, -52 - s * 2.4, (r() * 2 - 1) * 18, 3 - s * 0.6, 0.1, 0.35);
+      }
+    } else {
+      const p = onOutline(m, (u) => u > 48);
+      if (!p) return;
+      const [u, v] = p;
+      const roll = r();
+      if (roll < 0.3) mput(m, u, v, 14, 0.95, 0.85);
+      else mput(m, u, v, r() * 14, 0.95, 0.3 + r() * 0.55, MODE.SHIMMER);
+    }
+  };
+  // Adler Planetarium: the twelve-sided hall with corner piers, a stepped attic and the dome, wrapped by the glass Sky Pavilion.
+  const adlerPoint = (m: Museum) => {
+    const q = r();
+    const dodeca = (rad: number) => {
+      const a = r() * 12;
+      const j = Math.floor(a);
+      const t = a - j;
+      const a0 = (j * Math.PI) / 6;
+      const a1 = ((j + 1) * Math.PI) / 6;
+      return [rad * (Math.cos(a0) + (Math.cos(a1) - Math.cos(a0)) * t), rad * (Math.sin(a0) + (Math.sin(a1) - Math.sin(a0)) * t), j, t] as const;
+    };
+    if (q < 0.3) {
+      const [u, v, , t] = dodeca(24);
+      const roll = r();
+      if (roll < 0.3) mput(m, u, v, 16, 0.08, 0.85);
+      else if (roll < 0.55) mput(m, u, v, r() * 16, 0.1, t < 0.08 || t > 0.92 ? 0.85 : 0.2);
+      else mput(m, u, v, r() * 16, 0.08, 0.15);
+    } else if (q < 0.42) {
+      const [u, v] = dodeca(19);
+      mput(m, u, v, 16 + r() * 4, 0.08, r() < 0.4 ? 0.8 : 0.3);
+    } else if (q < 0.72) {
+      const ring = r() < 0.45;
+      const th = ring ? ((Math.floor(r() * 4) + 1) * Math.PI) / 10 : r() * (Math.PI / 2);
+      const ph = ring ? r() * Math.PI * 2 : (Math.floor(r() * 12) * Math.PI) / 6;
+      const R = 13.5;
+      mput(m, Math.cos(ph) * Math.cos(th) * R, Math.sin(ph) * Math.cos(th) * R, 20 + Math.sin(th) * R, 0.05, r() < 0.15 ? 1 : 0.75);
+    } else {
+      const p = onOutline(m, (u, v) => Math.hypot(u, v) > 27);
+      if (!p) return;
+      const [u, v] = p;
+      const roll = r();
+      if (roll < 0.3) mput(m, u, v, 10, 0.95, 0.85);
+      else mput(m, u, v, r() * 10, 0.95, 0.3 + r() * 0.55, MODE.SHIMMER);
+    }
+  };
+  const museumPoint = (key: string) => {
+    const m = museums.find((x) => x.key === key);
+    if (!m || m.ring.length < 3) return;
+    if (key === "field") fieldPoint(m);
+    else if (key === "shedd") sheddPoint(m);
+    else adlerPoint(m);
+  };
+  // Shares by size, so the long Field gets the most points.
+  const musShare = cumulative([0.42, 0.33, 0.25]);
+  const museumEnd = w.i + Math.floor(n * MUSEUM_SHARE);
+  for (let guard = 0; w.i < museumEnd && !w.full && guard < n * 4; guard++) museumPoint(museums[pick(musShare, r)]!.key);
+
   // ---- traffic: two lanes per street, cut into short dry segments that cars loop along ----
   const segs: { e: number; n: number; de: number; dn: number }[] = [];
   const street = (e0: number, n0: number, de: number, dn: number, len: number, ok: (e: number, nn: number) => boolean) => {
@@ -685,10 +940,11 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     }
   };
   // Bright enough to count as structure, so traffic stops at the framed north edge, unlike the faint grid.
-  for (let line = 0; line < 24 && -1500 + line * 201 <= CAR_MAX_N; line++) {
-    street(-820, -1500 + line * 201, 1, 0, 2000, (e, nn) => !onWater(e, nn));
-    const e = -780 + line * 100;
-    if (e < 1300) street(e, -1500, 0, 1, 3500, (ee, nn) => nn <= CAR_MAX_N && !onWater(ee, nn) && !(ee > 220 && nn < 400 && nn > -1400));
+  for (let line = 0; line < 31; line++) {
+    const nn = GRID_S + line * GRID_N;
+    if (nn <= CAR_MAX_N) street(WEST_LOOP.e - 20, nn, 1, 0, 2900, (e, n2) => !onWater(e, n2) && westOk(e, n2) && !(e > 740 && n2 < -1640));
+    const e = WEST_LOOP.e + 20 + line * 100;
+    if (e <= 920) street(e, GRID_S, 0, 1, 2000 - GRID_S, (ee, n2) => n2 <= CAR_MAX_N && !onWater(ee, n2) && westOk(ee, n2) && !parkland(ee, n2));
   }
   const carEnd = w.i + Math.floor(n * CAR_SHARE);
   while (w.i < carEnd && !w.full && segs.length) {
@@ -730,6 +986,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       if (lm.key === "fountain") fountainPoint(w.i);
       else if (lm.key === "park") parkPoint();
       else if (lm.key === "wheel") pierPoint();
+      else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
       else if (tp) tp[pick(tw, r)]!.sample();
     }
     for (let k = 0; k < w.i; k++) {
@@ -766,6 +1023,9 @@ export const FLIGHT: FlightSpec = {
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
+    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480),
+    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400),
+    flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360),
   ],
   cruise: GROUND_Y + 520 * VM,
   floor: GROUND_Y + 25 * VM,
