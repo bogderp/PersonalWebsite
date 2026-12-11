@@ -138,7 +138,7 @@ const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
 const MUSEUM_SHARE = 0.05;
 /** River and Michigan Avenue landmarks and Soldier Field: share of all points each, taken from filler, since the
  *  detail variants add the density up close. Anchors in plan metres; Wolf Point is the river fork west of the Mart. */
-const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, art: 0.008, soldier: 0.009 };
+const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, art: 0.008, soldier: 0.013 };
 type PoiKey = keyof typeof POI_SHARE;
 export const POI_PLAN: Record<PoiKey, Pt> = {
   marina: [-85, 678], wrigley: [300, 888], mart: [-690, 655], art: [312, -271], soldier: [915, -2175],
@@ -161,7 +161,14 @@ const ART = {
   // Seen metres: half width, centre pavilion half width and projection, arch width/gap/spring, column centres, bays.
   front: { half: 49, centre: 15, project: 3, cornice: 30, attic: 6, pediment: 6, archW: 6, archGap: 9, spring: 10, cols: [-14.4, -12.9, -4.5, 4.5, 12.9, 14.4], bay: 7 },
 };
-const SOLDIER = { pitch: [915, -2190] as Pt, rim: 60, colonnadeH: [30, 20, 30, 20] };
+/** Soldier Field in seen metres about the colonnades' centre: u across (east), v along the axis, which leans `lean` rad
+ *  west of north (both fitted to the OSM colonnade ways). The 2003 bowl sits south of centre and overhangs the old walls. */
+const SOLDIER = {
+  c: [917, -2123] as Pt,
+  lean: 0.09,
+  col: { u: 99, depth: 6, half: 121, wall: 14, cap: 27, top: 31, bay: 6.2, end: 10 },
+  bowl: { v: -63, field: [33, 70], rim: [90, 124], over: { e: 15, w: 9 }, h: { e: 68, w: 60, s: 50, n: 28 } },
+};
 /** Street grid: north-south pitch and the southernmost east-west line (past 18th Street), on the Loop's lines. */
 const GRID_N = 201;
 const GRID_S = -1500 - 7 * GRID_N;
@@ -1463,52 +1470,137 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     put(e, nn, r() * H, 0.08, 0.12);
   };
 
-  // Soldier Field: Doric colonnades east and west, the new bowl rising inside them, stands down to the pitch.
-  const colonnades = plan.sfColonnades.map(ringOf);
-  const bowl = plan.sfBowl.map(ringOf);
-  const [sfe, sfn] = SOLDIER.pitch as [number, number];
+  // Soldier Field: the old walls' Doric colonnades east and west, the steel-and-glass bowl rising inside and over them,
+  // open ends past the colonnades, and the turf with its lines. Seen metres, like the Art Institute.
+  const SF = SOLDIER;
+  const [sfc, sfs] = [Math.cos(SF.lean), Math.sin(SF.lean)];
+  const sf = (u: number, v: number, h: number, hue: number, bright: number, mode = 0, ax = 0, ay = 0, az = 0) =>
+    put(SF.c[0]! + u * sfc - v * sfs, SF.c[1]! + u * sfs + v * sfc, h / SEEN, hue, bright, mode, mode === MODE.SHIMMER ? r() : 0, ax, ay, az);
+  const tint = (u: number, v: number, h: number, rgb: [number, number, number], bright: number) => sf(u, v, h, 0, bright, MODE.TINT, ...rgb);
+  // Bowl tiers: f = 0 at the field's edge, 1 at the rim; a is the angle round the stadium-shaped plan (0 = east, pi/2 = north).
+  const bowlAt = (f: number, a: number, out = 0): [number, number] => {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const A = SF.bowl.field[0]! + (SF.bowl.rim[0]! - SF.bowl.field[0]!) * f + out;
+    const B = SF.bowl.field[1]! + (SF.bowl.rim[1]! - SF.bowl.field[1]!) * f + out * 0.4;
+    return [A * Math.sign(c) * Math.abs(c) ** 0.4, SF.bowl.v + B * Math.sign(s) * Math.abs(s) ** 0.4];
+  };
+  // Rim height: tall sides (the east highest), the south end a little lower, the north end low and open.
+  const rimH = (a: number) => {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    const side = c > 0 ? SF.bowl.h.e : SF.bowl.h.w;
+    const end = s > 0 ? SF.bowl.h.n : SF.bowl.h.s;
+    const k = Math.min(1, Math.abs(c) * 1.25);
+    return end + (side - end) * k * k * (3 - 2 * k);
+  };
+  const WHITE: [number, number, number] = [0.95, 0.95, 0.9];
+  const colonnadePoint = () => {
+    const C = SF.col;
+    const sg = r() < 0.5 ? -1 : 1;
+    const q = r();
+    const v = (r() * 2 - 1) * C.half;
+    const inEnd = Math.abs(v) > C.half - C.end;
+    if (q < 0.45 && !inEnd) {
+      // Paired Doric columns, two rows deep, every bay.
+      const k = Math.round(v / C.bay);
+      const u = sg * (C.u - (r() < 0.55 ? 0 : C.depth)) + (r() - 0.5) * 0.6;
+      const h = C.wall + r() * (C.cap - C.wall);
+      return sf(u, k * C.bay + (r() - 0.5) * 0.6, h, 0.08, 0.6 + 0.3 * r());
+    }
+    if (q < 0.65) {
+      // Entablature and stylobate: crisp horizontal lines along both faces.
+      const lv = [C.wall, C.cap, C.cap + 1.5, C.top][Math.floor(r() * 4)]!;
+      return sf(sg * (C.u + 1.5 - (r() < 0.5 ? 0 : C.depth + 3)), v, lv, 0.08, lv === C.wall ? 0.75 : 0.95);
+    }
+    if (q < 0.8) {
+      // The old stadium wall below, plain stone with a pilaster every other bay.
+      const pil = Math.abs(v / (C.bay * 2) - Math.round(v / (C.bay * 2))) < 0.08;
+      return sf(sg * (C.u + 1.5), v, r() * C.wall, 0.08, pil ? 0.45 : 0.15);
+    }
+    // Solid end pavilions closing each colonnade.
+    const vs = Math.sign(v || 1) * (C.half - r() * C.end);
+    const u = sg * (C.u + 1.5 - r() * (C.depth + 3));
+    const edge = r() < 0.35;
+    if (edge) return sf(sg * (C.u + 1.5 - (r() < 0.5 ? 0 : C.depth + 3)), Math.sign(v || 1) * (C.half - (r() < 0.5 ? 0 : C.end)), r() * (C.top + 2), 0.08, 0.85);
+    sf(r() < 0.5 ? sg * (C.u + 1.5) : u, vs, r() < 0.3 ? C.top + 2 : r() * (C.top + 2), 0.08, 0.4);
+  };
+  const bowlPoint = () => {
+    const a = r() * Math.PI * 2;
+    const H = rimH(a);
+    const c = Math.cos(a);
+    const over = (c > 0 ? SF.bowl.over.e : SF.bowl.over.w) * Math.abs(c) ** 2;
+    const q = r();
+    if (q < 0.3) {
+      // Rim: a bright double edge, the steel lip and the glass top band below it.
+      const [u, v] = bowlAt(1, a, over);
+      return sf(u, v, r() < 0.6 ? H : H - 3, 0.95, 0.95);
+    }
+    // Facade: flares out over the colonnades on the sides, falls straight to the ground at the ends.
+    const base = Math.abs(c) > 0.6 ? SF.col.top - 2 : 0;
+    const t = r();
+    const h = base + (H - base) * t;
+    const [u, v] = bowlAt(1, a, over * t * t);
+    const band = (h % 4.5) < 0.6;
+    const mull = Math.abs(Math.sin(a * 60)) < 0.12;
+    if (band || mull) return sf(u, v, h, 0.95, 0.55 + 0.2 * r());
+    sf(u, v, h, 0.95, 0.25 + 0.3 * r(), MODE.SHIMMER);
+  };
+  const standsPoint = () => {
+    const a = r() * Math.PI * 2;
+    const H = rimH(a);
+    // Two decks split by a lit club-level fascia; radial aisles cut the rows into sections.
+    if (r() < 0.18) {
+      const [u, v] = bowlAt(0.5, a);
+      const lit = hash(Math.floor(a * 40), 1, 5) > 0.4;
+      return sf(u, v, 2 + (H - 2) * 0.5 + r() * 2.5, 0.1, lit ? 0.85 : 0.3);
+    }
+    if (Math.abs(((a * 28) / (Math.PI * 2)) % 1 - 0.5) > 0.46) return;
+    const row = Math.floor(r() * 16);
+    const f = (row + 0.5) / 16;
+    const [u, v] = bowlAt(f, a);
+    sf(u, v, 2 + (H - 2) * f, 0.9, 0.3 + 0.25 * f);
+  };
+  const turfPoint = () => {
+    const v0 = SF.bowl.v;
+    const q = r();
+    if (q < 0.45) {
+      // Turf to the stands, end zones darker, a few broad mowing stripes.
+      const u = (r() * 2 - 1) * SF.bowl.field[0]!;
+      const v = (r() * 2 - 1) * SF.bowl.field[1]!;
+      if (Math.abs(v) > 45.7 && Math.abs(v) < 54.9 && Math.abs(u) < 24.4) return tint(u, v0 + v, 0.3, [0.15, 0.22, 0.75], 0.6);
+      return tint(u, v0 + v, 0.3, [0.22, 0.85, 0.3], Math.floor(v / 9.144 + 10) % 2 ? 0.45 : 0.6);
+    }
+    if (q < 0.9) {
+      // White lines: sidelines, end lines, goal lines and every five yards, the tens brighter.
+      const roll = r();
+      if (roll < 0.3) return tint((r() < 0.5 ? -1 : 1) * 24.4, v0 + (r() * 2 - 1) * 54.9, 0.4, WHITE, 0.95);
+      if (roll < 0.42) return tint((r() * 2 - 1) * 24.4, v0 + (r() < 0.5 ? -1 : 1) * 54.9, 0.4, WHITE, 0.95);
+      const k = Math.floor(r() * 21) - 10;
+      return tint((r() * 2 - 1) * 24.4, v0 + k * 4.572, 0.4, WHITE, k % 2 ? 0.6 : 0.95);
+    }
+    // The orange wishbone C at midfield, open toward the east sideline.
+    const th = 0.7 + r() * (Math.PI * 2 - 1.4);
+    const rad = 4.2 + r() * 1.6;
+    tint(Math.cos(th) * rad, v0 + Math.sin(th) * rad * 1.15, 0.45, [0.95, 0.38, 0.05], 0.9);
+  };
+  const boardPoint = () => {
+    // Video boards over each end zone, facing the field.
+    const north = r() < 0.5;
+    const [u0, v] = bowlAt(1, north ? Math.PI / 2 : -Math.PI / 2);
+    const h0 = north ? SF.bowl.h.n + 1 : SF.bowl.h.s + 1;
+    const [bw, bh] = [16, 11];
+    const u = u0 + (r() * 2 - 1) * bw;
+    const h = h0 + r() * bh;
+    const frame = r() < 0.3;
+    if (frame) return sf(r() < 0.5 ? u0 + (r() < 0.5 ? -bw : bw) : u, v, r() < 0.5 ? h : h0 + (r() < 0.5 ? 0 : bh), 0.95, 0.9);
+    sf(u, v, h, 0.1, 0.2 + 0.6 * hash(Math.floor(u / 2), Math.floor(h / 2), north ? 3 : 4));
+  };
   const soldierPoint = () => {
     const q = r();
-    if (q < 0.32) {
-      const ci = Math.floor(r() * colonnades.length);
-      const g = colonnades[ci];
-      if (!g) return;
-      const H = SOLDIER.colonnadeH[ci] ?? 20;
-      const [e, nn, k, along] = onRing(g);
-      if (r() < 0.3) return put(e, nn, H - 3 + 3 * r(), 0.08, 0.8);
-      // Columns every 4.5 m along each side.
-      const s = Math.round(along / 4.5) * 4.5;
-      const a = g.p[k]!;
-      const b = g.p[(k + 1) % g.p.length]!;
-      const t = Math.min(1, s / (g.lens[k]! || 1));
-      return put(a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, r() * (H - 3), 0.08, 0.6 + 0.2 * r());
-    }
-    if (q < 0.58) {
-      const g = bowl[Math.floor(r() * bowl.length)];
-      if (!g) return;
-      const [e, nn] = onRing(g);
-      if (r() < 0.35) return put(e, nn, SOLDIER.rim, 0.95, 0.85);
-      return put(e, nn, 22 + r() * (SOLDIER.rim - 22), 0.95, 0.2 + 0.3 * r(), MODE.SHIMMER, r());
-    }
-    if (q < 0.84) {
-      // Stands: rounded-rectangle rows stepping up and out from the pitch to the bowl's rim.
-      const row = Math.floor(r() * 16);
-      const f = (row + 0.5) / 16;
-      const a = r() * Math.PI * 2;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      const se = Math.sign(c) * Math.abs(c) ** 0.5;
-      const sn = Math.sign(s) * Math.abs(s) ** 0.5;
-      return put(sfe + se * (34 + 50 * f), sfn + sn * (64 + 50 * f), 3 + f * (SOLDIER.rim - 8), 0.08, row % 2 ? 0.2 : 0.4);
-    }
-    // Pitch: sidelines, end lines and a yard line every ten yards.
-    const roll = r();
-    if (roll < 0.4) {
-      const u = r() * 2 - 1;
-      return r() < 0.6 ? put(sfe + Math.sign(r() - 0.5) * 24.4, sfn + u * 55, 0.5, 0.85, 0.5) : put(sfe + u * 24.4, sfn + Math.sign(r() - 0.5) * 55, 0.5, 0.85, 0.5);
-    }
-    if (roll < 0.8) return put(sfe + (r() * 2 - 1) * 24.4, sfn + (Math.floor(r() * 11) - 5) * 9.144, 0.5, 0.85, 0.4);
-    put(sfe + (r() * 2 - 1) * 24.4, sfn + (r() * 2 - 1) * 55, 0.3, 0.85, 0.12);
+    if (q < 0.3) colonnadePoint();
+    else if (q < 0.56) bowlPoint();
+    else if (q < 0.76) standsPoint();
+    else if (q < 0.96) turfPoint();
+    else boardPoint();
   };
 
   const poiPoint = (key: string) => {
