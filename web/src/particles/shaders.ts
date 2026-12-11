@@ -1,4 +1,5 @@
 import { fall } from "./modes/fall";
+import { firework } from "./modes/firework";
 import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
 import { pulse } from "./modes/pulse";
@@ -18,6 +19,8 @@ uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
 float gVis, gDust;
+// 0..1 visibility a mode can set for points that should vanish (not just dim) between appearances.
+float gFade;
 
 float hash1(float n) { return fract(sin(n) * 43758.5453123); }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -28,6 +31,7 @@ ${fall}
 ${pulse}
 ${fountain}
 ${spray}
+${firework}
 ${car}
 
 vec3 bezier(vec3 a, vec3 b, float s) {
@@ -48,6 +52,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
   bright = floor(t.w) / 15.0;
   vec3 p = t.xyz;
   gTint = vec4(0.0);
+  gFade = 1.0;
   if (mode == 1.0) {
     float sp = 0.16 + 0.12 * hash1(id * 1.7);
     float s = fract(u + uTime * sp);
@@ -94,6 +99,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeFountain(t, x, id, u, hue, bright);
   } else if (mode == 12.0) {
     p = modeSpray(t, x, id, u, hue, bright);
+  } else if (mode == 16.0) {
+    p = modeFirework(t, x, id, u, hue, bright);
   } else if (mode == 15.0) {
     p = modeCar(t, x, id, u, hue, bright);
   }
@@ -137,9 +144,11 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 a = uRotA * shape(pA, xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
+  float fA = gFade;
   vec3 b = uRotB * shape(pB, xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   vec4 tB = gTint;
+  float fB = gFade;
   float h = hash1(id * 0.731 + 0.17);
   // The skyline lifts off after the rest has started to move, so the two groups migrate in turn.
   float sky = max(sA, sB);
@@ -149,7 +158,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
   gDust = mix(dA, dB, m);
-  gVis = mix(1.0 - dA * step(fract(xA.w), keep), 1.0 - dB * step(fract(xB.w), keep), m);
+  gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
   float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
   p = mix(noiseHome(id), p, it);
   bright *= mix(0.4, 1.0, it);

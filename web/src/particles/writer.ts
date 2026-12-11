@@ -20,6 +20,7 @@ export const MODE = {
   FIELD: 13,
   SKY: 14,
   CAR: 15,
+  FIREWORK: 16,
 } as const;
 
 export class Writer {

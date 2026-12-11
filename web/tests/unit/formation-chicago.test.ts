@@ -118,6 +118,27 @@ describe("chicago formation", () => {
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(["fountain", "hancock", "park", "trump", "wheel", "willis"]);
   });
 
+  it("launches about 3.5% of points as staggered fireworks past the pier, in five tones and both shapes", () => {
+    let fw = 0;
+    const tones = new Set<number>();
+    const kinds = new Set<string>();
+    const phases = new Set<number>();
+    for (let k = 0; k < N; k++) {
+      if (Math.floor(built.aux[k * 4 + 3]! + 1e-4) !== MODE.FIREWORK) continue;
+      fw++;
+      const h = (built.pos[k * 4 + 3]! % 1) * 5;
+      tones.add(Math.floor(h));
+      kinds.add(h % 1 > 0.6 ? "trail" : h % 1 > 0.3 ? "willow" : "peony");
+      phases.add(Math.round((built.aux[k * 4 + 3]! % 1) * 100));
+      expect(built.pos[k * 4 + 2]! / WM + FOUNTAIN.center[0]!).toBeGreaterThan(Math.max(...plan.pier.map((p) => p[0]!)));
+    }
+    expect(fw / N).toBeGreaterThan(0.03);
+    expect(fw / N).toBeLessThan(0.04);
+    expect(tones.size).toBe(5);
+    expect([...kinds].sort()).toEqual(["peony", "trail", "willow"]);
+    expect(phases.size).toBeGreaterThanOrEqual(4);
+  });
+
   it("drives about 5% of points as two-way traffic on dry street segments", () => {
     let cars = 0;
     let fwd = 0;

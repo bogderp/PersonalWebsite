@@ -96,6 +96,19 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 export const WHEEL_PLAN = [1684.5, 1080] as const;
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
+/** Fireworks: share of points, shell enlargement, and the bursts (plan metres; tone indexes the shader's FW_TONES). */
+const FW_SHARE = 0.035;
+const FW_ENLARGE = 2.4;
+// Off the pier's south-east corner rather than dead east, so the overview's right edge doesn't crop them.
+export const FW_BARGE = [2560, 860] as const;
+const FW_BURSTS = [
+  { e: 2540, n: 900, h: 230, tone: 0, willow: true },
+  { e: 2620, n: 1010, h: 290, tone: 1, willow: false },
+  { e: 2480, n: 760, h: 190, tone: 2, willow: false },
+  { e: 2660, n: 860, h: 260, tone: 3, willow: false },
+  { e: 2580, n: 640, h: 220, tone: 4, willow: false },
+  { e: 2700, n: 720, h: 270, tone: 1, willow: true },
+];
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
 /** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
@@ -431,7 +444,7 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     },
   });
   prims.push({
-    weight: 11500,
+    weight: 10000,
     sample: () => {
       const nn = -1500 + r() * 3600;
       put(shoreE(nn) + 30 + r() * r() * 1500, nn, -0.4, 0.97, 0.12 + r() * 0.2, MODE.SHIMMER, r());
@@ -567,6 +580,25 @@ function build(n: number, ctx: { seed: number; data?: ArrayBuffer }) {
     }
   }
 
+  // ---- fireworks off a barge past the pier's east end, staggered so a burst is usually up ----
+  const fwEnd = w.i + Math.floor(n * FW_SHARE);
+  const shows = FW_BURSTS.map((b, k) => ({ ...b, u: (k + 0.3 * r()) / FW_BURSTS.length }));
+  while (w.i < fwEnd && !w.full) {
+    const b = shows[Math.floor(r() * shows.length)]!;
+    const [cx, cy, cz] = planToWorld(b.e, b.n, b.h);
+    if (r() < 0.1) {
+      const [lx, ly, lz] = planToWorld(b.e, b.n, 0);
+      w.put(cx, cy, cz, (b.tone + 0.8) / 5, 0.8, MODE.FIREWORK, b.u, lx - cx, ly - cy, lz - cz);
+      continue;
+    }
+    const th = Math.acos(1 - 2 * r());
+    const ph = r() * Math.PI * 2;
+    // Speed = reach x drag (the shader's), so the shell opens to about FW radius metres, enlarged.
+    const v = (b.willow ? 90 : 115) * FW_ENLARGE * WM * (b.willow ? 1.6 : 2.4) * (0.9 + 0.1 * r());
+    const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+    w.put(cx, cy, cz, (b.tone + (b.willow ? 0.45 : 0.15)) / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
+  }
+
   // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----
   const parkEnd = w.i + Math.floor(n * 0.06);
   const [be, bn] = BEAN.center as [number, number];
@@ -689,7 +721,12 @@ export const FLIGHT: FlightSpec = {
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540),
     // The wheel's rim faces east-west, so its pass runs along the pier (local z) to see it face-on.
-    { ...flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 110, 220), axis: [0, 1] as [number, number] },
+    // Aim a little past the wheel toward the barge and above the hub, so the bursts hang behind it.
+    {
+      ...flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 110, 220),
+      at: planToWorld(WHEEL_PLAN[0] + (FW_BARGE[0] - WHEEL_PLAN[0]) / 10, WHEEL_PLAN[1] + (FW_BARGE[1] - WHEEL_PLAN[1]) / 10, 65),
+      axis: [0, 1] as [number, number],
+    },
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
