@@ -619,3 +619,116 @@ html[data-reveal="show"] .beat-copy {
     transform: translateY(6px);
   }
 }
+
+/* Konami easter egg: cheat button, menu, arcade close, calm note. */
+.cheat-btn,
+.arcade-close,
+.cheat-panel button,
+.konami-note button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  cursor: pointer;
+}
+.cheat-btn:focus-visible,
+.arcade-close:focus-visible,
+.cheat-panel :focus-visible,
+.konami-note button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.cheat-btn {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 45;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.cheat-btn:hover {
+  opacity: 1;
+}
+.cheat-panel {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 46;
+  display: grid;
+  gap: 8px;
+  min-width: 220px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  border-radius: 10px;
+}
+.cheat-panel button,
+.cheat-panel select {
+  padding: 8px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.cheat-panel button[aria-pressed="true"] {
+  border-color: var(--accent-ink);
+  box-shadow: inset 3px 0 0 var(--accent-ink);
+}
+.cheat-panel label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85em;
+}
+.cheat-panel select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+}
+.cheat-fps {
+  position: fixed;
+  left: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 45;
+  font: 12px/1 ui-monospace, monospace;
+  color: var(--fg);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.arcade-close {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 61;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.konami-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 46;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 30%, transparent);
+  border-radius: 10px;
+}
+.konami-note p {
+  margin: 0;
+}
+.konami-note button {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+html[data-cheat-bare] main {
+  visibility: hidden;
+}
