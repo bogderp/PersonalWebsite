@@ -176,7 +176,7 @@ describe("chicago formation", () => {
     const reach = { marina: 80, wrigley: 200, mart: 460, art: 270, soldier: 220 };
     for (const [k, rad] of Object.entries(reach)) {
       const li = FLIGHT.landmarks.findIndex((l) => l.key === k);
-      const d = chicagoDef.build(N, { seed: 7, detail: li + 1 });
+      const d = chicagoDef.build(N, { seed: 7, detail: [li + 1] });
       const [ax, , az] = planToWorld(POI_PLAN[k as keyof typeof POI_PLAN][0]!, POI_PLAN[k as keyof typeof POI_PLAN][1]!, 0);
       let moved = 0;
       for (let i = 0; i < N; i++) {
@@ -275,7 +275,7 @@ describe("chicago formation", () => {
 
   it("detail variants move only far points, packing about 10% more onto the landmark", () => {
     FLIGHT.landmarks.forEach((lm, li) => {
-      const d = chicagoDef.build(N, { seed: 7, detail: li + 1 });
+      const d = chicagoDef.build(N, { seed: 7, detail: [li + 1] });
       const near = (pos: Float32Array) => {
         let c = 0;
         for (let i = 0; i < N; i++) if (Math.hypot(pos[i * 4]! - lm.at[0], pos[i * 4 + 2]! - lm.at[2]) < 300 * WM) c++;

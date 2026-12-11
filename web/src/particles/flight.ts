@@ -39,6 +39,8 @@ export interface FlightSpec {
   /** Lowest eye height the spline may dip to. */
   floor: number;
   perRoute: number;
+  /** Stops a route may open on; the fly-in reads best onto tall or bright things (owner). */
+  openers?: string[];
   /** Distance at which the next stop is half as likely as one next door, so routes wander rather than ping-pong. */
   near: number;
 }
@@ -76,6 +78,8 @@ export interface Flight {
   /** Landmark keys in visit order, for tests and the e2e probe. */
   route: string[];
   stops: Stop[];
+  /** Stops picked ahead of time (planStops), taken before any new pick. */
+  queue: Planned[];
 }
 
 const ENTRY_S = 5;
@@ -85,25 +89,43 @@ const RECENT = 4;
 const ORBIT_DEG_S = 26;
 const PASSES: Pass[] = ["swing", "orbit", "orbit", "push", "crane", "truck", "top"];
 
-export function startFlight(spec: FlightSpec, eye: V3, aim: V3, rand: Rand): Flight {
-  const f: Flight = { spec, rand, keys: [{ t: 0, eye, aim }], recent: [], lastAt: null, route: [], stops: [] };
+export function startFlight(spec: FlightSpec, eye: V3, aim: V3, rand: Rand, queue: Planned[] = []): Flight {
+  const f: Flight = { spec, rand, keys: [{ t: 0, eye, aim }], recent: [], lastAt: null, route: [], stops: [], queue: [...queue] };
   extend(f);
   return f;
 }
 
-interface Cand {
+export interface Planned {
   key: string;
   at: V3;
   lm?: Landmark;
   from?: number;
 }
+type Cand = Planned;
+type Picker = Pick<Flight, "spec" | "rand" | "recent" | "lastAt">;
+
+/** The first `count` stops of a route, picked before the flight starts so their detail can be built ahead. */
+export function planStops(spec: FlightSpec, rand: Rand, count: number): Planned[] {
+  const p: Picker = { spec, rand, recent: [], lastAt: null };
+  const out: Planned[] = [];
+  while (out.length < count) {
+    const c = pickStop(p);
+    out.push(c);
+    p.recent = [c.key, ...p.recent].slice(0, RECENT);
+    p.lastAt = c.at;
+  }
+  return out;
+}
 
 /** Next stop, weighted to ones near the last (each watch vantage counts as its own spot). */
-function pickStop(f: Flight): Cand {
+function pickStop(f: Picker & { queue?: Planned[] }): Cand {
+  const q = f.queue?.shift();
+  if (q) return q;
   const { spec, rand } = f;
   const all: Cand[] = spec.landmarks.map((l) => ({ key: l.key, at: l.at, lm: l }));
   if (spec.watch) spec.watch.vantages.forEach((v, i) => all.push({ key: spec.watch!.key, at: v, from: i }));
-  const pool = all.filter((c) => !f.recent.includes(c.key));
+  const open = !f.lastAt && spec.openers ? all.filter((c) => spec.openers!.includes(c.key)) : [];
+  const pool = open.length ? open : all.filter((c) => !f.recent.includes(c.key));
   const from = f.lastAt;
   // Each vantage counts half, so the fireworks come up about as often as one landmark.
   const w = pool.map((c) => (c.lm ? 1 : 0.5) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));

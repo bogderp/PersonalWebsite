@@ -316,7 +316,7 @@ const cumulative = (xs: number[]) => {
   return xs.map((x) => (a += x));
 };
 
-function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number }) {
+function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number[] }) {
   if (!ctx.data) throw new Error("chicago: data missing");
   const plan = decodeChicago(ctx.data);
   // Reassigned for the detail pass, so every sampler below writes there with a fresh stream.
@@ -1415,35 +1415,39 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const rest = w.i;
   while (!w.full) prims[pick(cdf, r)]!.sample();
 
-  // ---- detail variant: far filler points re-sample one landmark; every other index stays put, so the morph only moves those ----
-  const lm = ctx.detail ? FLIGHT.landmarks[ctx.detail - 1] : undefined;
-  if (lm) {
+  // ---- detail variant: far filler points re-sample the route's landmarks; every other index stays put, so the morph only moves those ----
+  const lms = (ctx.detail ?? []).map((d) => FLIGHT.landmarks[d - 1]).filter((l) => !!l);
+  if (lms.length) {
     const city = w;
-    r = mulberry((ctx.seed ?? 0) * 31 + ctx.detail!);
+    r = mulberry((ctx.seed ?? 0) * 31 + ctx.detail!.reduce((a, d) => a * 17 + d, 0));
     const far = (DETAIL_FAR_M * WM) ** 2;
     const donors: number[] = [];
     for (let i = rest; i < n; i++) {
       const o = i * 4;
-      if ((city.pos[o]! - lm.at[0]) ** 2 + (city.pos[o + 2]! - lm.at[2]) ** 2 > far) donors.push(i);
+      if (lms.every((lm) => (city.pos[o]! - lm.at[0]) ** 2 + (city.pos[o + 2]! - lm.at[2]) ** 2 > far)) donors.push(i);
     }
     for (let i = donors.length - 1; i > 0; i--) {
       const j = Math.floor(r() * (i + 1));
       [donors[i], donors[j]] = [donors[j]!, donors[i]!];
     }
-    w = new Writer(Math.min(donors.length, Math.floor(n * DETAIL_SHARE)));
-    const tp = towerPrims[["willis", "hancock", "trump"].indexOf(lm.key)];
-    const tw = tp ? cumulative(tp.map((p) => p.weight)) : [];
-    for (let guard = 0; !w.full && guard < w.n * 8; guard++) {
-      if (lm.key === "fountain") fountainPoint(w.i);
-      else if (lm.key === "park") parkPoint();
-      else if (lm.key === "wheel") pierPoint();
-      else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
-      else if (lm.key in POI_SHARE) poiPoint(lm.key);
-      else if (tp) tp[pick(tw, r)]!.sample();
-    }
-    for (let k = 0; k < w.i; k++) {
-      city.pos.set(w.pos.subarray(k * 4, k * 4 + 4), donors[k]! * 4);
-      city.aux.set(w.aux.subarray(k * 4, k * 4 + 4), donors[k]! * 4);
+    let used = 0;
+    for (const lm of lms) {
+      w = new Writer(Math.min(donors.length - used, Math.floor(n * DETAIL_SHARE)));
+      const tp = towerPrims[["willis", "hancock", "trump"].indexOf(lm.key)];
+      const tw = tp ? cumulative(tp.map((p) => p.weight)) : [];
+      for (let guard = 0; !w.full && guard < w.n * 8; guard++) {
+        if (lm.key === "fountain") fountainPoint(w.i);
+        else if (lm.key === "park") parkPoint();
+        else if (lm.key === "wheel") pierPoint();
+        else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
+        else if (lm.key in POI_SHARE) poiPoint(lm.key);
+        else if (tp) tp[pick(tw, r)]!.sample();
+      }
+      for (let k = 0; k < w.i; k++) {
+        city.pos.set(w.pos.subarray(k * 4, k * 4 + 4), donors[used + k]! * 4);
+        city.aux.set(w.aux.subarray(k * 4, k * 4 + 4), donors[used + k]! * 4);
+      }
+      used += w.i;
     }
     w = city;
   }
@@ -1513,6 +1517,7 @@ export const FLIGHT: FlightSpec = {
   cruise: GROUND_Y + 520 * VM,
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
+  openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],
   near: 1000 * WM,
 };
 

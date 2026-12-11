@@ -35,8 +35,8 @@ export interface BuildCtx {
   data?: ArrayBuffer;
   font?: string;
   focus?: number;
-  /** Fly-by detail variant: 1-based landmark index whose monument gets extra points. */
-  detail?: number;
+  /** Fly-by detail variant: 1-based landmark indices whose monuments get extra points. */
+  detail?: number[];
 }
 
 export interface StoryOptions {

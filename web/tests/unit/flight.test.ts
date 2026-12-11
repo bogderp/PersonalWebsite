@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flightPose, lookAt, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
+import { flightPose, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
 import { FLIGHT } from "../../src/particles/formations/chicago";
 import { mulberry } from "../../src/particles/rand";
 
@@ -152,5 +152,16 @@ describe("flight", () => {
     expect(x).toBeCloseTo(0, 5);
     expect(y).toBeCloseTo(0, 5);
     expect(z).toBeCloseTo(-Math.hypot(3, 2, 4), 5);
+  });
+});
+
+describe("planned routes", () => {
+  it("open on a tall landmark, the wheel, the fountain or the fireworks, and the flight follows the plan", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const plan = planStops(FLIGHT, mulberry(seed), 3);
+      expect(FLIGHT.openers).toContain(plan[0]!.key);
+      const f = startFlight(FLIGHT, [0, 5, 20], [0, 0, 0], mulberry(seed + 1000), plan);
+      expect(f.route.slice(0, 3)).toEqual(plan.map((c) => c.key));
+    }
   });
 });

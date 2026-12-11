@@ -7,7 +7,7 @@ import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightAhead, flightPose, flightStop, lookAt, startFlight, type Flight, type V3 } from "./flight";
+import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type Planned, type V3 } from "./flight";
 import { createMarker } from "./marks";
 import { typeIn } from "./typein";
 import { placeholder } from "./formations/placeholder";
@@ -86,13 +86,13 @@ function writeMat3(o: Float32Array, spin: number, tilt: number, sway: number, pi
 }
 
 const buildKey = (id: string, focus: number | undefined) => `${id}${focus ? `--f${focus}` : ""}`;
-const detailKey = (key: string, landmark: number) => `${key}--d${landmark}`;
+const detailKey = (key: string, landmarks: number[]) => `${key}--d${landmarks.join(".")}`;
 /** Seconds into a leg before the next landmark's variant is wanted; dots still on screen wait to swap until they are not. */
 const DETAIL_HOLD_S = 2.5;
 /** Timeline jump: morph length, copy fade each way, and how long to wait for the target's build before scrolling normally. */
 const JUMP_S = 2.6;
 const JUMP_FADE_S = 0.22;
-const JUMP_WAIT_S = 4;
+const JUMP_WAIT_S = 6;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
@@ -285,7 +285,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return l;
   };
 
-  async function build(b: BeatInfo, detail?: number): Promise<Formation> {
+  async function build(b: BeatInfo, detail?: number[]): Promise<Formation> {
     const { def, fallback } = await ensureDef(b.id);
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
@@ -315,22 +315,41 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   const byKey = new Map(beats.map((b) => [b.key, b]));
   builds = new BuildCache((key) => {
-    const d = /^(.*)--d(\d+)$/.exec(key);
-    return d ? build(byKey.get(d[1]!)!, Number(d[2])) : build(byKey.get(key)!);
+    const d = /^(.*)--d([\d.]+)$/.exec(key);
+    return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
   }, () => placeholder.build(n, {}));
   let active = -1;
   // Fly-by detail: variant keys wanted, shown on sides A/B ("" = the plain city), and the morph between them.
   let detailWant: string[] = [];
   let dA = "", dB = "", dWant = 0, legKey = "", legT0 = 0;
+  // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
+  const flyBeat = beats.find((b) => b.camera === "fly");
+  let planned: Planned[] | null = null;
+  let flown = false;
+  const routeKey = (): string => {
+    const spec = flyBeat && defs.get(flyBeat.id)?.def.flight;
+    if (!spec) return "";
+    planned ??= planStops(spec, Math.random, spec.perRoute);
+    const idx = planned.map((c) => spec.landmarks.findIndex((l) => l.key === c.key) + 1).filter((i) => i > 0);
+    return idx.length ? detailKey(flyBeat!.key, idx) : "";
+  };
+  /** Build key a beat shows outside a settled fly-by: the route variant for the city once it is built. */
+  const entryKey = (b: BeatInfo) => {
+    const rk = b.key === flyBeat?.key ? routeKey() : "";
+    return rk && builds!.cpu.has(rk) ? rk : b.key;
+  };
   function plan() {
     const here = Math.max(0, active);
     const act = beats[here]!.act;
+    // A new route only once the city is out of sight, so its targets never change under the reader.
+    if (flown && !flight && flyBeat && Math.abs(act - flyBeat.act) > 1) [planned, flown] = [null, false];
     const seen = new Set<string>();
     const keys = beats
       .filter((b) => b.act >= act - 1 && b.act <= act + 1)
       .sort((a, b) => Math.abs(a.index - here) - Math.abs(b.index - here) || a.index - b.index)
       .filter((b) => !seen.has(b.key) && !!seen.add(b.key))
       .map((b) => b.key)
+      .flatMap((k) => (k === flyBeat?.key && routeKey() ? [routeKey(), k] : [k]))
       .concat(detailWant);
     for (const [k, tries] of retry) {
       if (tries >= 2 || !builds!.cpu.has(k) || builds!.isBuilding(k)) continue;
@@ -687,14 +706,19 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const s = want ?? shownFly;
     if (!s || flyW < 0.002) {
       flyW = 0;
-      flight = null;
+      if (flight) {
+        flight = null;
+        plan();
+      }
       return undefined;
     }
     const [eP, aP, uP, eF, aF] = v3 as [V3, V3, V3, V3, V3];
     presetPose(eP, aP, uP);
     if (!flight) {
       // Enter from wherever the preset camera is, aimed at the formation's centre so the lens shift lines up.
-      flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random);
+      routeKey();
+      flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random, planned ?? []);
+      flown = true;
       flyT0 = time;
     }
     const pull = flightPose(flight, time - flyT0, eyeL, aimL);
@@ -915,10 +939,16 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (settled) {
         const lms = activeDef.flight!.landmarks;
         // Watch stops have no landmark and so no variant; skip them rather than build a plain city under a new key.
-        const ahead = flightAhead(flight!, time - flyT0)
-          .map((l) => lms.findIndex((x) => x.key === l) + 1)
-          .filter((i) => i > 0)
-          .map((i) => detailKey(ba.key, i));
+        const rk = routeKey();
+        const first = new Set(planned?.map((c) => c.key));
+        const ahead = [
+          ...new Set(
+            flightAhead(flight!, time - flyT0)
+              .map((l) => (rk && first.has(l) ? rk : lms.findIndex((x) => x.key === l) + 1))
+              .filter((v) => v !== 0)
+              .map((v) => (typeof v === "string" ? v : detailKey(ba.key, [v]))),
+          ),
+        ];
         if (ahead.join() !== detailWant.join()) {
           detailWant = ahead;
           plan();
@@ -928,7 +958,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const cur = dWant ? dB : dA;
         const goal = cur !== lt && cur !== ln ? lt : cur === lt && ln && time - legT0 > DETAIL_HOLD_S ? ln : cur;
         // The goal goes into the side the dots have left, and only once it is on the GPU, so no target ever jumps under a dot.
-        if (goal !== cur && slots.slotFor(goal, builds!.cpu, [dA || ba.key, dB || ba.key, ba.key]) >= 0) {
+        if (goal !== cur && slots.slotFor(goal, builds!.cpu, [dA || entryKey(ba), dB || entryKey(ba), ba.key]) >= 0) {
           if (dWant) dA = goal;
           else dB = goal;
           dWant = 1 - dWant;
@@ -937,12 +967,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         [dA, dB, dWant, legKey, detailWant] = ["", "", 0, "", []];
         plan();
       }
-      const keyA = settled ? dA || ba.key : ba.key;
-      const keyB = settled ? dB || ba.key : bb.key;
+      const keyA = settled ? dA || entryKey(ba) : entryKey(ba);
+      // A jump onto the city waits for the route variant rather than printing the plain city and swapping under it.
+      const keyB = settled ? dB || entryKey(ba) : jump && bb.key === flyBeat?.key && routeKey() ? routeKey() : entryKey(bb);
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
-      const dNow = dWant ? dB : dA;
+      const dNow = (dWant ? dB : dA) || [keyB, keyA].find((k) => k.includes("--d")) || "";
       if (canvas.dataset.detail !== dNow) canvas.dataset.detail = dNow;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
       let ka = ba, kb = bb, ua = -1, ub = -1;
