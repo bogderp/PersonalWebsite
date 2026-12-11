@@ -12,6 +12,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
     <button class="hide t-label" type="button">Hide form</button>
     <ContactForm returnTo="/" />
   </div>
+  <a class="see t-label" href="#say-hello-view">See the view ↓</a>
   <ul class="t-small">
     <li><a href={contact.github}>GitHub</a></li>
     <li><a href={contact.linkedin}>LinkedIn</a></li>
@@ -48,6 +49,9 @@ const { contact } = (await getEntry("site", "site"))!.data;
   }
   /* Only while the city is drawn (data-gl=on); the poster fallback shows the form as before. */
   @media (max-width: 767.98px) {
+    .see {
+      margin-inline-start: 16px;
+    }
     :global(html[data-gl="on"]) .say-hello:not([data-open]) .panel {
       display: none;
     }
@@ -73,6 +77,21 @@ const { contact } = (await getEntry("site", "site"))!.data;
       color: var(--muted);
       cursor: pointer;
     }
+  }
+  .see {
+    display: none;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 8px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .see:hover,
+  .see:focus-visible {
+    color: var(--fg);
+  }
+  :global(html[data-gl="on"]) .see {
+    display: inline-flex;
   }
   ul {
     display: flex;

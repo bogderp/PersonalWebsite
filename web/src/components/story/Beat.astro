@@ -51,6 +51,13 @@ const id = beatIndex === 0 ? undefined : anchor;
     <span class="fine">Drag to rotate</span><span class="touch">Swipe sideways to rotate</span>
   </p>
 </article>
+{
+  beat.action === "contact" && (
+    <section class="view-only" id="say-hello-view" aria-label="The city, without the form">
+      <a class="back t-label" href={`#${anchor}`}>Back to the form ↑</a>
+    </section>
+  )
+}
 
 <style>
   .beat {
@@ -61,6 +68,33 @@ const id = beatIndex === 0 ? undefined : anchor;
     min-height: 100svh;
     /* Clears the fixed site header. */
     padding-block: calc(var(--header-h) + 16px) 48px;
+  }
+  /* Empty on purpose: the fixed city shows through. Only drawn when the city is. */
+  .view-only {
+    display: none;
+  }
+  :global(html[data-gl="on"]) .view-only {
+    display: block;
+    position: relative;
+    height: 100svh;
+  }
+  .back {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: 40px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 14px;
+    border-radius: 99px;
+    color: var(--muted);
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    backdrop-filter: blur(6px);
+    text-decoration: none;
+  }
+  .back:hover,
+  .back:focus-visible {
+    color: var(--fg);
   }
   .drag-hint {
     display: none;

@@ -397,6 +397,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
   let heights: number[] = [];
+  // Top of the form-free view after Say hello; NaN when the page has none.
+  let viewTop = NaN;
   let colL = 0;
   let colR = 0;
   let vw = innerWidth;
@@ -443,6 +445,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     nameBox = nameRect();
     tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
     heights = beats.map((b) => b.el.getBoundingClientRect().height);
+    const viewEl = document.getElementById("say-hello-view");
+    viewTop = viewEl ? viewEl.getBoundingClientRect().top + scrollY : NaN;
     const r0 = beats[0]?.el.getBoundingClientRect();
     [colL, colR] = r0 ? [r0.left, r0.right] : [0, vw];
     timeline.measure();
@@ -560,12 +564,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   lenis = new Lenis({ autoRaf: false, lerp: 0.12, virtualScroll: (d) => pageHook?.(d) ?? true });
   pageHook = createPager(
     lenis,
-    () => pagerStops(tops.map((top, i) => ({ top: i ? top : 0, height: heights[i]! })), vh, lenis!.limit),
+    () =>
+      pagerStops(
+        [...tops.map((top, i) => ({ top: i ? top : 0, height: heights[i]! })), ...(Number.isFinite(viewTop) ? [{ top: viewTop, height: vh }] : [])],
+        vh,
+        lenis!.limit,
+      ),
     listeners.signal,
   ).virtualScroll;
   on(document, "click", (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#'], .site-header a[href^='#']");
+    const a = (e.target as Element).closest<HTMLAnchorElement>("nav.timeline a[href^='#'], article.beat a[href^='#'], .view-only a[href^='#'], .site-header a[href^='#']");
     const target = a && a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
     if (!a || !target) return;
     e.preventDefault();
@@ -788,8 +797,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     lookAt(fly.view, eP, aP, uP);
     // A piloted shot is framed by hand, so no shift toward the art's region.
-    fly.lens[0] = pilot.engaged() ? 0 : regionNdc[0]! * w;
-    fly.lens[1] = pilot.engaged() ? 0 : regionNdc[1]! * w;
+    // The form-free view has no copy to dodge, so the city slides to centre as it scrolls in.
+    const free = Number.isFinite(viewTop) ? Math.min(1, Math.max(0, (scrollY - (viewTop - vh)) / vh)) : 0;
+    const shift = pilot.engaged() ? 0 : w * (1 - free * free * (3 - 2 * free));
+    fly.lens[0] = regionNdc[0]! * shift;
+    fly.lens[1] = regionNdc[1]! * shift;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
     fly.ref = CAM_Z + (FLY_REF * Math.sqrt(back) * s.scale - CAM_Z) * w;
     fly.fog = 1 + (FLY_FOG * back * s.scale - 1) * w;
