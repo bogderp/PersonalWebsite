@@ -812,3 +812,18 @@ html[data-egg-here] body:has(.cheat-panel) .cheat-btn {
 html[data-cheat-bare] main {
   visibility: hidden;
 }
+
+/* Fly-by helicopter: hover cue, and the touch pad takes the corner controls' place while flying. */
+html[data-heli-hover] {
+  cursor: pointer;
+}
+html[data-piloting="touch"] .cheat-btn,
+html[data-piloting="touch"] .cheat-panel,
+html[data-piloting="touch"] a.see {
+  display: none !important;
+}
+.pilot-touch button:focus-visible,
+.pilot-touch [tabindex]:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
