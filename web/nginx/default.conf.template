@@ -4,20 +4,23 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Pre-gzipped at image build; dynamic gzip covers anything without a .gz (e.g. proxied /api).
+    gzip_static on;
     gzip on;
     gzip_vary on;
     gzip_comp_level 5;
     gzip_types text/plain text/css text/xml application/json application/javascript
-               text/javascript application/xml image/svg+xml;
+               text/javascript application/xml image/svg+xml application/manifest+json
+               application/xhtml+xml application/wasm application/octet-stream model/gltf+json
+               model/gltf-binary;
 
     # Relative redirects: the container's port and scheme are not the public ones.
     absolute_redirect off;
+    server_tokens off;
 
     error_page 404 /404.html;
 
-    # add_header is not inherited once a location sets its own, so each repeats these two.
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    include /etc/nginx/snippets/security-headers.conf;
 
     location = /healthz {
         access_log off;
@@ -42,8 +45,7 @@ server {
 
     location /_astro/ {
         add_header Cache-Control "public, max-age=31536000, immutable";
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        include /etc/nginx/snippets/security-headers.conf;
         try_files $uri =404;
     }
 
@@ -56,8 +58,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $http_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location = /api/contact {
@@ -69,8 +70,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $http_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location = /api/ask {
@@ -85,14 +85,12 @@ server {
         proxy_set_header Connection "";
         proxy_set_header X-Forwarded-For $http_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        include /etc/nginx/snippets/security-headers.conf;
     }
 
     location / {
         add_header Cache-Control "no-cache";
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        include /etc/nginx/snippets/security-headers.conf;
         try_files $uri $uri/index.html $uri/ =404;
     }
 }
