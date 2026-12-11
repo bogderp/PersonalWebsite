@@ -2,6 +2,7 @@ import { fall } from "./modes/fall";
 import { firework } from "./modes/firework";
 import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
+import { intro } from "./modes/intro";
 import { pulse } from "./modes/pulse";
 import { sequence } from "./modes/sequence";
 import { skate } from "./modes/skate";
@@ -159,6 +160,8 @@ float floorAt(float z) { return -uField.y * (uField.z - z) / uField.z; }
 // Screen-normalised x and y (-1..1 across the window) of a world point, for a camera on the z axis.
 vec2 screenN(vec3 p) { float g = (uField.z - p.z) / uField.z; return vec2(p.x / (uField.x * g), p.y / (uField.y * g)); }
 
+${intro}
+
 // Scroll transitions as exact paths of uMorph, so they scrub both ways; k is the point's own progress.
 vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out float vis) {
   vec2 na = screenN(a) * 0.5 + 0.5, nb = screenN(b) * 0.5 + 0.5;
@@ -222,6 +225,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec4 tB = gTint;
   float fB = gFade, snB = gSnap;
   float h = hash1(id * 0.731 + 0.17);
+  float ordA = floor(xA.w + 0.0001) == 0.0 ? xA.x : 0.0, ordB = floor(xB.w + 0.0001) == 0.0 ? xB.x : 0.0;
   // The skyline lifts off after the rest has started to move, so the two groups migrate in turn.
   float sky = max(sA, sB);
   float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
@@ -257,8 +261,10 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     gDust = mix(dA, dB, k);
     gSnap = 0.0;
     gVis = vis * mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
-    float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
-    return vec4(mix(noiseHome(id), ps, it), k);
+    ps = introAt(ps, id, h, k < 0.5 ? sA : sB, step(0.5, gDust), k < 0.5 ? ordA : ordB, bright);
+    gVis *= gIntroVis;
+    tint = tint * (1.0 - gIntroTint.a) + gIntroTint;
+    return vec4(ps, k);
   }
   // Jump morphs (fly-by detail): a point keeps its side (gLatch) and swaps only when both spots are off-screen.
   float jump = uJump * gMove;
@@ -269,9 +275,10 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   gDust = mix(dA, dB, m);
   gSnap = m < 0.01 ? snA : (m > 0.99 ? snB : 0.0);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
-  float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
-  p = mix(noiseHome(id), p, it);
-  bright *= mix(0.4, 1.0, it);
+  p = introAt(p, id, h, m < 0.5 ? sA : sB, step(0.5, gDust), m < 0.5 ? ordA : ordB, bright);
+  gVis *= gIntroVis;
+  tint = tint * (1.0 - gIntroTint.a) + gIntroTint;
+  if (uIntroKind > 0 && uIntro < 1.0) gPrint = 1.0 + gIntroStill;
   return vec4(p, m);
 }
 `;
@@ -376,6 +383,8 @@ void main() {
   if (gPrint > 0.5) {
     oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
     vec3 v = gPrint > 1.5 ? vec3(0.0) : (T.xyz - P.xyz) / max(uDt, 1e-4);
+    // An intro's first frame starts from wherever the state was; capped, that jump can't feed the springs.
+    v *= min(1.0, 30.0 / max(length(v), 1e-4));
     oVel = vec4(v, floor(T.w * 63.0 + 0.5) * 8.0 + min(bright, 7.9));
     return;
   }
@@ -426,7 +435,6 @@ void main() {
 // Colour: each chapter is a two-colour pair; blended per particle by its morph progress.
 const colour = /* glsl */ `
 uniform vec3 uA0, uA1, uB0, uB1, uHot;
-uniform float uLight;
 vec3 pairMix(vec3 a, vec3 b, float t) { vec3 x = mix(sqrt(a), sqrt(b), t); return x * x; }
 `;
 

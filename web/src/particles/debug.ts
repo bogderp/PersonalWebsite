@@ -1,3 +1,5 @@
+import { INTROS } from "./intro";
+
 export interface DebugState {
   dt: number;
   beat: string;
@@ -13,6 +15,7 @@ export interface DebugState {
   /** Fly-by eye height, eye-to-aim distance, aim height (metres), when the formation knows its scale. */
   eye: [number, number, number] | null;
   pilot: string;
+  intro: string;
   /** Fly-by view direction, for its turn rate. */
   look: ArrayLike<number> | null;
 }
@@ -53,6 +56,7 @@ export function createDebug(force = false): ((s: DebugState) => void) | null {
       // The preset camera sits idle under the fly-by, so its numbers would read as stuck.
       s.flyW > 0.5 ? "camera  fly-by (eye line below)" : `camera  yaw ${deg(s.cam.yaw)}°  pitch ${deg(s.cam.pitch)}°  zoom ${s.cam.zoom.toFixed(2)}`,
       `dots    ${s.dots}²${s.detail ? `  detail ${s.detail}` : ""}`,
+      `intro   ${s.intro}  (?intro= ${INTROS.join("|")})`,
       `fly     ${s.flyW.toFixed(2)}${s.route ? `  ${s.route}` : ""}`,
       s.shot ? `shot    ${s.shot}` : "",
       s.eye && s.flyW > 0.5 ? `eye     h ${s.eye[0].toFixed(0)} m  dist ${s.eye[1].toFixed(0)} m  aim h ${s.eye[2].toFixed(0)} m` : "",

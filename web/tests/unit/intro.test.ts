@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { INTROS, pickIntro } from "../../src/particles/intro";
+
+const seq = (...xs: number[]) => {
+  let i = 0;
+  return () => xs[i++ % xs.length]!;
+};
+
+describe("pickIntro", () => {
+  it("honours a pinned name, santa included outside December", () => {
+    expect(pickIntro({ pin: "santa", month: 5, rand: seq(0.2) })).toEqual({ name: "santa", kind: INTROS.indexOf("santa"), side: -1 });
+    expect(pickIntro({ pin: "rain", month: 11, rand: seq(0.7) }).name).toBe("rain");
+  });
+  it("ignores an unknown pin", () => {
+    expect(pickIntro({ pin: "nope", month: 0, rand: seq(0.6, 0) }).name).toBe("swarm");
+  });
+  it("gives Santa in December", () => {
+    expect(pickIntro({ pin: null, month: 11, rand: seq(0.5, 0.99, 0) }).name).toBe("santa");
+  });
+  it("never picks santa outside December, and can reach every other pattern", () => {
+    const seen = new Set<string>();
+    for (let k = 0; k < 100; k++) seen.add(pickIntro({ pin: null, month: 3, rand: seq(0.5, k / 100) }).name);
+    expect([...seen].sort()).toEqual(INTROS.filter((n) => n !== "santa").sort());
+  });
+});

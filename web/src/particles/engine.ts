@@ -29,6 +29,9 @@ export interface FrameInput {
   time: number;
   dt: number;
   intro: number;
+  /** Page-load arrangement (intro.ts INTROS index) and its entry side, -1 left or 1 right. */
+  introKind?: number;
+  introSide?: number;
   mouse: Float32Array;
   mouseVel: Float32Array;
   mouseOn: number;
@@ -397,6 +400,8 @@ export class Engine {
     }
     gl.uniform1f(this.u(p, "uTime"), f.time);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
+    gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
+    gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);
     gl.uniform1f(this.u(p, "uBeat"), f.beat);
     gl.uniform1f(this.u(p, "uPulse"), f.pulse);
     gl.uniform3fv(this.u(p, "uAlt"), f.alt);

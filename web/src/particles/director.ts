@@ -8,6 +8,7 @@ import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
+import { pickIntro } from "./intro";
 import { createMarker } from "./marks";
 import { createPilot } from "./pilot";
 import { typeIn } from "./typein";
@@ -673,8 +674,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const draw = beats.map(() => 0);
   const sideA = mkSide(offA);
   const sideB = mkSide(offB);
+  const introPick = pickIntro({ pin: new URLSearchParams(location.search).get("intro"), month: new Date().getMonth(), rand: Math.random });
+  canvas.dataset.intro = introPick.name;
   const frame: FrameInput = {
-    a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, mouse, mouseVel, mouseOn: 0,
+    a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, introKind: introPick.kind, introSide: introPick.side, mouse, mouseVel, mouseOn: 0,
     yaw: 0, pitch: 0, hot: HOT, beat: 0, dispersion: 0, alt: DEFAULT_ALT, pulse: 0,
   };
   let altCache: Float32Array | null = null;
@@ -1164,6 +1167,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           detail: allDetail ? "full" : (canvas.dataset.detail ?? ""),
           eye: flyMetres(),
           pilot: pilot.dev && flyW > 0.5 ? pilot.hud() : "",
+          intro: introPick.name,
         });
       }
       adapt(now);
