@@ -741,6 +741,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let flightKey = "";
   let flyT0 = 0;
   let flyW = 0;
+  let eggHere = "";
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -1177,6 +1178,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.dt = dt;
       frame.intro = Math.min(1, time / introS);
       frame.mouseOn = mouseOn * (1 - flyW);
+      // Read by the cheat menu (pulse + hint); written only on change to keep DOM work off the frame.
+      const egg = flyW > 0.5 && !pilot.engaged() ? "pilot" : "";
+      if (egg !== eggHere) {
+        eggHere = egg;
+        if (egg) document.documentElement.dataset.eggHere = egg;
+        else delete document.documentElement.dataset.eggHere;
+      }
       frame.yaw = cam.yaw;
       frame.pitch = cam.pitch;
       // The overview's dim fights additive pile-up; up close points stand alone, so only a light dim keeps the form legible.

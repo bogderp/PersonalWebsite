@@ -657,6 +657,27 @@ body:has(.cheat-btn) .pilot-keys {
 body:has(.cheat-panel) .pilot-keys {
   visibility: hidden;
 }
+html[data-egg-here] .cheat-btn {
+  opacity: 1;
+  border-color: var(--accent-ink);
+  animation: cheat-pulse 1.6s ease-in-out infinite;
+}
+@keyframes cheat-pulse {
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent-ink) 25%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-egg-here] .cheat-btn {
+    animation: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-ink) 40%, transparent);
+  }
+}
+.cheat-hint {
+  margin: 0;
+  font-size: 0.85em;
+  max-width: 220px;
+}
 .cheat-btn:hover {
   opacity: 1;
 }

@@ -30,6 +30,11 @@ function toggleFps(on: boolean) {
 const beatLabel = (el: HTMLElement, i: number) =>
   el.querySelector("h1, h2, h3")?.textContent?.trim() || `${el.dataset.formation ?? "beat"} ${i + 1}`;
 
+// Keyed by the director's data-egg-here.
+const EGG_HINTS: Record<string, { riddle: string; answer: string }> = {
+  pilot: { riddle: "Something's hidden here. What do helicopters do?", answer: "Type fly on your keyboard." },
+};
+
 export function closeMenu(btn: HTMLElement) {
   panel?.remove();
   panel = null;
@@ -58,6 +63,22 @@ export function toggleMenu(btn: HTMLElement): void {
     b.setAttribute("aria-pressed", String(on));
     f(on);
   };
+  const egg = EGG_HINTS[document.documentElement.dataset.eggHere ?? ""];
+  if (egg) {
+    const hint = document.createElement("p");
+    hint.className = "cheat-hint";
+    hint.textContent = egg.riddle;
+    const reveal = document.createElement("button");
+    reveal.type = "button";
+    reveal.textContent = "Show answer";
+    reveal.addEventListener("click", () => {
+      const ans = document.createElement("p");
+      ans.className = "cheat-hint";
+      ans.textContent = egg.answer;
+      reveal.replaceWith(ans);
+    });
+    p.append(hint, reveal);
+  }
   item("Play arcade again", async () => {
     closeMenu(btn);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
