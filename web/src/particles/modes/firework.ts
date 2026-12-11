@@ -1,35 +1,39 @@
-// A burst loops every 7 s from its phase u: the shell climbs from t.xyz + x.xyz to t.xyz, then each star flies
-// out from x.xyz (a velocity) with drag and droop. hue's fraction marks shells (> 0.6) from stars.
-// Each burst re-rolls every cycle, like a real show: type, colours, size and spot. Points rest unseen at
-// the burst centre between shows (gFade), so the springs throw them out from there.
+// A burst loops every 9 s from its phase u: the shell climbs a straight line from the barge (t.xz, deck height
+// t.y + x.y) to its apex, then each star flies out from x.xyz (a velocity) with drag and droop. hue's fraction
+// marks shells (> 0.6) from stars. Every cycle re-rolls type, colours, size and lean. gSnap pins points to
+// their target, because the springs would lag and curve a fast ascent.
 export const firework = /* glsl */ `
 const vec3 FW_TONES[6] = vec3[6](vec3(1.0, 0.78, 0.35), vec3(1.0, 0.97, 0.9), vec3(1.0, 0.25, 0.18), vec3(0.6, 0.45, 1.0), vec3(0.35, 1.0, 0.5), vec3(0.3, 0.75, 1.0));
 const vec3 FW_GOLD = vec3(1.0, 0.72, 0.3);
-// Spot jitter and the barge's burst radius, in formation units.
-const float FW_R = 0.7;
+// Apex lean and height jitter, in formation units (a shell rises in a straight, constant-lean line).
+const float FW_LEAN = 0.07;
 vec3 fwDir(float s) {
   float z = hash1(s) * 2.0 - 1.0;
   float a = hash1(s + 0.37) * 6.2831853;
   return vec3(cos(a) * sqrt(1.0 - z * z), z, sin(a) * sqrt(1.0 - z * z));
 }
 vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
-  float period = 7.0;
+  float period = 9.0;
   float cyc = u + uTime / period;
   float ph = fract(cyc) * period;
   float c = floor(cyc) * 7.31 + floor(u * 6.0) * 1.73;
   float type = hash1(c + 0.11);
   float size = 0.6 + 0.7 * hash1(c + 0.53);
-  vec3 spot = t.xyz + vec3(hash1(c + 0.61) - 0.5, (hash1(c + 0.71) - 0.6) * 0.6, hash1(c + 0.83) - 0.5) * FW_R * 1.4;
+  vec3 spot = t.xyz + vec3(hash1(c + 0.61) - 0.5, (hash1(c + 0.71) - 0.5) * 2.5, hash1(c + 0.83) - 0.5) * vec3(FW_LEAN * 2.0, 0.1, FW_LEAN * 2.0);
   vec3 tone = FW_TONES[int(floor(hash1(c + 0.23) * 5.99))];
   vec3 tone2 = FW_TONES[int(floor(hash1(c + 0.37) * 5.99))];
-  float rise = 0.9 + 0.5 * hash1(c + 0.91);
+  float rise = 2.3 + 1.0 * hash1(c + 0.91);
+  gSnap = 1.0;
   if (fract(hue * 5.0) > 0.6) {
-    float r = clamp(ph / rise - 0.3 * hash1(id * 1.3), 0.0, 1.0);
-    vec3 launch = spot + vec3(0.0, x.y, 0.0);
-    gFade = step(ph, rise) * (1.0 - r * 0.5);
+    // Each shell point trails the head by a little, giving the spark a short dim tail.
+    float tail = hash1(id * 1.3);
+    float r = clamp(ph / rise - 0.1 * tail, 0.0, 1.0);
+    vec3 launch = vec3(t.x, t.y + x.y, t.z);
+    gFade = step(ph, rise + 0.1) * (1.0 - r * 0.55) * (1.0 - 0.75 * tail) * smoothstep(0.0, 0.04, ph);
     gTint = vec4(1.0, 0.85, 0.6, 1.0);
-    // Once spent, wait unseen at the launch spot so the springs never show a shell sinking back down.
-    return ph > rise ? launch : mix(launch, spot, r * (2.0 - r));
+    bright *= 0.7;
+    // Constant deceleration to a stop at the apex; spent shells wait unseen on the barge.
+    return ph > rise + 0.1 ? launch : mix(launch, spot, r * (2.0 - r));
   }
   float sp = length(x.xyz);
   vec3 n = x.xyz / max(sp, 1e-5);

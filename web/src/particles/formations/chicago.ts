@@ -127,7 +127,7 @@ const FW_ENLARGE = 2.4;
 // Off the pier's south-east corner rather than dead east, so the overview's right edge doesn't crop them.
 export const FW_BARGE = [2560, 860] as const;
 // Launch spots; the shader re-rolls each burst's type, colours, size and exact spot every cycle.
-const FW_BURSTS = [
+export const FW_BURSTS = [
   { e: 2540, n: 900, h: 230 },
   { e: 2620, n: 1010, h: 290 },
   { e: 2480, n: 760, h: 190 },
@@ -135,6 +135,10 @@ const FW_BURSTS = [
   { e: 2580, n: 640, h: 220 },
   { e: 2700, n: 720, h: 270 },
 ];
+/** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
+const BOAT_SHARE = 0.008;
+const BOAT_COUNT = 16;
+const BOAT_CLEAR_M = 260;
 /** Pavilion enlargement; its parts are modelled in true metres about the stage front. */
 const PAV = 1.6;
 /** Bandshell ribbons as [angle around the stage opening, length m, twist rad], from Gehry's model. */
@@ -694,6 +698,48 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const v = 115 * FW_ENLARGE * WM * 2.4 * (0.9 + 0.1 * r());
     const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
     w.put(cx, cy, cz, 0.15 / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
+  }
+
+  // ---- boats: a launch barge under each burst, plus spectators on the lake and in the harbour ----
+  {
+    type Boat = { e: number; n: number; len: number; wid: number; ang: number; barge: boolean };
+    const boats: Boat[] = FW_BURSTS.map((b) => ({ e: b.e, n: b.n, len: 110, wid: 26, ang: 0.2 + (r() - 0.5) * 0.3, barge: true }));
+    for (let guard = 0; boats.length < FW_BURSTS.length + BOAT_COUNT && guard < 400; guard++) {
+      const e = 1500 + r() * 1700;
+      const nn = 250 + r() * 1100;
+      const wet = e > shoreE(nn) + 80 && !inside(plan.pier, e, nn);
+      if (!wet || boats.some((o) => Math.hypot(o.e - e, o.n - nn) < (o.barge ? BOAT_CLEAR_M : 90))) continue;
+      boats.push({ e, n: nn, len: 24 + r() * 20, wid: 8 + r() * 4, ang: r() * Math.PI, barge: false });
+    }
+    const boatEnd = w.i + Math.floor(n * BOAT_SHARE);
+    const bargeShare = 0.55;
+    while (w.i < boatEnd && !w.full) {
+      const bt = boats[r() < bargeShare ? Math.floor(r() * FW_BURSTS.length) : FW_BURSTS.length + Math.floor(r() * (boats.length - FW_BURSTS.length))]!;
+      const ca = Math.cos(bt.ang);
+      const sa = Math.sin(bt.ang);
+      const at = (a: number, c: number, h: number, hue: number, bright: number) => {
+        const la = a * bt.len;
+        const lc = c * bt.wid;
+        put(bt.e + la * ca - lc * sa, bt.n + la * sa + lc * ca, h, hue, bright, 0, r());
+      };
+      const q = r();
+      if (q < 0.5) {
+        // Hull outline: pointed bow, square stern.
+        const a = r() * 2 - 1;
+        const half = a > 0.55 ? (1 - a) / 0.45 : 1;
+        at(a, (r() < 0.5 ? -1 : 1) * 0.5 * half, 0.4, 0.02, 0.4 + r() * 0.2);
+      } else if (q < 0.75) {
+        at(r() * 2 - 1, (r() - 0.5) * 0.9, 0.9, 0.02, 0.18 + r() * 0.12);
+      } else if (bt.barge) {
+        // Mortar racks along the deck, and a deckhouse at one end.
+        if (r() < 0.6) at(-0.7 + r() * 1.1, (r() - 0.5) * 0.7, 1.5 + r() * 3, 0.02, 0.3 + r() * 0.2);
+        else at(-0.9 + r() * 0.2, (r() - 0.5) * 0.7, 3 + r() * 5, 0.02, 0.45);
+      } else {
+        // Cabin and mast with a running light.
+        const lit = r() < 0.4;
+        at(0.05 + (r() - 0.5) * 0.3, (r() - 0.5) * 0.4, lit ? 9 : 2 + r() * 3, lit ? 0.12 : 0.02, lit ? 0.85 : 0.35);
+      }
+    }
   }
 
   // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----

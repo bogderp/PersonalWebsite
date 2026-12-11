@@ -5,6 +5,7 @@ import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
 import {
   FLIGHT,
   FOUNTAIN,
+  FW_BURSTS,
   TOWER_PLAN,
   WHEEL_PLAN,
   GROUND_Y,
@@ -171,6 +172,37 @@ describe("chicago formation", () => {
     expect(fw / N).toBeLessThan(0.04);
     expect([...kinds].sort()).toEqual(["shell", "star"]);
     expect(phases.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("launches shells straight up from the barge deck, with no sideways offset", () => {
+    let shells = 0;
+    for (let k = 0; k < N; k++) {
+      if (Math.floor(built.aux[k * 4 + 3]! + 1e-4) !== MODE.FIREWORK) continue;
+      if (((built.pos[k * 4 + 3]! % 1) * 5) % 1 <= 0.6) continue;
+      shells++;
+      expect(built.aux[k * 4]).toBe(0);
+      expect(built.aux[k * 4 + 2]).toBe(0);
+      expect(built.pos[k * 4 + 1]! + built.aux[k * 4 + 1]!).toBeCloseTo(GROUND_Y, 4);
+    }
+    expect(shells).toBeGreaterThan(20);
+  });
+
+  it("floats a launch barge under every burst and spectator boats out on the lake", () => {
+    const hull = (k: number) => Math.floor(built.aux[k * 4 + 3]!) === 0 && (built.pos[k * 4 + 3]! % 1) > 0.015 && (built.pos[k * 4 + 3]! % 1) < 0.025 && built.pos[k * 4 + 1]! > GROUND_Y + 0.3 * VM;
+    const spots = FW_BURSTS.map((b) => planToWorld(b.e, b.n, 0));
+    let spectators = 0;
+    const barges = spots.map(() => 0);
+    for (let k = 0; k < N; k++) {
+      if (!hull(k)) continue;
+      const x = built.pos[k * 4]!;
+      const z = built.pos[k * 4 + 2]!;
+      spots.forEach((s, i) => {
+        if (Math.hypot(x - s[0], z - s[2]) < 80 * WM) barges[i]!++;
+      });
+      if (!spots.some((s) => Math.hypot(x - s[0], z - s[2]) < 200 * WM)) spectators++;
+    }
+    barges.forEach((c) => expect(c).toBeGreaterThan(5));
+    expect(spectators).toBeGreaterThan(20);
   });
 
   it("drives about 5% of points as two-way traffic on dry street segments", () => {

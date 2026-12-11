@@ -19,7 +19,7 @@ uniform mat4 uSeeVP;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
-float gVis, gDust, gMove, gLatch;
+float gVis, gDust, gMove, gLatch, gSnap;
 // Off-screen (with a margin for the dot's size) under the fly-by camera.
 float hidden(vec3 p) {
   vec4 c = uSeeVP * vec4(p, 1.0);
@@ -59,6 +59,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
   vec3 p = t.xyz;
   gTint = vec4(0.0);
   gFade = 1.0;
+  gSnap = 0.0;
   if (mode == 1.0) {
     float sp = 0.16 + 0.12 * hash1(id * 1.7);
     float s = fract(u + uTime * sp);
@@ -150,11 +151,11 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 a = uRotA * shape(pA, xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
-  float fA = gFade;
+  float fA = gFade, snA = gSnap;
   vec3 b = uRotB * shape(pB, xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   vec4 tB = gTint;
-  float fB = gFade;
+  float fB = gFade, snB = gSnap;
   float h = hash1(id * 0.731 + 0.17);
   // The skyline lifts off after the rest has started to move, so the two groups migrate in turn.
   float sky = max(sA, sB);
@@ -168,6 +169,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
   gDust = mix(dA, dB, m);
+  gSnap = m < 0.01 ? snA : (m > 0.99 ? snB : 0.0);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
   float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
   p = mix(noiseHome(id), p, it);
@@ -271,7 +273,7 @@ void main() {
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
-  if (uJump * gMove > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
+  if (uJump * gMove > 0.5 || gSnap > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
 
   // Dispersion 3 swirls each target about the formation's y axis; the others act as forces below.
   if (uDispersion == 3 && gDust < 0.5) T.xyz = ctr + rotY(uTime * (0.35 + 0.5 * hash1(id * 2.3))) * (T.xyz - ctr);
@@ -308,6 +310,7 @@ void main() {
   acc.z += f * 4.5 * wave;
   acc.xyz += uMouseVel * f * 0.4;
 
+  if (gSnap > 0.5) acc = vec3(0.0);
   vec3 vel = V.xyz + acc * uDt;
   vec3 pos = P.xyz + vel * uDt;
   // pack both chapter hues and morph progress; requires RGBA32F state
