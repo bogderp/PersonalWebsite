@@ -60,3 +60,34 @@ describe("createTilt live", () => {
     expect(t.live(performance.now())).toBe(false);
   });
 });
+
+describe("createTilt permission", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const setup = (answer: () => Promise<string>) => {
+    const et = new EventTarget();
+    const ask = vi.fn(answer);
+    vi.stubGlobal("addEventListener", et.addEventListener.bind(et));
+    vi.stubGlobal("removeEventListener", et.removeEventListener.bind(et));
+    vi.stubGlobal("DeviceOrientationEvent", { requestPermission: ask });
+    const t = createTilt({ allowed: () => true });
+    t.setActive(true);
+    const orient = () => et.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 1, gamma: 2 }));
+    return { et, t, ask, orient };
+  };
+
+  it("needs no tap when access was granted on an earlier page", async () => {
+    const { et, t, ask, orient } = setup(() => Promise.resolve("granted"));
+    await Promise.resolve();
+    orient();
+    expect(t.live(performance.now())).toBe(true);
+    et.dispatchEvent(new Event("touchend"));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+  it("asks again on the first tap when the silent ask is refused", async () => {
+    const { et, ask } = setup(() => Promise.reject(new Error("gesture required")));
+    await Promise.resolve();
+    et.dispatchEvent(new Event("touchend"));
+    et.dispatchEvent(new Event("click"));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});

@@ -57,8 +57,7 @@ export function createTilt(o: TiltOptions): TiltInput {
   const zero: Tilt = { yaw: 0, pitch: 0 };
   let cur = zero;
 
-  const listen = (c: AbortController) => {
-    if (c.signal.aborted) return;
+  const listen = (c: AbortController, onEvent: () => void) => {
     addEventListener(
       "deviceorientation",
       (e) => {
@@ -66,6 +65,7 @@ export function createTilt(o: TiltOptions): TiltInput {
         latest = { beta: e.beta, gamma: e.gamma };
         lastAt = performance.now();
         ref ??= latest;
+        onEvent();
       },
       { signal: c.signal, passive: true },
     );
@@ -82,20 +82,25 @@ export function createTilt(o: TiltOptions): TiltInput {
       }
       if (ctl || !o.allowed()) return;
       const mine = (ctl = new AbortController());
+      const taps = new AbortController();
+      mine.signal.addEventListener("abort", () => taps.abort());
+      // Listen before asking: where access is already granted, events flow with no tap at all.
+      listen(mine, () => taps.abort());
       const ask = (globalThis as { DeviceOrientationEvent?: Ask }).DeviceOrientationEvent?.requestPermission;
-      if (typeof ask !== "function") return listen(mine);
-      // iOS only grants from a user gesture; a refusal stays silent. Chromium also defines this and answers "prompt".
+      if (typeof ask !== "function") return;
+      const request = () => ask.call(DeviceOrientationEvent);
+      // iOS resolves a grant from an earlier page without a gesture; a first ask rejects until the visitor taps.
+      request().then(
+        (r) => r === "granted" && taps.abort(),
+        () => {},
+      );
       // touchend too: a drag on the canvas can swallow the click, and iOS counts touchend as a gesture.
       const once = () => {
-        removeEventListener("touchend", once);
-        removeEventListener("click", once);
-        ask.call(DeviceOrientationEvent).then(
-          (r) => r !== "denied" && listen(mine),
-          () => {},
-        );
+        taps.abort();
+        request().catch(() => {});
       };
-      addEventListener("touchend", once, { signal: mine.signal });
-      addEventListener("click", once, { signal: mine.signal });
+      addEventListener("touchend", once, { signal: taps.signal });
+      addEventListener("click", once, { signal: taps.signal });
     },
     step(dt, held) {
       const target = ctl && latest && ref && !held ? tiltTarget(ref, latest) : zero;
