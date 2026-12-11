@@ -149,6 +149,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean): Pilot {
     head.textContent = "Easter egg found — you can fly now";
     const pad = document.createElement("p");
     pad.textContent = EGG_KEYS;
+    pad.className = "pilot-keys";
     el.append(head, pad);
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");

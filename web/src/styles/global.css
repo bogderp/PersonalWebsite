@@ -650,6 +650,13 @@ html[data-reveal="show"] .beat-copy {
   line-height: 1;
   opacity: 0.8;
 }
+/* The fly-by key list shares this corner. Its inline bottom/margin win, so lift it with translate; hide it under the open menu. */
+body:has(.cheat-btn) .pilot-keys {
+  translate: 0 calc(-56px - env(safe-area-inset-bottom));
+}
+body:has(.cheat-panel) .pilot-keys {
+  visibility: hidden;
+}
 .cheat-btn:hover {
   opacity: 1;
 }
