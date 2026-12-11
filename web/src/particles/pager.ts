@@ -26,21 +26,27 @@ const SKIP = "textarea, input, select, dialog, [data-lenis-prevent], #story-shee
 const GAP_MS = 120; // a wheel pause this long ends a gesture, so trackpad inertia can't page twice
 const SWIPE_PX = 30;
 
-/** Splits a wheel stream into gestures. Once a swipe has peaked its inertia only decays, so a jump or two rises is a new swipe. */
+/** Splits a wheel stream into gestures. Mid-swipe the deltas wobble, so only a rise out of a deep lull (under 40% of the peak) is a new swipe. */
 export function createGestureTracker() {
   let last = -Infinity;
   let lastMag = 0;
   let rises = 0;
-  let peaked = false;
+  let peak = 0;
+  let trough = Infinity;
   return (now: number, mag: number): boolean => {
     rises = mag > lastMag ? rises + 1 : 0;
-    if (mag < lastMag) peaked = true;
-    const fresh = now - last > GAP_MS || (peaked && (mag > lastMag * 1.6 + 4 || (rises >= 2 && mag > 6)));
+    if (mag >= peak) {
+      peak = mag;
+      trough = Infinity;
+    } else trough = Math.min(trough, mag);
+    const lull = trough < peak * 0.4;
+    const fresh = now - last > GAP_MS || (lull && rises >= 2 && mag > trough * 1.6 + 4);
     last = now;
     lastMag = mag;
     if (fresh) {
       rises = 0;
-      peaked = false;
+      peak = mag;
+      trough = Infinity;
     }
     return fresh && mag > 1;
   };
