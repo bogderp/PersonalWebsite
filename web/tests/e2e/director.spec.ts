@@ -68,39 +68,47 @@ test.describe("story director @both", () => {
     await expect(canvas(page)).toHaveAttribute("data-beat", String(firstBeat(id)));
   });
 
-  test("a timeline jump is a smooth Lenis scroll that lands on the target", async ({ page }) => {
+  test("a far timeline jump morphs the dots and cuts to the target instead of scrolling", async ({ page }) => {
     await recordLoads(page);
     await page.goto("/");
     await ready(page);
     await settled(page);
     const id = story.acts.at(-1)!.id;
     const link = await actLink(page, id);
-    // Every frame's scrollY from the click until the jump lands, recorded in the page.
+    // Every frame's scrollY and canvas jump state from the click until the jump lands, recorded in the page.
     await page.evaluate(() => {
-      const w = window as unknown as { __ys: number[]; __rec: boolean };
-      w.__ys = [Math.round(scrollY)];
-      w.__rec = true;
+      const w = window as unknown as { __rec: { y: number; jump: string }[]; __on: boolean };
+      const c = document.querySelector<HTMLElement>("canvas#particles")!;
+      w.__rec = [];
+      w.__on = true;
       const f = () => {
-        w.__ys.push(Math.round(scrollY));
-        if (w.__rec) requestAnimationFrame(f);
+        w.__rec.push({ y: Math.round(scrollY), jump: c.dataset.jump ?? "" });
+        if (w.__on) requestAnimationFrame(f);
       };
       requestAnimationFrame(f);
     });
+    const start = await page.evaluate(() => Math.round(scrollY));
     await link.click();
     await expect
-      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
+      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 15_000 })
       .toBeLessThanOrEqual(2);
-    const ys = await page.evaluate(() => {
-      const w = window as unknown as { __ys: number[]; __rec: boolean };
-      w.__rec = false;
-      return w.__ys;
+    await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: 15_000 });
+    const rec = await page.evaluate(() => {
+      const w = window as unknown as { __rec: { y: number; jump: string }[]; __on: boolean };
+      w.__on = false;
+      return w.__rec;
     });
-    const start = ys[0]!;
-    const end = ys.at(-1)!;
+    const end = rec.at(-1)!.y;
     expect(end).toBeGreaterThan(start);
-    const between = new Set(ys.filter((y) => y > start && y < end));
-    expect(between.size, `scrollY per frame: ${ys.join(",")}`).toBeGreaterThan(3);
-    for (let i = 1; i < ys.length; i++) expect(ys[i]!, `frame ${i} moved away from the target`).toBeGreaterThanOrEqual(ys[i - 1]!);
+    // A far jump never flicks the formations in between past: scrollY goes straight from start to the target.
+    const between = rec.filter((r) => r.y > start && r.y < end);
+    expect(between.length, `scrollY per frame: ${rec.map((r) => r.y).join(",")}`).toBe(0);
+    // The dots morph from the beat left to the target over several frames.
+    const morph = new Set(rec.map((r) => r.jump.match(/:(\d\.\d+)$/)?.[1]).filter(Boolean));
+    expect(morph.size, `jump states: ${[...new Set(rec.map((r) => r.jump))].join(" ")}`).toBeGreaterThan(3);
+    // The copy reveals in afterwards.
+    await expect(page.locator(`section#${id} .beat-copy`).first()).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-reveal", /line|type/, { timeout: 15_000 });
   });
 
   test("a deep link starts on that beat", async ({ page }) => {
