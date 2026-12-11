@@ -1027,9 +1027,24 @@ export const FLIGHT: FlightSpec = {
     flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400),
     flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360),
   ],
+  // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
+  watch: {
+    key: "fireworks",
+    aim: planToWorld(
+      FW_BURSTS.reduce((a, b) => a + b.e, 0) / FW_BURSTS.length,
+      FW_BURSTS.reduce((a, b) => a + b.n, 0) / FW_BURSTS.length,
+      FW_BURSTS.reduce((a, b) => a + b.h, 0) / FW_BURSTS.length,
+    ),
+    vantages: [
+      planToWorld(FOUNTAIN.center[0]! + 110, FOUNTAIN.center[1]! + 110, 45),
+      planToWorld(LANDMARK_PLAN.hancock[0] + 120, LANDMARK_PLAN.hancock[1] - 60, 300),
+    ],
+    hold: [5, 8],
+  },
   cruise: GROUND_Y + 520 * VM,
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
+  near: 1100 * WM,
 };
 
 export const chicago: FormationDef = {

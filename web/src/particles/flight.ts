@@ -13,13 +13,25 @@ export interface Landmark {
   reach: number;
 }
 
+/** A stop with no landmark to pass: hold still from one vantage and watch `aim` (Navy Pier's fireworks). */
+export interface Watch {
+  key: string;
+  aim: V3;
+  vantages: V3[];
+  /** Hold length range, seconds. */
+  hold: [number, number];
+}
+
 export interface FlightSpec {
   landmarks: Landmark[];
+  watch?: Watch;
   /** Height for long transits, above the filler blocks. */
   cruise: number;
   /** Lowest eye height the spline may dip to. */
   floor: number;
   perRoute: number;
+  /** Distance at which the next stop is half as likely as one next door, so routes wander rather than ping-pong. */
+  near: number;
 }
 
 interface Key {
@@ -28,80 +40,204 @@ interface Key {
   aim: V3;
   /** Landmark this key approaches or passes. */
   lm?: string;
+  /** 0 while watching: the portrait pull-back would put a far-aimed eye a kilometre behind its vantage. */
+  pull?: number;
+  /** Hold key: its tangent is the slow drift between hold keys, so the spline settles instead of overshooting. */
+  still?: boolean;
+}
+
+export type Pass = "swing" | "orbit" | "push" | "crane" | "truck" | "top" | "watch";
+
+export interface Stop {
+  key: string;
+  pass: Pass;
+  /** Watch vantage index. */
+  from?: number;
+  t0: number;
+  t1: number;
 }
 
 export interface Flight {
   spec: FlightSpec;
   rand: Rand;
   keys: Key[];
-  last: string | null;
+  /** Last two stops, never picked again straight away. */
+  recent: string[];
+  lastAt: V3 | null;
   /** Landmark keys in visit order, for tests and the e2e probe. */
   route: string[];
+  stops: Stop[];
 }
 
-const PASS_S = 2.4;
 const ENTRY_S = 5;
+/** Orbit sweep rate (deg/s); the calm tour the owner approved turned at about 30. */
+const ORBIT_DEG_S = 26;
+const PASSES: Pass[] = ["swing", "orbit", "orbit", "push", "crane", "truck", "top"];
 
 export function startFlight(spec: FlightSpec, eye: V3, aim: V3, rand: Rand): Flight {
-  const f: Flight = { spec, rand, keys: [{ t: 0, eye, aim }], last: null, route: [] };
+  const f: Flight = { spec, rand, keys: [{ t: 0, eye, aim }], recent: [], lastAt: null, route: [], stops: [] };
   extend(f);
   return f;
 }
 
-/** Appends the next `perRoute` landmarks, never repeating the one just passed. */
+interface Cand {
+  key: string;
+  at: V3;
+  lm?: Landmark;
+  from?: number;
+}
+
+/** Next stop, weighted to ones near the last (each watch vantage counts as its own spot). */
+function pickStop(f: Flight): Cand {
+  const { spec, rand } = f;
+  const all: Cand[] = spec.landmarks.map((l) => ({ key: l.key, at: l.at, lm: l }));
+  if (spec.watch) spec.watch.vantages.forEach((v, i) => all.push({ key: spec.watch!.key, at: v, from: i }));
+  const pool = all.filter((c) => !f.recent.includes(c.key));
+  const from = f.lastAt;
+  // Each vantage counts half, so the fireworks come up about as often as one landmark.
+  const w = pool.map((c) => (c.lm ? 1 : 0.5) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 2) : 1));
+  let r = rand() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) if ((r -= w[i]!) <= 0) return pool[i]!;
+  return pool[pool.length - 1]!;
+}
+
+type Shot = { dt: number; eye: V3; aim: V3; pull?: number; still?: boolean }[];
+
+/** Keys of one pass, times relative to its first key. (dx,dz) is the travel heading, (sx,sz) the side it passes on. */
+function shoot(pass: Pass, l: Landmark, dx: number, dz: number, sx: number, sz: number, rand: Rand): Shot {
+  const d = l.reach * (0.85 + 0.3 * rand());
+  const y = l.eyeY * (0.9 + 0.2 * rand());
+  const [ax, ay, az] = l.at;
+  // u runs along the heading, v to the passing side.
+  const p = (u: number, v: number, h: number): V3 => [ax + dx * u + sx * v, h, az + dz * u + sz * v];
+  const at: V3 = [ax, ay, az];
+  switch (pass) {
+    case "orbit": {
+      const sweep = ((60 + 80 * rand()) * Math.PI) / 180;
+      const a0 = ((25 + 35 * rand()) * Math.PI) / 180;
+      const rise = (rand() - 0.4) * 0.3;
+      const dur = (sweep * 180) / Math.PI / ORBIT_DEG_S;
+      return [0, 1, 2, 3].map((k) => {
+        const a = a0 + (sweep * k) / 3;
+        return { dt: (dur * k) / 3, eye: p(-Math.cos(a) * d, Math.sin(a) * d, y * (1 + (rise * k) / 3)), aim: at };
+      });
+    }
+    case "push":
+      // Slow dolly in, slightly off-axis so it never pierces the landmark.
+      return [
+        { dt: 0, eye: p(-2 * d, 0.35 * d, y * 1.15), aim: at },
+        { dt: 1.8, eye: p(-1.45 * d, 0.38 * d, y), aim: at },
+        { dt: 3.6, eye: p(-0.95 * d, 0.42 * d, y * 0.85), aim: at },
+      ];
+    case "crane":
+      return [
+        { dt: 0, eye: p(-0.75 * d, 0.8 * d, y * 0.45), aim: at },
+        { dt: 1.9, eye: p(-0.55 * d, 0.85 * d, y * 0.95), aim: at },
+        { dt: 3.8, eye: p(-0.35 * d, 0.9 * d, y * 1.5), aim: at },
+      ];
+    case "truck": {
+      // Sideways dolly: eye and aim slide together, so the heading barely turns.
+      const v = 0.75 * d;
+      return [0, 1, 2].map((k) => {
+        const s = k - 1;
+        return { dt: 1.7 * k, eye: p(-d, -s * v, y), aim: p(0, -s * v * 0.45, ay) };
+      });
+    }
+    case "top": {
+      // High and steep with a fixed heading: aim leads the eye, so the frame never spins about the vertical.
+      const h = ay + 1.4 * d;
+      return [0, 1, 2].map((k) => {
+        const u = -0.6 * d + 0.4 * d * k;
+        return { dt: 1.8 * k, eye: p(u, 0.15 * d, h), aim: p(u + 0.45 * d, 0.15 * d, ay) };
+      });
+    }
+    default: {
+      const a = d * 0.9;
+      return [
+        { dt: 0, eye: p(-a, d, y), aim: at },
+        { dt: 2.4, eye: p(a, d, y), aim: at },
+      ];
+    }
+  }
+}
+
+function watchShot(w: Watch, v: V3, rand: Rand): Shot {
+  const hold = w.hold[0] + (w.hold[1] - w.hold[0]) * rand();
+  let ux = w.aim[0] - v[0];
+  let uz = w.aim[2] - v[2];
+  const ul = Math.hypot(ux, uz) || 1;
+  [ux, uz] = [ux / ul, uz / ul];
+  // A slow drift, so the hold reads as a hovering drone rather than a frozen frame.
+  const drift = 0.12 * (rand() < 0.5 ? -1 : 1);
+  const at = (u: number, s: number): V3 => [v[0] + ux * u - uz * s, v[1], v[2] + uz * u + ux * s];
+  return [
+    { dt: 0, eye: at(-0.12, -drift), aim: [...w.aim], pull: 0, still: true },
+    { dt: hold / 2, eye: at(0, 0), aim: [...w.aim], pull: 0, still: true },
+    { dt: hold, eye: at(0.08, drift), aim: [...w.aim], pull: 0, still: true },
+  ];
+}
+
+/** Appends the next `perRoute` stops. */
 function extend(f: Flight) {
   const { spec, rand } = f;
-  const pool = spec.landmarks.filter((l) => l.key !== f.last);
-  const picks: Landmark[] = [];
-  while (picks.length < Math.min(spec.perRoute, pool.length)) picks.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]!);
-  for (const l of picks) {
+  for (let n = 0; n < spec.perRoute; n++) {
+    const c = pickStop(f);
     const prev = f.keys[f.keys.length - 1]!;
     const entry = f.keys.length === 1;
-    let dx = l.at[0] - prev.eye[0];
-    let dz = l.at[2] - prev.eye[2];
+    let dx = c.at[0] - prev.eye[0];
+    let dz = c.at[2] - prev.eye[2];
     const dl = Math.hypot(dx, dz);
     if (dl < 1e-3) [dx, dz] = [1, 0];
     else [dx, dz] = [dx / dl, dz / dl];
     const sign = rand() < 0.5 ? -1 : 1;
-    const sx = -dz * sign;
-    const sz = dx * sign;
-    const d = l.reach * (0.85 + 0.3 * rand());
-    const a = d * 0.9;
-    const y = l.eyeY * (0.9 + 0.2 * rand());
-    const p1: V3 = [l.at[0] + sx * d - dx * a, y, l.at[2] + sz * d - dz * a];
-    const p2: V3 = [l.at[0] + sx * d + dx * a, y, l.at[2] + sz * d + dz * a];
+    const pass: Pass = c.lm ? PASSES[Math.floor(rand() * PASSES.length)]! : "watch";
+    const shot = c.lm ? shoot(pass, c.lm, dx, dz, -dz * sign, dx * sign, rand) : watchShot(spec.watch!, c.at, rand);
+    const p1 = shot[0]!.eye;
+    const aim = shot[0]!.aim;
     const run = Math.hypot(p1[0] - prev.eye[0], p1[2] - prev.eye[2]);
     const span = entry ? ENTRY_S : Math.min(4.6, Math.max(2.6, run / 1.7));
-    // Long hops climb over the blocks in between; the entry dive comes down from the overview.
-    if (entry || run > 2.5) {
+    // Transits bow out to one side like a drone line rather than a ruler; long hops climb over the blocks between.
+    if (entry || run > 1) {
       const k = entry ? 0.6 : 0.5;
+      const bow = entry ? 0 : run * (0.1 + 0.15 * rand()) * (rand() < 0.5 ? -1 : 1);
       const mid: V3 = [
-        prev.eye[0] + (p1[0] - prev.eye[0]) * k,
-        entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : Math.max(spec.cruise, prev.eye[1], y),
-        prev.eye[2] + (p1[2] - prev.eye[2]) * k,
+        prev.eye[0] + (p1[0] - prev.eye[0]) * k - dz * bow,
+        entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : run > 2.5 ? Math.max(spec.cruise, prev.eye[1], p1[1]) : (prev.eye[1] + p1[1]) / 2,
+        prev.eye[2] + (p1[2] - prev.eye[2]) * k + dx * bow,
       ];
-      f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...l.at], lm: l.key });
+      f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...aim], lm: c.key, pull: shot[0]!.pull === 0 ? 0.5 : 1 });
     }
-    f.keys.push({ t: prev.t + span, eye: p1, aim: [...l.at], lm: l.key });
-    // Aim stays on the landmark through the pass so it holds the art region while the camera swings round it.
-    f.keys.push({ t: prev.t + span + PASS_S, eye: p2, aim: [...l.at], lm: l.key });
-    f.route.push(l.key);
-    f.last = l.key;
+    const t0 = prev.t + span;
+    for (const { dt, aim: sa, ...s } of shot) f.keys.push({ ...s, t: t0 + dt, aim: [...sa], lm: c.key });
+    f.route.push(c.key);
+    f.stops.push({ key: c.key, pass, ...(c.from !== undefined ? { from: c.from } : {}), t0, t1: t0 + shot.at(-1)!.dt });
+    if (f.stops.length > 48) f.stops.shift();
+    f.recent = [c.key, ...f.recent].slice(0, 2);
+    f.lastAt = c.at;
   }
 }
 
-// Barry-Goldman pyramid: Catmull-Rom with knots at the key times, so uneven spans don't jerk.
-function cr(p0: number, p1: number, p2: number, p3: number, t0: number, t1: number, t2: number, t3: number, t: number) {
-  const a1 = ((t1 - t) * p0 + (t - t0) * p1) / (t1 - t0);
-  const a2 = ((t2 - t) * p1 + (t - t1) * p2) / (t2 - t1);
-  const a3 = ((t3 - t) * p2 + (t - t2) * p3) / (t3 - t2);
-  const b1 = ((t2 - t) * a1 + (t - t0) * a2) / (t2 - t0);
-  const b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1);
-  return ((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1);
+type Ch = (k: Key) => number;
+const chans: Ch[] = [0, 1, 2].flatMap((c) => [(k: Key) => k.eye[c]!, (k: Key) => k.aim[c]!]).concat((k: Key) => k.pull ?? 1);
+
+/** Nonuniform Catmull-Rom tangent (knots at the key times, so uneven spans don't jerk); hold keys take the drift between hold keys. */
+function tangent(ks: Key[], j: number, ch: Ch) {
+  const k = ks[j]!;
+  let a = ks[j - 1], b = ks[j + 1];
+  if (k.still) {
+    if (!a?.still) a = undefined;
+    if (!b?.still) b = undefined;
+  }
+  if (!a && !b) return 0;
+  if (!a) return (ch(b!) - ch(k)) / (b!.t - k.t);
+  if (!b) return (ch(k) - ch(a)) / (k.t - a.t);
+  const d0 = (ch(k) - ch(a)) / (k.t - a.t);
+  const d1 = (ch(b) - ch(k)) / (b.t - k.t);
+  return (d0 * (b.t - k.t) + d1 * (k.t - a.t)) / (b.t - a.t);
 }
 
-/** Eye and aim at flight time `t` (seconds since the start), extending the route as it runs out. */
-export function flightPose(f: Flight, t: number, eye: V3, aim: V3) {
+/** Eye and aim at flight time `t` (seconds since the start), extending the route as it runs out; returns the pull-back share (0 while watching). */
+export function flightPose(f: Flight, t: number, eye: V3, aim: V3): number {
   while (f.keys[f.keys.length - 2]!.t <= t) extend(f);
   const ks = f.keys;
   let i = 0;
@@ -113,14 +249,22 @@ export function flightPose(f: Flight, t: number, eye: V3, aim: V3) {
   }
   const k1 = ks[i]!;
   const k2 = ks[i + 1]!;
-  const k0 = ks[i - 1] ?? { t: 2 * k1.t - k2.t, eye: k1.eye.map((v, c) => 2 * v - k2.eye[c]!) as V3, aim: k1.aim.map((v, c) => 2 * v - k2.aim[c]!) as V3 };
-  const k3 = ks[i + 2]!;
-  const tt = Math.max(k1.t, Math.min(k2.t, t));
+  const h = k2.t - k1.t;
+  const u = Math.max(0, Math.min(1, (t - k1.t) / h));
+  const u2 = u * u, u3 = u2 * u;
+  const [h00, h10, h01, h11] = [2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2];
+  const out = chans.map((ch) => h00 * ch(k1) + h10 * h * tangent(ks, i, ch) + h01 * ch(k2) + h11 * h * tangent(ks, i + 1, ch));
   for (let c = 0; c < 3; c++) {
-    eye[c] = cr(k0.eye[c]!, k1.eye[c]!, k2.eye[c]!, k3.eye[c]!, k0.t, k1.t, k2.t, k3.t, tt);
-    aim[c] = cr(k0.aim[c]!, k1.aim[c]!, k2.aim[c]!, k3.aim[c]!, k0.t, k1.t, k2.t, k3.t, tt);
+    eye[c] = out[c * 2]!;
+    aim[c] = out[c * 2 + 1]!;
   }
   eye[1] = Math.max(eye[1], f.spec.floor);
+  return Math.max(0, Math.min(1, out[6]!));
+}
+
+/** The stop being approached or shot at time `t`. */
+export function flightStop(f: Flight, t: number): Stop | undefined {
+  return f.stops.find((s) => s.t1 > t);
 }
 
 /** Landmark the camera is heading to or passing at time `t` (switching as a pass ends), then the one after. */

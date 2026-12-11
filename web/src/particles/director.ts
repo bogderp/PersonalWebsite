@@ -7,7 +7,7 @@ import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, Side } from "./engine";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightAhead, flightPose, lookAt, startFlight, type Flight, type V3 } from "./flight";
+import { flightAhead, flightPose, flightStop, lookAt, startFlight, type Flight, type V3 } from "./flight";
 import { createMarker } from "./marks";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -638,11 +638,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random);
       flyT0 = time;
     }
-    flightPose(flight, time - flyT0, eyeL, aimL);
+    const pull = flightPose(flight, time - flyT0, eyeL, aimL);
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
-    for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * back;
+    const eyeBack = 1 + (back - 1) * pull;
+    for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
     const route = flight.route.join(",");
     if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
+    const st = flightStop(flight, time - flyT0);
+    const shot = st ? `${st.key}:${st.pass}${st.from ?? ""}` : "";
+    if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
     toWorld(s, eyeL, eF, s.scale);
     toWorld(s, aimL, aF, s.scale);
     const w = flyW * flyW * (3 - 2 * flyW);
@@ -842,7 +846,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;
       if (settled) {
         const lms = activeDef.flight!.landmarks;
-        const ahead = flightAhead(flight!, time - flyT0).map((l) => detailKey(ba.key, lms.findIndex((x) => x.key === l) + 1));
+        // Watch stops have no landmark and so no variant; skip them rather than build a plain city under a new key.
+        const ahead = flightAhead(flight!, time - flyT0)
+          .map((l) => lms.findIndex((x) => x.key === l) + 1)
+          .filter((i) => i > 0)
+          .map((i) => detailKey(ba.key, i));
         if (ahead.join() !== detailWant.join()) {
           detailWant = ahead;
           plan();
