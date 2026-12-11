@@ -34,7 +34,7 @@ export interface Pilot {
   park(): void;
 }
 
-import { approachS, BOARD_S, swoopAt } from "./swoop";
+import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt } from "./swoop";
 import { tiltFor } from "./heli-path";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
@@ -62,14 +62,15 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let pad: TouchPad | null = null;
   // Boarding: ease from the route's pose to the helicopter's seat.
   let board: HeliHit | null = null;
-  let swoop: { t: number; dur: number; door: number; from: number[]; to: number[] } | null = null;
+  let swoop: { t: number; dur: number; door: number; chase: boolean; from: number[]; to: number[] } | null = null;
   let ride = false;
   let rideV = 0;
   // Chase view: the camera sits behind and above the craft, which is drawn at the player's pose.
   let third = false;
   let tp = 0;
   let onHeli = false;
-  const CHASE_BACK = 230, CHASE_UP = 50;
+  // 0..1 through the orbit from the craft's side to its tail; 1 outside a chase arrival.
+  let orbT = 1;
   // Default: across Michigan Avenue from the Art Institute's steps, looking east.
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
@@ -253,6 +254,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     // Boarding lands in the chase view (it pulls out once seated); typed `fly` starts in the cockpit.
     onHeli = third = !!from;
     tp = 0;
+    orbT = 1;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
       pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third ? (third = false) : chaseView()), third);
@@ -272,9 +274,14 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     onHeli = true;
     ride = false;
     vF = vS = vR = 0;
-    const far = approachS(Math.hypot(live.e - e, live.n - n, live.h - h));
-    swoop = { t: 0, dur: far + BOARD_S, door: far / (far + BOARD_S), from: [e, n, h, hdg, pitch], to: [live.e, live.n, live.h + 4, live.hdg, -6] };
+    startSwoop(live);
     return true;
+  }
+  // The chase view comes in off the craft's side and orbits to its tail; the cockpit steps in from the door.
+  function startSwoop(c: { e: number; n: number; h: number; hdg: number }) {
+    const far = approachS(Math.hypot(c.e - e, c.n - n, c.h - h));
+    const dur = third ? far : far + BOARD_S;
+    swoop = { t: 0, dur, door: far / dur, chase: third, from: [e, n, h, hdg, pitch], to: [c.e, c.n, c.h + 4, c.hdg, -6] };
   }
   function boardHeli(h: HeliHit) {
     engage(h);
@@ -335,8 +342,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
         vF = vS = vR = bank = dip = 0;
         if (board) {
-          const far = approachS(Math.hypot(board.e - e, board.n - n, board.h - h));
-          swoop = { t: 0, dur: far + BOARD_S, door: far / (far + BOARD_S), from: [e, n, h, hdg, pitch], to: [board.e, board.n, board.h + 4, board.hdg, -6] };
+          startSwoop(board);
           board = null;
         }
       }
@@ -346,12 +352,18 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         if (live) swoop.to = [live.e, live.n, live.h + 4, live.hdg, -6];
         swoop.t += dt / swoop.dur;
         const k = Math.min(1, swoop.t);
-        [e, n, h, hdg, pitch] = swoopAt(k, swoop.from, swoop.to, swoop.door) as [number, number, number, number, number];
-        hdgT = hdg;
+        [e, n, h, hdg, pitch] = (swoop.chase ? chaseAt(k, swoop.from, swoop.to) : swoopAt(k, swoop.from, swoop.to, swoop.door)) as [number, number, number, number, number];
         if (k >= 1) {
+          // Seat the state on the craft with the camera already out at its side, then orbit round.
+          if (swoop.chase) {
+            [e, n, h, hdg, pitch] = swoop.to as [number, number, number, number, number];
+            tp = 1;
+            orbT = 0;
+          }
           swoop = null;
           ride = true;
         }
+        hdgT = hdg;
       }
       if (mode === "out") {
         back = ease(back, 0, 0.35, dt);
@@ -419,10 +431,12 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         o[1] = m.ground + ph / m.up;
         o[2] = (pe - m.origin[0]) / m.across;
       };
-      const [ce, cn, ch] = [e - fe * CHASE_BACK * tp, n - fn * CHASE_BACK * tp, h + CHASE_UP * tp];
+      orbT = Math.min(1, orbT + dt / ORBIT_S);
+      const ob = a + (orbitDeg(orbT) * Math.PI) / 180, ahead = 100 * (orbitDeg(orbT) - 90) / 90;
+      const [ce, cn, ch] = [e + Math.sin(ob) * CHASE_BACK * tp, n + Math.cos(ob) * CHASE_BACK * tp, h + CHASE_UP * tp];
       toL(ce, cn, ch, eye);
-      // Aim 100 m ahead of the craft (not the eye), in metres despite the vertical stretch, so the chase view keeps it in frame.
-      toL(e + fe * Math.cos(p) * 100, n + fn * Math.cos(p) * 100, h + Math.sin(p) * 100, aim);
+      // Aim ahead of the craft (not the eye), in metres despite the vertical stretch; mid-orbit the aim is the craft.
+      toL(e + fe * Math.cos(p) * ahead, n + fn * Math.cos(p) * ahead, h + Math.sin(p) * ahead, aim);
       from[0] = [eye[0]!, eye[1]!, eye[2]!];
       from[1] = [aim[0]!, aim[1]!, aim[2]!];
       return true;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approachS, DOOR_M, swoopAt } from "../../src/particles/swoop";
+import { approachS, CHASE_BACK, CHASE_UP, chaseAt, DOOR_M, orbitDeg, swoopAt } from "../../src/particles/swoop";
 
 const from = [0, -2000, 300, 10, -14], to = [0, 0, 170, 90, -6];
 // Heading 90 (east): the starboard door is DOOR_M south of the craft.
@@ -27,5 +27,21 @@ describe("swoopAt", () => {
     expect(approachS(100)).toBe(1.8);
     expect(approachS(4000)).toBeGreaterThan(approachS(1000));
     expect(approachS(1e6)).toBe(4);
+  });
+});
+
+describe("chaseAt", () => {
+  it("ends CHASE_BACK off the craft's right side, looking at it", () => {
+    const r = chaseAt(1, from, to);
+    expect(r[0]).toBeCloseTo(0, 6);
+    expect(r[1]).toBeCloseTo(-CHASE_BACK, 6);
+    expect(r[2]).toBeCloseTo(170 + CHASE_UP, 6);
+    expect(r[3]).toBeCloseTo(0, 6);
+    expect(r[4]).toBeLessThan(0);
+  });
+  it("orbits gently from the side to the tail", () => {
+    expect(orbitDeg(0)).toBe(90);
+    expect(orbitDeg(1)).toBe(180);
+    expect(orbitDeg(0.1) - 90).toBeLessThan(orbitDeg(0.5) - orbitDeg(0.4));
   });
 });
