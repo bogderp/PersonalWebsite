@@ -2,6 +2,7 @@ import { rendererString } from "./gl";
 import { GROUND } from "./ground";
 import { FOV, VIEW_H } from "./view";
 import { mulberry } from "./rand";
+import { L_TABLE } from "./modes/train";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { Formation, Theme } from "./types";
 
@@ -117,6 +118,7 @@ export class Engine {
   stepped = 0;
   private simProg?: WebGLProgram;
   private drawProg: WebGLProgram;
+  private lTable: WebGLTexture | null = null;
   private vao: WebGLVertexArrayObject;
   private loc = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private cssW = 1;
@@ -325,6 +327,7 @@ export class Engine {
       gl.deleteTexture(t.pos);
       gl.deleteTexture(t.aux);
     }
+    if (this.lTable) gl.deleteTexture(this.lTable);
     for (const s of this.state) {
       gl.deleteTexture(s.pos);
       gl.deleteTexture(s.vel);
@@ -353,6 +356,16 @@ export class Engine {
     return t;
   }
 
+  private table(): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, L_TABLE.width, 1, 0, gl.RGBA, gl.FLOAT, L_TABLE.data);
+    return t;
+  }
+
   private u(p: WebGLProgram, name: string) {
     let m = this.loc.get(p);
     if (!m) this.loc.set(p, (m = new Map()));
@@ -378,6 +391,9 @@ export class Engine {
 
   private bindTargets(p: WebGLProgram, f: FrameInput, unit0: number) {
     const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.lTable ??= this.table());
+    gl.uniform1i(this.u(p, "uLT"), 6);
     this.bindSide(p, f.a, unit0, true);
     this.bindSide(p, f.b, unit0 + 2, false);
     gl.uniform1f(this.u(p, "uMorph"), f.morph);

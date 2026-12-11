@@ -1,30 +1,41 @@
 import { L_RUN, L_SERVICES, arcs, timetable } from "../formations/chicago-l";
 import { planToWorld, VM, WM } from "../formations/chicago-frame";
 
-// The L's paths and timetables are baked into the shader as constants: one copy serves every point of every train.
 const f = (v: number) => v.toFixed(5);
-const verts: string[] = [];
-const legs: string[] = [];
+const bits = (n: number) => Math.ceil(Math.log2(n + 1));
+
+// Path vertices (x, y, z, arc) then timetable legs, one texel each, in a data texture (engine binds it as uLT):
+// as constant GLSL arrays they cost ~15% of sim time under software GL even while no train point runs.
+const verts: number[][] = [];
+const legs: number[][] = [];
 const svc: string[] = [];
 const per: string[] = [];
+let maxLegs = 0;
+let maxVerts = 0;
 for (const sv of L_SERVICES) {
   const at = arcs(sv.path);
   const tt = timetable(sv);
+  maxLegs = Math.max(maxLegs, tt.legs.length);
+  maxVerts = Math.max(maxVerts, sv.path.length);
   svc.push(`ivec4(${verts.length}, ${sv.path.length}, ${legs.length}, ${tt.legs.length})`);
   per.push(`vec2(${f(tt.period)}, ${f(tt.length)})`);
   sv.path.forEach((p, i) => {
     const [x, y, z] = planToWorld(p[0]!, p[1]!, L_RUN.deck);
-    verts.push(`vec4(${f(x)}, ${f(y)}, ${f(z)}, ${f(at[i]!)})`);
+    verts.push([x, y, z, at[i]!]);
   });
-  for (const g of tt.legs) legs.push(`vec4(${g.map(f).join(", ")})`);
+  for (const g of tt.legs) legs.push(g);
 }
 const rgb = L_SERVICES.map((sv) => `vec3(${sv.rgb.map(f).join(", ")})`);
+const LEG0 = verts.length;
+
+/** Texels for the uLT data texture: RGBA32F, one row. */
+export const L_TABLE = { width: verts.length + legs.length, data: new Float32Array([...verts, ...legs].flat()) };
 
 // aux: service, the train's phase in its period, metres behind the head; u: 0-.25 left window, -.5 right, -.75 head, tail.
 // Snapped, so the train tracks its path exactly; points off either map edge fade out.
 export const train = /* glsl */ `
-const vec4 LV[${verts.length}] = vec4[](${verts.join(", ")});
-const vec4 LLEG[${legs.length}] = vec4[](${legs.join(", ")});
+uniform highp sampler2D uLT;
+vec4 lTex(int i) { return texelFetch(uLT, ivec2(i, 0), 0); }
 const ivec4 LSVC[${svc.length}] = ivec4[](${svc.join(", ")});
 const vec2 LPER[${per.length}] = vec2[](${per.join(", ")});
 const vec3 LRGB[${rgb.length}] = vec3[](${rgb.join(", ")});
@@ -39,24 +50,27 @@ vec3 modeTrain(vec4 t, vec4 x, float id, float u, inout float hue, inout float b
   ivec4 r = LSVC[s];
   vec2 pr = LPER[s];
   float tau = mod(uTime + x.y * pr.x, pr.x);
-  float head = 0.0;
-  for (int i = 0; i < ${legs.length}; i++) {
-    if (i >= r.w) break;
-    vec4 g = LLEG[r.z + i];
-    if (tau < g.x) { head = g.y; break; }
-    float f = (tau - g.x) / g.w;
-    if (f < 1.0 || i == r.w - 1) { head = g.y + g.z * lEase(min(f, 1.0), i > 0, i < r.w - 1); break; }
+  // Binary searches (legs sorted by time, vertices by arc): a linear scan cost ~15% of sim time on software GL.
+  int lo = 0, hi = r.w - 1;
+  for (int k = 0; k < ${bits(maxLegs)}; k++) {
+    if (lo >= hi) break;
+    int mid = (lo + hi) / 2;
+    vec4 m = lTex(${LEG0} + r.z + mid);
+    if (tau < m.x + m.w) hi = mid; else lo = mid + 1;
   }
+  vec4 g = lTex(${LEG0} + r.z + lo);
+  float f = (tau - g.x) / g.w;
+  float head = tau < g.x ? g.y : g.y + g.z * lEase(min(f, 1.0), lo > 0, lo < r.w - 1);
   float a = head - x.z;
   gFade = smoothstep(0.0, 30.0, a) * smoothstep(pr.y, pr.y - 30.0, a);
   a = clamp(a, 0.0, pr.y);
-  vec4 v0 = LV[r.x], v1 = LV[r.x + 1];
-  for (int i = 0; i < ${verts.length}; i++) {
-    if (i >= r.y - 1) break;
-    v0 = LV[r.x + i];
-    v1 = LV[r.x + i + 1];
-    if (a <= v1.w) break;
+  lo = 0; hi = r.y - 2;
+  for (int k = 0; k < ${bits(maxVerts)}; k++) {
+    if (lo >= hi) break;
+    int mid = (lo + hi) / 2;
+    if (a <= lTex(r.x + mid + 1).w) hi = mid; else lo = mid + 1;
   }
+  vec4 v0 = lTex(r.x + lo), v1 = lTex(r.x + lo + 1);
   vec3 p = mix(v0.xyz, v1.xyz, clamp((a - v0.w) / max(v1.w - v0.w, 1e-3), 0.0, 1.0));
   vec2 d = normalize(v1.xz - v0.xz + 1e-6);
   vec3 right = vec3(-d.y, 0.0, d.x);
