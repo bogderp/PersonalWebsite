@@ -15,8 +15,8 @@ describe("writer", () => {
     expect(Array.from(w.pos)).toEqual([1, 2, 3, 15.25]);
     expect(Array.from(w.aux)).toEqual([4, 5, 6, 1.5]);
   });
-  it("numbers the modes 0 to 16", () => {
-    expect(Object.values(MODE)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+  it("numbers the modes 0 to 17", () => {
+    expect(Object.values(MODE)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
     expect([MODE.TRAVEL, MODE.SPRAY]).toEqual([7, 12]);
   });
   it("placeholder is well formed", () => expectWellFormed(placeholder, 4096));

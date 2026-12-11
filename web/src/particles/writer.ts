@@ -21,6 +21,7 @@ export const MODE = {
   SKY: 14,
   CAR: 15,
   FIREWORK: 16,
+  SKATE: 17,
 } as const;
 
 export class Writer {
