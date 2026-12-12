@@ -325,8 +325,8 @@ test.describe("sky multiplayer @real", () => {
     expect([...f1.peers.keys()].sort()).toEqual([bid, f2.id, f3.id].sort());
     await until(p, (s) => s.peers.length === browserLists, 10_000, `pilot lists ${browserLists} peers`);
     await until(v, (s) => s.group !== g, 10_000, "viewer leaves the full group");
-    // The old group's peers fly off for a while after the flip instead of vanishing.
-    await until(v, (s) => s.peers.length === 0, LEAVE_MAX, "viewer's old peers are gone");
+    // A group switch is not a leave: the old group's peers fade in place, no fly-off.
+    await until(v, (s) => s.peers.length === 0, 3000, "viewer's old peers are gone");
 
     const f4 = await mkFake();
     f4.fly(spot(3));
@@ -338,12 +338,6 @@ test.describe("sky multiplayer @real", () => {
   };
 
   test("a group holds four pilots; the fifth and a viewer of a full group go elsewhere", async () => {
-    test.setTimeout(240_000);
-    await fourPilots(2);
-  });
-
-  test.fixme("a browser pilot in a full group lists all three peers", async () => {
-    // Product bug: sky-net.ts SLOTS = 2 while the server sends 3 peers (and the shader has 3 copies).
     test.setTimeout(240_000);
     await fourPilots(3);
   });

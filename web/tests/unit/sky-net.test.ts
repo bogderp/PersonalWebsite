@@ -192,20 +192,36 @@ describe("sky-net", () => {
     expect(r.sky.update(r.now() + 30, true, null)[0]!.id).toBe(9);
   });
 
-  it("keeps a peer in its slot while others come and go, and caps at two", async () => {
+  it("keeps a peer in its slot while others come and go, and caps at three", async () => {
     const r = rig();
     await r.connect();
     const s = r.sock();
     r.set(1000);
-    s.recv(snap(1000, [[3, 0, 0, 100, 0, 0, 0], [4, 1, 1, 100, 0, 0, 0]]));
+    s.recv(snap(1000, [[3, 0, 0, 100, 0, 0, 0], [4, 1, 1, 100, 0, 0, 0], [5, 3, 3, 100, 0, 0, 0]]));
     await r.tick(200, true);
-    s.recv(snap(r.now(), [[3, 0, 0, 100, 0, 0, 0], [4, 1, 1, 100, 0, 0, 0], [9, 2, 2, 100, 0, 0, 0]]));
+    s.recv(snap(r.now(), [[3, 0, 0, 100, 0, 0, 0], [4, 1, 1, 100, 0, 0, 0], [5, 3, 3, 100, 0, 0, 0], [9, 2, 2, 100, 0, 0, 0]]));
     let o = r.sky.update(r.now() + 16, true, null);
-    expect([o[0]!.id, o[1]!.id]).toEqual([3, 4]);
+    expect(o.length).toBe(3);
+    expect(o.map((p) => p!.id)).toEqual([3, 4, 5]);
     s.recv(snap(r.now() + 100, [[4, 1, 1, 100, 0, 0, 0]]));
     o = r.sky.update(r.now() + 120, true, null);
     expect(o[1]!.id).toBe(4);
     expect(o[0]!.id).toBe(3);
+  });
+
+  it("fades peers in place when we switch groups instead of flying them off", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    r.set(1000);
+    for (let i = 0; i < 5; i++) {
+      s.recv(snap(r.now(), [[3, 0, 0, 150, 270, 0, 0]], "view", 1));
+      await r.tick(100, true);
+    }
+    s.recv(snap(r.now(), [], "view", 2));
+    await r.tick(2000, true);
+    const o = r.sky.update(r.now() + 16, true, null);
+    expect(o[0]).toBeNull();
   });
 
   it("survives garbage frames", async () => {
@@ -472,14 +488,14 @@ describe("sky-net exit path", () => {
     await r.connect();
     const s = r.sock();
     r.set(1000);
-    s.recv(snap(1000, [[3, 0, 0, 150, 270, 0, 0], [4, 1, 1, 100, 0, 0, 0]]));
+    s.recv(snap(1000, [[3, 0, 0, 150, 270, 0, 0], [4, 1, 1, 100, 0, 0, 0], [5, 3, 3, 100, 0, 0, 0]]));
     await r.tick(1000, true);
-    s.recv(snap(r.now(), [[4, 1, 1, 100, 0, 0, 0]]));
+    s.recv(snap(r.now(), [[4, 1, 1, 100, 0, 0, 0], [5, 3, 3, 100, 0, 0, 0]]));
     await r.tick(500, true);
-    s.recv(snap(r.now() + 5, [[4, 1, 1, 100, 0, 0, 0], [9, 2, 2, 100, 0, 0, 0]]));
+    s.recv(snap(r.now() + 5, [[4, 1, 1, 100, 0, 0, 0], [5, 3, 3, 100, 0, 0, 0], [9, 2, 2, 100, 0, 0, 0]]));
     await r.tick(500, true);
     const o = r.sky.update(r.now() + 1, true, null);
-    expect([o[0]!.id, o[1]!.id].sort()).toEqual([4, 9]);
+    expect(o.map((p) => p!.id).sort()).toEqual([4, 5, 9]);
   });
 
   it("a crash mid-exit booms at the current exit pose, not the old one", async () => {

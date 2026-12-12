@@ -1,7 +1,7 @@
 // Other pilots over /api/sky/ws, drawn as ghost helicopters. Every failure path ends quietly: no throws, no logging.
 import { approach, wrapDeg } from "./math";
 import { tiltFor, type HeliPose } from "./heli-path";
-import { SKY_CLOSE, SKY_DELAY_MS, SKY_DOWN_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple, type SkyEdge } from "./sky-protocol";
+import { SKY_CLOSE, SKY_COPIES, SKY_DELAY_MS, SKY_DOWN_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple, type SkyEdge } from "./sky-protocol";
 
 export interface SkyPeer extends HeliPose {
   id: number;
@@ -46,7 +46,7 @@ const FADE_IN_S = 0.15;
 const FADE_OUT_S = 0.25;
 const GONE = 0.01;
 const RING = 8;
-const SLOTS = 2;
+const SLOTS = SKY_COPIES;
 const BOOM_S = 0.6;
 const EDGES: readonly unknown[] = ["n", "e", "s", "w"];
 const MAX_PEERS = 4;
@@ -121,6 +121,8 @@ interface Slot {
   boomAt: number;
   /** On the scripted leave; `fading` once far enough out. */
   exiting: boolean;
+  /** Left behind by our own group switch: a plain fade, not a leaver flying off. */
+  stay: boolean;
   fading: boolean;
   ex: ExitState;
   ring: Sample[];
@@ -157,7 +159,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
   let myId = 0;
   let group = 0;
   const slots: Slot[] = [];
-  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, boomAt: -1, exiting: false, fading: false, ex: newExit(), ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0, boom: 0 } });
+  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, boomAt: -1, exiting: false, stay: false, fading: false, ex: newExit(), ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0, boom: 0 } });
   const out: (SkyPeer | null)[] = [null, null];
   let crashCb: ((c: OwnCrash) => void) | null = null;
   // The server keeps our seat while we're down; a land now would only confuse it.
@@ -206,6 +208,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
     offset = Number.isNaN(offset) ? cand : Math.min(offset + (recv - lastRecv) * OFFSET_DRIFT, cand);
     lastRecv = recv;
     role = m.role === "pilot" ? "pilot" : "view";
+    const moved = typeof m.g === "number" && Number.isFinite(m.g) && group !== 0 && m.g !== group;
     if (typeof m.g === "number" && Number.isFinite(m.g)) group = m.g;
     const seen = new Set<number>();
     for (const raw of (m.peers as unknown[]).slice(0, MAX_PEERS)) {
@@ -223,7 +226,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
         s.boomAt = -1;
         s.ring.length = 0;
       }
-      s.exiting = s.fading = false;
+      s.exiting = s.fading = s.stay = false;
       seen.add(id);
       s.present = true;
       const tail = s.ring[s.ring.length - 1];
@@ -231,7 +234,11 @@ export function createSky(deps: SkyDeps = {}): Sky {
       s.ring.push({ t: ts, v: [p[1], p[2], p[3], p[4], p[5], p[6]] });
       if (s.ring.length > RING) s.ring.shift();
     }
-    for (const s of slots) if (!seen.has(s.id)) s.present = false;
+    for (const s of slots)
+      if (!seen.has(s.id)) {
+        if (moved && s.present) s.stay = true;
+        s.present = false;
+      }
   };
 
   const onCrash = (m: Record<string, unknown>) => {
@@ -402,7 +409,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
           if (s.id >= 0) {
             const tail = s.ring[s.ring.length - 1];
             const rt = s.present || !tail ? renderBase : Math.min(renderBase, tail.t);
-            if (s.boomAt < 0 && !s.present && !s.exiting && s.vis >= GONE && s.ring.length) {
+            if (s.boomAt < 0 && !s.present && !s.exiting && !s.stay && s.vis >= GONE && s.ring.length) {
               const a = s.ring[s.ring.length - 2], b = s.ring[s.ring.length - 1]!;
               const sp = a && b.t > a.t ? (Math.hypot(b.v[0] - a.v[0], b.v[1] - a.v[1]) * 1000) / (b.t - a.t) : 0;
               beginExit(s.ex, s.peer, sp);
@@ -422,7 +429,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
               s.id = -1;
               s.vis = 0;
               s.boomAt = -1;
-              s.exiting = s.fading = false;
+              s.exiting = s.fading = s.stay = false;
               s.ring.length = 0;
             } else {
               if (s.exiting) {
