@@ -1133,8 +1133,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (jump.seq) void revealCopy(jump.to);
         jump = null;
       }
-      const ba = jump ? jump.from : beats[i]!;
-      const bb = jump ? jump.to : beats[j]!;
+      // Landing on the arriving beat starts a new pair; a style still playing into it would be cut mid-sweep.
+      const held = !jump && styled && styled.b === beats[i] && styled.a.index === i - 1 ? styled : null;
+      const pt = held ? 1 : p.t;
+      const ba = jump ? jump.from : held ? held.a : beats[i]!;
+      const bb = jump ? jump.to : held ? held.b : beats[j]!;
       const m = take();
       stepDrag(active, dt, m, now);
       stepDrag(i, dt, m, now);
@@ -1209,7 +1212,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
             styleK = (styleK + 1) % ROTATION.length;
             styleN = MORPH_PIN || ROTATION[styleK]!;
           }
-          [stylePair, styleM] = [pair, Math.round(p.t)];
+          [stylePair, styleM] = [pair, Math.round(pt)];
         }
         // Art changing sides always scans (owner), sweeping the way the art moves (4 = right to left).
         const side = (b: BeatInfo) => b.el.dataset.art ?? "right";
@@ -1218,16 +1221,16 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (Math.abs(styleM - Math.round(styleM)) < 1e-3) styleFrom = Math.round(styleM);
         frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleFrom === 1 ? (BACK_STYLE[styleN] ?? styleN) : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
-        styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
+        styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, pt - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
         // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
         // Only while it plays: at rest the pin would hold a beat at its stop even when the page sits elsewhere.
-        styled = frame.style && ua !== ub && Math.abs(p.t - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: smooth(styleM) } : null;
+        styled = frame.style && ua !== ub && Math.abs(pt - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: smooth(styleM) } : null;
         fillSide(sideA, ka, ua, offA);
         fillSide(sideB, kb, ub, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
-        frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : p.t;
+        frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : pt;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         if (styled) frame.morph = styled.e;
         if (canvas.dataset.style !== String(frame.style)) canvas.dataset.style = String(frame.style);
