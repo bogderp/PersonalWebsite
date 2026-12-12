@@ -37,7 +37,7 @@ def test_hi_and_peers_see_each_other_not_self(client):
         assert hi == {"t": "hi", "v": 1, "id": hi["id"], "hz": 10}
         bid = json.loads(b.receive_text())["id"]
         a.send_text(POSE)
-        b.send_text(POSE)
+        b.send_text(json.dumps({"t": "pose", "p": [900, 20, 100, 90, 5, 0]}))
         mb = snap(b, lambda m: m["role"] == "pilot" and m["peers"])
         ma = snap(a, lambda m: m["role"] == "pilot" and m["peers"])
         assert [p[0] for p in mb["peers"]] == [hi["id"]]

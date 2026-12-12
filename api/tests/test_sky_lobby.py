@@ -15,8 +15,8 @@ def make(max_conn=200, per_ip=200) -> Lobby:
 
 def fly(lb: Lobby, n: int, now: float = 0.0) -> list[int]:
     ids = [lb.admit(f"10.0.0.{i}") for i in range(n)]
-    for i in ids:
-        lb.pose(i, P, now)
+    for k, i in enumerate(ids):
+        lb.pose(i, (k * 1000.0, *P[1:]), now)
     return ids
 
 
@@ -89,7 +89,7 @@ def test_land_returns_to_viewer_and_vanishes_from_peers():
 def test_stale_pilot_dropped_at_two_seconds_not_before():
     lb = make()
     a, b = fly(lb, 2)
-    lb.pose(a, P, 1.5)
+    lb.pose(a, (0.0, *P[1:]), 1.5)
     assert len(lb.tick(1.9)[a].peers) == 1
     assert lb.tick(2.0)[a].peers == []
 
