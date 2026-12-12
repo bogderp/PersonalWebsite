@@ -24,7 +24,7 @@ uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;
-uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A, 6 traces, 7 lattice, 8 reels
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
@@ -221,6 +221,41 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
     k = e;
     glow = 0.9 * u1 * (1.0 - e) + 2.0 * exp(-pow((M - 0.58) / 0.03, 2.0));
     return p;
+  }
+  if (uStyle >= 6) {
+    float sz = uField.y * 2.0;
+    if (uStyle == 6) {
+      // Traces (spike): each model squashes into glowing scanlines, the lines slide old to new, then open out.
+      float env = smoothstep(0.0, 0.3, M) * (1.0 - smoothstep(0.7, 1.0, M));
+      float sw = smoothstep(0.35, 0.65, M + (nb.y - 0.5) * 0.12);
+      float ga = (uField.z - a.z) / uField.z, gb = (uField.z - b.z) / uField.z;
+      vec3 ca = vec3(a.x, ((floor(na.y * 28.0) + 0.5) / 28.0 * 2.0 - 1.0) * uField.y * ga, a.z);
+      vec3 cb = vec3(b.x, ((floor(nb.y * 28.0) + 0.5) / 28.0 * 2.0 - 1.0) * uField.y * gb, b.z);
+      k = sw;
+      glow = 1.1 * env;
+      return mix(mix(a, ca, env), mix(b, cb, env), sw);
+    }
+    if (uStyle == 7) {
+      // Lattice (spike): the model coarsens into big cells in steps, swaps at the coarsest, then resolves.
+      float q = ceil(min(M, 1.0 - M) * 2.0 * 5.0) / 5.0;
+      vec3 src = M < 0.5 ? a : b;
+      k = step(0.5, M);
+      glow = 0.5 * q;
+      if (q <= 0.0) return src;
+      float g = (uField.z - src.z) / uField.z, cell = q * 0.11 * sz;
+      vec2 sp = src.xy / g;
+      vec2 c = (floor(sp / cell) + 0.5) * cell + (vec2(hash1(id * 2.3), hash1(id * 4.1)) - 0.5) * cell * 0.3;
+      return vec3(c * g, src.z);
+    }
+    // Reels (spike): screen columns roll down like slot reels, carrying the old model out and the new one in,
+    // stopping left to right with no bounce; the swap happens off screen.
+    float r = floor(clamp(nb.x, 0.0, 0.999) * 16.0), ra = floor(clamp(na.x, 0.0, 0.999) * 16.0);
+    float ua = clamp(M / (0.55 + 0.45 * ra / 15.0), 0.0, 1.0), ub = clamp(M / (0.55 + 0.45 * r / 15.0), 0.0, 1.0);
+    float ea = ua * ua * (3.0 - 2.0 * ua), eb = ub * ub * (3.0 - 2.0 * ub);
+    // Old until its own reel has carried it off screen; a dot can join its new reel already in view.
+    k = step(0.5, ea);
+    if (ea < 0.5) return a - vec3(0.0, 2.0 * ea * sz * (uField.z - a.z) / uField.z, 0.0);
+    return b + vec3(0.0, 2.0 * (1.0 - eb) * sz * (uField.z - b.z) / uField.z, 0.0);
   }
   // Pixel scan: a vertical line sweeps across (style 4 right to left); behind it each point is already where it belongs.
   if (uStyle == 4) { na.x = 1.0 - na.x; nb.x = 1.0 - nb.x; }

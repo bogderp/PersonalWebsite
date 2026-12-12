@@ -275,6 +275,28 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     gIntroVis = step(1e-4, w);
     return vec3(mix(x0, p.x, easeOut3(w)), p.y, p.z);
   }
+  if (uIntroKind == 10) {
+    // Resolve (spike): dots start on a coarse lattice that refines in steps, a diagonal front ahead.
+    gIntroStill = 1.0;
+    float t = clamp((uIntro - 0.3 * (uIntroSide * sn.x * 0.5 + 0.5)) / 0.7, 0.0, 1.0);
+    float q = ceil((1.0 - t) * 5.0) / 5.0;
+    gIntroDone = step(q, 0.0);
+    gIntroVis = smoothstep(0.0, 0.15, uIntro);
+    if (q <= 0.0) return p;
+    float g = (uField.z - p.z) / uField.z, cell = q * 0.16 * uField.y;
+    vec2 c = (floor(p.xy / g / cell) + 0.5) * cell + (vec2(r1, uhash(id, 15u)) - 0.5) * cell * 0.3;
+    bright += 0.4 * q;
+    return vec3(c * g, p.z);
+  }
+  if (uIntroKind == 11) {
+    // Reels (spike): screen columns roll down from above and stop one after another, no bounce.
+    gIntroStill = 1.0;
+    float rc = floor(clamp(uIntroSide * sn.x * 0.5 + 0.5, 0.0, 0.999) * 18.0);
+    float w = clamp(uIntro / (0.4 + 0.55 * (17.0 - rc) / 17.0), 0.0, 1.0);
+    gIntroDone = step(1.0, w);
+    float g = (uField.z - p.z) / uField.z;
+    return p + vec3(0.0, (1.0 - easeOut3(w)) * 2.3 * uField.y * g, 0.0);
+  }
   if (uIntroKind == 6) {
     // Draw (owner): skyline chunks drawn bottom-up a few at a time in shuffled order, the name letter by letter meanwhile.
     if (sky > 0.5) {

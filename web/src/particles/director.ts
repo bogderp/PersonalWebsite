@@ -46,7 +46,7 @@ declare global {
 
 const INTRO_S = 2.6;
 // Per intro (owner): santa at a sleigh's pace, then "a touch faster"; draw is twelve chunks then the letters; swarm, wipe and blinds fast.
-const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2, wipe: 1.6, blinds: 1.6 };
+const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2, wipe: 1.6, blinds: 1.6, resolve: 1.8, reels: 1.8 };
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -106,8 +106,9 @@ const JUMP_WAIT_S = 6;
 // After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
 const ROUTE_WAIT_S = 1.2;
 const STYLE_S = 1.6;
-/** `?morph=print|siphon|scan` pins one scroll transition for review; otherwise they rotate. */
-const MORPH_PIN = Math.max(0, ["print", "siphon", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
+/** `?morph=<name>` pins one scroll transition (shader uStyle) for review; otherwise print, siphon, scan rotate. */
+const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan: 3, traces: 6, lattice: 7, reels: 8 };
+const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];

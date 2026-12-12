@@ -1,8 +1,8 @@
 /** Page-load arrangements; santa stays last (the random pick skips it). */
-export const INTROS = ["swarm", "spiral", "rain", "wipe", "blinds", "letters", "draw", "santa"] as const;
+export const INTROS = ["swarm", "spiral", "rain", "wipe", "blinds", "resolve", "reels", "letters", "draw", "santa"] as const;
 export type IntroName = (typeof INTROS)[number];
 /** Shader uIntroKind per intro; swarm stays 0 so posters and dev keep it. 3 was burst, 4 the old sweep (owner removed both). */
-export const INTRO_KIND: Record<IntroName, number> = { swarm: 0, spiral: 1, rain: 2, wipe: 8, blinds: 9, letters: 5, draw: 6, santa: 7 };
+export const INTRO_KIND: Record<IntroName, number> = { swarm: 0, spiral: 1, rain: 2, wipe: 8, blinds: 9, resolve: 10, reels: 11, letters: 5, draw: 6, santa: 7 };
 
 /** Share of December loads that get Santa; the rest pick at random (owner: bias, not always). */
 export const SANTA_DECEMBER_ODDS = 0.25;
