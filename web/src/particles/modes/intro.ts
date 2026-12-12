@@ -250,15 +250,30 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     gIntroVis = step(1e-4, w);
     return vec3(p.x - uIntroSide * 0.22 * (y - p.y), y, p.z);
   }
-  if (uIntroKind == 4) {
-    // Sweep: a ribbon streams in from one side, the far side filling first.
-    float along = uIntroSide * sn.x * 0.5 + 0.5;
-    float e = easeOut3(introWin(along * 0.38 + h * 0.1, 0.5));
-    gIntroDone = step(1.0, e);
-    float a = 1.0 - e;
-    float x0 = uIntroSide * uField.x * 1.25 * (uField.z - p.z) / uField.z;
-    bright += 0.8 * a;
-    return vec3(mix(x0, p.x, e), p.y + sin(p.x * 0.9 + uTime * 3.0) * a * uField.y * 0.3, p.z + a * (r1 - 0.5) * 2.0);
+  if (uIntroKind == 8) {
+    // Wipe (owner): straight in from the entry edge on each dot's own row, near side first, so a clean front crosses.
+    gIntroStill = 1.0;
+    float near = 1.0 - (uIntroSide * sn.x * 0.5 + 0.5);
+    float land = 0.3 + near * 0.6 + h * 0.03;
+    float w = introWin(land - 0.3, 0.3);
+    gIntroDone = step(1.0, w);
+    float x0 = uIntroSide * uField.x * (1.05 + 0.3 * r1) * (uField.z - p.z) / uField.z;
+    float since = uIntro - land;
+    bright += step(0.0, since) * 1.2 * exp(-since / 0.05);
+    gIntroVis = step(1e-4, w);
+    return vec3(mix(x0, p.x, easeOut3(w)), p.y, p.z);
+  }
+  if (uIntroKind == 9) {
+    // Blinds (owner): horizontal slats slide in from alternate sides, top to bottom, each one a straight line.
+    gIntroStill = 1.0;
+    float k = floor(clamp(0.5 - sn.y * 0.5, 0.0, 0.999) * 14.0);
+    float sd = mod(k, 2.0) < 0.5 ? uIntroSide : -uIntroSide;
+    float far = sd * sn.x * 0.5 + 0.5;
+    float w = introWin(k / 14.0 * 0.5 + (1.0 - far) * 0.06 + h * 0.02, 0.4);
+    gIntroDone = step(1.0, w);
+    float x0 = sd * uField.x * (1.05 + 0.1 * r1) * (uField.z - p.z) / uField.z;
+    gIntroVis = step(1e-4, w);
+    return vec3(mix(x0, p.x, easeOut3(w)), p.y, p.z);
   }
   if (uIntroKind == 6) {
     // Draw (owner): skyline chunks drawn bottom-up a few at a time in shuffled order, the name letter by letter meanwhile.

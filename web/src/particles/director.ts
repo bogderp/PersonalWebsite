@@ -45,8 +45,8 @@ declare global {
 }
 
 const INTRO_S = 2.6;
-// Per intro (owner): santa at a sleigh's pace, then "a touch faster"; draw is twelve chunks then the letters; swarm fast.
-const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2 };
+// Per intro (owner): santa at a sleigh's pace, then "a touch faster"; draw is twelve chunks then the letters; swarm, wipe and blinds fast.
+const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2, wipe: 1.6, blinds: 1.6 };
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);

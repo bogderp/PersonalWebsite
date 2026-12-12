@@ -11,9 +11,10 @@ describe("pickIntro", () => {
     expect(pickIntro({ pin: "santa", month: 5, rand: seq(0.2) })).toEqual({ name: "santa", kind: INTRO_KIND.santa, side: -1 });
     expect(pickIntro({ pin: "rain", month: 11, rand: seq(0.7) }).name).toBe("rain");
   });
-  it("keeps shader kinds stable now burst is gone", () => {
+  it("keeps shader kinds stable now burst and sweep are gone", () => {
     expect(INTROS).not.toContain("burst");
-    expect(pickIntro({ pin: "sweep", month: 0, rand: seq(0.5) }).kind).toBe(4);
+    expect(INTROS).not.toContain("sweep");
+    expect(pickIntro({ pin: "wipe", month: 0, rand: seq(0.5) }).kind).toBe(8);
   });
   it("ignores an unknown pin", () => {
     expect(pickIntro({ pin: "nope", month: 0, rand: seq(0.6, 0) }).name).toBe("swarm");
