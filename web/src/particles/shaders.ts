@@ -270,7 +270,8 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   gPrint = 0.0;
   // Timeline jumps print (owner); see printAt.
   if (uPrint > 0.0 && gMove > 0.5) {
-    gPrint = 1.0;
+    // Zero velocity (2): the speed tint turned the falling model white; it keeps its colours (owner).
+    gPrint = 2.0;
     float k, glow, vA;
     vec3 pr = printAt(a, b, id, h, uPrint, k, glow, vA);
     bright = mix(bA, bB, k) + glow;
@@ -400,7 +401,7 @@ void main() {
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   if (uJump * gMove > 0.5 || gSnap > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
-  // The printer path is exact; velocity is kept only so the speed tint still flares on the fall.
+  // Exact paths; intros (1) keep velocity so the speed tint flares, printers and styles (2) carry none.
   if (gPrint > 0.5) {
     oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
     vec3 v = gPrint > 1.5 ? vec3(0.0) : (T.xyz - P.xyz) / max(uDt, 1e-4);
