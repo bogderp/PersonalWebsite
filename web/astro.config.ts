@@ -13,7 +13,7 @@ export default defineConfig({
     // "hidden" writes maps without a sourceMappingURL comment; only the chunk report reads them.
     build: process.env.REPORT_SOURCEMAP === "1" ? { sourcemap: "hidden" } : {},
     server: {
-      proxy: { "/api": process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8000" },
+      proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8000", changeOrigin: true, ws: true } },
     },
   },
   fonts: [

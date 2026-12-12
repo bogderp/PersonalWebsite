@@ -1,0 +1,327 @@
+// Other pilots over /api/sky/ws, drawn as ghost helicopters. Every failure path ends quietly: no throws, no logging.
+import { wrapDeg } from "./math";
+import type { HeliPose } from "./heli-path";
+import { SKY_CLOSE, SKY_DELAY_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple } from "./sky-protocol";
+
+export interface SkyPeer extends HeliPose {
+  id: number;
+  vis: number;
+}
+export interface SkyState {
+  role: "off" | "view" | "pilot";
+  id: number;
+  group: number;
+}
+export interface SkyDeps {
+  WebSocket?: typeof WebSocket;
+  fetch?: typeof fetch;
+  base?: string;
+  now?: () => number;
+  hidden?: () => boolean;
+}
+export interface Sky {
+  update(nowMs: number, watching: boolean, own: HeliPose | null): readonly (SkyPeer | null)[];
+  state(): SkyState;
+  destroy(): void;
+}
+
+const CONNECT_AFTER_MS = 600;
+const IDLE_CLOSE_MS = 5000;
+const HIDDEN_CLOSE_MS = 5000;
+const PING_MS = 15000;
+const POSE_MS = 1000 / SKY_HZ;
+const RETRY_MS = [2000, 8000];
+const STABLE_MS = 10000;
+const EXTRAPOLATE_MS = 250;
+const OFFSET_DRIFT = 0.001;
+const FADE_IN_S = 0.15;
+const FADE_OUT_S = 0.25;
+const GONE = 0.01;
+const RING = 8;
+const SLOTS = 2;
+const MAX_PEERS = 4;
+
+interface Sample {
+  t: number;
+  v: [number, number, number, number, number, number];
+}
+interface Slot {
+  id: number;
+  present: boolean;
+  vis: number;
+  ring: Sample[];
+  peer: SkyPeer;
+}
+
+const r1 = (v: number) => Math.round(v * 10) / 10;
+const fin6 = (a: ArrayLike<unknown>, from: number, n: number): boolean => {
+  for (let i = from; i < from + n; i++) if (typeof a[i] !== "number" || !Number.isFinite(a[i])) return false;
+  return true;
+};
+
+export function createSky(deps: SkyDeps = {}): Sky {
+  const clock = deps.now ?? (() => performance.now());
+  const base = deps.base ?? (typeof location === "undefined" ? "" : location.origin);
+  const isHidden = deps.hidden ?? (() => typeof document !== "undefined" && document.hidden);
+  let probe: "idle" | "pending" | "ok" | "no" = "idle";
+  let off = false;
+  let dead = false;
+  let ws: WebSocket | null = null;
+  let openedAt = 0;
+  let attempts = 0;
+  let retryAt = 0;
+  let wantSince = -1;
+  let idleSince = -1;
+  let hiddenSince = -1;
+  let posing = false;
+  let lastPose = -1e9;
+  let lastSend = 0;
+  let last = -1;
+  let offset = NaN;
+  let lastRecv = 0;
+  let role: SkyState["role"] = "off";
+  let myId = 0;
+  let group = 0;
+  const slots: Slot[] = [];
+  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0 } });
+  const out: (SkyPeer | null)[] = [null, null];
+
+  const startProbe = () => {
+    probe = "pending";
+    try {
+      const f = deps.fetch ?? (typeof fetch === "undefined" ? undefined : fetch.bind(globalThis));
+      if (!f) throw new Error("no fetch");
+      Promise.resolve(f(`${base}/api/sky`, { cache: "no-store" }))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: unknown) => {
+          const o = j as { v?: unknown; open?: unknown } | null;
+          probe = o && o.v === SKY_V && o.open === true ? "ok" : "no";
+        })
+        .catch(() => (probe = "no"));
+    } catch {
+      probe = "no";
+    }
+  };
+
+  const clearPeers = () => {
+    for (const s of slots) s.present = false;
+    role = "off";
+    group = 0;
+    myId = 0;
+  };
+
+  const send = (m: ClientMsg, now: number) => {
+    if (ws?.readyState !== 1) return;
+    try {
+      ws.send(JSON.stringify(m));
+      lastSend = now;
+    } catch {
+      /* the close handler cleans up */
+    }
+  };
+
+  const onSnap = (m: Record<string, unknown>) => {
+    const ts = m.ts;
+    if (typeof ts !== "number" || !Number.isFinite(ts) || !Array.isArray(m.peers)) return;
+    const recv = clock();
+    // Smallest observed transit time is the best clock estimate; it creeps up so a stale low can't stick.
+    const cand = recv - ts;
+    offset = Number.isNaN(offset) ? cand : Math.min(offset + (recv - lastRecv) * OFFSET_DRIFT, cand);
+    lastRecv = recv;
+    role = m.role === "pilot" ? "pilot" : "view";
+    if (typeof m.g === "number" && Number.isFinite(m.g)) group = m.g;
+    const seen = new Set<number>();
+    for (const raw of (m.peers as unknown[]).slice(0, MAX_PEERS)) {
+      if (!Array.isArray(raw) || raw.length !== 7 || !fin6(raw, 0, 7)) continue;
+      const p = raw as PeerTuple;
+      const id = p[0];
+      let s = slots.find((x) => x.id === id);
+      if (!s) {
+        s = slots.find((x) => x.id < 0);
+        if (!s) continue;
+        s.id = id;
+        s.vis = 0;
+        s.ring.length = 0;
+      }
+      seen.add(id);
+      s.present = true;
+      const tail = s.ring[s.ring.length - 1];
+      if (tail && ts <= tail.t) continue;
+      s.ring.push({ t: ts, v: [p[1], p[2], p[3], p[4], p[5], p[6]] });
+      if (s.ring.length > RING) s.ring.shift();
+    }
+    for (const s of slots) if (!seen.has(s.id)) s.present = false;
+  };
+
+  const connect = (now: number) => {
+    try {
+      const Ctor = deps.WebSocket ?? (typeof WebSocket === "undefined" ? undefined : WebSocket);
+      if (!Ctor) throw new Error("no websocket");
+      const url = `${base.replace(/^http/, "ws")}/api/sky/ws`;
+      const sock = new Ctor(url);
+      ws = sock;
+      openedAt = now;
+      sock.onmessage = (ev: MessageEvent) => {
+        try {
+          if (ws !== sock || typeof ev.data !== "string") return;
+          const m = JSON.parse(ev.data) as Record<string, unknown> | null;
+          if (!m || typeof m !== "object") return;
+          if (m.t === "hi") {
+            if (typeof m.id === "number" && Number.isFinite(m.id)) myId = m.id;
+          } else if (m.t === "snap") onSnap(m);
+        } catch {
+          /* malformed frame */
+        }
+      };
+      sock.onclose = (ev: CloseEvent) => {
+        try {
+          if (ws !== sock) return;
+          ws = null;
+          posing = false;
+          clearPeers();
+          const code = ev.code;
+          if (code === SKY_CLOSE.full || code === SKY_CLOSE.ipCap || code === SKY_CLOSE.origin) {
+            off = true;
+            return;
+          }
+          failed(clock());
+        } catch {
+          off = true;
+        }
+      };
+      sock.onerror = () => {};
+    } catch {
+      ws = null;
+      failed(now);
+    }
+  };
+
+  const failed = (now: number) => {
+    if (now - openedAt > STABLE_MS && openedAt > 0) attempts = 0;
+    if (attempts >= RETRY_MS.length) {
+      off = true;
+      return;
+    }
+    retryAt = now + RETRY_MS[attempts]!;
+    attempts++;
+  };
+
+  const hangUp = () => {
+    const sock = ws;
+    ws = null;
+    posing = false;
+    clearPeers();
+    try {
+      sock?.close(1000);
+    } catch {
+      /* already closed */
+    }
+  };
+
+  const sample = (s: Slot, t: number, p: SkyPeer) => {
+    const r = s.ring;
+    const a = r[0];
+    if (!a) return;
+    let v: Sample["v"] = a.v;
+    const lastS = r[r.length - 1]!;
+    if (t >= lastS.t) {
+      v = lastS.v;
+      const prev = r[r.length - 2];
+      if (prev && s.present && lastS.t > prev.t) {
+        const k = Math.min(t - lastS.t, EXTRAPOLATE_MS) / (lastS.t - prev.t);
+        v = [lastS.v[0] + (lastS.v[0] - prev.v[0]) * k, lastS.v[1] + (lastS.v[1] - prev.v[1]) * k, lastS.v[2] + (lastS.v[2] - prev.v[2]) * k, lastS.v[3], lastS.v[4], lastS.v[5]];
+      }
+    } else if (t > a.t) {
+      let i = 1;
+      while (r[i]!.t < t) i++;
+      const lo = r[i - 1]!, hi = r[i]!;
+      const f = (t - lo.t) / (hi.t - lo.t);
+      v = [0, 0, 0, 0, 0, 0];
+      for (let j = 0; j < 6; j++) v[j] = j === 3 ? lo.v[3] + wrapDeg(hi.v[3] - lo.v[3]) * f : lo.v[j]! + (hi.v[j]! - lo.v[j]!) * f;
+    }
+    p.e = v[0];
+    p.n = v[1];
+    p.h = v[2];
+    p.hdg = wrapDeg(v[3]);
+    p.bank = v[4];
+    p.tilt = v[5];
+  };
+
+  return {
+    update(nowMs, watching, own) {
+      try {
+        if (dead) return out;
+        const dt = last < 0 ? 0 : Math.min(0.1, Math.max(0, (nowMs - last) / 1000));
+        last = nowMs;
+        if (!off && probe === "idle" && (watching || own)) startProbe();
+        if (probe === "no") off = true;
+        if (off) {
+          if (ws) hangUp();
+          for (const s of slots) s.present = false;
+        } else {
+          const want = watching || !!own;
+          const hid = isHidden();
+          if (want) idleSince = -1;
+          else if (idleSince < 0) idleSince = nowMs;
+          if (hid) {
+            if (hiddenSince < 0) hiddenSince = nowMs;
+          } else hiddenSince = -1;
+          wantSince = want ? (wantSince < 0 ? nowMs : wantSince) : -1;
+          if (ws) {
+            const idle = idleSince >= 0 && nowMs - idleSince >= IDLE_CLOSE_MS;
+            const away = hiddenSince >= 0 && nowMs - hiddenSince >= HIDDEN_CLOSE_MS;
+            if (idle || away) {
+              hangUp();
+              attempts = 0;
+              retryAt = 0;
+            }
+          } else if (probe === "ok" && want && !hid && nowMs - wantSince >= CONNECT_AFTER_MS && nowMs >= retryAt) connect(nowMs);
+          if (ws?.readyState === 1) {
+            if (own && Number.isFinite(own.e + own.n + own.h + own.hdg + own.bank + own.tilt)) {
+              if (nowMs - lastPose >= POSE_MS) {
+                lastPose = nowMs;
+                posing = true;
+                send({ t: "pose", p: [r1(own.e), r1(own.n), r1(own.h), r1(own.hdg), r1(own.bank), r1(own.tilt)] }, nowMs);
+              }
+            } else if (!own) {
+              if (posing) {
+                posing = false;
+                send({ t: "land" }, nowMs);
+              } else if (nowMs - lastSend >= PING_MS) send({ t: "ping" }, nowMs);
+            }
+          }
+        }
+        const renderBase = nowMs - (Number.isNaN(offset) ? 0 : offset) - SKY_DELAY_MS;
+        for (let i = 0; i < SLOTS; i++) {
+          const s = slots[i]!;
+          if (s.id >= 0) {
+            const tail = s.ring[s.ring.length - 1];
+            const rt = s.present || !tail ? renderBase : Math.min(renderBase, tail.t);
+            const to = s.present ? 1 : 0;
+            s.vis += (to - s.vis) * (1 - Math.exp(-dt / (to ? FADE_IN_S : FADE_OUT_S)));
+            if (!s.present && s.vis < GONE) {
+              s.id = -1;
+              s.vis = 0;
+              s.ring.length = 0;
+            } else {
+              sample(s, rt, s.peer);
+              s.peer.id = s.id;
+              s.peer.vis = s.vis;
+            }
+          }
+          out[i] = s.id >= 0 && s.ring.length ? s.peer : null;
+        }
+      } catch {
+        /* a bad frame must not reach the render loop */
+      }
+      return out;
+    },
+    state: () => ({ role, id: myId, group }),
+    destroy() {
+      dead = true;
+      hangUp();
+      for (const s of slots) s.present = false;
+      out[0] = out[1] = null;
+    },
+  };
+}
