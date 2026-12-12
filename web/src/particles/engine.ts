@@ -153,6 +153,7 @@ export class Engine {
   private seeVP = new Float32Array(16);
   private peerA = new Float32Array(8);
   private peerB = new Float32Array(8);
+  private peerC = new Float32Array(8);
   private drawBufs: number[];
   private onLost = (e: Event) => {
     e.preventDefault();
@@ -446,7 +447,8 @@ export class Engine {
     const hl = f.heli;
     gl.uniform4f(this.u(p, "uHeli"), hl?.at[0] ?? 0, hl?.at[1] ?? 0, hl?.at[2] ?? 0, hl?.yaw ?? 0);
     gl.uniform4f(this.u(p, "uHeliB"), hl?.bank ?? 0, hl ? 1 : 0, hl?.vis ?? 1, hl?.tilt ?? 0);
-    const pa = this.peerA, pb = this.peerB;
+    gl.uniform4f(this.u(p, "uHeliC"), hl?.boom ?? 0, 0, 0, 0);
+    const pa = this.peerA, pb = this.peerB, pc = this.peerC;
     for (let k = 0; k < 2; k++) {
       const pd = f.peers?.[k];
       pa[k * 4] = pd?.at[0] ?? 0;
@@ -457,9 +459,11 @@ export class Engine {
       pb[k * 4 + 1] = pd ? 1 : 0;
       pb[k * 4 + 2] = pd?.vis ?? 0;
       pb[k * 4 + 3] = pd?.tilt ?? 0;
+      pc[k * 4] = pd?.boom ?? 0;
     }
     gl.uniform4fv(this.u(p, "uPeer"), pa);
     gl.uniform4fv(this.u(p, "uPeerB"), pb);
+    gl.uniform4fv(this.u(p, "uPeerC"), pc);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);
