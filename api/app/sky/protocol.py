@@ -6,8 +6,8 @@ from typing import Literal
 
 SKY_V = 1
 TICK_HZ = 10
-MAX_PILOTS = 3
-MAX_PEERS = 2
+MAX_PILOTS = 4
+MAX_PEERS = MAX_PILOTS - 1
 STALE_S = 2.0
 IDLE_S = 45.0
 MAX_MSG_BYTES = 256

@@ -20,25 +20,25 @@ def fly(lb: Lobby, n: int, now: float = 0.0) -> list[int]:
     return ids
 
 
-def test_first_three_share_a_group_and_fourth_opens_another():
+def test_first_four_share_a_group_and_fifth_opens_another():
     lb = make()
-    ids = fly(lb, 4)
+    ids = fly(lb, 5)
     gs = [lb.group_of(i) for i in ids]
-    assert gs[0] == gs[1] == gs[2] != gs[3]
+    assert gs[0] == gs[1] == gs[2] == gs[3] != gs[4]
 
 
 def test_new_pilot_joins_fullest_open_group():
     lb = make()
-    a, b, c, d = fly(lb, 4)  # g1 full, g2 has d
+    *_, e0 = fly(lb, 5)  # g1 full, g2 has e0
     e = lb.admit("9.9.9.9")
     lb.pose(e, P, 0.0)
-    assert lb.group_of(e) == lb.group_of(d)
+    assert lb.group_of(e) == lb.group_of(e0)
 
 
 def test_watch_open_prefers_fullest_then_lowest_gid():
     assert watch_open({1: [1], 2: [2, 3], 3: [4, 5]}) == 2
-    assert watch_open({1: [1, 2, 3], 2: [4]}) == 2
-    assert watch_open({1: [1, 2, 3]}) is None
+    assert watch_open({1: [1, 2, 3, 4], 2: [5]}) == 2
+    assert watch_open({1: [1, 2, 3, 4]}) is None
     assert watch_busiest({1: [1], 2: [2, 3, 4]}) == 2
 
 
@@ -56,7 +56,7 @@ def test_viewer_watches_open_group_and_joining_seats_there():
 def test_viewer_flips_when_group_fills_and_pilots_never_move():
     lb = make()
     v = lb.admit("2.2.2.2")
-    ids = fly(lb, 2)
+    ids = fly(lb, 3)
     g1 = lb.tick(0.1)[v].g
     assert g1 == lb.group_of(ids[0])
     c = lb.admit("3.3.3.3")
@@ -64,17 +64,22 @@ def test_viewer_flips_when_group_fills_and_pilots_never_move():
     snaps = lb.tick(0.2)
     assert snaps[v].g != g1
     assert snaps[v].peers == []
-    assert [lb.group_of(i) for i in ids] == [g1, g1]
+    assert [lb.group_of(i) for i in ids] == [g1] * 3
 
 
-def test_self_excluded_and_viewer_sees_at_most_two():
+def test_self_excluded_pilot_sees_three_peers_in_a_full_group():
     lb = make()
-    a, b, c = fly(lb, 3)
-    v = lb.admit("2.2.2.2")
+    a, b, c, d = fly(lb, 4)
     snaps = lb.tick(0.1)
-    assert {p[0] for p in snaps[a].peers} == {b, c}
+    assert {p[0] for p in snaps[a].peers} == {b, c, d}
     assert all(p[0] != a for p in snaps[a].peers)
-    assert len(snaps[v].peers) <= 2
+
+
+def test_viewer_sees_three_peers_in_a_group_with_a_free_seat():
+    lb = make()
+    fly(lb, 3)
+    v = lb.admit("2.2.2.2")
+    assert len(lb.tick(0.1)[v].peers) == 3
 
 
 def test_land_returns_to_viewer_and_vanishes_from_peers():
@@ -96,12 +101,11 @@ def test_stale_pilot_dropped_at_two_seconds_not_before():
 
 def test_empty_group_deleted_unless_watched():
     lb = make()
-    a, b, c, d = fly(lb, 4)
-    for i in (d,):
-        lb.leave(i)
+    *abcd, e = fly(lb, 5)
+    lb.leave(e)
     lb.tick(0.1)
     assert len(lb._groups) == 2  # g2 empty is the watched open group
-    for i in (a, b, c):
+    for i in abcd:
         lb.leave(i)
     lb.tick(0.2)
     assert len(lb._groups) == 1

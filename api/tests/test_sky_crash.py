@@ -35,6 +35,23 @@ def test_swept_tunnel_at_250ms_crashes():
     assert c.at[1] == 4.0
 
 
+def test_four_pilots_one_pair_collides_others_unaffected():
+    lb = make()
+    a, b, c, d = (lb.admit(f"1.1.1.{i}") for i in range(4))
+    for cid, e in ((a, -5), (b, 5), (c, 1000), (d, -1000)):
+        lb.pose(cid, pose(e), 0.0)
+    lb.tick(0.0)
+    assert len({lb.group_of(i) for i in (a, b, c, d)}) == 1
+    (cr,) = lb.drain_crashes()
+    assert set(cr.ids) == {a, b}
+    snap = lb.tick(0.1)
+    assert {p[0] for p in snap[c].peers} == {d}
+    lb.pose(c, pose(1000, 1), 0.1)
+    lb.pose(d, pose(-1000, 1), 0.1)
+    lb.tick(0.1)
+    assert lb.drain_crashes() == []
+
+
 def test_head_on_crashes_and_edges_differ():
     for seed in range(20):
         lb = make(seed)
@@ -92,11 +109,11 @@ def test_resume_after_down_without_swept_check_across_teleport():
 
 def test_no_crash_across_groups():
     lb = make()
-    ids = [lb.admit(f"2.2.2.{i}") for i in range(4)]
-    for i, cid in enumerate(ids[:3]):
+    ids = [lb.admit(f"2.2.2.{i}") for i in range(5)]
+    for i, cid in enumerate(ids[:4]):
         lb.pose(cid, pose(i * 1000), 0.0)
-    lb.pose(ids[3], pose(0), 0.0)
-    assert lb.group_of(ids[3]) != lb.group_of(ids[0])
+    lb.pose(ids[4], pose(0), 0.0)
+    assert lb.group_of(ids[4]) != lb.group_of(ids[0])
     lb.tick(0.0)
     assert lb.drain_crashes() == []
 
