@@ -261,7 +261,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     return vec3(mix(x0, p.x, e), p.y + sin(p.x * 0.9 + uTime * 3.0) * a * uField.y * 0.3, p.z + a * (r1 - 0.5) * 2.0);
   }
   if (uIntroKind == 6) {
-    // Draw (owner): buildings drawn bottom-up a few at a time in shuffled order, then the name letter by letter.
+    // Draw (owner): skyline chunks drawn bottom-up a few at a time in shuffled order, the name letter by letter meanwhile.
     if (sky > 0.5) {
       // Chunks start over the first 40% and each takes 14%, a few drawing at once.
       float w = introWin((ord - 1.0) * 0.4, 0.14);
@@ -275,7 +275,8 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
       return p;
     }
     float g = ord >= 1.0 ? ord - 1.0 : sn.x * 0.5 + 0.5;
-    float e = introWin(0.5 + g * 0.32, 0.1);
+    // Letters write alongside the skyline chunks (owner), not after them.
+    float e = introWin(0.04 + g * 0.5, 0.1);
     gIntroDone = step(1.0, e);
     float on = step(1e-4, e) * step(h, e);
     gIntroVis = on;
