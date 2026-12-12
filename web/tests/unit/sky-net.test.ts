@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beginExit, createSky, EXIT_CAP_S, EXIT_FADE_E, EXIT_H, newExit, stepExit, type SkyDeps } from "../../src/particles/sky-net";
+import { beginExit, createSky, EXIT_CAP_S, EXIT_DIST, EXIT_H, newExit, stepExit, type SkyDeps } from "../../src/particles/sky-net";
 
 class FakeWS {
   static all: FakeWS[] = [];
@@ -165,7 +165,9 @@ describe("sky-net", () => {
     let maxH = 0;
     let freed = false;
     let sawEast = false;
+    let ticks = 0;
     for (let i = 0; i < 6000 && !freed; i++) {
+      ticks++;
       await r.tick(16, true);
       const p = r.sky.update(r.now() + 1, true, null)[0];
       if (!p) {
@@ -173,16 +175,17 @@ describe("sky-net", () => {
         break;
       }
       if (p.e > -1483 && p.e < 2425 && p.n > -3048 && p.n < 1899) expect(p.h).toBeGreaterThanOrEqual(prevH - 1e-6);
-      if (p.e > 2425) {
+      if (p.vis < 0.9) {
         expect(p.h).toBeGreaterThan(450);
+        expect(p.e).toBeGreaterThan(0);
         sawEast = true;
       }
-      if (p.vis < 0.9) expect(p.e).toBeGreaterThan(3200 - 1);
       prevH = p.h;
       maxH = Math.max(maxH, p.h);
     }
     expect(sawEast).toBe(true);
     expect(freed).toBe(true);
+    expect(ticks * 16).toBeLessThan(EXIT_CAP_S * 1000 + 6000);
     expect(maxH).toBeGreaterThan(450);
     // The freed slot takes a new pilot.
     s.recv(snap(r.now() + 10, [[9, 1, 1, 100, 0, 0, 0]]));
@@ -403,19 +406,20 @@ describe("sky-net crashes", () => {
 describe("sky-net exit path", () => {
   const fly = (e: number, n: number, h: number, hdg: number, speed: number, secs: number) => {
     const x = beginExit(newExit(), { e, n, h, hdg, bank: 0, tilt: 0 }, speed);
-    const log: { e: number; h: number; hdg: number; bank: number }[] = [];
+    const log: { e: number; h: number; hdg: number; bank: number; dist: number }[] = [];
     for (let t = 0; t < secs; t += 1 / 60) {
       stepExit(x, 1 / 60);
-      log.push({ e: x.e, h: x.h, hdg: x.hdg, bank: x.bank });
+      log.push({ e: x.e, h: x.h, hdg: x.hdg, bank: x.bank, dist: x.dist });
     }
     return { x, log };
   };
 
-  it("climbs past 450 m before leaving the city, turns east and passes the fade line", () => {
-    const { x, log } = fly(0, 0, 150, 270, 40, 60);
+  it("is above 450 m when the fade line is reached and turns east", () => {
+    const { x, log } = fly(0, 0, 150, 270, 40, 40);
     for (let i = 1; i < log.length; i++) expect(log[i]!.h).toBeGreaterThanOrEqual(log[i - 1]!.h);
-    expect(log.find((l) => l.e > 2425)!.h).toBeGreaterThan(450);
-    expect(log.some((l) => l.e > EXIT_FADE_E)).toBe(true);
+    expect(log.find((l) => l.dist > EXIT_DIST)!.h).toBeGreaterThan(450);
+    expect(log.find((l) => l.dist > EXIT_DIST)!.e).toBeGreaterThan(0);
+    expect(Math.max(...log.map((l) => l.h - 0))).toBeLessThanOrEqual(EXIT_H + 5);
     expect(Math.abs(x.hdg - 90)).toBeLessThan(1);
     expect(Math.max(...log.map((l) => Math.abs(l.bank)))).toBeGreaterThan(5);
     expect(x.tilt).toBeGreaterThan(5);
@@ -427,7 +431,7 @@ describe("sky-net exit path", () => {
     expect(Math.min(...log.map((l) => l.h))).toBeGreaterThanOrEqual(600);
   });
 
-  it("a peer that never gets east is freed by the cap", async () => {
+  it("a peer far out west is still freed within cap plus fade", async () => {
     const r = rig();
     await r.connect();
     const s = r.sock();
@@ -435,9 +439,9 @@ describe("sky-net exit path", () => {
     s.recv(snap(1000, [[3, -90000, 0, 150, 270, 0, 0]]));
     await r.tick(1000, true);
     s.recv(snap(r.now(), []));
-    await r.tick((EXIT_CAP_S - 2) * 1000, true);
+    await r.tick(10000, true);
     expect(r.sky.update(r.now() + 1, true, null)[0]).not.toBeNull();
-    await r.tick(8000, true);
+    await r.tick(20000, true);
     expect(r.sky.update(r.now() + 1, true, null)[0]).toBeNull();
   });
 
@@ -475,6 +479,28 @@ describe("sky-net exit path", () => {
     await r.tick(500, true);
     const o = r.sky.update(r.now() + 1, true, null);
     expect([o[0]!.id, o[1]!.id].sort()).toEqual([4, 9]);
+  });
+
+  it("a crash mid-exit booms at the current exit pose, not the old one", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    r.set(1000);
+    s.recv(snap(1000, [[3, 0, 0, 150, 270, 0, 0]]));
+    await r.tick(1000, true);
+    s.recv(snap(r.now(), []));
+    await r.tick(3000, true);
+    const before = { ...r.sky.update(r.now() + 1, true, null)[0]! };
+    expect(before.h).toBeGreaterThan(200);
+    s.recv(crashMsg(r.now(), [3, 4]));
+    await r.tick(300, true);
+    const a = { ...r.sky.update(r.now() + 1, true, null)[0]! };
+    await r.tick(200, true);
+    const b = r.sky.update(r.now() + 1, true, null)[0]!;
+    expect(a.h).toBeGreaterThan(before.h - 1);
+    expect(b.e).toBeCloseTo(a.e, 3);
+    expect(b.h).toBeCloseTo(a.h, 3);
+    expect(b.boom).toBeGreaterThan(0);
   });
 
   it("a crashed peer scatters in place instead of flying off", async () => {
