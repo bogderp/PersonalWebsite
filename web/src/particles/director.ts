@@ -1331,6 +1331,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   const pilot = createPilot(listeners.signal, () => flyW > 0.5, () => heliNow, () => heliP);
   const debug = createDebug(pilot.dev);
+  if (debug) void import("./debug-menu").then((m) => m.mountParamsMenu());
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
     if (!m) return null;
