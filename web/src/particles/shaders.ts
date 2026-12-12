@@ -21,7 +21,7 @@ uniform highp sampler2D uTA, uXA, uTB, uXB;
 uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
-uniform float uGroupA, uGroupB; // ?layout=two: 2 checkerboard, 3 triptych, 0 one model
+uniform float uGroupA, uGroupB; // two-up: 2 checkerboard, 3 triptych, 0 one model
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;

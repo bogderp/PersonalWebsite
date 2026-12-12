@@ -1,4 +1,5 @@
-// ?layout=two spike: regroups story beats into one screen each (owner idea), wide screens only; phones keep one column.
+// Two-up layout: regroups story beats into one screen each, wide screens only; phones keep one column.
+// ?layout=one shows the one-beat-per-screen page for comparison.
 const CSS = `
 article.beat[data-group]{position:relative;display:grid;place-items:center;min-height:100svh;padding-block:64px}
 .two-grid{display:grid;grid-template-rows:1fr 1fr;width:min(100%,calc((100svh - 128px) * 16 / 9));aspect-ratio:16/9}
@@ -23,7 +24,7 @@ const GROUPS: Group[] = [
 ];
 
 export function applyTwoUp() {
-  if (new URLSearchParams(location.search).get("layout") !== "two" || innerWidth < 1024) return;
+  if (new URLSearchParams(location.search).get("layout") === "one" || innerWidth < 1024) return;
   const style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);

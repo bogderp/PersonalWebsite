@@ -10,7 +10,7 @@ export interface Part {
   s: number;
 }
 
-/** One field drawing several models at once (?layout=two); they share the side's rotation, so they turn as a group. */
+/** One field drawing several models at once (two-up layout); they share the side's rotation, so they turn as a group. */
 export function composite(n: number, parts: Part[]): Formation {
   const pos = new Float32Array(n * 4);
   const aux = new Float32Array(n * 4);

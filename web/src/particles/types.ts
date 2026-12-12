@@ -42,7 +42,7 @@ export interface BuildCtx {
   detail?: number[];
   /** Every fly-by landmark in full detail at once (512² budget). */
   full?: boolean;
-  /** ?layout=two spike: several of this formation's models drawn side by side in one grid. */
+  /** Two-up layout: several of this formation's models drawn side by side in one grid. */
   group?: "duo" | "trio";
 }
 

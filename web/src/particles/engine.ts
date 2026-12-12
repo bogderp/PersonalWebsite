@@ -16,7 +16,7 @@ export interface Side {
   draw: number;
   c0: Float32Array;
   c1: Float32Array;
-  /** ?layout=two grid (2 or 3 models), each turning about its own cell; 0 or absent = one model. */
+  /** Two-up grid (2 or 3 models), each turning about its own cell; 0 or absent = one model. */
   group?: number;
 }
 
