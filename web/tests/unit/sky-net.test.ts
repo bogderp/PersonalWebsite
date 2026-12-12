@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { beginExit, createSky, EXIT_CAP_S, EXIT_DIST, EXIT_H, newExit, stepExit, type SkyDeps } from "../../src/particles/sky-net";
+import { beginExit, createSky, EXIT_CAP_S, EXIT_DIST, EXIT_FADE_E, EXIT_H, newExit, stepExit, type SkyDeps } from "../../src/particles/sky-net";
 
 class FakeWS {
   static all: FakeWS[] = [];
@@ -417,8 +417,9 @@ describe("sky-net exit path", () => {
   it("is above 450 m when the fade line is reached and turns east", () => {
     const { x, log } = fly(0, 0, 150, 270, 40, 40);
     for (let i = 1; i < log.length; i++) expect(log[i]!.h).toBeGreaterThanOrEqual(log[i - 1]!.h);
-    expect(log.find((l) => l.dist > EXIT_DIST)!.h).toBeGreaterThan(450);
-    expect(log.find((l) => l.dist > EXIT_DIST)!.e).toBeGreaterThan(0);
+    const fade = log.find((l) => l.e > EXIT_FADE_E || l.dist > EXIT_DIST)!;
+    expect(fade.h).toBeGreaterThan(450);
+    expect(fade.e).toBeGreaterThan(2425);
     expect(Math.max(...log.map((l) => l.h - 0))).toBeLessThanOrEqual(EXIT_H + 5);
     expect(Math.abs(x.hdg - 90)).toBeLessThan(1);
     expect(Math.max(...log.map((l) => Math.abs(l.bank)))).toBeGreaterThan(5);
@@ -441,7 +442,7 @@ describe("sky-net exit path", () => {
     s.recv(snap(r.now(), []));
     await r.tick(10000, true);
     expect(r.sky.update(r.now() + 1, true, null)[0]).not.toBeNull();
-    await r.tick(20000, true);
+    await r.tick(26000, true);
     expect(r.sky.update(r.now() + 1, true, null)[0]).toBeNull();
   });
 

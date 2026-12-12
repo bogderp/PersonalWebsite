@@ -67,11 +67,11 @@ export interface ExitState {
   dist: number;
 }
 export const EXIT_H = 480;
-export const EXIT_SPEED = 110;
-export const EXIT_DIST = 1800;
+export const EXIT_SPEED = 140;
+export const EXIT_DIST = 3200;
 const EXIT_TURN_SPEED = 70;
-export const EXIT_FADE_E = 3200;
-export const EXIT_CAP_S = 25;
+export const EXIT_FADE_E = 2600;
+export const EXIT_CAP_S = 30;
 const EXIT_CLIMB = 30;
 const EXIT_TURN = 36;
 const EXIT_FADE_S = 0.8;
