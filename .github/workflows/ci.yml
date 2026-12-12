@@ -15,7 +15,30 @@ concurrency:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [375, 768, 1440]
+        content: [example, real]
+    name: e2e (w${{ matrix.width }}, ${{ matrix.content }})
     defaults:
       run:
         working-directory: web
@@ -28,17 +51,29 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run check
-      - run: npm test
-      - run: npm run e2e
-      - run: npx playwright test
+      - run: npx playwright test --project=w${{ matrix.width }}
         env:
-          CONTENT_SET: real
-          E2E_PORT: "4322"
-      - run: npx playwright test tests/e2e/story.spec.ts
+          CONTENT_SET: ${{ matrix.content }}
+      - if: matrix.content == 'example'
+        run: npx playwright test tests/e2e/story.spec.ts --project=w${{ matrix.width }}
         env:
           CONTENT_DIR: tests/fixtures/content
           E2E_PORT: "4323"
+
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
       - name: Budget and Lighthouse, example set
         run: npm run build && npm run budget && npm run lhci
         env:
@@ -72,7 +107,7 @@ jobs:
       - run: uv run pytest
 
   images:
-    needs: [web, api]
+    needs: [web, e2e, lighthouse, api]
     runs-on: ubuntu-latest
     env:
       CONTENT_SET: ${{ (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging') && 'real' || 'example' }}
