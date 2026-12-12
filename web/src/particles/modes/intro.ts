@@ -1,10 +1,12 @@
 // Page-load intros (intro.ts names them). Every path is a function of uIntro that returns exactly p
-// at 1, so each lands on the swarm's final frame; non-swarm paths are exact (no springs) while they run.
+// at 1, so each lands on the swarm's final frame; non-swarm paths are exact (no springs) until the point lands.
 export const intro = /* glsl */ `
 uniform int uIntroKind;
 uniform float uIntroSide;
 uniform float uLight;
 float gIntroVis, gIntroStill;
+// 1 once this point has landed: it leaves its exact path for the springs, so it flows while the rest arrive.
+float gIntroDone;
 // Skyline y and its building's top (0..1 of the skyline height), set by target() for the draw intro.
 float gSkyY, gSkyTop;
 vec4 gIntroTint;
@@ -135,6 +137,7 @@ vec3 introSanta(vec3 p, float id, float h, inout float bright) {
     if (q >= 1.0) {
       // The team has left the window; its points reappear in place, fading in.
       gIntroVis = smoothstep(0.82, 1.0, uIntro);
+      gIntroDone = 1.0;
       return p;
     }
     vec4 col;
@@ -164,6 +167,7 @@ vec3 introSanta(vec3 p, float id, float h, inout float bright) {
   float qd = clamp((sx - f0.x - sack) / (f1.x - f0.x) + (h - 0.5) * 0.05, 0.0, 0.9);
   float ud = qd * SANTA_FLY;
   float e = introWin(ud, 0.2 + 0.08 * uhash(id, 5u));
+  gIntroDone = step(1.0, e);
   vec2 d = santaAt(vec2(-0.1, 0.17) + (vec2(u1, u2) - 0.5) * vec2(0.16, 0.06), qd);
   // Fresh drops stay unseen a moment: a quarter-million points leaving one sack would read as a white bar.
   gIntroVis = step(ud, uIntro) * smoothstep(0.1, 0.45, e);
@@ -187,16 +191,19 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   gIntroVis = 1.0;
   gIntroStill = 0.0;
   gIntroTint = vec4(0.0);
+  gIntroDone = 1.0;
   if (uIntroKind == 0) {
     float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
     bright *= mix(0.4, 1.0, it);
     return mix(noiseHome(id), p, it);
   }
   if (uIntro >= 1.0) return p;
+  gIntroDone = 0.0;
   if (uIntroKind == 7) return introSanta(p, id, h, bright);
   float r1 = uhash(id, 6u);
   if (dust > 0.5 && uIntroKind != 2) {
     gIntroVis = smoothstep(0.35, 1.0, uIntro);
+    gIntroDone = step(0.35, uIntro);
     return p;
   }
   vec2 sn = screenN(p);
@@ -204,6 +211,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     // Spiral: a spinning two-armed galaxy at the window's centre unwinds, each point sliding along
     // its own polar path (plus one extra turn) out to its spot.
     float e = easeOut3(introWin(h * 0.3, 0.62));
+    gIntroDone = step(1.0, e);
     float a = 1.0 - e;
     float spin = -uIntroSide;
     float r0 = uField.y * (0.06 + 0.85 * r1);
@@ -217,6 +225,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   if (uIntroKind == 2) {
     // Rain: dropped from above the window at random times, bouncing as they land.
     float e = introWin(uhash(id, 7u) * 0.55, 0.42);
+    gIntroDone = step(1.0, e);
     float top = -floorAt(p.z) * (1.1 + 0.6 * r1);
     bright += 0.9 * (1.0 - e) * step(0.001, e);
     return vec3(p.x + (1.0 - e) * 0.08 * uField.x, mix(top, p.y, bounceOut(e)), p.z);
@@ -224,6 +233,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   if (uIntroKind == 3) {
     // Burst: a hot ball at the centre throws every point out past its spot, then it settles back.
     float e = introWin(0.12 + h * 0.2, 0.6);
+    gIntroDone = step(1.0, e);
     vec3 dir = normalize(vec3(hash1(id * 3.7), hash1(id * 4.9), hash1(id * 6.3)) * 2.0 - 1.0 + 1e-4);
     vec3 c = dir * 0.1 * uField.y * (0.4 + 0.6 * r1);
     bright += 1.6 * (1.0 - e);
@@ -233,6 +243,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     // Sweep: a ribbon streams in from one side, the far side filling first.
     float along = uIntroSide * sn.x * 0.5 + 0.5;
     float e = easeOut3(introWin(along * 0.38 + h * 0.1, 0.5));
+    gIntroDone = step(1.0, e);
     float a = 1.0 - e;
     float x0 = uIntroSide * uField.x * 1.25 * (uField.z - p.z) / uField.z;
     bright += 0.8 * a;
@@ -241,7 +252,9 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   if (uIntroKind == 6) {
     // Draw (owner): buildings drawn bottom-up a few at a time in shuffled order, then the name letter by letter.
     if (sky > 0.5) {
-      float e = introWin((ord - 1.0) * 0.55, 0.05) * 1.04;
+      float w = introWin((ord - 1.0) * 0.55, 0.05);
+      float e = w * 1.04;
+      gIntroDone = step(1.0, w);
       float y = gSkyY / max(gSkyTop, 1e-3);
       // Unstarted buildings stay hidden: at e = 0 their base row would pass step(y, e).
       float on = step(1e-4, e) * step(y, e);
@@ -251,6 +264,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     }
     float g = ord >= 1.0 ? ord - 1.0 : sn.x * 0.5 + 0.5;
     float e = introWin(0.6 + g * 0.26, 0.08);
+    gIntroDone = step(1.0, e);
     float on = step(1e-4, e) * step(h, e);
     gIntroVis = on;
     bright += 2.2 * exp(-pow((e - h) / 0.12, 2.0)) * on * (1.0 - e);
@@ -260,11 +274,13 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   // nearer the camera with a flash; the skyline rises from the window's floor meanwhile.
   if (sky > 0.5) {
     float e = easeOut3(introWin(0.15 + (sn.x * 0.5 + 0.5) * 0.35 + h * 0.08, 0.35));
+    gIntroDone = step(1.0, e);
     return vec3(p.x, mix(floorAt(p.z) - 0.3 * uField.y, p.y, e), p.z);
   }
   float g = ord >= 1.0 ? ord - 1.0 : floor((sn.x * 0.5 + 0.5) * 8.0) / 8.0;
   // The last glyph lands by ~3/4 of the intro, when the h1 has finished fading.
   float e = introWin(g * 0.45 + h * 0.04, 0.28);
+  gIntroDone = step(1.0, e);
   gIntroVis = smoothstep(0.0, 0.2, e);
   bright += 1.8 * smoothstep(0.55, 0.9, e) * (1.0 - e) * 4.0;
   return mix(p + vec3(0.0, 0.25 * uField.y, 4.0 + 2.0 * r1), p, backOut(e));

@@ -312,7 +312,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   p = introAt(p, id, h, m < 0.5 ? sA : sB, step(0.5, gDust), m < 0.5 ? ordA : ordB, bright);
   gVis *= gIntroVis;
   tint = tint * (1.0 - gIntroTint.a) + gIntroTint;
-  if (uIntroKind > 0 && uIntro < 1.0) gPrint = 1.0 + gIntroStill;
+  if (uIntroKind > 0 && uIntro < 1.0 && gIntroDone < 0.5) gPrint = 1.0 + gIntroStill;
   return vec4(p, m);
 }
 `;
@@ -426,7 +426,8 @@ void main() {
   // transit turbulence peaks mid-morph so shapes dissolve through a current
   // Only points that change place: a detail morph leaves the rest of the city still.
   float transit = sin(PI * T.w) * gMove * (uStyle == 0 ? 1.0 : 0.08);
-  float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
+  // The swarm intro's extra stir; landed points of the other intros take the plain flow.
+  float turb = uTurb + transit * 9.0 + (uIntroKind == 0 ? (1.0 - uIntro) * 4.0 : 0.0);
   // The settled fly-by's 0.0175 swirl is invisible but would cost the whole noise.
   if (turb > 0.05) acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
 
