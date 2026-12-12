@@ -1,3 +1,4 @@
+import { clashes, queryOf, stack } from "./debug-params";
 import { INTROS } from "./intro";
 
 interface Param {
@@ -21,6 +22,7 @@ const PARAMS = (landmarks: string[]): Param[] => [
 
 const OPEN = "debug-params-open";
 const SCROLL = "debug-params-y";
+const SIDE = "debug-params-side";
 
 /** With `?debug`: every story URL flag as chips; a click reloads with it, keeping the menu open and the scroll place. */
 export async function mountParamsMenu(): Promise<void> {
@@ -35,14 +37,17 @@ export async function mountParamsMenu(): Promise<void> {
   const q = new URLSearchParams(location.search);
 
   const go = (key: string, value: string | null) => {
-    const out = new URLSearchParams(location.search);
-    if (value === null) out.delete(key);
-    else out.set(key, value);
+    const { next, side } = stack(q, key, value);
     // A new intro is only seen from the top.
     if (key !== "intro") sessionStorage.setItem(SCROLL, String(scrollY));
-    // Bare flags read better as ?debug than ?debug=.
-    location.assign(`${location.pathname}?${out.toString().replace(/=(?=&|$)/g, "")}${location.hash}`);
+    if (side.length) sessionStorage.setItem(SIDE, side.map((x) => `${x.on ? "Turned on" : "Turned off"} ${x.key}: ${x.why}.`).join("\n"));
+    location.assign(`${location.pathname}?${queryOf(next)}${location.hash}`);
   };
+  /** What else a click would switch, for the chip's marker and tooltip. */
+  const effect = (key: string, value: string | null) =>
+    stack(q, key, value)
+      .side.map((x) => `${x.on ? "+" : "−"}${x.key}`)
+      .join(" ");
 
   const box = document.createElement("details");
   box.className = "debug-params";
@@ -56,9 +61,22 @@ export async function mountParamsMenu(): Promise<void> {
   sum.style.cssText = "cursor:pointer;padding:2px 0";
   const list = document.createElement("div");
   list.style.cssText = "display:grid;gap:10px;margin:8px 0 4px";
+  const notes = [sessionStorage.getItem(SIDE) ?? "", ...clashes(q).map((c) => `?${c.key} has no effect: ${c.why}.`)].filter(Boolean);
+  sessionStorage.removeItem(SIDE);
+  if (notes.length) {
+    const n = Object.assign(document.createElement("p"), { textContent: notes.join("\n") });
+    n.style.cssText = "margin:0;white-space:pre-wrap;color:#ffc46b";
+    list.append(n);
+    // Say what changed even if the menu was closed.
+    box.open = true;
+  }
+  const legend = Object.assign(document.createElement("small"), { textContent: "+x / −x on a choice: it also turns x on / off" });
+  legend.style.cssText = "color:#aaa";
+  list.append(legend);
   const css = "font:inherit;color:inherit;background:#222;border:1px solid #555;border-radius:4px;padding:2px 7px;cursor:pointer";
-  const chip = (text: string, on: boolean, act: () => void) => {
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+  const chip = (text: string, on: boolean, act: () => void, fx = "") => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: fx && !on ? `${text} ${fx}` : text });
+    if (fx && !on) b.title = `Also switches ${fx}`;
     b.style.cssText = css + (on ? ";background:#e8e8e8;color:#111;border-color:#e8e8e8" : "");
     b.setAttribute("aria-pressed", String(on));
     b.addEventListener("click", act);
@@ -74,15 +92,18 @@ export async function mountParamsMenu(): Promise<void> {
     chips.style.cssText = "display:flex;gap:4px;flex-wrap:wrap";
     const cur = q.get(p.key);
     if (p.options === "flag") {
-      chips.append(chip("on", cur !== null, () => cur === null && go(p.key, "")), chip("off", cur === null, () => cur !== null && go(p.key, null)));
+      chips.append(
+        chip("on", cur !== null, () => cur === null && go(p.key, ""), effect(p.key, "")),
+        chip("off", cur === null, () => cur !== null && go(p.key, null), effect(p.key, null)),
+      );
     } else if (p.options) {
-      for (const o of p.options) chips.append(chip(o || "default", (cur ?? "") === o, () => (cur ?? "") !== o && go(p.key, o || null)));
+      for (const o of p.options) chips.append(chip(o || "default", (cur ?? "") === o, () => (cur ?? "") !== o && go(p.key, o || null), effect(p.key, o || null)));
     } else {
       const field = Object.assign(document.createElement("input"), { type: "text", value: cur ?? "", placeholder: "120,-271,70,90,-14", enterKeyHint: "go" });
       field.setAttribute("aria-label", p.label);
       field.style.cssText = css + ";cursor:text;flex:1";
       field.addEventListener("keydown", (e) => e.key === "Enter" && go(p.key, field.value.trim() || null));
-      chips.append(field, chip("set", false, () => go(p.key, field.value.trim() || null)));
+      chips.append(field, chip("set", false, () => go(p.key, field.value.trim() || null), effect(p.key, "x")));
     }
     const hint = document.createElement("small");
     hint.textContent = p.hint;
