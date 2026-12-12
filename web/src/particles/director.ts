@@ -118,10 +118,10 @@ const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSea
 
 const beatFocus = (el: HTMLElement) => Number(el.dataset.focus) || undefined;
 
-/** A two-up grid's view: the 16:9 grid box, and a gentler sway since its models turn about the grid's centre. */
+/** A two-up grid's view is the 16:9 grid box; the shader turns each model about its own cell. */
 function beatView(b: BeatInfo, def: FormationDef, portrait: boolean): View {
   const v = viewFor(def, portrait);
-  return b.el.dataset.group ? { ...v, w: GRID.w, h: GRID.h, swing: v.swing * 0.4 } : v;
+  return b.el.dataset.group ? { ...v, w: GRID.w, h: GRID.h } : v;
 }
 
 function readBeats(): BeatInfo[] {
@@ -951,6 +951,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const [qx, qy, qz] = cam.pivot;
     for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
     s.draw = draw[b.index]!;
+    s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
     const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
     s.c0 = pair[0]!;
     s.c1 = pair[1]!;

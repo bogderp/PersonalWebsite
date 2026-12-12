@@ -21,6 +21,7 @@ uniform highp sampler2D uTA, uXA, uTB, uXB;
 uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
+uniform float uGroupA, uGroupB; // ?layout=two: 2 checkerboard, 3 triptych, 0 one model
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;
@@ -31,6 +32,7 @@ uniform vec4 uHeliB;
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
+vec3 gPivA, gPivB;
 float gVis, gDust, gMove, gLatch, gSnap, gPrint;
 // Off-screen (with a margin for the dot's size) under the fly-by camera.
 float hidden(vec3 p) {
@@ -275,6 +277,13 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
   return mix(a, b, here);
 }
 
+// Each two-up model turns about its own cell centre; cells match composite.ts GRID (16 x 9).
+vec3 pivotOf(vec3 p, float g) {
+  if (g < 1.5) return vec3(0.0);
+  if (g < 2.5) return p.x >= 0.0 ? vec3(4.0, 2.25, 0.0) : vec3(-4.0, -2.25, 0.0);
+  return vec3(clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) * (16.0 / 3.0), 2.25, 0.0);
+}
+
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
   float bA, bB;
@@ -284,11 +293,14 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float sA = float(floor(xA.w + 0.0001) == 14.0), sB = float(floor(xB.w + 0.0001) == 14.0);
   vec3 field = fieldPos(id);
   float keep = hash1(id * 8.3 + 0.41);
-  vec3 a = uRotA * shape(pA, xA, uDrawA, id, hA, bA) * uScaleA + uOffA;
+  vec3 cA = pivotOf(pA.xyz, uGroupA), cB = pivotOf(pB.xyz, uGroupB);
+  gPivA = cA * uScaleA + uOffA;
+  gPivB = cB * uScaleB + uOffB;
+  vec3 a = uRotA * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
   float fA = gFade, snA = gSnap;
-  vec3 b = uRotB * shape(pB, xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
+  vec3 b = uRotB * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   if (uEnds.z > 0.5 && (uPrint > 0.0 || uStyle == 1 || uStyle == 5)) {
     a.y += sA * (uEnds.x - uField.w) * 0.8;
@@ -436,8 +448,8 @@ void main() {
   vec3 ctr = mix(uOffA, uOffB, T.w);
 
   // Carry particles rigidly with this frame's rotation so drags and spins don't lag behind the springs.
-  vec3 pa = uOffA + uDeltaA * (P.xyz - uOffA);
-  vec3 pb = uOffB + uDeltaB * (P.xyz - uOffB);
+  vec3 pa = gPivA + uDeltaA * (P.xyz - gPivA);
+  vec3 pb = gPivB + uDeltaB * (P.xyz - gPivB);
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }

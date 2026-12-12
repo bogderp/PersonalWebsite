@@ -16,6 +16,8 @@ export interface Side {
   draw: number;
   c0: Float32Array;
   c1: Float32Array;
+  /** ?layout=two grid (2 or 3 models), each turning about its own cell; 0 or absent = one model. */
+  group?: number;
 }
 
 export interface FrameInput {
@@ -393,6 +395,7 @@ export class Engine {
     gl.uniform3fv(this.u(p, isA ? "uOffA" : "uOffB"), side.off);
     gl.uniform1f(this.u(p, isA ? "uScaleA" : "uScaleB"), side.scale);
     gl.uniform1f(this.u(p, isA ? "uDrawA" : "uDrawB"), side.draw);
+    gl.uniform1f(this.u(p, isA ? "uGroupA" : "uGroupB"), side.group ?? 0);
   }
 
   private bindTargets(p: WebGLProgram, f: FrameInput, unit0: number) {
