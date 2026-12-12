@@ -52,6 +52,8 @@ export interface FlightSpec {
   perRoute: number;
   /** Stops a route may open on; the fly-in reads best onto tall or bright things (owner). */
   openers?: string[];
+  /** One opener a route starts on at `odds` (watch vantage `from`); the rest share what is left. */
+  favourite?: { key: string; from?: number; odds: number };
   /** Local units to plan metres, for the ?debug readout and ?pilot. */
   metres?: Metres;
   /** Tappable helicopter: its lap and a hit radius in metres. */
@@ -141,6 +143,8 @@ function pickStop(f: Picker & { queue?: Planned[] }): Cand {
   const { spec, rand } = f;
   const all: Cand[] = spec.landmarks.map((l) => ({ key: l.key, at: l.at, lm: l }));
   if (spec.watch) spec.watch.vantages.forEach((v, i) => all.push({ key: spec.watch!.key, at: v, from: i }));
+  const fav = !f.lastAt && spec.favourite && rand() < spec.favourite.odds ? all.find((c) => c.key === spec.favourite!.key && c.from === spec.favourite!.from) : undefined;
+  if (fav) return fav;
   const open = !f.lastAt && spec.openers ? all.filter((c) => spec.openers!.includes(c.key)) : [];
   // Small specs (tests, a short tour) bar fewer, so the pool never empties.
   const bar = Math.min(RECENT, new Set(all.map((c) => c.key)).size - 1);

@@ -2014,6 +2014,8 @@ export const FLIGHT: FlightSpec = {
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
   openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],
+  // Owner: the fireworks from the fountain's rim should usually open the fly-by.
+  favourite: { key: "fireworks", from: 0, odds: 0.6 },
   near: 1000 * WM,
 };
 

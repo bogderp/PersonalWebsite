@@ -164,6 +164,16 @@ describe("planned routes", () => {
       expect(f.route.slice(0, 3)).toEqual(plan.map((c) => c.key));
     }
   });
+  it("opens on the favourite stop at about its odds", () => {
+    const fav = FLIGHT.favourite!;
+    let hits = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const first = planStops(FLIGHT, mulberry(seed), 3)[0]!;
+      if (first.key === fav.key && first.from === fav.from) hits++;
+    }
+    expect(hits / 400).toBeGreaterThan(fav.odds - 0.08);
+    expect(hits / 400).toBeLessThan(fav.odds + 0.15);
+  });
   it("passes a faced landmark only from its front, never top-down", () => {
     const art = FLIGHT.landmarks.find((l) => l.key === "art")!;
     const face = art.face!;
