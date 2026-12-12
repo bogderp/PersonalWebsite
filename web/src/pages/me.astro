@@ -37,7 +37,10 @@ const beats = story ? flattenStory(story) : [];
 
 <script>
   import { bootStory } from "../scenes/boot";
+  import { initKonami } from "../scenes/konami";
   bootStory();
+  // Eggs live only on the canvas pages; static pages ship no JS (spec).
+  initKonami();
 </script>
 
 <style is:global>
