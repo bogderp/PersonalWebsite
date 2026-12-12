@@ -1,7 +1,8 @@
 import type { FormationId } from "../ids";
 import type { FormationDef } from "../types";
 import { pageDust } from "./dust";
-import { gauss, MODE, mulberry, Writer, type Rand } from "../writer";
+import { gauss, mulberry, type Rand } from "../rand";
+import { MODE, Writer } from "../writer";
 
 type V = [number, number, number];
 

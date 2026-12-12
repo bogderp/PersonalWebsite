@@ -1,4 +1,5 @@
-import { MODE, type Rand, type Writer } from "../writer";
+import type { Rand } from "../rand";
+import { MODE, type Writer } from "../writer";
 
 // Field dust is placed by the shader across the whole viewport, so it stays put while formations change.
 export function pageDust(w: Writer, r: Rand, count: number) {

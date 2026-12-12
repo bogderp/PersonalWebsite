@@ -1,6 +1,7 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
-import { MODE, Writer, gauss, mulberry, type Rand } from "../writer";
+import { gauss, mulberry, type Rand } from "../rand";
+import { MODE, Writer } from "../writer";
 import { pageDust } from "./dust";
 
 const SEED = 4;

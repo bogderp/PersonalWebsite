@@ -1,7 +1,8 @@
 import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { pageDust } from "./dust";
-import { gauss, MODE, mulberry, Writer } from "../writer";
+import { gauss, mulberry } from "../rand";
+import { MODE, Writer } from "../writer";
 
 // The module owns its seeds, so agents and agent-paths keep identical node and dust points and morph in place.
 type V = [number, number, number];

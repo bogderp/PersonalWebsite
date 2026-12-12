@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeholder } from "../../src/particles/formations/placeholder";
-import { MODE, Writer, mulberry } from "../../src/particles/writer";
+import { mulberry } from "../../src/particles/rand";
+import { MODE, Writer } from "../../src/particles/writer";
 import { expectWellFormed } from "./helpers/formation";
 
 describe("writer", () => {

@@ -1,8 +1,6 @@
 import { mulberry } from "./rand";
 import type { Formation } from "./types";
 
-export { gauss, mulberry, type Rand } from "./rand";
-
 export const MODE = {
   STATIC: 0,
   FLOW: 1,

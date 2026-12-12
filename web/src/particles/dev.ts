@@ -9,7 +9,8 @@ import { loadFormation } from "./registry";
 import { viewFor } from "./scroll";
 import { LEVELS, startQuality } from "./quality";
 import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
-import { MODE, Writer, gauss, mulberry } from "./writer";
+import { gauss, mulberry } from "./rand";
+import { MODE, Writer } from "./writer";
 
 // 4 s simulated at the fixed step: long enough for morphs and the intro to settle for posters.
 const STILL_FRAMES = 480;
