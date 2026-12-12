@@ -72,9 +72,10 @@ export interface FlyView {
 
 type GL = WebGL2RenderingContext;
 
-// Sub-stepping keeps the springs stable; the 1/110 s cap holds only while dt <= 3/110,
-// past that the three steps get coarser up to the 1/20 s clamp.
-const MAX_STEP = 1 / 110;
+// One step per 60 Hz frame (stiffest spring: omega*h ~ 0.1); SLACK absorbs rAF jitter so a 16.9 ms
+// frame doesn't pay a second step. The 1/20 s clamp still splits into three 1/60 s steps.
+const MAX_STEP = 1 / 60;
+const SLACK = 0.15;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -82,7 +83,7 @@ const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
   if (!(d > 0)) return { steps: 0, h: 0 };
-  const steps = Math.min(MAX_SUBSTEPS, Math.ceil(d / MAX_STEP));
+  const steps = Math.min(MAX_SUBSTEPS, Math.max(1, Math.ceil(d / MAX_STEP - SLACK)));
   return { steps, h: d / steps };
 }
 
