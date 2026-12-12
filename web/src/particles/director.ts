@@ -664,13 +664,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const stepped = beats.map(() => 0);
   // Yaw taken back from the idle spin while phone tilt steers, so the spin resumes where it paused.
   const spinHeld = beats.map(() => 0);
+  // Each beat's own spin clock runs only while it is in view and resets off screen, so every arrival faces front (owner).
+  const spinT = beats.map(() => 0);
+  const turn = (v: View, idx: number) => (v.swing ? Math.sin(spinT[idx]! * 0.22) * v.swing : v.spin * spinT[idx]! + spinHeld[idx]!) + drags[idx]!.yaw;
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
   const input = createInput({
     signal: listeners.signal,
     canDrag: () => dragOn(active),
     inRegion: (x, y) => x >= dragRegion[0]! && x <= dragRegion[2]! && y >= dragRegion[1]! && y <= dragRegion[3]!,
-    onUse: () => (root.dataset.dragUsed = "1"),
   });
   const phone = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
   const onPointer = (e: PointerEvent) => {
@@ -900,13 +902,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: hp.e, n: hp.n, h: hp.h, hdg: hp.hdg };
   }
 
-  function fillSide(s: Side, b: BeatInfo, slot: number, time: number, off: Float32Array) {
+  function fillSide(s: Side, b: BeatInfo, slot: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
     const v = viewFor(def, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, (v.swing ? Math.sin(time * 0.22) * v.swing : v.spin * time + spinHeld[b.index]!) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
+    writeMat3(s.rot, turn(v, b.index), v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
     const d = deltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
       const pr = prevRot[slot]!;
@@ -1006,7 +1008,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const v = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
-    writeMat3(scratch, (v.swing ? Math.sin(clock * 0.22) * v.swing : v.spin * clock + spinHeld[b.index]!) + user.yaw, v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
+    writeMat3(scratch, turn(v, b.index), v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
     const rot = scratch.slice();
     const sc = p.scale * cam.zoom;
     const ox = p.off[0]! + cam.panX;
@@ -1124,6 +1126,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(active, dt, m, now);
       stepDrag(i, dt, m, now);
       stepDrag(j, dt, m, now);
+      for (let k = 0; k < beats.length; k++) {
+        if (k === active || k === i || k === j) spinT[k]! += dt;
+        else if (spinT[k]) [spinT[k], spinHeld[k], drags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }];
+      }
       // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
       const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;
       if (settled && !allDetail) {
@@ -1204,8 +1210,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
         // Only while it plays: at rest the pin would hold a beat at its stop even when the page sits elsewhere.
         styled = frame.style && ua !== ub && Math.abs(p.t - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: smooth(styleM) } : null;
-        fillSide(sideA, ka, ua, time, offA);
-        fillSide(sideB, kb, ub, time, offB);
+        fillSide(sideA, ka, ua, offA);
+        fillSide(sideB, kb, ub, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
         frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : p.t;

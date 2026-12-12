@@ -181,8 +181,8 @@ function circuit(w: Writer, r: Rand, n: number) {
 const SHAPES = [dashboard, laptop, circuit];
 
 const pillars: FormationDef = {
-  // drag: the owner wants these models turnable by hand.
-  view: { w: 8, h: 7, spin: 0.06, tilt: 0.06, pitch: 0.12, drag: true, swing: 0 },
+  // Flat panels read wrong from behind, so these sway about the front; drag turns them by hand (owner).
+  view: { w: 8, h: 7, spin: 0, tilt: 0.06, pitch: 0.12, drag: true, swing: 0.3 },
   build(n, ctx) {
     const k = Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1;
     const r = mulberry(SEEDS[k]!);
