@@ -24,7 +24,7 @@ uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;
-uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A, 6 traces, 7 lattice, 8 reels
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A, 6 traces, 7 lattice, 8 reels, 9 siphon heading back to A
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
@@ -187,6 +187,26 @@ vec3 printAt(vec3 a, vec3 b, float id, float h, float P, out float k, out float 
   return b + vec3(0.0, 0.03 * uField.y * (1.0 - k), 0.0);
 }
 
+// Siphon (owner): the model spirals into a tight ball at the next one's centre c, which bursts into it;
+// a fifth of the points are debris, thrown wide across the window before they settle.
+vec3 siphonAt(vec3 a, vec3 b, vec3 c, float sc, float id, float s, float M, out float k, out float glow) {
+  vec3 dir = normalize(vec3(hash1(id * 3.7), hash1(id * 4.9), hash1(id * 6.3)) * 2.0 - 1.0 + 1e-4);
+  vec3 ball = c + dir * 0.14 * sc * hash1(id * 7.7);
+  float u1 = smoothstep(0.3 * s, 0.3 * s + 0.25, M);
+  float ang = u1 * 5.0, ca = cos(ang), sa = sin(ang);
+  vec3 r = a - ball;
+  vec3 pin = ball + vec3(ca * r.x - sa * r.y, sa * r.x + ca * r.y, r.z) * pow(1.0 - u1, 1.5);
+  float e = clamp((M - 0.58) / 0.42, 0.0, 1.0);
+  vec3 p;
+  if (hash1(id * 9.1) < 0.22) {
+    vec3 far = c + dir * uField.x * (1.0 + hash1(id * 2.9));
+    p = e < 0.35 ? mix(pin, far, 1.0 - pow(1.0 - e / 0.35, 3.0)) : mix(far, b, smoothstep(0.35, 1.0, e));
+  } else p = mix(pin, b, 1.0 - pow(1.0 - e, 4.0));
+  k = e;
+  glow = 0.9 * u1 * (1.0 - e) + 2.0 * exp(-pow((M - 0.58) / 0.03, 2.0));
+  return p;
+}
+
 // Scroll transitions as exact paths of uMorph, so they scrub both ways; k is the point's own progress.
 vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out float vis) {
   vec2 na = screenN(a) * 0.5 + 0.5, nb = screenN(b) * 0.5 + 0.5;
@@ -202,24 +222,12 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
     vis = kp > 0.0 ? 1.0 : va;
     return p;
   }
-  if (uStyle == 2) {
-    // Siphon (owner): the model spirals into a tight ball at the next one's centre, which bursts into it;
-    // a fifth of the points are debris, thrown wide across the window before they settle.
-    vec3 c = uOffB;
-    vec3 dir = normalize(vec3(hash1(id * 3.7), hash1(id * 4.9), hash1(id * 6.3)) * 2.0 - 1.0 + 1e-4);
-    vec3 ball = c + dir * 0.14 * uScaleB * hash1(id * 7.7);
-    float u1 = smoothstep(0.3 * s, 0.3 * s + 0.25, M);
-    float ang = u1 * 5.0, ca = cos(ang), sa = sin(ang);
-    vec3 r = a - ball;
-    vec3 pin = ball + vec3(ca * r.x - sa * r.y, sa * r.x + ca * r.y, r.z) * pow(1.0 - u1, 1.5);
-    float e = clamp((M - 0.58) / 0.42, 0.0, 1.0);
-    vec3 p;
-    if (hash1(id * 9.1) < 0.22) {
-      vec3 far = c + dir * uField.x * (1.0 + hash1(id * 2.9));
-      p = e < 0.35 ? mix(pin, far, 1.0 - pow(1.0 - e / 0.35, 3.0)) : mix(far, b, smoothstep(0.35, 1.0, e));
-    } else p = mix(pin, b, 1.0 - pow(1.0 - e, 4.0));
-    k = e;
-    glow = 0.9 * u1 * (1.0 - e) + 2.0 * exp(-pow((M - 0.58) / 0.03, 2.0));
+  if (uStyle == 2 || uStyle == 9) {
+    // Heading back (9) siphons forward into A; scrubbing style 2 backwards read as an explosion (owner).
+    if (uStyle == 2) return siphonAt(a, b, uOffB, uScaleB, id, s, M, k, glow);
+    float kb;
+    vec3 p = siphonAt(b, a, uOffA, uScaleA, id, s, 1.0 - M, kb, glow);
+    k = 1.0 - kb;
     return p;
   }
   if (uStyle >= 6) {

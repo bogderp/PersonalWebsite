@@ -106,6 +106,8 @@ const JUMP_WAIT_S = 6;
 // After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
 const ROUTE_WAIT_S = 1.2;
 const STYLE_S = 1.6;
+// Heading back to A, these play forward into A instead of scrubbing in reverse (print 5, siphon 9).
+const BACK_STYLE: Partial<Record<number, number>> = { 1: 5, 2: 9 };
 /** `?morph=<name>` pins one scroll transition (shader uStyle) for review; otherwise print, siphon, scan rotate. */
 const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan: 3, traces: 6, lattice: 7, reels: 8 };
 const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
@@ -1188,7 +1190,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const [sa0, sb0] = [side(ka), side(kb)];
         const across = !MORPH_PIN && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
         if (Math.abs(styleM - Math.round(styleM)) < 1e-3) styleFrom = Math.round(styleM);
-        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleN === 1 && styleFrom === 1 ? 5 : styleN;
+        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleFrom === 1 ? (BACK_STYLE[styleN] ?? styleN) : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
         styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
