@@ -1,5 +1,6 @@
 // Two-up layout: regroups story beats into one screen each, wide screens only; phones keep one column.
 // ?layout=one shows the one-beat-per-screen page for comparison.
+import { setTrioFocus } from "./formations/trio-layout";
 const CSS = `
 article.beat[data-group]{position:relative;display:grid;place-items:center;min-height:100svh;padding-block:64px}
 .two-grid{display:grid;grid-template-rows:1fr 1fr;width:min(100%,calc((100svh - 128px) * 16 / 9));aspect-ratio:16/9}
@@ -23,11 +24,12 @@ const TRIO_CSS = `
 .trio-stage .two-cell:nth-child(6){grid-area:7/12/10/17}
 .trio-stage .two-cell{align-items:start}
 .trio-stage .t-heading{font-size:clamp(28px,3vw,52px)}
-.trio-stairs .two-cell:nth-child(4){grid-area:1/9/4/17}
-.trio-stairs .two-cell:nth-child(5){grid-area:4/1/7/9;text-align:right;align-items:end}
-.trio-stairs .two-cell:nth-child(6){grid-area:7/1/10/11;text-align:right;align-items:end}
+.two-grid.trio-stairs{grid-template-rows:repeat(18,1fr)}
+.two-grid.trio-stairs .two-cell:nth-child(4){grid-area:1/9/7/17;padding-left:44px}
+.two-grid.trio-stairs .two-cell:nth-child(5){grid-area:6/1/13/9;align-items:start;text-align:right;padding-right:44px}
+.two-grid.trio-stairs .two-cell:nth-child(6){grid-area:13/9/19/17;align-items:end;padding-left:44px}
 .trio-stairs .t-heading{font-size:clamp(30px,3.2vw,56px)}
-.trio-stairs .t-body,.trio-stairs p{font-size:clamp(14px,1.15vw,21px)!important}
+.trio-stairs .t-body,.trio-stairs p{font-size:clamp(14px,1.1vw,20px)!important}
 .trio-spot .two-cell:nth-child(4){grid-area:7/1/10/6}
 .trio-spot .two-cell:nth-child(5){grid-area:7/6/10/12;text-align:center}
 .trio-spot .two-cell:nth-child(6){grid-area:7/12/10/17}
@@ -52,7 +54,7 @@ export function applyTwoUp() {
   if (new URLSearchParams(location.search).get("layout") === "one" || innerWidth < 1024) return;
   const style = document.createElement("style");
   const tv = new URLSearchParams(location.search).get("trio");
-  const alt = tv === "stage" || tv === "stairs" || tv === "spot" ? tv : "";
+  const alt = tv === "stage" || tv === "spot" ? tv : tv === "row" ? "" : "stairs";
   style.textContent = CSS + (alt ? TRIO_CSS : "");
   document.head.append(style);
   const all = [...document.querySelectorAll<HTMLElement>("article.beat")];
@@ -78,6 +80,12 @@ export function applyTwoUp() {
       const el = els[c]!;
       el.querySelector(".poster")?.remove();
       el.className = "two-cell";
+      if (g.kind === "trio" && alt) {
+        const i = c;
+        const on = () => setTrioFocus(i), off = () => setTrioFocus(-1);
+        el.addEventListener("pointerenter", on); el.addEventListener("pointerleave", off);
+        el.addEventListener("focusin", on); el.addEventListener("focusout", off);
+      }
       grid.append(el);
     }
   }

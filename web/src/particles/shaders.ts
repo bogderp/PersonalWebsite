@@ -280,7 +280,12 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
 
 // Each two-up model turns about its own cell centre; cells match composite.ts GRID (16 x 9).
 ${trioPivotGlsl()}
+float trioDim(float g, float id) {
+  float f = floor(g / 10.0) - 1.0;
+  return f < -0.5 || abs(mod(id, 3.0) - f) < 0.5 ? 1.0 : 0.3;
+}
 vec3 pivotOf(vec3 p, float g, float id) {
+  g = mod(g, 10.0);
   if (g < 1.5) return vec3(0.0);
   if (g > 3.5) return trioPivot(g, mod(id, 3.0));
   if (g < 2.5) return p.x >= 0.0 ? vec3(4.0, 2.25, 0.0) : vec3(-4.0, -2.25, 0.0);
@@ -300,10 +305,12 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   gPivA = cA * uScaleA + uOffA;
   gPivB = cB * uScaleB + uOffB;
   vec3 a = uRotA * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
+  bA *= trioDim(uGroupA, id);
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
   float fA = gFade, snA = gSnap;
   vec3 b = uRotB * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
+  bB *= trioDim(uGroupB, id);
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   if (uEnds.z > 0.5 && (uPrint > 0.0 || uStyle == 1 || uStyle == 5)) {
     a.y += sA * (uEnds.x - uField.w) * 0.8;
