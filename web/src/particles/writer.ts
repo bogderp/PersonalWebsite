@@ -28,7 +28,7 @@ export const MODE = {
   TRAIN: 20,
   /** The fly-by helicopter: bobs, its rotor (u >= 0.5) spins; see modes/heli. */
   HELI: 21,
-  /** Another pilot's helicopter: copies 22 and 23, placed by uPeer; see modes/heli. */
+  /** Another pilot's helicopter: copies 22 to 22 + SKY_COPIES - 1, placed by uPeer; see modes/heli. */
   HELI_PEER: 22,
 } as const;
 

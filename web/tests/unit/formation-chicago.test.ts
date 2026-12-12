@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { SKY_COPIES } from "../../src/particles/sky-protocol";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
@@ -59,10 +60,11 @@ describe("chicago formation", () => {
     expect(HELI_LOOP.h).toBe(HELI_ALT_M);
   });
 
-  it("bakes two peer helicopter copies at the lap start, each with spinning rotor points", () => {
+  it("bakes three peer helicopter copies at the lap start, each with spinning rotor points", () => {
     const start = heliPose(HELI_LOOP, 0);
     const [hx, hy, hz] = planToWorld(start.e, start.n, start.h);
-    for (const m of [MODE.HELI_PEER, MODE.HELI_PEER + 1]) {
+    for (let c = 0; c < SKY_COPIES; c++) {
+      const m = MODE.HELI_PEER + c;
       const k = [...Array(N).keys()].filter((i) => Math.floor(built.aux[i * 4 + 3]! + 1e-4) === m);
       expect(k.length).toBeGreaterThan(0);
       for (const i of k) {
