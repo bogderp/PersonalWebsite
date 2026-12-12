@@ -112,12 +112,19 @@ const BACK_STYLE: Partial<Record<number, number>> = { 1: 5, 2: 9 };
 const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan: 3, traces: 6, lattice: 7, reels: 8 };
 const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
 
+// Spike (owner hated the tree): ?pillar=waterfall|scorecard|ribbon swaps the "Agents you can check" shape.
+const PILLAR = ["waterfall", "scorecard", "ribbon"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("pillar") ?? ""));
+const beatFocus = (el: HTMLElement, id: string) => {
+  const f = Number(el.dataset.focus) || undefined;
+  return id === "pillars" && f === 1 && PILLAR >= 0 ? 4 + PILLAR : f;
+};
+
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
   return [...document.querySelectorAll<HTMLElement>("article.beat")].map((el, index) => {
     const raw = el.dataset.formation ?? "placeholder";
     const id = (raw in FORMATIONS ? raw : "placeholder") as FormationId;
-    const focus = Number(el.dataset.focus) || undefined;
+    const focus = beatFocus(el, id);
     return {
       el,
       index,
@@ -320,7 +327,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const { def, fallback } = await ensureDef(b.id);
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
-    const focus = Number(b.el.dataset.focus) || undefined;
+    const focus = beatFocus(b.el, b.id);
     const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
