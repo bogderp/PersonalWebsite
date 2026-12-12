@@ -1,24 +1,32 @@
 import asyncio
 import time
+from collections import deque
 
 from app.config import Settings
 from app.sky.lobby import Lobby
-from app.sky.protocol import TICK_HZ, encode_snap
+from app.sky.protocol import TICK_HZ, encode_crash, encode_snap
 
 
 class Outbox:
-    """Latest-value slot: a slow client skips snapshots instead of queueing them."""
+    """Latest-value slot for snaps; crash events are queued so a snap never hides them."""
 
     def __init__(self) -> None:
         self._msg: str | None = None
+        self._events: deque[str] = deque(maxlen=8)
         self._event = asyncio.Event()
 
     def put(self, msg: str) -> None:
         self._msg = msg
         self._event.set()
 
+    def push(self, msg: str) -> None:
+        self._events.append(msg)
+        self._event.set()
+
     async def get(self) -> str:
         await self._event.wait()
+        if self._events:
+            return self._events.popleft()
         self._event.clear()
         msg, self._msg = self._msg, None
         return msg or ""
@@ -47,7 +55,13 @@ class Hub:
 
     def step(self, now: float) -> None:
         ts = int(now * 1000)
-        for cid, snap in self.lobby.tick(now).items():
+        snaps = self.lobby.tick(now)
+        for crash in self.lobby.drain_crashes():
+            msg = encode_crash(ts, crash.ids, crash.at, crash.edge)
+            for cid, snap in snaps.items():
+                if snap.g == crash.gid and (box := self.outboxes.get(cid)):
+                    box.push(msg)
+        for cid, snap in snaps.items():
             box = self.outboxes.get(cid)
             if box:
                 box.put(encode_snap(ts, snap.g, snap.role, snap.peers))

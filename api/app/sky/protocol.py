@@ -15,6 +15,9 @@ BOUNDS_E = (-2000.0, 3200.0)
 BOUNDS_N = (-3600.0, 2400.0)
 CEILING_M = 650.0
 ANGLE_LIMIT = 60.0
+SKY_CRASH_R = 20.0
+DOWN_S = 2.5
+EDGES = ("n", "e", "s", "w")
 
 CLOSE_FULL = 4001
 CLOSE_IP_CAP = 4002
@@ -78,6 +81,22 @@ def encode_snap(ts_ms: int, g: int, role: str, peers: list[Peer]) -> str:
         "g": g,
         "role": role,
         "peers": [[p[0], *(round(v, 1) for v in p[1:])] for p in peers],
+    }
+    return json.dumps(msg, separators=(",", ":"))
+
+
+def encode_crash(
+    ts_ms: int,
+    ids: tuple[int, int],
+    at: tuple[float, float, float],
+    edge: tuple[str, str],
+) -> str:
+    msg = {
+        "t": "crash",
+        "ts": ts_ms,
+        "ids": list(ids),
+        "at": [round(v, 1) for v in at],
+        "edge": list(edge),
     }
     return json.dumps(msg, separators=(",", ":"))
 
