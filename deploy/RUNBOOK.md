@@ -219,6 +219,40 @@ Every line passes. Also open the site in a browser: the status light turns green
 
 - Out of memory: stop the `personal-website-staging` stack in Portainer. Nothing else depends on it.
 
+## Multiplayer helicopters (owner steps)
+
+Visitors on the fly beat see each other's helicopters over `/api/sky/ws`. Nothing below is done
+by CI; until step 2 the site works and the feature stays off (the probe at `/api/sky` still
+answers, the WebSocket upgrade just fails and the client retries twice, then gives up).
+
+1. Publish as usual. The API image now carries `websockets`.
+2. Edge nginx on the droplet: back up, copy the updated `soap.pozderca.com.conf` (later
+   `bogdan.pozderca.com.conf`), test and reload. The change is one block:
+
+   ```nginx
+   location = /api/sky/ws {
+       proxy_pass http://127.0.0.1:8080;   # 8081 on soap
+       include /etc/nginx/snippets/site-proxy.conf;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_read_timeout 3600s;
+   }
+   ```
+
+   ```sh
+   sudo cp /etc/nginx/sites-available/pozderca-develop ~/pozderca-develop.bak
+   sudo cp ~/stacks/site-staging/nginx/soap.pozderca.com.conf /etc/nginx/sites-available/pozderca-develop
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+3. The CSP ships in the web image (`connect-src 'self' wss://$host`). Check:
+   `curl -sI https://soap.pozderca.com/ | grep -i content-security-policy`.
+4. Env on the API container: `PUBLIC_HOST` turns on the Origin check (set it to the public host
+   name); `SKY_PER_IP` and `SKY_MAX_CONN` are optional caps; `SKY_ENABLED=false` is the kill switch.
+5. Verify: `curl -s https://soap.pozderca.com/api/sky` prints `{"v":1,"open":true}`, then open
+   the site in two browsers, type `fly` on the helicopter beat, and each should see the other.
+6. Rollback: restore the nginx backup, or set `SKY_ENABLED=false` and redeploy the API.
+
 ## Production cutover
 
 Phase 4 writes this section. It will cover the `site-prod` stack on port 8080, copying

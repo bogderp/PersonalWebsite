@@ -5,6 +5,7 @@
 // Navy Pier and Museum Campus outlines from OSM (Overpass, 2026-12-10/11); wheel height from its OSM tag, 200 ft rim and
 // 42 gondolas per Navy Pier; other heights estimated from storeys (see chicago-sources.json).
 // Outlines: (c) OpenStreetMap contributors, ODbL 1.0; packed by scripts/build-chicago-data.mjs.
+import { SKY_COPIES } from "../sky-protocol";
 import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FlightSpec, Pass } from "../flight";
 import type { FormationId } from "../ids";
@@ -816,15 +817,16 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   }
 
   // ---- the helicopter hovering over the lakefront: tap target for the fly-by's pilot egg ----
-  {
-    const heliEnd = w.i + Math.min(HELI_N, Math.floor(n * 0.03));
+  // Copies for other pilots get their own stream so the main craft and later sections keep their draws.
+  const bakeHeli = (mode: number, count: number, r: () => number) => {
+    const heliEnd = w.i + count;
     const start = heliPose(HELI_LOOP, 0);
     const [fe, fn, le, ln] = [0, 1, 1, 0];
     const [hubX, hubY, hubZ] = planToWorld(start.e, start.n, start.h);
     // Model metres (forward, right, up); height is shrunk by the city's vertical stretch so the craft keeps its shape.
     const hp = (f: number, l: number, v: number, bright: number, u = 0) => {
       const [x, y, z] = planToWorld(start.e + (f * fe + l * le) * HELI.scale, start.n + (f * fn + l * ln) * HELI.scale, start.h + (v * HELI.scale) / (VM / WM));
-      w.put(x, y, z, 0.1, bright, MODE.HELI, u, hubX, hubY, hubZ);
+      w.put(x, y, z, 0.1, bright, mode, u, hubX, hubY, hubZ);
     };
     const ROTOR = 6;
     while (w.i < heliEnd && !w.full) {
@@ -860,7 +862,9 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         hp(ROTOR * Math.cos(t), ROTOR * Math.sin(t), 2, 0.4, 0.8 + r() * 0.15);
       }
     }
-  }
+  };
+  bakeHeli(MODE.HELI, Math.min(HELI_N, Math.floor(n * 0.03)), r);
+  for (let c = 0; c < SKY_COPIES; c++) bakeHeli(MODE.HELI_PEER + c, Math.min(HELI_N, Math.floor(n * 0.02)), mulberry(53 + MODE.HELI_PEER + c));
 
   // ---- Millennium Park: Cloud Gate and Pritzker Pavilion, enlarged like the fountain ----
   // The rink's share comes on top, from filler, so the Bean and Pavilion keep their density.

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { SKY_COPIES } from "../../src/particles/sky-protocol";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
@@ -57,6 +58,22 @@ describe("chicago formation", () => {
     expect(k.some((i) => built.aux[i * 4 + 3]! % 1 >= 0.5)).toBe(true);
     expect(FLIGHT.heli?.loop).toBe(HELI_LOOP);
     expect(HELI_LOOP.h).toBe(HELI_ALT_M);
+  });
+
+  it("bakes three peer helicopter copies at the lap start, each with spinning rotor points", () => {
+    const start = heliPose(HELI_LOOP, 0);
+    const [hx, hy, hz] = planToWorld(start.e, start.n, start.h);
+    for (let c = 0; c < SKY_COPIES; c++) {
+      const m = MODE.HELI_PEER + c;
+      const k = [...Array(N).keys()].filter((i) => Math.floor(built.aux[i * 4 + 3]! + 1e-4) === m);
+      expect(k.length).toBeGreaterThan(0);
+      for (const i of k) {
+        expect(Math.abs(built.aux[i * 4]! - hx)).toBeLessThan(1e-3);
+        expect(Math.abs(built.aux[i * 4 + 1]! - hy)).toBeLessThan(1e-3);
+        expect(Math.abs(built.aux[i * 4 + 2]! - hz)).toBeLessThan(1e-3);
+      }
+      expect(k.some((i) => built.aux[i * 4 + 3]! % 1 >= 0.5)).toBe(true);
+    }
   });
 
   it("has exactly the ten cited towers, tallest first, at their cited heights", () => {
@@ -204,7 +221,7 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(d.pos[o]! - ax, d.pos[o + 2]! - az) / WM, k).toBeLessThan(rad);
       }
-      expect(moved, k).toBeGreaterThan(N * 0.08);
+      expect(moved, k).toBeGreaterThan(N * 0.07);
     }
   });
 
@@ -307,7 +324,7 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(built.pos[o]! - lm.at[0], built.pos[o + 2]! - lm.at[2]), lm.key).toBeGreaterThan(800 * WM);
       }
-      expect(moved / N, lm.key).toBeGreaterThan(0.08);
+      expect(moved / N, lm.key).toBeGreaterThan(0.07);
       expect(moved / N, lm.key).toBeLessThanOrEqual(0.1);
       expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.07);
     });

@@ -24,12 +24,21 @@ export interface Pilot {
   aboard(): boolean;
   /** The craft's pose (plan metres) and fade-in while the chase view shows it; null in the cockpit. */
   chase(): { e: number; n: number; h: number; hdg: number; bank: number; tilt: number; vis: number } | null;
+  /** What other visitors see: the craft once seated and hand-flown; null while boarding, off, or in `?pilot`. */
+  craft(): { e: number; n: number; h: number; hdg: number; bank: number; tilt: number } | null;
+  /** Mid-air crash: the screen fades black, the craft respawns at `edge` and the autopilot flies it in. False if not flying. */
+  crash(edge: SkyEdge): boolean;
+  /** 0..1 scatter of the craft while it crashes. */
+  boom(): number;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
 }
 
 import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt } from "./swoop";
 import { tiltFor } from "./heli-path";
+import { pushBack } from "./sky-bounds";
+import { CRASH, createCrash, createOverlay, respawnPose, type Crash, type CrashOverlay } from "./crash";
+import type { SkyEdge } from "./sky-protocol";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
@@ -66,6 +75,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   const c = (q.get("cam") ?? "").split(",").map(Number);
   let [e, n, h, hdg, pitch] = (c.length === 5 && c.every(Number.isFinite) ? c : [120, -271, 70, 90, -14]) as [number, number, number, number, number];
   let speed = SPEED0;
+  const edge: [number, number, number] = [0, 0, 0];
   let copied = "";
   const keys = new Set<string>();
   let drag: [number, number] | null = null;
@@ -82,7 +92,14 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     hdgT = hdg;
     vF = rideV;
   };
+  let cx: Crash | null = null;
+  let veil: CrashOverlay | null = null;
+  const endCrash = () => {
+    veil?.release();
+    veil = cx = null;
+  };
   const turn = (dx: number, dy: number) => {
+    if (cx) return;
     takeOver();
     hdgT += dx * 0.12;
     pitch = Math.max(-85, Math.min(60, pitch - dy * 0.12));
@@ -289,6 +306,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   }
   function release() {
     mode = "out";
+    endCrash();
     back = 1;
     keys.clear();
     drag = null;
@@ -298,7 +316,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     flying(false);
     say(false);
   }
-  signal.addEventListener("abort", () => (unpad(), flying(false), say(false)));
+  signal.addEventListener("abort", () => (endCrash(), unpad(), flying(false), say(false)));
 
   const link = () => {
     const u = new URL(location.href);
@@ -367,7 +385,12 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         }
         return true;
       }
-      const ax = pad?.axes;
+      if (cx) {
+        cx.step(dt * 1000);
+        veil?.set(cx.cover, cx.down() ? "down" : "auto");
+        if (cx.done()) endCrash();
+      }
+      const ax = cx ? undefined : pad?.axes;
       if (ride && (keys.size || ax?.fwd || ax?.strafe || ax?.climb || ax?.boost)) takeOver();
       const live = ride ? livePose() : null;
       if (live) {
@@ -378,13 +401,14 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         tilt = live.tilt;
         vF = vS = vR = dip = 0;
       }
-      const k = (a: string, b?: string) => (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
+      const frozen = !!cx?.down();
+      const k = (a: string, b?: string) => cx ? 0 : (keys.has(a) || (b ? keys.has(b) : false) ? 1 : 0);
       if (!live) {
         hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
         pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
         const top = speed * (keys.has("Shift") || pad?.axes.boost ? 2.5 : 1);
         const lim = (v: number) => Math.max(-1, Math.min(1, v));
-        const tF = lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
+        const tF = cx?.auto() ? CRASH.autoV : lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
         const tS = lim(k("d") - k("a") + (ax?.strafe ?? 0)) * top;
         const tR = lim(k(" ") - k("Control") + (ax?.climb ?? 0)) * top;
         // Slower to stop than to start, like rotor inertia.
@@ -403,13 +427,15 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         dip = approach(dip, -5 * accel, 1 / 0.15, dt);
         const a = hdg * DEG;
         const [fe, fn] = [Math.sin(a), Math.cos(a)];
-        e += (fe * vF + fn * vS) * dt;
-        n += (fn * vF - fe * vS) * dt;
-        h += vR * dt;
+        const mv = frozen ? 0 : dt;
+        e += (fe * vF + fn * vS) * mv;
+        n += (fn * vF - fe * vS) * mv;
+        h += vR * mv;
         if (h < 2) {
           h = 2;
           vR = Math.max(0, vR);
         }
+        if (!dev) [e, n, h] = pushBack(e, n, h, dt, edge);
       }
       const a = hdg * DEG;
       const [fe, fn] = [Math.sin(a), Math.cos(a)];
@@ -428,11 +454,30 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     // The chase camera keeps the horizon level; only the craft banks.
     roll: () => (mode === "off" ? 0 : bank * (1 - tp)),
     chase: () => (mode === "on" && tp > 0.01 ? { e, n, h: h - 4, hdg, bank, tilt, vis: tp } : null),
+    craft: () => (mode === "on" && !swoop && !board && !dev && !cx?.down() ? { e, n, h: h - 4, hdg, bank, tilt } : null),
+    crash(edge) {
+      if (mode !== "on" || dev || swoop || board || cx) return false;
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      ride = false;
+      keys.clear();
+      vF = vS = vR = 0;
+      veil = createOverlay(calm);
+      cx = createCrash(calm, () => {
+        const s = respawnPose(edge);
+        [e, n, h, hdg, pitch] = [s.e, s.n, s.h, s.hdg, -4];
+        hdgT = hdg;
+        vF = CRASH.autoV;
+        bank = tilt = dip = 0;
+      });
+      return true;
+    },
+    boom: () => cx?.boom ?? 0,
     engaged: () => mode !== "off",
     dev,
     park() {
       if (dev || mode === "off") return;
       mode = "off";
+      endCrash();
       keys.clear();
       swoop = null;
       ride = false;

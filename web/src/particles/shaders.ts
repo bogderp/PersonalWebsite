@@ -1,3 +1,4 @@
+import { SKY_COPIES } from "./sky-protocol";
 import { trioPivotGlsl } from "./formations/trio-layout";
 import { fall } from "./modes/fall";
 import { heli } from "./modes/heli";
@@ -30,6 +31,10 @@ uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon an
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
+uniform vec4 uHeliC;
+uniform vec4 uPeer[${SKY_COPIES}];
+uniform vec4 uPeerB[${SKY_COPIES}];
+uniform vec4 uPeerC[${SKY_COPIES}];
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
@@ -141,6 +146,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeTrain(t, x, id, u, hue, bright);
   } else if (mode == 21.0) {
     p = modeHeli(t, x, id, u, hue, bright);
+  } else if (mode >= 22.0 && mode < ${22 + SKY_COPIES}.0) {
+    p = modePeer(int(mode - 22.0), t, x, id, u, hue, bright);
   }
   return p;
 }
@@ -553,6 +560,8 @@ const renderTail = /* glsl */ `
   float vis = gVis * (1.0 - gDust * uFly);
   vCol *= (1.0 - uDim * float(uLight < 0.5)) * vis;
   vA *= (1.0 - uDim * float(uLight > 0.5)) * vis;
+  // Fully faded points (an off peer copy at its baked hub) must not leave a 1px speck.
+  if (vis <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 `;
 
 export const renderVert = /* glsl */ `#version 300 es

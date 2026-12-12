@@ -4,6 +4,7 @@ import { FOV, VIEW_H } from "./view";
 import { mulberry } from "./rand";
 import { remapTrio } from "./formations/trio-layout";
 import { L_TABLE } from "./modes/train";
+import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
 import type { Formation, Theme } from "./types";
@@ -57,7 +58,21 @@ export interface FrameInput {
   scroll?: number;
   fly?: FlyView | undefined;
   /** The helicopter's live hub (formation space), yaw and bank in radians; absent leaves it at its baked pose. */
-  heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number } | undefined;
+  /** `boom` 0..1 scatters the craft's points outward after a mid-air crash; absent = 0. */
+  heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number; boom?: number } | undefined;
+  /** Other pilots, one per baked copy (index = copy); null or absent hides that copy. */
+  peers?: readonly (PeerDraw | null)[] | undefined;
+}
+
+/** Another pilot's helicopter, like `heli`: hub in formation space, angles in radians, vis 0..1. */
+export interface PeerDraw {
+  at: V3;
+  yaw: number;
+  bank: number;
+  tilt: number;
+  vis: number;
+  /** 0..1 crash scatter, as on `heli`. */
+  boom?: number;
 }
 
 /** A free camera that replaces yaw/pitch; `w` is how far the blend into it has gone (fades the page dust). */
@@ -137,6 +152,9 @@ export class Engine {
   private projLens = new Float32Array(16);
   private viewM = new Float32Array(16);
   private seeVP = new Float32Array(16);
+  private peerA = new Float32Array(4 * SKY_COPIES);
+  private peerB = new Float32Array(4 * SKY_COPIES);
+  private peerC = new Float32Array(4 * SKY_COPIES);
   private drawBufs: number[];
   private onLost = (e: Event) => {
     e.preventDefault();
@@ -430,6 +448,23 @@ export class Engine {
     const hl = f.heli;
     gl.uniform4f(this.u(p, "uHeli"), hl?.at[0] ?? 0, hl?.at[1] ?? 0, hl?.at[2] ?? 0, hl?.yaw ?? 0);
     gl.uniform4f(this.u(p, "uHeliB"), hl?.bank ?? 0, hl ? 1 : 0, hl?.vis ?? 1, hl?.tilt ?? 0);
+    gl.uniform4f(this.u(p, "uHeliC"), hl?.boom ?? 0, 0, 0, 0);
+    const pa = this.peerA, pb = this.peerB, pc = this.peerC;
+    for (let k = 0; k < SKY_COPIES; k++) {
+      const pd = f.peers?.[k];
+      pa[k * 4] = pd?.at[0] ?? 0;
+      pa[k * 4 + 1] = pd?.at[1] ?? 0;
+      pa[k * 4 + 2] = pd?.at[2] ?? 0;
+      pa[k * 4 + 3] = pd?.yaw ?? 0;
+      pb[k * 4] = pd?.bank ?? 0;
+      pb[k * 4 + 1] = pd ? 1 : 0;
+      pb[k * 4 + 2] = pd?.vis ?? 0;
+      pb[k * 4 + 3] = pd?.tilt ?? 0;
+      pc[k * 4] = pd?.boom ?? 0;
+    }
+    gl.uniform4fv(this.u(p, "uPeer"), pa);
+    gl.uniform4fv(this.u(p, "uPeerB"), pb);
+    gl.uniform4fv(this.u(p, "uPeerC"), pc);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);
