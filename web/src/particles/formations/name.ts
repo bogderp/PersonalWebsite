@@ -3,6 +3,7 @@ import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
 import { pageDust } from "./dust";
 import { MODE, Writer } from "../writer";
+import { skyBuildings } from "./sky-buildings";
 import { SKY_PACKED, skylineUrl, unpackSkyline } from "./skyline-src";
 
 const SEED = 10;
@@ -75,11 +76,14 @@ export const name: FormationDef = {
       w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(r) * 0.05, t * 0.94 + r() * 0.06, 0.2 + r() * 0.45, MODE.STATIC, 0, 1 + glyphAt(on[j]!, on[j + 1]!) / glyphs);
     }
     // The shader spans these across the viewport bottom: x in -1..1, y 0..1 of the skyline height.
+    // aux y = building draw order, z = building top, read only by the draw intro.
+    const bs = skyN ? skyBuildings(sky, r) : null;
     for (let k = 0; k < skyN; k++) {
       const j = Math.floor(r() * (sky.length / 3)) * 3;
       const x = sky[j]! / 32767;
       const y = sky[j + 1]! / 32767;
-      w.put(x, y, gauss(r) * 0.15, (x + 1) / 2, 0.32 + r() * 0.4, MODE.SKY, 0, SKY_RATIO);
+      const b = bs!.of(x);
+      w.put(x, y, gauss(r) * 0.15, (x + 1) / 2, 0.32 + r() * 0.4, MODE.SKY, 0, SKY_RATIO, bs!.order[b]!, bs!.top[b]!);
     }
     pageDust(w, r, n - w.i);
     return w.finish();

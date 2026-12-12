@@ -693,7 +693,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const sideA = mkSide(offA);
   const sideB = mkSide(offB);
   const introPick = pickIntro({ pin: new URLSearchParams(location.search).get("intro"), month: new Date().getMonth(), rand: Math.random });
-  const introS = introPick.name === "santa" ? SANTA_INTRO_S : INTRO_S;
+  // Draw lays 85 buildings a few at a time, so it needs Santa's length.
+  const introS = introPick.name === "santa" || introPick.name === "draw" ? SANTA_INTRO_S : INTRO_S;
   canvas.dataset.intro = introPick.name;
   const frame: FrameInput = {
     a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, introKind: introPick.kind, introSide: introPick.side, mouse, mouseVel, mouseOn: 0,

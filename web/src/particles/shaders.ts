@@ -261,7 +261,8 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec4 tB = gTint;
   float fB = gFade, snB = gSnap;
   float h = hash1(id * 0.731 + 0.17);
-  float ordA = floor(xA.w + 0.0001) == 0.0 ? xA.x : 0.0, ordB = floor(xB.w + 0.0001) == 0.0 ? xB.x : 0.0;
+  // Glyph order for the name; for skyline points, 1 + their building's draw order.
+  float ordA = floor(xA.w + 0.0001) == 0.0 ? xA.x : sA > 0.5 ? 1.0 + xA.y : 0.0, ordB = floor(xB.w + 0.0001) == 0.0 ? xB.x : sB > 0.5 ? 1.0 + xB.y : 0.0;
   // The skyline lifts off after the rest has started to move, so the two groups migrate in turn.
   float sky = max(sA, sB);
   float m0 = mix(h * 0.4, 0.35 + h * 0.35, sky);
@@ -290,6 +291,8 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     gDust = mix(dA, dB, k);
     gSnap = 0.0;
     gVis = vis * mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
+    gSkyY = k < 0.5 ? pA.y : pB.y;
+    gSkyTop = k < 0.5 ? xA.z : xB.z;
     ps = introAt(ps, id, h, k < 0.5 ? sA : sB, step(0.5, gDust), k < 0.5 ? ordA : ordB, bright);
     gVis *= gIntroVis;
     tint = tint * (1.0 - gIntroTint.a) + gIntroTint;
@@ -304,6 +307,8 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   gDust = mix(dA, dB, m);
   gSnap = m < 0.01 ? snA : (m > 0.99 ? snB : 0.0);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
+  gSkyY = m < 0.5 ? pA.y : pB.y;
+  gSkyTop = m < 0.5 ? xA.z : xB.z;
   p = introAt(p, id, h, m < 0.5 ? sA : sB, step(0.5, gDust), m < 0.5 ? ordA : ordB, bright);
   gVis *= gIntroVis;
   tint = tint * (1.0 - gIntroTint.a) + gIntroTint;

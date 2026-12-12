@@ -1,5 +1,5 @@
 /** Page-load arrangements, in shader order (uIntroKind); swarm stays 0 so posters and dev keep it. */
-export const INTROS = ["swarm", "spiral", "rain", "burst", "sweep", "letters", "santa"] as const;
+export const INTROS = ["swarm", "spiral", "rain", "burst", "sweep", "letters", "draw", "santa"] as const;
 export type IntroName = (typeof INTROS)[number];
 
 /** Share of December loads that get Santa; the rest pick at random (owner: bias, not always). */

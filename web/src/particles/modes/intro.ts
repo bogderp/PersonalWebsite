@@ -5,6 +5,8 @@ uniform int uIntroKind;
 uniform float uIntroSide;
 uniform float uLight;
 float gIntroVis, gIntroStill;
+// Skyline y and its building's top (0..1 of the skyline height), set by target() for the draw intro.
+float gSkyY, gSkyTop;
 vec4 gIntroTint;
 
 // Integer hash: a sin-hash of large ids bands into visible spokes when two of them place a point in a disc.
@@ -191,7 +193,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     return mix(noiseHome(id), p, it);
   }
   if (uIntro >= 1.0) return p;
-  if (uIntroKind == 6) return introSanta(p, id, h, bright);
+  if (uIntroKind == 7) return introSanta(p, id, h, bright);
   float r1 = uhash(id, 6u);
   if (dust > 0.5 && uIntroKind != 2) {
     gIntroVis = smoothstep(0.35, 1.0, uIntro);
@@ -235,6 +237,24 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     float x0 = uIntroSide * uField.x * 1.25 * (uField.z - p.z) / uField.z;
     bright += 0.8 * a;
     return vec3(mix(x0, p.x, e), p.y + sin(p.x * 0.9 + uTime * 3.0) * a * uField.y * 0.3, p.z + a * (r1 - 0.5) * 2.0);
+  }
+  if (uIntroKind == 6) {
+    // Draw (owner): buildings drawn bottom-up a few at a time in shuffled order, then the name letter by letter.
+    if (sky > 0.5) {
+      float e = introWin((ord - 1.0) * 0.55, 0.05) * 1.04;
+      float y = gSkyY / max(gSkyTop, 1e-3);
+      // Unstarted buildings stay hidden: at e = 0 their base row would pass step(y, e).
+      float on = step(1e-4, e) * step(y, e);
+      gIntroVis = on;
+      bright += 2.2 * exp(-pow((e - y) / 0.05, 2.0)) * on * step(e, 1.0);
+      return p;
+    }
+    float g = ord >= 1.0 ? ord - 1.0 : sn.x * 0.5 + 0.5;
+    float e = introWin(0.6 + g * 0.26, 0.08);
+    float on = step(1e-4, e) * step(h, e);
+    gIntroVis = on;
+    bright += 2.2 * exp(-pow((e - h) / 0.12, 2.0)) * on * (1.0 - e);
+    return p;
   }
   // Letters: glyph by glyph (screen-x columns for formations without glyphs), each stamped down from
   // nearer the camera with a flash; the skyline rises from the window's floor meanwhile.
