@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
+import { beatAt, domIndex } from "./helpers/beats";
 import { jsResources } from "./helpers/motion";
 
 const set = process.env.CONTENT_SET ?? "example";
@@ -12,6 +13,7 @@ const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../conten
 const story = storySchema.parse(parse(readFileSync(dir + "story.yaml", "utf8")));
 const flat = flattenStory(story);
 const firstBeat = (id: string) => flat.find((f) => f.act.id === id && f.beatIndex === 0)!.index;
+const canvasBeat = (page: Page, id: string) => domIndex(beatAt(page, firstBeat(id)));
 const actId = (id: string) => (story.acts.some((a) => a.id === id) ? id : story.acts.at(-1)!.id);
 const FIRST = 60_000;
 
@@ -65,7 +67,7 @@ test.describe("story director @both", () => {
     const id = actId("msu");
     await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), id);
     await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
-    await expect(canvas(page)).toHaveAttribute("data-beat", String(firstBeat(id)));
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id));
   });
 
   test("a far timeline jump morphs the dots and cuts to the target instead of scrolling", async ({ page }) => {
@@ -115,7 +117,7 @@ test.describe("story director @both", () => {
     const id = actId("chicago");
     await page.goto(`/#${id}`);
     await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-beat", String(firstBeat(id)));
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id));
     await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
   });
 
@@ -240,7 +242,7 @@ test.describe("story director @both", () => {
       await page.goto("/");
       await ready(page);
       await page.evaluate(
-        (i) => scrollTo(0, document.querySelectorAll("article.beat")[i]!.getBoundingClientRect().top + scrollY),
+        (i) => scrollTo(0, document.querySelector(`article[data-beat="${i}"]:not([data-group])`)!.getBoundingClientRect().top + scrollY),
         ask!.index,
       );
     };

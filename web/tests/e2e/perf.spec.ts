@@ -16,31 +16,36 @@ const workRoutes = readdirSync(workDir)
   .map((f) => `/work/${f.replace(/\.md$/, "")}`);
 const level = perfLevel(process.env.PERF_GATES);
 
-test("@both the LCP element is the prerendered name", async ({ page }) => {
+// The h1 is hidden from the first frame while the dots write the name (4f6f278), so the LCP is
+// the first beat's copy; it must still be text the server rendered.
+test("@both the LCP element is prerendered text in the first beat", async ({ page }) => {
   const server = await (await page.request.get("/")).text();
   await page.goto("/", { waitUntil: "load" });
   await page.waitForTimeout(1500);
   const lcp = await page.evaluate(
     (html) =>
-      new Promise<{ tag: string; same: boolean }>((res) => {
+      new Promise<{ first: boolean; text: string; prerendered: boolean }>((res) => {
         let last: { element?: Element } | undefined;
         new PerformanceObserver((l) => {
-          last = l.getEntries().at(-1) as unknown as typeof last;
+          // A candidate the page later removes reports no element.
+          last = (l.getEntries() as unknown as NonNullable<typeof last>[]).findLast((e) => e.element) ?? last;
         }).observe({ type: "largest-contentful-paint", buffered: true });
         setTimeout(() => {
-          const h1 = last?.element?.closest("h1");
+          const el = last?.element;
           const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
-          const src = new DOMParser().parseFromString(html, "text/html").querySelector("h1");
+          const text = norm(el?.textContent);
+          const src = norm(new DOMParser().parseFromString(html, "text/html").body.textContent);
           res({
-            tag: h1 ? "h1" : (last?.element?.tagName ?? "none"),
-            same: !!h1 && norm(h1.textContent) === norm(src?.textContent),
+            first: el?.closest("article.beat") === document.querySelector("article.beat"),
+            text,
+            prerendered: text.length > 0 && src.includes(text),
           });
         }, 300);
       }),
     server,
   );
-  expect(lcp.tag).toBe("h1");
-  expect(lcp.same).toBe(true);
+  expect(lcp.first).toBe(true);
+  expect(lcp.prerendered).toBe(true);
 });
 
 for (const r of ["/", "/agents", ...workRoutes])

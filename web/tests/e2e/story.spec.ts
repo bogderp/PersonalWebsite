@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { storySchema, type Story } from "../../src/content/schemas";
 import { ABOUT_SECTIONS } from "../../src/lib/about";
 import { flattenStory } from "../../src/lib/story";
+import { beatAt } from "./helpers/beats";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(
@@ -29,7 +30,8 @@ async function actLinks(page: Page) {
 
 test.describe("story home @both", () => {
   test("renders every act and beat from content, in order", async ({ page }) => {
-    await page.goto("/");
+    // ?layout=one skips the runtime regrouping (two-up grids, phone decks), which moves beats.
+    await page.goto("/?layout=one");
     await expect(page.locator("main#story[data-story]")).toHaveCount(1);
     expect(await page.locator("section.act").evaluateAll((e) => e.map((s) => s.id))).toEqual(
       acts.map((a) => a.id),
@@ -55,22 +57,33 @@ test.describe("story home @both", () => {
     }
   });
 
-  test("the name is the only h1 and the LCP candidate", async ({ page }) => {
+  test("two-up and deck layouts keep every beat exactly once", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: 30_000 });
+    const seen = await page
+      .locator("article[data-beat]:not([data-group])")
+      .evaluateAll((e) => e.map((b) => Number((b as HTMLElement).dataset.beat)).sort((x, y) => x - y));
+    expect(seen).toEqual(flat.map((f) => f.index));
+  });
+
+  test("the name is the only h1; the LCP is prerendered copy in the first beat", async ({ page }) => {
     await page.goto("/");
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveCount(1);
     await expect(h1).toHaveText(site.name);
+    // The h1 is hidden from frame 1 while the dots write the name (4f6f278), so it can't be the LCP.
     const lcp = await page.evaluate(
       () =>
-        new Promise<string>((res) => {
+        new Promise<boolean>((res) => {
           new PerformanceObserver((l) => {
-            const el = (l.getEntries().at(-1) as unknown as { element?: Element }).element;
-            res(el?.closest("h1") ? "h1" : (el?.tagName ?? "none"));
+            // A candidate the page later removes (a swapped poster) reports no element.
+            const el = (l.getEntries() as unknown as { element?: Element }[]).findLast((e) => e.element)?.element;
+            res(!!el && el.closest("article.beat") === document.querySelector("article.beat"));
           }).observe({ type: "largest-contentful-paint", buffered: true });
-          setTimeout(() => res("none"), 3000);
+          setTimeout(() => res(false), 3000);
         }),
     );
-    expect(lcp).toBe("h1");
+    expect(lcp).toBe(true);
   });
 
   test("the stacked name fits its column", async ({ page }) => {
@@ -207,16 +220,20 @@ test.describe("story home @both", () => {
     ).toBe(accent.colors.dark[0].toLowerCase());
   });
 
-  test("every beat has a poster slot that keeps its box", async ({ page }) => {
-    await page.goto("/");
-    const posters = page.locator("article.beat figure.poster");
-    await expect(posters).toHaveCount(flat.length);
-    for (const p of await posters.all()) {
-      const box = (await p.boundingBox())!;
-      expect(box.height).toBeGreaterThan(50);
-      expect(box.width).toBeGreaterThan(50);
-    }
-    expect(await posters.evaluateAll((p) => p.every((x) => x.getAttribute("data-poster-key")))).toBe(true);
+  test.describe("poster slots", () => {
+    // With JS the director hides posters and two-up cells drop theirs, so the markup is checked as served.
+    test.use({ javaScriptEnabled: false });
+    test("every beat has a poster slot that keeps its box", async ({ page }) => {
+      await page.goto("/");
+      const posters = page.locator("article.beat figure.poster");
+      await expect(posters).toHaveCount(flat.length);
+      for (const p of await posters.all()) {
+        const box = (await p.boundingBox())!;
+        expect(box.height).toBeGreaterThan(50);
+        expect(box.width).toBeGreaterThan(50);
+      }
+      expect(await posters.evaluateAll((p) => p.every((x) => x.getAttribute("data-poster-key")))).toBe(true);
+    });
   });
 
   for (const scheme of THEMES) {
@@ -245,7 +262,8 @@ test.describe("story home @both", () => {
     await page.waitForFunction(() => document.documentElement.dataset.gl === "on", null, { timeout: 30_000 });
     await page.waitForTimeout(500);
     expect(await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")))).toEqual(["eager"]);
-    expect(await page.locator("figure.poster > template").count()).toBe(flat.length - 1);
+    // Two-up cells drop their posters (the grid shows the model), so count what the page holds.
+    expect(await page.locator("figure.poster > template").count()).toBe((await page.locator("figure.poster").count()) - 1);
     expect(posters.length).toBeLessThanOrEqual(1);
   });
 
@@ -283,8 +301,7 @@ test.describe("story home @both", () => {
   test("beats with a more-link render it under the body and it resolves", async ({ page, request }) => {
     await page.goto("/");
     for (const f of flat) {
-      const beat = page.locator("article.beat").nth(f.index);
-      const more = beat.locator("a.more");
+      const more = beatAt(page, f.index).locator("a.more");
       if (!f.beat.more) {
         await expect(more).toHaveCount(0);
         continue;

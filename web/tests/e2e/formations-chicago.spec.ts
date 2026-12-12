@@ -6,6 +6,7 @@ import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
+import { domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const FIRST = 60_000;
@@ -31,7 +32,7 @@ test.describe("chicago formation @both", () => {
     const beat = page.locator("article.beat#chicago-fountain");
     await expect(beat).toHaveAttribute("data-formation", "chicago");
     await expect(canvas(page)).toHaveAttribute("data-camera", "fountain");
-    await expect(canvas(page)).toHaveAttribute("data-beat", (await beat.getAttribute("data-beat"))!);
+    await expect(canvas(page)).toHaveAttribute("data-beat", await domIndex(beat));
     await expectLoadedOnce(page, ["chicago"]);
   });
 
@@ -50,7 +51,7 @@ test.describe("chicago formation @both", () => {
       const form = page.locator("form#contact");
       await form.scrollIntoViewIfNeeded();
       await expect(canvas(page)).toHaveAttribute("data-camera", contact.beat.camera!);
-      await expect(canvas(page)).toHaveAttribute("data-beat", (await page.locator(`article.beat#${contact.anchor}`).getAttribute("data-beat"))!);
+      await expect(canvas(page)).toHaveAttribute("data-beat", await domIndex(page.locator(`article.beat#${contact.anchor}`)));
 
       // The canvas never sits on top of a control, so every field is reachable by pointer.
       for (const name of ["Name", "Email", "Message"]) {
