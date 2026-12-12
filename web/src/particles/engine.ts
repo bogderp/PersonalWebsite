@@ -33,7 +33,7 @@ export interface FrameInput {
   time: number;
   dt: number;
   intro: number;
-  /** Page-load arrangement (intro.ts INTROS index) and its entry side, -1 left or 1 right. */
+  /** Page-load arrangement (intro.ts INTRO_KIND) and its entry side, -1 left or 1 right. */
   introKind?: number;
   introSide?: number;
   mouse: Float32Array;

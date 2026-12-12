@@ -13,8 +13,9 @@ export interface SkyBuildings {
   top: Float32Array;
 }
 
-/** Splits the silhouette wherever its top steps by more than STEP; slivers join the building to their left. */
-export function skyBuildings(sky: Int16Array, rand: () => number): SkyBuildings {
+/** Splits the silhouette wherever its top steps by more than STEP (slivers join the building to their left), then
+ * merges neighbours into at most `chunks` runs of similar width; ~80 towers one by one drew too slowly (owner). */
+export function skyBuildings(sky: Int16Array, rand: () => number, chunks = Infinity): SkyBuildings {
   const bin = (x: number) => Math.min(BINS - 1, Math.max(0, Math.floor(((x + 1) / 2) * BINS)));
   const edge = new Float32Array(BINS);
   for (let j = 0; j + 2 < sky.length; j += 3) {
@@ -31,7 +32,16 @@ export function skyBuildings(sky: Int16Array, rand: () => number): SkyBuildings 
     seg[b] = split ? width.push(1) - 1 : s;
     if (!split) width[s]!++;
   }
-  const count = width.length;
+  // Cut only at building edges, once the run so far reaches its share of the width.
+  const group = new Int32Array(width.length);
+  let g = 0, run = 0;
+  for (let s = 0; s < width.length; s++) {
+    if (run >= ((g + 1) * BINS) / Math.min(chunks, width.length)) g++;
+    group[s] = g;
+    run += width[s]!;
+  }
+  for (let b = 0; b < BINS; b++) seg[b] = group[seg[b]!]!;
+  const count = g + 1;
   const top = new Float32Array(count);
   for (let b = 0; b < BINS; b++) top[seg[b]!] = Math.max(top[seg[b]!]!, edge[b]!);
   const ids = [...Array(count).keys()];

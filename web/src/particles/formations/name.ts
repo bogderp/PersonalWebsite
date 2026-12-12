@@ -13,6 +13,8 @@ const FONT_PX = 160;
 const LINE = 0.92; // h1 line-height
 const VIEW_W = 12;
 const SKY = 0.3; // share of points in the skyline
+// The draw intro paints the skyline in this many runs (owner: 10-15; fewer reads faster).
+const SKY_CHUNKS = 12;
 // Skyline height over half its width, from tests/unit/skyline-data.test.ts.
 const SKY_RATIO = 0.617;
 
@@ -77,7 +79,7 @@ export const name: FormationDef = {
     }
     // The shader spans these across the viewport bottom: x in -1..1, y 0..1 of the skyline height.
     // aux y = building draw order, z = building top, read only by the draw intro.
-    const bs = skyN ? skyBuildings(sky, r) : null;
+    const bs = skyN ? skyBuildings(sky, r, SKY_CHUNKS) : null;
     for (let k = 0; k < skyN; k++) {
       const j = Math.floor(r() * (sky.length / 3)) * 3;
       const x = sky[j]! / 32767;

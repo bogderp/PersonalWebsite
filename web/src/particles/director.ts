@@ -45,8 +45,8 @@ declare global {
 }
 
 const INTRO_S = 2.6;
-// Santa crosses at a sleigh's pace, not a swarm's (owner: "he's speeding").
-const SANTA_INTRO_S = 6;
+// Per intro (owner): santa at a sleigh's pace, then "a touch faster"; draw is twelve chunks then the letters; swarm fast.
+const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2 };
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -694,7 +694,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const sideB = mkSide(offB);
   const introPick = pickIntro({ pin: new URLSearchParams(location.search).get("intro"), month: new Date().getMonth(), rand: Math.random });
   // Draw lays 85 buildings a few at a time, so it needs Santa's length.
-  const introS = introPick.name === "santa" || introPick.name === "draw" ? SANTA_INTRO_S : INTRO_S;
+  const introS = INTRO_LEN[introPick.name] ?? INTRO_S;
   canvas.dataset.intro = introPick.name;
   const frame: FrameInput = {
     a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, introKind: introPick.kind, introSide: introPick.side, mouse, mouseVel, mouseOn: 0,

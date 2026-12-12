@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INTROS, pickIntro } from "../../src/particles/intro";
+import { INTRO_KIND, INTROS, pickIntro } from "../../src/particles/intro";
 
 const seq = (...xs: number[]) => {
   let i = 0;
@@ -8,8 +8,12 @@ const seq = (...xs: number[]) => {
 
 describe("pickIntro", () => {
   it("honours a pinned name, santa included outside December", () => {
-    expect(pickIntro({ pin: "santa", month: 5, rand: seq(0.2) })).toEqual({ name: "santa", kind: INTROS.indexOf("santa"), side: -1 });
+    expect(pickIntro({ pin: "santa", month: 5, rand: seq(0.2) })).toEqual({ name: "santa", kind: INTRO_KIND.santa, side: -1 });
     expect(pickIntro({ pin: "rain", month: 11, rand: seq(0.7) }).name).toBe("rain");
+  });
+  it("keeps shader kinds stable now burst is gone", () => {
+    expect(INTROS).not.toContain("burst");
+    expect(pickIntro({ pin: "sweep", month: 0, rand: seq(0.5) }).kind).toBe(4);
   });
   it("ignores an unknown pin", () => {
     expect(pickIntro({ pin: "nope", month: 0, rand: seq(0.6, 0) }).name).toBe("swarm");

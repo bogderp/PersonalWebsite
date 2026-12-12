@@ -192,11 +192,6 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   gIntroStill = 0.0;
   gIntroTint = vec4(0.0);
   gIntroDone = 1.0;
-  if (uIntroKind == 0) {
-    float it = smoothstep(h * 0.55, h * 0.55 + 0.45, uIntro);
-    bright *= mix(0.4, 1.0, it);
-    return mix(noiseHome(id), p, it);
-  }
   if (uIntro >= 1.0) return p;
   gIntroDone = 0.0;
   if (uIntroKind == 7) return introSanta(p, id, h, bright);
@@ -207,6 +202,23 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     return p;
   }
   vec2 sn = screenN(p);
+  if (uIntroKind == 0) {
+    // Swarm (owner): in fast from the window's edge in line with the spot, in full colour; still (no speed tint).
+    gIntroStill = 1.0;
+    float w = introWin(h * 0.3, 0.5);
+    gIntroDone = step(1.0, w);
+    float e = easeOut3(w);
+    float a = TAU * uhash(id, 11u);
+    vec2 d = length(sn) > 0.05 ? normalize(sn) : vec2(cos(a), sin(a));
+    vec2 n = vec2(-d.y, d.x);
+    // Just past the border along d, spread along the edge so the entries don't read as spokes.
+    vec2 e0 = d / max(abs(d.x), abs(d.y)) * (1.06 + 0.25 * uhash(id, 12u)) + n * (uhash(id, 13u) - 0.5) * 0.5;
+    float g = (uField.z - p.z) / uField.z;
+    vec3 from = vec3(e0 * uField.xy * g, p.z);
+    // A sideways bow so the paths read as a swarm, gone on arrival.
+    vec2 bow = n * (uhash(id, 14u) - 0.5) * 0.35 * uField.y * sin(PI * e);
+    return mix(from, p, e) + vec3(bow, 0.0);
+  }
   if (uIntroKind == 1) {
     // Spiral: a spinning two-armed galaxy at the window's centre unwinds, each point sliding along
     // its own polar path (plus one extra turn) out to its spot.
@@ -223,21 +235,20 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     return vec3(mix(r0, length(p.xy), e) * vec2(cos(th), sin(th)), p.z * e);
   }
   if (uIntroKind == 2) {
-    // Rain: dropped from above the window at random times, bouncing as they land.
-    float e = introWin(uhash(id, 7u) * 0.55, 0.42);
-    gIntroDone = step(1.0, e);
-    float top = -floorAt(p.z) * (1.1 + 0.6 * r1);
-    bright += 0.9 * (1.0 - e) * step(0.001, e);
-    return vec3(p.x + (1.0 - e) * 0.08 * uField.x, mix(top, p.y, bounceOut(e)), p.z);
-  }
-  if (uIntroKind == 3) {
-    // Burst: a hot ball at the centre throws every point out past its spot, then it settles back.
-    float e = introWin(0.12 + h * 0.2, 0.6);
-    gIntroDone = step(1.0, e);
-    vec3 dir = normalize(vec3(hash1(id * 3.7), hash1(id * 4.9), hash1(id * 6.3)) * 2.0 - 1.0 + 1e-4);
-    vec3 c = dir * 0.1 * uField.y * (0.4 + 0.6 * r1);
-    bright += 1.6 * (1.0 - e);
-    return mix(c, p, backOut(e));
+    // Rain (owner: the bounce read as noise): slanted streaks fall under gravity and stop dead with a splash of light.
+    // A screen column falls together, its points stacked a little above one another, so each reads as one streak.
+    float col = floor((sn.x * 0.5 + 0.5) * 120.0);
+    float t0 = hash1(col * 7.13 + 0.3) * 0.5 + h * 0.06;
+    float w = introWin(t0, 0.3);
+    gIntroStill = 1.0;
+    gIntroDone = step(1.0, w);
+    float e = w * w;
+    float top = -floorAt(p.z) * (1.05 + 0.2 * r1);
+    float y = mix(top, p.y, e);
+    float since = uIntro - t0 - 0.3;
+    bright += step(0.0, since) * 2.4 * exp(-since / 0.04) + 0.3 * step(1e-4, w) * (1.0 - w);
+    gIntroVis = step(1e-4, w);
+    return vec3(p.x - uIntroSide * 0.22 * (y - p.y), y, p.z);
   }
   if (uIntroKind == 4) {
     // Sweep: a ribbon streams in from one side, the far side filling first.
@@ -252,7 +263,8 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
   if (uIntroKind == 6) {
     // Draw (owner): buildings drawn bottom-up a few at a time in shuffled order, then the name letter by letter.
     if (sky > 0.5) {
-      float w = introWin((ord - 1.0) * 0.55, 0.05);
+      // Chunks start over the first 40% and each takes 14%, a few drawing at once.
+      float w = introWin((ord - 1.0) * 0.4, 0.14);
       float e = w * 1.04;
       gIntroDone = step(1.0, w);
       float y = gSkyY / max(gSkyTop, 1e-3);
@@ -263,7 +275,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
       return p;
     }
     float g = ord >= 1.0 ? ord - 1.0 : sn.x * 0.5 + 0.5;
-    float e = introWin(0.6 + g * 0.26, 0.08);
+    float e = introWin(0.5 + g * 0.32, 0.1);
     gIntroDone = step(1.0, e);
     float on = step(1e-4, e) * step(h, e);
     gIntroVis = on;
