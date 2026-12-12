@@ -22,7 +22,7 @@ import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
 import { createTilt } from "./tilt";
 import { pairsFor, type ActColors } from "./palette";
-import { LEVELS, nextLevel, startQuality } from "./quality";
+import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
 import { easeInOutExpo, jumpDuration, viewFor } from "./scroll";
@@ -172,6 +172,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   if (renderer === null) throw new Error("WebGL2 unavailable");
   const software = isSoftwareRenderer(renderer);
   const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+  const store = (() => {
+    try {
+      return localStorage;
+    } catch {
+      return undefined;
+    }
+  })();
+  const pin = (({ "1024": 1024, "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""];
   const quality = startQuality({
     software,
     saveData: !!conn?.saveData,
@@ -180,7 +188,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     coarse: matchMedia("(pointer: coarse)").matches,
     memory: (navigator as { deviceMemory?: number }).deviceMemory,
     renderer,
-    pin: (({ "1024": 1024, "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""],
+    pin,
+    learned: pin ? null : loadLearned(store, renderer),
   });
   // Enough points for every landmark in full detail: the fly-by then never swaps detail variants.
   const allDetail = quality.size >= 512;
@@ -211,7 +220,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const engineOpts = { size: quality.size, simulate: true, theme } as const;
   try {
     engine = await remoteEngine(canvas, engineOpts, {
-      onFrame: (ms) => pushFrame(ms),
+      onFrame: (ms, gpu) => pushFrame(ms, gpu),
       onFail: (e) => {
         console.warn("particles stopped:", e);
         teardown();
@@ -568,16 +577,32 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   // ---- quality ---------------------------------------------------------------------------
+  // Measured from the first frame: whatever renders first (intro, name) tunes as well as the fly-by.
   const frameMs: number[] = [];
-  function pushFrame(ms: number) {
+  const gpuMs: number[] = [];
+  const ladder = new Ladder(level, quality.top);
+  function pushFrame(ms: number, gpu = -1) {
+    if (gpu >= 0) {
+      gpuMs.push(gpu);
+      if (gpuMs.length > 240) gpuMs.shift();
+    }
+    // A hidden-tab or stall gap restarts the fast window, so the time before it can't vouch for after.
+    if (ms >= 250) frameMs.length = 0;
     if (!(ms > 0 && ms < 250)) return;
     frameMs.push(ms);
-    if (frameMs.length > 120) frameMs.shift();
+    if (frameMs.length > 480) frameMs.shift();
   }
   let refreshMs = 0;
   let lastCheck = 0;
+  const showQuality = () => {
+    const q = `${quality.size}:${level}`;
+    if (canvas.dataset.quality !== q) canvas.dataset.quality = q;
+    canvas.dataset.level = String(level);
+  };
+  const learn = learnedWriter(quality, store, renderer);
+  const remember = (size: Size, lvl: number, cap: Size) => learn({ size, level: lvl, cap });
   engine.setFraction(LEVELS[level]!.frac);
-  canvas.dataset.level = String(level);
+  showQuality();
   canvas.dataset.sim = engine.simulated ? "gpu" : "static";
   canvas.dataset.renderer = software ? "software" : "hardware";
   canvas.dataset.engine = remote ? "worker" : "main";
@@ -588,10 +613,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const p10 = [...frameMs].sort((a, b) => a - b)[Math.floor(frameMs.length * 0.1)]!;
       refreshMs = refreshMs ? Math.min(refreshMs, p10) : p10;
     }
-    const next = nextLevel(level, frameMs, refreshMs || 1000 / 60);
-    if (next === level) return;
-    level = next;
+    const step: Step = ladder.step(frameMs, gpuMs, refreshMs || 1000 / 60);
+    if (!step) return;
+    const size = quality.size;
+    // Above the allocation means rebuilding every formation and the sim state: next load only.
+    if (step === "grow") {
+      if (size < quality.maxSize) remember(sizeUp(size), GROW_LEVEL, quality.maxSize);
+      return;
+    }
+    if (step === "shrink") {
+      if (size > 192) remember(sizeDown(size), LEVELS.length - 1, sizeDown(size));
+      return;
+    }
+    level = ladder.level;
     frameMs.length = 0;
+    gpuMs.length = 0;
+    remember(size, level, quality.maxSize);
     const L = LEVELS[level]!;
     engine.setFraction(L.frac);
     const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
@@ -599,7 +636,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       dprCap = dpr;
       sizeDirty = true;
     }
-    canvas.dataset.level = String(level);
+    showQuality();
   }
 
   // ---- timeline ----------------------------------------------------------------------------
@@ -1122,7 +1159,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       last = now;
       const dt = Math.min(rawDt, 1 / 20) * slow;
       // A worker engine reports its own frame times; the main loop's pace says nothing about the GPU.
-      if (!remote) pushFrame(rawDt * 1000);
+      if (!remote) pushFrame(rawDt * 1000, engine.takeGpu?.());
       lenis!.raf(now);
       if (layoutDirty) layout();
       else if (sizeDirty) applySize();
