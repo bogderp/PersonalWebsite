@@ -11,4 +11,12 @@ export type ClientMsg = { t: "pose"; p: PoseTuple } | { t: "land" } | { t: "ping
 export type PeerTuple = [id: number, e: number, n: number, h: number, hdg: number, bank: number, tilt: number];
 export type ServerMsg =
   | { t: "hi"; v: number; id: number; hz: number }
-  | { t: "snap"; ts: number; g: number; role: "view" | "pilot"; peers: PeerTuple[] };
+  | { t: "snap"; ts: number; g: number; role: "view" | "pilot"; peers: PeerTuple[] }
+  | { t: "crash"; ts: number; ids: [number, number]; at: [e: number, n: number, h: number]; edge: [SkyEdge, SkyEdge] };
+
+/** Hub distance in plan metres that counts as a mid-air collision; checked swept between ticks. */
+export const SKY_CRASH_R = 20;
+/** Crashed pilots are left out of snapshots this long (ms) while their screens fade and they respawn. */
+export const SKY_DOWN_MS = 2500;
+/** Respawn edge of the bounds box, paired with `ids` in a crash: each pilot flies in from a different one. */
+export type SkyEdge = "n" | "e" | "s" | "w";

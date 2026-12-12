@@ -57,7 +57,8 @@ export interface FrameInput {
   scroll?: number;
   fly?: FlyView | undefined;
   /** The helicopter's live hub (formation space), yaw and bank in radians; absent leaves it at its baked pose. */
-  heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number } | undefined;
+  /** `boom` 0..1 scatters the craft's points outward after a mid-air crash; absent = 0. */
+  heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number; boom?: number } | undefined;
   /** Other pilots, one per baked copy (index = copy); null or absent hides that copy. */
   peers?: readonly (PeerDraw | null)[] | undefined;
 }
@@ -69,6 +70,8 @@ export interface PeerDraw {
   bank: number;
   tilt: number;
   vis: number;
+  /** 0..1 crash scatter, as on `heli`. */
+  boom?: number;
 }
 
 /** A free camera that replaces yaw/pitch; `w` is how far the blend into it has gone (fades the page dust). */
