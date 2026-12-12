@@ -53,7 +53,7 @@ test.describe("hello formations @both", () => {
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
     await page.waitForTimeout(3000);
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", "0");
-    // The h1 fades only once the name formation is uploaded, so the canvas must still hold the name afterwards.
+    // The h1 is hidden while the dots draw the name, so the canvas must hold it.
     await expect.poll(() => page.locator("h1").evaluate((e) => getComputedStyle(e).opacity), { timeout: 20_000 }).toBe("0");
     await page.waitForTimeout(1000);
     const { max, pts } = await brightest(page);

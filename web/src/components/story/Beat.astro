@@ -142,6 +142,11 @@ const id = beatIndex === 0 ? undefined : anchor;
     letter-spacing: -0.02em;
     padding-block: 0.08em;
   }
+  /* The dots write the name (owner); the h1 stays for readers and shows with posters or reduced motion. */
+  :global(html[data-gl="pending"]) .name,
+  :global(html[data-gl="on"]) .name {
+    opacity: 0;
+  }
   .name > span {
     display: block;
   }

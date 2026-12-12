@@ -23,7 +23,7 @@ import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
-import { NAME_FADE_S, beatProgress, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
+import { beatProgress, easeInOutExpo, jumpDuration, nearestBeat, viewFor } from "./scroll";
 import { localDeltaM, localToPlan, planToLocal } from "./frame";
 import { DEG, clamp01, damp, smooth } from "./math";
 import type {
@@ -219,8 +219,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
-  let nameFaded = false;
-  let nameShownAt: number | null = null;
+  let nameShown = false;
 
   function teardown() {
     if (dead) return;
@@ -1295,11 +1294,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           window.dispatchEvent(new CustomEvent("particles:ready", { detail: api }));
         });
       }
-      if (first.id === "name" && nameShownAt === null && slots.keys.includes(first.key) && !retry.has(first.key)) nameShownAt = time;
-      if (nameEl && !nameFaded && nameFadeDue({ shownAt: nameShownAt, time, introS, real: defs.get("name")?.fallback === false, onName: beats[near]!.id === "name" })) {
-        nameFaded = true;
-        nameEl.style.transition = `opacity ${NAME_FADE_S}s ease`;
-        nameEl.style.opacity = "0";
+      // CSS hides the h1 while the dots draw the name (owner); a fallback formation can't, so it shows again.
+      const fellBack = defs.get("name")?.fallback === true;
+      if (nameEl && fellBack !== nameShown) {
+        nameShown = fellBack;
+        nameEl.style.opacity = fellBack ? "1" : "";
       }
       if (debug) {
         for (let n = 0; n < 3; n++) look[n] = v3[1]![n]! - v3[0]![n]!;

@@ -306,7 +306,7 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     return vec3(p.x, mix(floorAt(p.z) - 0.3 * uField.y, p.y, e), p.z);
   }
   float g = ord >= 1.0 ? ord - 1.0 : floor((sn.x * 0.5 + 0.5) * 8.0) / 8.0;
-  // The last glyph lands by ~3/4 of the intro, when the h1 has finished fading.
+  // The last glyph lands by ~3/4 of the intro.
   float e = introWin(g * 0.45 + h * 0.04, 0.28);
   gIntroDone = step(1.0, e);
   gIntroVis = smoothstep(0.0, 0.2, e);

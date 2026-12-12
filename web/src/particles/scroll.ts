@@ -29,15 +29,6 @@ export function jumpDuration(distancePx: number, vh: number): number {
 export const easeInOutExpo = (x: number): number =>
   x === 0 ? 0 : x === 1 ? 1 : x < 0.5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2;
 
-export const NAME_FADE_S = 0.8;
-/** Share of the dot name's draw-in by which the h1 has fully faded (owner ask). */
-export const NAME_FADE_DONE = 0.75;
-
-/** True once the h1 must start fading so it is gone at NAME_FADE_DONE of the intro after the name's upload. */
-export function nameFadeDue(a: { shownAt: number | null; time: number; introS: number; real: boolean; onName: boolean }): boolean {
-  return a.shownAt !== null && a.real && a.onName && a.time >= a.shownAt + a.introS * NAME_FADE_DONE - NAME_FADE_S;
-}
-
 const portraitViews = new WeakMap<FormationDef, View>();
 
 /** The view to use for the current viewport: the portrait override merged over the base, cached per def. */
