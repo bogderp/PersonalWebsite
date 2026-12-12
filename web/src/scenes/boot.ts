@@ -1,5 +1,5 @@
 import { loadChunk } from "../lib/chunk";
-import { loadDirector } from "../particles/loaders";
+import { loadDirector, prefetchNameBeat } from "../particles/loaders";
 import type { StoryApi, StoryOptions } from "../particles/types";
 import { warmGl } from "../particles/warm-gl";
 
@@ -35,25 +35,13 @@ function afterFirstPaint(f: () => void): void {
   setTimeout(go, PerformanceObserver.supportedEntryTypes?.includes("paint") ? 5000 : 1000);
 }
 
-// A rejected import is dropped so a later start can retry it.
-export function memoLoader<K extends string, V>(fns: Record<K, () => Promise<V>>): (k: K) => Promise<V> {
-  const loading = new Map<K, Promise<V>>();
-  return (k) => {
-    const hit = loading.get(k);
-    if (hit) return hit;
-    const p = fns[k]();
-    loading.set(k, p);
-    p.catch(() => loading.delete(k));
-    return p;
-  };
-}
-
 export interface StoryEnv {
   root: { dataset: Record<string, string | undefined> };
   reducedMotion: { matches: boolean; addEventListener(type: "change", f: () => void): void };
   hasWebGL2: boolean;
   whenIdle(f: () => void): void;
   warm(): Promise<void>;
+  prefetch?(after: Promise<unknown>): void;
   load(): Promise<{ startStory(o: StoryOptions): Promise<StoryApi> }>;
   setTimeout(f: () => void, ms: number): unknown;
   clearTimeout(t: unknown): void;
@@ -79,6 +67,7 @@ function browserEnv(): StoryEnv {
     hasWebGL2: "WebGL2RenderingContext" in window,
     whenIdle: (f) => whenIdle(window, () => afterFirstPaint(f)),
     warm: warmGl,
+    prefetch: prefetchNameBeat,
     load: () => loadChunk(loadDirector),
     setTimeout: (f, ms) => window.setTimeout(f, ms),
     clearTimeout: (t) => window.clearTimeout(t as number),
@@ -107,9 +96,13 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
     };
     const timer = env.setTimeout(fail, READY_MS);
     env.onReady(() => env.clearTimeout(timer));
+    // The director, name chunk and skyline download beside the GL warm-up, not after it.
+    const director = env.load();
+    director.catch(() => {});
+    env.prefetch?.(director);
     env
       .warm()
-      .then(() => env.load())
+      .then(() => director)
       .then((m) => m.startStory({ signal: stop.signal, status: apiStatus }))
       .catch(fail);
   };

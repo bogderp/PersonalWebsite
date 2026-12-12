@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoryApi } from "../../src/particles";
-import { bootStory, memoLoader, whenIdle, type StoryEnv } from "../../src/scenes/boot";
+import { bootStory, whenIdle, type StoryEnv } from "../../src/scenes/boot";
 
 describe("boot", () => {
   it("waits for idle", () => {
@@ -23,19 +23,6 @@ describe("boot", () => {
     const ms: number[] = [];
     whenIdle({ setTimeout: (_cb, n) => ms.push(n) }, () => {});
     expect(ms).toEqual([200]);
-  });
-});
-
-describe("memoLoader", () => {
-  it("shares one in-flight import, and retries after a rejection", async () => {
-    let calls = 0;
-    const load = memoLoader({ a: () => (++calls === 1 ? Promise.reject(new Error("net")) : Promise.resolve("ok")) });
-    const first = load("a");
-    expect(load("a")).toBe(first);
-    await expect(first).rejects.toThrow("net");
-    await Promise.resolve();
-    await expect(load("a")).resolves.toBe("ok");
-    expect(calls).toBe(2);
   });
 });
 
@@ -87,6 +74,20 @@ describe("bootStory", () => {
     await flush();
     expect(a.loads).toEqual(["director"]);
     expect(a.dataset.gl).toBe("pending");
+  });
+  it("prefetches the name beat alongside the director load, not after warm-up", async () => {
+    const order: string[] = [];
+    const a = env({
+      prefetch: () => order.push("prefetch"),
+      warm: async () => void order.push("warm"),
+      load: async () => {
+        order.push("load");
+        return { startStory: async () => ({}) as StoryApi };
+      },
+    });
+    bootStory(a.e);
+    await flush();
+    expect(order).toEqual(["load", "prefetch", "warm"]);
   });
   it("marks data-gl off when the import rejects or no ready event comes in 8 s", async () => {
     const a = env({
