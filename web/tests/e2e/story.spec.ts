@@ -72,18 +72,23 @@ test.describe("story home @both", () => {
     await expect(h1).toHaveCount(1);
     await expect(h1).toHaveText(site.name);
     // The h1 is hidden from frame 1 while the dots write the name (4f6f278), so it can't be the LCP.
+    await page.waitForTimeout(1500);
     const lcp = await page.evaluate(
       () =>
-        new Promise<boolean>((res) => {
-          new PerformanceObserver((l) => {
-            // A candidate the page later removes (a swapped poster) reports no element.
-            const el = (l.getEntries() as unknown as { element?: Element }[]).findLast((e) => e.element)?.element;
-            res(!!el && el.closest("article.beat") === document.querySelector("article.beat"));
-          }).observe({ type: "largest-contentful-paint", buffered: true });
-          setTimeout(() => res(false), 3000);
+        new Promise<{ first: boolean; tag: string }>((res) => {
+          const seen: { element?: Element }[] = [];
+          new PerformanceObserver((l) => seen.push(...(l.getEntries() as unknown as { element?: Element }[]))).observe({
+            type: "largest-contentful-paint",
+            buffered: true,
+          });
+          // A candidate the page later removes (a swapped poster) reports no element.
+          setTimeout(() => {
+            const el = seen.findLast((e) => e.element)?.element;
+            res({ first: !!el && el.closest("article.beat") === document.querySelector("article.beat"), tag: el?.tagName ?? `none of ${seen.length}` });
+          }, 300);
         }),
     );
-    expect(lcp).toBe(true);
+    expect(lcp.first, lcp.tag).toBe(true);
   });
 
   test("the stacked name fits its column", async ({ page }) => {
