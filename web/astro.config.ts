@@ -9,6 +9,7 @@ export default defineConfig({
   integrations: [resumePdf()],
   vite: {
     plugins: [tailwindcss()],
+    worker: { format: "es" },
     // "hidden" writes maps without a sourceMappingURL comment; only the chunk report reads them.
     build: process.env.REPORT_SOURCEMAP === "1" ? { sourcemap: "hidden" } : {},
     server: {
