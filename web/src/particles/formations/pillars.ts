@@ -101,9 +101,11 @@ function waterfall(w: Writer, r: Rand, n: number) {
   split(0, 1, 0);
   const X = (t: number) => -3.3 + t * 6.6;
   const rowY = (i: number) => 2.9 - i * (5.8 / Math.max(1, spans.length - 1));
-  const per = Math.floor((n * 0.96) / spans.length);
+  // Points scale with span length: an even split packs the short leaf bars until they saturate white.
+  const total = spans.reduce((s, e) => s + e.t1 - e.t0, 0);
   spans.forEach((e, i) => {
     const y = rowY(i), x0 = X(e.t0), x1 = X(e.t1), hue = 0.05 + (e.d / 3) * 0.35;
+    const per = Math.floor((n * 0.9 * (e.t1 - e.t0)) / total);
     for (let k = 0; k < per; k++) {
       const s = r();
       const x = x0 + (x1 - x0) * s;
@@ -139,8 +141,12 @@ function scorecard(w: Writer, r: Rand, n: number) {
   };
   const fail = new Set<number>();
   for (let k = 0; k < 9; k++) fail.add(Math.floor(r() * cols * rows));
+  const ticks: number[] = [];
+  for (let k = 0; k < cols * rows; k++) if (tick(k % cols, Math.floor(k / cols))) ticks.push(k);
   for (let k = 0; !w.full && w.i < n; k++) {
-    const c = Math.floor(r() * cols), rw = Math.floor(r() * rows);
+    // A third of the points go to the tick cells so the check mark carries the figure.
+    const id = r() < 0.35 ? ticks[Math.floor(r() * ticks.length)]! : Math.floor(r() * cols * rows);
+    const c = id % cols, rw = Math.floor(id / cols);
     const on = tick(c, rw), bad = !on && fail.has(rw * cols + c);
     const x0 = -3.3 + c * cw, y0 = -2.8 + rw * ch, z = (rw - rows / 2) * 0.12;
     // Cell outline with an inset: points on the square's perimeter read as tiles at any density.
@@ -148,9 +154,9 @@ function scorecard(w: Writer, r: Rand, n: number) {
     const side = Math.floor(t), f = t - side;
     const px = side === 0 ? f : side === 1 ? 1 : side === 2 ? 1 - f : 0;
     const py = side === 0 ? 0 : side === 1 ? f : side === 2 ? 1 : 1 - f;
-    const fill = on && r() < 0.5;
+    const fill = on && r() < 0.7;
     const x = x0 + cw * (g + (1 - 2 * g) * (fill ? r() : px)), y = y0 + ch * (g + (1 - 2 * g) * (fill ? r() : py));
-    w.put(x, y, z + gauss(r) * 0.01, bad ? 0 : on ? 1 : 0.7, on ? 0.4 : bad ? 0.45 : 0.18, on ? 0 : MODE.SHIMMER);
+    w.put(x, y, z + gauss(r) * 0.01, bad ? 0 : on ? 1 : 0.7, on ? 0.5 : bad ? 0.45 : 0.26, on ? 0 : MODE.SHIMMER);
   }
 }
 
