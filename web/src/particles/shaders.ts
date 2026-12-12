@@ -407,7 +407,8 @@ void main() {
   // Only points that change place: a detail morph leaves the rest of the city still.
   float transit = sin(3.14159 * T.w) * gMove * (uStyle == 0 ? 1.0 : 0.08);
   float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
-  acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
+  // The settled fly-by's 0.0175 swirl is invisible but would cost the whole noise.
+  if (turb > 0.05) acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;
 
   if (uDispersion == 1) {
     vec3 rd = P.xyz - ctr;
