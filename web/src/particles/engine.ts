@@ -170,6 +170,9 @@ const MAX_STEP = 1 / 60;
 const SLACK = 0.15;
 const MAX_SUBSTEPS = 3;
 const MAX_DT = 1 / 20;
+// Past any grid row: no snap or fade pending.
+const NO_ROW = 1 << 30;
+const FADE_S = 0.4;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 export function substeps(dt: number): { steps: number; h: number } {
@@ -229,6 +232,10 @@ export class Engine {
   private peerC = new Float32Array(4 * SKY_COPIES);
   private drawBufs: number[];
   private timer: GpuTimer | null;
+  /** Rows revealed by a step-up snap on the next sim step, then fade in from `fadeT0`. */
+  private snapRow = NO_ROW;
+  private fadeRow = NO_ROW;
+  private fadeT0 = -1;
   private onLost = (e: Event) => {
     e.preventDefault();
     this.destroy("lost");
@@ -314,7 +321,14 @@ export class Engine {
   /** Adaptive quality: simulate and draw only the first `frac` of rows (formations are shuffled, so it's a uniform subset). */
   setFraction(frac: number) {
     this.live();
-    this.rows = Math.max(16, Math.round(this.size * frac));
+    const rows = Math.max(16, Math.round(this.size * frac));
+    // Rows past the old count sat unsimulated at stale positions; without this they fly in.
+    if (rows > this.rows && this.simulated) {
+      this.snapRow = Math.min(this.snapRow, this.rows);
+      this.fadeRow = Math.min(this.fadeRow, this.rows);
+      this.fadeT0 = -1;
+    }
+    this.rows = rows;
   }
 
   setTheme(t: Theme) {
@@ -423,6 +437,13 @@ export class Engine {
     if (fly) this.viewM.set(fly.view);
     else this.writeView(f.yaw, f.pitch);
     gl.uniformMatrix4fv(this.u(p, "uView"), false, this.viewM);
+    if (this.simulated) {
+      // Hidden until snapped (fadeT0 < 0), then a short fade; a clock reset ends it.
+      const t = this.fadeT0 < 0 ? 0 : (f.time - this.fadeT0) / FADE_S;
+      if (this.fadeT0 >= 0 && (t >= 1 || t < 0)) this.fadeRow = NO_ROW;
+      gl.uniform1i(this.u(p, "uFadeRow"), this.fadeRow);
+      gl.uniform1f(this.u(p, "uFade"), Math.min(1, Math.max(0, t)));
+    }
     const density = this.count / (this.cssW * this.cssH);
     gl.uniform1f(this.u(p, "uPoint"), 2.3 * this.dpr * (this.cssW < 700 ? 0.85 : 1));
     gl.uniform1f(this.u(p, "uCamZ"), fly?.ref ?? this.camZ);
@@ -593,7 +614,14 @@ export class Engine {
     gl.uniform1f(this.u(p, "uRadius"), Math.max(0.75, Math.min(1.25, this.viewH * this.aspect * 0.06)));
     const { steps, h } = substeps(f.dt);
     this.stepped = steps * h;
-    for (let s = 0; s < steps; s++) this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
+    for (let s = 0; s < steps; s++) {
+      gl.uniform1i(this.u(p, "uSnapRow"), s === 0 ? this.snapRow : NO_ROW);
+      this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
+    }
+    if (steps && this.snapRow !== NO_ROW) {
+      this.snapRow = NO_ROW;
+      this.fadeT0 = f.time;
+    }
   }
 
   private simStep(f: FrameInput, h: number, time: number, first: boolean) {
