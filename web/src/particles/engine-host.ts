@@ -2,6 +2,7 @@ import type { FrameInput } from "./engine";
 import type { EngineCall, EngineReply } from "./engine.worker";
 import type { Formation, Theme } from "./types";
 import { VIEW_H } from "./view";
+import { remapTrio } from "./formations/trio-layout";
 
 interface Probe {
   uploads: number;
@@ -64,7 +65,7 @@ export function remoteEngine(
         cssH = h;
         if (!dead) post({ op: "resize", w, h, dpr });
       },
-      frame: (f) => !dead && post({ op: "frame", f, seq: ++sent }),
+      frame: (f) => !dead && post({ op: "frame", f: remapTrio(f), seq: ++sent }),
       drawn: () => new Promise<void>((done) => (shown >= sent ? done() : waits.push({ seq: sent, done }))),
       destroy() {
         if (dead) return;

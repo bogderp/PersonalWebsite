@@ -1,3 +1,4 @@
+import { trioPivotGlsl } from "./formations/trio-layout";
 import { fall } from "./modes/fall";
 import { heli } from "./modes/heli";
 import { firework } from "./modes/firework";
@@ -278,8 +279,10 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
 }
 
 // Each two-up model turns about its own cell centre; cells match composite.ts GRID (16 x 9).
-vec3 pivotOf(vec3 p, float g) {
+${trioPivotGlsl()}
+vec3 pivotOf(vec3 p, float g, float id) {
   if (g < 1.5) return vec3(0.0);
+  if (g > 3.5) return trioPivot(g, mod(id, 3.0));
   if (g < 2.5) return p.x >= 0.0 ? vec3(4.0, 2.25, 0.0) : vec3(-4.0, -2.25, 0.0);
   return vec3(clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) * (16.0 / 3.0), 2.25, 0.0);
 }
@@ -293,7 +296,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float sA = float(floor(xA.w + 0.0001) == 14.0), sB = float(floor(xB.w + 0.0001) == 14.0);
   vec3 field = fieldPos(id);
   float keep = hash1(id * 8.3 + 0.41);
-  vec3 cA = pivotOf(pA.xyz, uGroupA), cB = pivotOf(pB.xyz, uGroupB);
+  vec3 cA = pivotOf(pA.xyz, uGroupA, id), cB = pivotOf(pB.xyz, uGroupB, id);
   gPivA = cA * uScaleA + uOffA;
   gPivB = cB * uScaleB + uOffB;
   vec3 a = uRotA * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;

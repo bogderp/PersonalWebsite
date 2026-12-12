@@ -6,6 +6,7 @@ import { draw, kit, LINE, plane, type Plane, type Prim } from "./kit";
 import { laptop } from "./models";
 import { MODE, Writer } from "../writer";
 import { composite, GRID } from "./composite";
+import { TRIO_LAYOUTS, TRIO_NAMES } from "./trio-layout";
 
 
 // One seed per shape, so each focus is its own fixed figure.
@@ -185,7 +186,7 @@ const pillars: FormationDef = {
   // Flat panels read wrong from behind, so these sway about the front; drag turns them by hand (owner).
   view: { w: 8, h: 7, spin: 0, tilt: 0.06, pitch: 0.12, drag: true, swing: 0.3 },
   build(n, ctx) {
-    if (ctx.group === "trio") return trioBuild(n);
+    if (ctx.group === "trio") return trioBuild(n, ctx.focus);
     const k = Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1;
     const r = mulberry(SEEDS[k]!);
     const w = new Writer(n);
@@ -204,7 +205,10 @@ function shapeBuild(k: number, n: number): Formation {
 }
 
 // Triptych: the three models across the top row, their copy underneath.
-function trioBuild(n: number): Formation {
+function trioBuild(n: number, focus?: number): Formation {
+  // two-up.ts passes the ?trio= variant as focus 2..4 on the grouped beat.
+  const lay = focus && focus >= 2 ? TRIO_LAYOUTS[TRIO_NAMES[focus - 2]!] : undefined;
+  if (lay) return composite(n, lay.map((l, k) => ({ build: (m: number) => shapeBuild(k, m), ...l })), true);
   const v = pillars.view, s = Math.min(GRID.w / 3 / v.w, GRID.h / 2 / v.h) * 0.95;
   return composite(n, [0, 1, 2].map((k) => ({ build: (m: number) => shapeBuild(k, m), x: (k - 1) * (GRID.w / 3), y: GRID.h / 4, s })));
 }

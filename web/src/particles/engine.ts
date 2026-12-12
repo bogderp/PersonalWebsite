@@ -2,6 +2,7 @@ import { rendererString } from "./gl";
 import { GROUND } from "./ground";
 import { FOV, VIEW_H } from "./view";
 import { mulberry } from "./rand";
+import { remapTrio } from "./formations/trio-layout";
 import { L_TABLE } from "./modes/train";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
@@ -263,6 +264,7 @@ export class Engine {
   }
 
   frame(f: FrameInput) {
+    remapTrio(f);
     this.live();
     const gl = this.gl;
     const ta = this.targets[f.a.index];

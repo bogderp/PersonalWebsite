@@ -11,6 +11,31 @@ article.beat[data-group]{position:relative;display:grid;place-items:center;min-h
 .two-grid.trio .two-cell .t-heading{font-size:clamp(22px,2.2vw,32px)}
 `;
 
+// ?trio= spike: on a 16 x 9 unit lattice, a cell spans column lines a/b and row lines c/d (line = x + 9, 5.5 - y).
+const TRIO_CSS = `
+.two-grid.trio.alt{grid-template-columns:repeat(16,1fr);grid-template-rows:repeat(9,1fr)}
+.two-grid.trio.alt .two-model{display:none}
+.two-grid.trio.alt .two-cell{padding:0 12px;align-items:center}
+.two-grid.trio.alt .two-cell .beat-copy{font-size:1em}
+.two-grid.trio.alt .t-body,.two-grid.trio.alt .t-lead,.two-grid.trio.alt p{font-size:clamp(15px,1.25vw,22px);line-height:1.4}
+.trio-stage .two-cell:nth-child(4){grid-area:7/1/10/6}
+.trio-stage .two-cell:nth-child(5){grid-area:7/6/10/12}
+.trio-stage .two-cell:nth-child(6){grid-area:7/12/10/17}
+.trio-stage .two-cell{align-items:start}
+.trio-stage .t-heading{font-size:clamp(28px,3vw,52px)}
+.trio-stairs .two-cell:nth-child(4){grid-area:1/9/4/17}
+.trio-stairs .two-cell:nth-child(5){grid-area:4/1/7/9;text-align:right;align-items:end}
+.trio-stairs .two-cell:nth-child(6){grid-area:7/1/10/11;text-align:right;align-items:end}
+.trio-stairs .t-heading{font-size:clamp(30px,3.2vw,56px)}
+.trio-stairs .t-body,.trio-stairs p{font-size:clamp(14px,1.15vw,21px)!important}
+.trio-spot .two-cell:nth-child(4){grid-area:7/1/10/6}
+.trio-spot .two-cell:nth-child(5){grid-area:7/6/10/12;text-align:center}
+.trio-spot .two-cell:nth-child(6){grid-area:7/12/10/17}
+.trio-spot .two-cell{align-items:start}
+.trio-spot .two-cell:nth-child(5) .t-heading{font-size:clamp(30px,3vw,52px)}
+.trio-spot .t-heading{font-size:clamp(22px,2.2vw,36px)}
+`;
+
 interface Group {
   kind: "duo" | "trio";
   match: (el: HTMLElement) => boolean;
@@ -26,7 +51,9 @@ const GROUPS: Group[] = [
 export function applyTwoUp() {
   if (new URLSearchParams(location.search).get("layout") === "one" || innerWidth < 1024) return;
   const style = document.createElement("style");
-  style.textContent = CSS;
+  const tv = new URLSearchParams(location.search).get("trio");
+  const alt = tv === "stage" || tv === "stairs" || tv === "spot" ? tv : "";
+  style.textContent = CSS + (alt ? TRIO_CSS : "");
   document.head.append(style);
   const all = [...document.querySelectorAll<HTMLElement>("article.beat")];
   for (const g of GROUPS) {
@@ -38,7 +65,9 @@ export function applyTwoUp() {
     wrap.className = "beat";
     Object.assign(wrap.dataset, { beat: first.dataset.beat, formation: first.dataset.formation, focus: first.dataset.focus, art: "full", group: g.kind });
     const grid = document.createElement("div");
-    grid.className = `two-grid ${g.kind}`;
+    grid.className = `two-grid ${g.kind}${g.kind === "trio" && alt ? ` alt trio-${alt}` : ""}`;
+    // Variant rides on focus (build ctx and key); 2..4 pick the layout.
+    if (g.kind === "trio" && alt) wrap.dataset.focus = String(2 + ["stage", "stairs", "spot"].indexOf(alt));
     wrap.append(grid);
     first.before(wrap);
     for (const c of g.cells) {
