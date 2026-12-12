@@ -2,70 +2,14 @@ import type { FormationId } from "../ids";
 import type { Formation, FormationDef } from "../types";
 import { pageDust } from "./dust";
 import { gauss, mulberry, type Rand } from "../rand";
+import { draw, kit, LINE, plane, type Plane, type Prim } from "./kit";
+import { laptop } from "./models";
 import { MODE, Writer } from "../writer";
 
-type V = [number, number, number];
 
 // One seed per shape, so each focus is its own fixed figure.
 const SEEDS = [16, 12, 17] as const;
 
-// Five stacked layers, each a thin plate of points, joined by sparse risers at the corners.
-function stack(w: Writer, r: Rand, n: number) {
-  const layers = 4;
-  const plate = Math.floor(n * 0.82);
-  for (let k = 0; k < plate; k++) {
-    const x = (r() * 2 - 1) * 3.2;
-    const z = (r() * 2 - 1) * 1.7;
-    const rim = Math.max(Math.abs(x) / 3.2, Math.abs(z) / 1.7) > 0.9;
-    if (!rim && r() < 0.9) { k--; continue; }
-    const l = k % layers;
-    w.put(x, 0.3 + l * 1.15 + gauss(r) * 0.015, z, 0.55 + l * 0.08, 0.35 + 0.1 * l, MODE.SHIMMER);
-  }
-  while (w.i < n) {
-    const l = Math.floor(r() * (layers - 1));
-    w.put(r() < 0.5 ? -3.2 : 3.2, 0.3 + (l + r()) * 1.15, r() < 0.5 ? -1.7 : 1.7, 0.3, 0.7);
-  }
-}
-
-
-type Plane = (x: number, y: number, h?: number) => V;
-type Prim = { wgt: number; put: () => void };
-// Lines are weighted by length, fills by area, so density (and white-out) stays even across sizes.
-const LINE = 0.05;
-
-function draw(w: Writer, r: Rand, prims: Prim[], n: number) {
-  const tot = prims.reduce((s, p) => s + p.wgt, 0);
-  for (const p of prims) for (let k = Math.round((n * p.wgt) / tot); k > 0 && w.i < n; k--) p.put();
-  while (w.i < n) prims[Math.floor(r() * prims.length)]!.put();
-}
-
-function kit(w: Writer, r: Rand, P: Plane, out: Prim[]) {
-  const j = () => gauss(r) * 0.006;
-  const seg = (x0: number, y0: number, x1: number, y1: number, hue: number, b: number, d = 1, h = 0) =>
-    out.push({ wgt: Math.hypot(x1 - x0, y1 - y0) * LINE * d, put: () => { const s = r(), p = P(x0 + (x1 - x0) * s + j(), y0 + (y1 - y0) * s + j(), h); w.put(p[0], p[1], p[2], hue, b + r() * 0.08); } });
-  const box = (x0: number, y0: number, x1: number, y1: number, hue: number, b: number, d = 1, h = 0) => {
-    seg(x0, y0, x1, y0, hue, b, d, h); seg(x1, y0, x1, y1, hue, b, d, h); seg(x1, y1, x0, y1, hue, b, d, h); seg(x0, y1, x0, y0, hue, b, d, h);
-  };
-  const fill = (x0: number, y0: number, x1: number, y1: number, hue: number, b: number, d = 1, mode = 0, h = 0) =>
-    out.push({ wgt: Math.abs((x1 - x0) * (y1 - y0)) * d, put: () => { const p = P(x0 + (x1 - x0) * r(), y0 + (y1 - y0) * r(), h); w.put(p[0], p[1], p[2], hue, b + r() * 0.08, mode, r()); } });
-  const arc = (cx: number, cy: number, rad: number, a0: number, a1: number, hue: number, b: number, d = 1, h = 0) =>
-    out.push({ wgt: rad * Math.abs(a1 - a0) * LINE * d, put: () => { const a = a0 + (a1 - a0) * r(), p = P(cx + Math.cos(a) * rad + j(), cy + Math.sin(a) * rad + j(), h); w.put(p[0], p[1], p[2], hue, b + r() * 0.08); } });
-  const disc = (cx: number, cy: number, rad: number, hue: number, b: number, d = 1, mode = 0, h = 0) =>
-    out.push({ wgt: Math.PI * rad * rad * d, put: () => { const a = r() * 6.283, q = rad * Math.sqrt(r()), p = P(cx + Math.cos(a) * q, cy + Math.sin(a) * q, h); w.put(p[0], p[1], p[2], hue, b + r() * 0.08, mode, r()); } });
-  const flow = (a: V, b: V, hue: number, br: number, wgt: number) =>
-    out.push({ wgt, put: () => { const g = () => gauss(r) * 0.03; w.put(a[0] + g(), a[1] + g(), a[2] + g(), hue, br, MODE.FLOW, r(), b[0] + g(), b[1] + g(), b[2] + g()); } });
-  const tick = (cx: number, cy: number, sz: number, hue: number, b: number, d = 3, h = 0) => {
-    seg(cx - sz, cy, cx - sz * 0.35, cy - sz * 0.65, hue, b, d, h); seg(cx - sz * 0.35, cy - sz * 0.65, cx + sz, cy + sz * 0.75, hue, b, d, h);
-  };
-  // Text as short dashes with word gaps, the way the mosaic's cards read.
-  const text = (x0: number, y: number, len: number, hue: number, b: number, d = 2.4, hgt = 0.045) => {
-    let x = x0;
-    while (x < x0 + len - 0.05) { const wl = Math.min(0.08 + r() * 0.28, x0 + len - x); fill(x, y - hgt / 2, x + wl, y + hgt / 2, hue, b, d); x += wl + 0.06; }
-  };
-  return { seg, box, fill, arc, disc, flow, tick, text };
-}
-
-const plane = (ox: number, oy: number, oz: number, rotY = 0): Plane => (x, y, h = 0) => [ox + x * Math.cos(rotY) + h * Math.sin(rotY), oy + y, oz - x * Math.sin(rotY) + h * Math.cos(rotY)];
 
 // A lead agent's terminal in front, three worker sessions behind it; tasks flow up, checked results flow down.
 function consoleWall(w: Writer, r: Rand, n: number) {
@@ -234,10 +178,11 @@ function circuit(w: Writer, r: Rand, n: number) {
 }
 
 // Focus 1 Agents you can check, 2 Full-stack product, 3 Solid foundations.
-const SHAPES = [dashboard, stack, circuit];
+const SHAPES = [dashboard, laptop, circuit];
 
 const pillars: FormationDef = {
-  view: { w: 8, h: 7, spin: 0.06, tilt: 0.06, pitch: 0.12, drag: false, swing: 0 },
+  // drag: the owner wants these models turnable by hand.
+  view: { w: 8, h: 7, spin: 0.06, tilt: 0.06, pitch: 0.12, drag: true, swing: 0 },
   build(n, ctx) {
     const k = Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1;
     const r = mulberry(SEEDS[k]!);
