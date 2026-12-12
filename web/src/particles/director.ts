@@ -808,11 +808,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // A random point on the lap per load; heliPose is periodic, so any t is valid.
   let heliT = Math.random() * 600;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
-  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1 };
+  const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1, boom: 0 };
   // Other pilots: sky-net is a lazy chunk, fetched the first time a heli beat shows.
   let sky: Sky | null = null;
   let skyAsked = false;
-  const peerF: PeerDraw[] = [0, 1].map(() => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0 }));
+  const peerF: PeerDraw[] = [0, 1].map(() => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0, boom: 0 }));
   const peersOut: (PeerDraw | null)[] = [null, null];
   let skyTag = "";
   let peersTag = "";
@@ -1298,6 +1298,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         heliF.yaw = hp.hdg * DEG;
         heliF.bank = hp.bank * DEG;
         heliF.tilt = hp.tilt * DEG;
+        heliF.boom = chase ? pilot.boom() : 0;
         if (chase) heliF.vis = chase.vis;
         else heliF.vis += ((seated ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
@@ -1305,7 +1306,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (heliBeat && !skyAsked) {
         skyAsked = true;
         void import("./sky-net").then((m) => {
-          if (!dead) sky = m.createSky();
+          if (dead) return;
+          sky = m.createSky();
+          sky.onCrash((c) => pilot.crash(c.edge));
         }, () => {});
       }
       const peers = sky?.update(now, heliBeat, hs && hm ? pilot.craft() : null);
@@ -1322,6 +1325,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           d.bank = p.bank * DEG;
           d.tilt = p.tilt * DEG;
           d.vis = p.vis;
+          d.boom = p.boom;
           peersOut[k] = d;
           if (p.vis >= 0.5) shown.push(p.id);
         }
