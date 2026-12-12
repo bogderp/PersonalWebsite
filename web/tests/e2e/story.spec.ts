@@ -238,10 +238,24 @@ test.describe("story home @both", () => {
     });
   }
 
-  test("posters below the first screen load lazily", async ({ page }) => {
+  test("only the first poster is fetched while WebGL is on; the rest wait in templates", async ({ page }) => {
+    const posters: string[] = [];
+    page.on("request", (r) => r.url().includes("/posters/") && posters.push(r.url()));
     await page.goto("/");
+    await page.waitForFunction(() => document.documentElement.dataset.gl === "on", null, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    expect(await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")))).toEqual(["eager"]);
+    expect(await page.locator("figure.poster > template").count()).toBe(flat.length - 1);
+    expect(posters.length).toBeLessThanOrEqual(1);
+  });
+
+  test("posters below the first screen load lazily once WebGL is off", async ({ page }) => {
+    await page.route("**/director*.js", (r) => r.abort());
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 20_000 });
     const modes = await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")));
     expect(modes[0]).toBe("eager");
+    expect(modes).toHaveLength(flat.length);
     expect(modes.slice(1).every((m) => m === "lazy")).toBe(true);
   });
 

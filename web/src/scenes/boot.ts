@@ -47,6 +47,8 @@ export interface StoryEnv {
   clearTimeout(t: unknown): void;
   onReady(f: () => void): void;
   closeSheetOnLink(): void;
+  /** Below-fold posters ship as inert templates; fetched only once WebGL is out. */
+  showPosters?(): void;
 }
 
 const READY_MS = 8000;
@@ -60,7 +62,16 @@ function closeSheetOnLink(): void {
   });
 }
 
+function showPosters(): void {
+  document.querySelectorAll<HTMLTemplateElement>("figure.poster > template").forEach((t) => t.replaceWith(t.content));
+}
+
 function browserEnv(): StoryEnv {
+  // The director also turns the story off later (context loss, reduced motion), outside bootStory.
+  new MutationObserver(() => document.documentElement.dataset.gl === "off" && showPosters()).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-gl"],
+  });
   return {
     root: document.documentElement,
     reducedMotion: matchMedia("(prefers-reduced-motion: reduce)"),
@@ -73,6 +84,7 @@ function browserEnv(): StoryEnv {
     clearTimeout: (t) => window.clearTimeout(t as number),
     onReady: (f) => window.addEventListener("particles:ready", f, { once: true }),
     closeSheetOnLink,
+    showPosters,
   };
 }
 
@@ -86,6 +98,7 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
     started = true;
     if (!env.hasWebGL2) {
       dataset.gl = "off";
+      env.showPosters?.();
       return;
     }
     dataset.gl = "pending";
@@ -93,6 +106,7 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
     const fail = () => {
       stop.abort();
       dataset.gl = "off";
+      env.showPosters?.();
     };
     const timer = env.setTimeout(fail, READY_MS);
     env.onReady(() => env.clearTimeout(timer));
@@ -108,6 +122,7 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
   };
   if (env.reducedMotion.matches) {
     delete dataset.gl;
+    env.showPosters?.();
     env.reducedMotion.addEventListener("change", () => {
       if (!env.reducedMotion.matches) env.whenIdle(start);
     });
