@@ -106,8 +106,8 @@ const JUMP_WAIT_S = 6;
 // After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
 const ROUTE_WAIT_S = 1.2;
 const STYLE_S = 1.6;
-/** `?morph=unravel|siphon|scan` pins one scroll transition for review; otherwise they rotate. */
-const MORPH_PIN = Math.max(0, ["unravel", "siphon", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
+/** `?morph=print|siphon|scan` pins one scroll transition for review; otherwise they rotate. */
+const MORPH_PIN = Math.max(0, ["print", "siphon", "scan"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")) + 1);
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];

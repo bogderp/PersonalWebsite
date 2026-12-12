@@ -22,7 +22,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
-uniform int uStyle; // scroll transition: 0 legacy drift, 1 unravel and reweave, 2 siphon and burst, 3 pixel scan, 4 scan right to left
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
@@ -180,6 +180,18 @@ vec2 screenN(vec3 p) { float g = (uField.z - p.z) / uField.z; return vec2(p.x / 
 
 ${intro}
 
+// Printer (owner): the old model drops and fades on the floor, then a rising, straight scan line
+// deposits each dot at its spot with a short vertical drop and a flare. Exact in P, so it scrubs.
+vec3 printAt(vec3 a, vec3 b, float id, float h, float P, out float k, out float glow, out float visA) {
+  float t = clamp((P - h * 0.1) / 0.28, 0.0, 1.0);
+  visA = 1.0 - smoothstep(0.55, 1.0, t);
+  float at = 0.42 + 0.5 * (clamp(screenN(b).y, -1.0, 1.0) * 0.5 + 0.5);
+  k = clamp((P - at + 0.05) / 0.05, 0.0, 1.0);
+  glow = 2.2 * exp(-pow((P - at) / 0.025, 2.0));
+  if (k <= 0.0) return vec3(a.x, mix(a.y, floorAt(a.z) * 0.985 + hash1(id * 3.1) * 0.14, bounceOut(t)), a.z);
+  return b + vec3(0.0, 0.03 * uField.y * (1.0 - k), 0.0);
+}
+
 // Scroll transitions as exact paths of uMorph, so they scrub both ways; k is the point's own progress.
 vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out float vis) {
   vec2 na = screenN(a) * 0.5 + 0.5, nb = screenN(b) * 0.5 + 0.5;
@@ -187,13 +199,10 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
   glow = 0.0;
   vis = 1.0;
   if (uStyle == 1) {
-    // The model unwinds top first into one flowing thread across the window, then winds into the next from the bottom.
-    vec3 th = vec3(mix(-1.15, 1.15, s) * uField.x, (0.2 * sin(s * 9.4 + M * 6.0) + 0.07 * sin(s * 23.0 - M * 4.0)) * uField.y, 0.35 * sin(s * 5.0 + M * 3.0));
-    float u1 = smoothstep(0.32 * (1.0 - na.y), 0.32 * (1.0 - na.y) + 0.28, M);
-    float u2 = smoothstep(0.42 + 0.3 * nb.y, 0.7 + 0.3 * nb.y, M);
-    k = u2;
-    glow = 0.7 * u1 * (1.0 - u2);
-    return mix(mix(a, th, u1), b, u2);
+    float va;
+    vec3 p = printAt(a, b, id, hash1(id * 0.731 + 0.17), M, k, glow, va);
+    vis = k > 0.0 ? 1.0 : va;
+    return p;
   }
   if (uStyle == 2) {
     // Siphon (owner): the model spirals into a tight ball at the next one's centre, which bursts into it;
@@ -250,24 +259,16 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float m = smoothstep(m0, m0 + mix(0.6, 0.3, sky), uMorph);
   gMove = step(1e-5, distance(a, b));
   gPrint = 0.0;
-  // Timeline jumps print (owner): dots drop and bounce to the window's floor, then a rising scan
-  // line lays the next model down layer by layer, each dot flaring as it is deposited.
+  // Timeline jumps print (owner); see printAt.
   if (uPrint > 0.0 && gMove > 0.5) {
     gPrint = 1.0;
-    float fy = floorAt(a.z) * 0.985 + hash1(id * 3.1) * 0.14;
-    float drop = bounceOut(clamp((uPrint - h * 0.1) / 0.28, 0.0, 1.0));
-    vec3 pile = vec3(a.x, mix(a.y, fy, drop), a.z);
-    float yn = clamp(b.y / -floorAt(b.z), -1.0, 1.0);
-    float at = 0.42 + 0.5 * (yn * 0.5 + 0.5);
-    float k = clamp((uPrint - at + 0.09) / 0.09, 0.0, 1.0);
-    vec3 pr;
-    pr.xz = mix(pile.xz, b.xz, smoothstep(0.0, 0.55, k));
-    pr.y = mix(pile.y, b.y, k * k * (3.0 - 2.0 * k));
-    bright = mix(bA, bB, k) + 2.2 * exp(-pow((uPrint - at) / 0.025, 2.0));
+    float k, glow, vA;
+    vec3 pr = printAt(a, b, id, h, uPrint, k, glow, vA);
+    bright = mix(bA, bB, k) + glow;
     tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
     gDust = 0.0;
     gSnap = 0.0;
-    gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
+    gVis = k > 0.0 ? (1.0 - dB * step(fract(xB.w), keep)) * fB : vA * (1.0 - dA * step(fract(xA.w), keep)) * fA;
     return vec4(pr, k);
   }
   if (uStyle > 0 && gMove > 0.5 && uJump == 0.0 && uMorph > 0.0 && uMorph < 1.0) {
