@@ -1,7 +1,7 @@
 // Wire format of /api/sky/ws; api/app/sky/protocol.py mirrors it and the two must match.
 export const SKY_V = 1;
 export const SKY_HZ = 10;
-export const SKY_COPIES = 2;
+export const SKY_COPIES = 3;
 export const SKY_DELAY_MS = 150;
 /** Plan metres (e east, n north from State and Madison; h above ground). Pull-back starts `soft` inside the box and above softCeiling. */
 export const SKY_BOUNDS = { e: [-2000, 3200], n: [-3600, 2400], soft: 300, softCeiling: 550, ceiling: 650 } as const;

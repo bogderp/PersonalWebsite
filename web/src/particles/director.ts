@@ -1,5 +1,6 @@
 // Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
 // builds. Layout is read on resize only, never in the frame loop.
+import { SKY_COPIES } from "./sky-protocol";
 import { createDebug } from "./debug";
 import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
@@ -812,8 +813,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Other pilots: sky-net is a lazy chunk, fetched the first time a heli beat shows.
   let sky: Sky | null = null;
   let skyAsked = false;
-  const peerF: PeerDraw[] = [0, 1].map(() => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0, boom: 0 }));
-  const peersOut: (PeerDraw | null)[] = [null, null];
+  const peerF: PeerDraw[] = Array.from({ length: SKY_COPIES }, () => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0, boom: 0 }));
+  const peersOut: (PeerDraw | null)[] = Array.from({ length: SKY_COPIES }, () => null);
   let skyTag = "";
   let peersTag = "";
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };

@@ -4,6 +4,7 @@ import { FOV, VIEW_H } from "./view";
 import { mulberry } from "./rand";
 import { remapTrio } from "./formations/trio-layout";
 import { L_TABLE } from "./modes/train";
+import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
 import type { Formation, Theme } from "./types";
@@ -151,9 +152,9 @@ export class Engine {
   private projLens = new Float32Array(16);
   private viewM = new Float32Array(16);
   private seeVP = new Float32Array(16);
-  private peerA = new Float32Array(8);
-  private peerB = new Float32Array(8);
-  private peerC = new Float32Array(8);
+  private peerA = new Float32Array(4 * SKY_COPIES);
+  private peerB = new Float32Array(4 * SKY_COPIES);
+  private peerC = new Float32Array(4 * SKY_COPIES);
   private drawBufs: number[];
   private onLost = (e: Event) => {
     e.preventDefault();
@@ -449,7 +450,7 @@ export class Engine {
     gl.uniform4f(this.u(p, "uHeliB"), hl?.bank ?? 0, hl ? 1 : 0, hl?.vis ?? 1, hl?.tilt ?? 0);
     gl.uniform4f(this.u(p, "uHeliC"), hl?.boom ?? 0, 0, 0, 0);
     const pa = this.peerA, pb = this.peerB, pc = this.peerC;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < SKY_COPIES; k++) {
       const pd = f.peers?.[k];
       pa[k * 4] = pd?.at[0] ?? 0;
       pa[k * 4 + 1] = pd?.at[1] ?? 0;
