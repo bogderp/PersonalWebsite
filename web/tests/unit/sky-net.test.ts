@@ -282,3 +282,101 @@ describe("sky-net", () => {
     expect(r.sky.state().role).toBe("off");
   });
 });
+
+const crashMsg = (ts: number, ids: [number, number], edge: string[] = ["w", "n"]) => ({ t: "crash", ts, ids, at: [10, 20, 100], edge });
+
+describe("sky-net crashes", () => {
+  it("tells the own crash callback its own edge, whichever slot it is", async () => {
+    const r = rig();
+    const got: unknown[] = [];
+    r.sky.onCrash((c) => got.push(c));
+    await r.connect();
+    r.sock().recv(crashMsg(1000, [7, 3], ["w", "n"]));
+    r.sock().recv(crashMsg(2000, [3, 7], ["w", "s"]));
+    expect(got).toEqual([
+      { edge: "w", at: [10, 20, 100] },
+      { edge: "s", at: [10, 20, 100] },
+    ]);
+  });
+
+  it("ignores malformed crashes and ones that don't name us", async () => {
+    const r = rig();
+    const got: unknown[] = [];
+    r.sky.onCrash((c) => got.push(c));
+    await r.connect();
+    const s = r.sock();
+    s.recv(crashMsg(1000, [3, 4]));
+    s.recv(crashMsg(1000, [7, 3], ["x", "n"]));
+    s.recv({ t: "crash", ts: 1000, ids: [7], at: [0, 0, 0], edge: ["n"] });
+    s.recv({ t: "crash", ts: "now", ids: [7, 3], at: [0, 0, 0], edge: ["n", "s"] });
+    expect(got).toEqual([]);
+  });
+
+  it("sends no pose and no land while down, then resumes with poses", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    await r.tick(500, true, OWN);
+    s.recv(crashMsg(r.now(), [7, 3]));
+    s.sent.length = 0;
+    await r.tick(2400, true, null);
+    expect(s.sent).toEqual([]);
+    await r.tick(500, true, OWN);
+    expect(s.sent.map((x) => JSON.parse(x).t)).toContain("pose");
+  });
+
+  it("still lands once the down window passes with no craft", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    await r.tick(500, true, OWN);
+    s.recv(crashMsg(r.now(), [7, 3]));
+    s.sent.length = 0;
+    await r.tick(3000, true, null);
+    expect(s.sent.map((x) => JSON.parse(x).t)).toEqual(["land"]);
+  });
+
+  it("ramps a peer's boom 0..1 over 0.6 s from its delayed copy, holding the last pose, then frees the slot", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    r.set(1000);
+    s.recv(snap(1000, [[3, 100, 0, 100, 0, 0, 0]]));
+    r.set(1100);
+    s.recv(snap(1100, [[3, 150, 0, 100, 0, 0, 0]]));
+    for (let t = 1116; t <= 1216; t += 16) r.sky.update(t, true, null);
+    expect(r.sky.update(1220, true, null)[0]!.boom).toBe(0);
+    s.recv(crashMsg(1100, [3, 4]));
+    // Server time 1100 shows at 1250 on this clock (offset 0, delay 150).
+    s.recv(snap(1200, []));
+    let t = 1220;
+    const at = (ms: number) => {
+      while (t < ms) r.sky.update((t += 10), true, null);
+      return r.sky.update(ms, true, null)[0];
+    };
+    expect(at(1240)!.boom).toBe(0);
+    const mid = at(1550)!;
+    expect(mid.boom).toBeGreaterThan(0.2);
+    expect(mid.boom).toBeLessThan(0.9);
+    expect(mid.vis).toBeGreaterThan(0.95);
+    expect(mid.e).toBeCloseTo(150, 0);
+    expect(at(1900)).toBeNull();
+    expect(r.sky.update(1910, true, null)[1]).toBeNull();
+  });
+
+  it("a peer resuming after its crash gets a fresh slot with boom 0", async () => {
+    const r = rig();
+    await r.connect();
+    const s = r.sock();
+    r.set(1000);
+    s.recv(snap(1000, [[3, 100, 0, 100, 0, 0, 0]]));
+    s.recv(crashMsg(1000, [3, 4]));
+    for (let t = 1000; t < 2200; t += 20) r.sky.update(t, true, null);
+    r.set(3600);
+    s.recv(snap(3600, [[3, 900, 0, 100, 0, 0, 0]]));
+    const p = r.sky.update(3620, true, null)[0]!;
+    expect(p.id).toBe(3);
+    expect(p.boom).toBe(0);
+    expect(p.vis).toBeLessThan(0.6);
+  });
+});

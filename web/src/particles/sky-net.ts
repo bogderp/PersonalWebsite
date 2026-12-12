@@ -1,11 +1,17 @@
 // Other pilots over /api/sky/ws, drawn as ghost helicopters. Every failure path ends quietly: no throws, no logging.
 import { wrapDeg } from "./math";
 import type { HeliPose } from "./heli-path";
-import { SKY_CLOSE, SKY_DELAY_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple } from "./sky-protocol";
+import { SKY_CLOSE, SKY_DELAY_MS, SKY_DOWN_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple, type SkyEdge } from "./sky-protocol";
 
 export interface SkyPeer extends HeliPose {
   id: number;
   vis: number;
+  /** 0..1 crash scatter; the copy holds its last pose while it rises. */
+  boom: number;
+}
+export interface OwnCrash {
+  edge: SkyEdge;
+  at: [number, number, number];
 }
 export interface SkyState {
   role: "off" | "view" | "pilot";
@@ -22,6 +28,8 @@ export interface SkyDeps {
 export interface Sky {
   update(nowMs: number, watching: boolean, own: HeliPose | null): readonly (SkyPeer | null)[];
   state(): SkyState;
+  /** Called when the server says this client's helicopter crashed. */
+  onCrash(cb: (c: OwnCrash) => void): void;
   destroy(): void;
 }
 
@@ -39,6 +47,8 @@ const FADE_OUT_S = 0.25;
 const GONE = 0.01;
 const RING = 8;
 const SLOTS = 2;
+const BOOM_S = 0.6;
+const EDGES: readonly unknown[] = ["n", "e", "s", "w"];
 const MAX_PEERS = 4;
 
 interface Sample {
@@ -49,6 +59,8 @@ interface Slot {
   id: number;
   present: boolean;
   vis: number;
+  /** Local time the crash scatter starts; -1 when not crashing. */
+  boomAt: number;
   ring: Sample[];
   peer: SkyPeer;
 }
@@ -83,8 +95,11 @@ export function createSky(deps: SkyDeps = {}): Sky {
   let myId = 0;
   let group = 0;
   const slots: Slot[] = [];
-  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0 } });
+  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, boomAt: -1, ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0, boom: 0 } });
   const out: (SkyPeer | null)[] = [null, null];
+  let crashCb: ((c: OwnCrash) => void) | null = null;
+  // The server keeps our seat while we're down; a land now would only confuse it.
+  let downUntil = 0;
 
   const startProbe = () => {
     probe = "pending";
@@ -141,6 +156,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
         if (!s) continue;
         s.id = id;
         s.vis = 0;
+        s.boomAt = -1;
         s.ring.length = 0;
       }
       seen.add(id);
@@ -151,6 +167,27 @@ export function createSky(deps: SkyDeps = {}): Sky {
       if (s.ring.length > RING) s.ring.shift();
     }
     for (const s of slots) if (!seen.has(s.id)) s.present = false;
+  };
+
+  const onCrash = (m: Record<string, unknown>) => {
+    const ts = m.ts, ids = m.ids, edge = m.edge, at = m.at;
+    if (typeof ts !== "number" || !Number.isFinite(ts) || !Array.isArray(ids) || !Array.isArray(edge) || !Array.isArray(at)) return;
+    if (ids.length !== 2 || edge.length !== 2 || at.length !== 3 || !fin6(at, 0, 3)) return;
+    const recv = clock();
+    // Peers scatter when their delayed copy reaches the crash time; our own screen reacts at once.
+    const due = Number.isNaN(offset) ? recv : Math.min(recv + 400, Math.max(recv - 200, ts + offset + SKY_DELAY_MS));
+    for (let i = 0; i < 2; i++) {
+      const id = ids[i];
+      if (typeof id !== "number") continue;
+      if (id === myId && myId > 0) {
+        if (!EDGES.includes(edge[i])) continue;
+        downUntil = recv + SKY_DOWN_MS;
+        crashCb?.({ edge: edge[i] as SkyEdge, at: [at[0] as number, at[1] as number, at[2] as number] });
+        continue;
+      }
+      const s = slots.find((x) => x.id === id);
+      if (s && s.boomAt < 0) s.boomAt = due;
+    }
   };
 
   const connect = (now: number) => {
@@ -169,6 +206,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
           if (m.t === "hi") {
             if (typeof m.id === "number" && Number.isFinite(m.id)) myId = m.id;
           } else if (m.t === "snap") onSnap(m);
+          else if (m.t === "crash") onCrash(m);
         } catch {
           /* malformed frame */
         }
@@ -284,7 +322,9 @@ export function createSky(deps: SkyDeps = {}): Sky {
                 send({ t: "pose", p: [r1(own.e), r1(own.n), r1(own.h), r1(own.hdg), r1(own.bank), r1(own.tilt)] }, nowMs);
               }
             } else if (!own) {
-              if (posing) {
+              if (posing && nowMs < downUntil) {
+                // Down after a crash: no land, no pose.
+              } else if (posing) {
                 posing = false;
                 send({ t: "land" }, nowMs);
               } else if (nowMs - lastSend >= PING_MS) send({ t: "ping" }, nowMs);
@@ -297,16 +337,20 @@ export function createSky(deps: SkyDeps = {}): Sky {
           if (s.id >= 0) {
             const tail = s.ring[s.ring.length - 1];
             const rt = s.present || !tail ? renderBase : Math.min(renderBase, tail.t);
-            const to = s.present ? 1 : 0;
+            const boom = s.boomAt < 0 ? 0 : Math.min(1, Math.max(0, (nowMs - s.boomAt) / 1000 / BOOM_S));
+            // A crashing copy stays fully drawn while it scatters; the shader fades its points.
+            const to = s.present || s.boomAt >= 0 ? 1 : 0;
             s.vis += (to - s.vis) * (1 - Math.exp(-dt / (to ? FADE_IN_S : FADE_OUT_S)));
-            if (!s.present && s.vis < GONE) {
+            if ((!s.present && s.vis < GONE) || boom >= 1) {
               s.id = -1;
               s.vis = 0;
+              s.boomAt = -1;
               s.ring.length = 0;
             } else {
               sample(s, rt, s.peer);
               s.peer.id = s.id;
               s.peer.vis = s.vis;
+              s.peer.boom = boom;
             }
           }
           out[i] = s.id >= 0 && s.ring.length ? s.peer : null;
@@ -317,6 +361,9 @@ export function createSky(deps: SkyDeps = {}): Sky {
       return out;
     },
     state: () => ({ role, id: myId, group }),
+    onCrash(cb) {
+      crashCb = cb;
+    },
     destroy() {
       dead = true;
       hangUp();
