@@ -23,7 +23,9 @@ import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
-import { NAME_FADE_S, beatProgress, damp, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
+import { NAME_FADE_S, beatProgress, easeInOutExpo, jumpDuration, nameFadeDue, nearestBeat, viewFor } from "./scroll";
+import { localDeltaM, localToPlan, planToLocal } from "./frame";
+import { DEG, clamp01, damp, smooth } from "./math";
 import type {
   BuildCtx,
   DispersionId,
@@ -762,6 +764,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
   const heliW: V3 = [0, 0, 0];
+  const heliL: V3 = [0, 0, 0];
+  const dM: V3 = [0, 0, 0];
   const v3: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
   const toWorld = (s: Side, p: V3, o: V3, scale: number) => {
     for (let i = 0; i < 3; i++) o[i] = (s.rot[i]! * p[0] + s.rot[3 + i]! * p[1] + s.rot[6 + i]! * p[2]) * scale + s.off[i]!;
@@ -820,7 +824,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
     toWorld(s, eyeL, eF, s.scale);
     toWorld(s, aimL, aF, s.scale);
-    const w = flyW * flyW * (3 - 2 * flyW);
+    const w = smooth(flyW);
     for (let i = 0; i < 3; i++) {
       eP[i] = eP[i]! + (eF[i]! - eP[i]!) * w;
       aP[i] = aP[i]! + (aF[i]! - aP[i]!) * w;
@@ -833,7 +837,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       let dx = aP[0]! - eP[0]!, dy = aP[1]! - eP[1]!, dz = aP[2]! - eP[2]!;
       const dl = Math.hypot(dx, dy, dz) || 1;
       dx /= dl; dy /= dl; dz /= dl;
-      const th = (-bank * Math.PI) / 180, cs = Math.cos(th), sn = Math.sin(th);
+      const th = -bank * DEG, cs = Math.cos(th), sn = Math.sin(th);
       const ux = uP[0]!, uy = uP[1]!, uz = uP[2]!;
       const dot = dx * ux + dy * uy + dz * uz;
       uP[0] = ux * cs + (dy * uz - dz * uy) * sn + dx * dot * (1 - cs);
@@ -844,9 +848,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     heliNow = flyW > 0.5 && heliF.vis > 0.5 ? heliOnScreen(s) : null;
     // A piloted shot is framed by hand, so no shift toward the art's region.
     // The form-free view has no copy to dodge, so the city slides to centre as it scrolls in.
-    const free = Number.isFinite(viewTop) ? Math.min(1, Math.max(0, (scrollY - (viewTop - vh)) / vh)) : 0;
+    const free = Number.isFinite(viewTop) ? clamp01((scrollY - (viewTop - vh)) / vh) : 0;
     lensK += ((pilot.engaged() ? 0 : 1) - lensK) * damp(4, dt);
-    const shift = lensK * w * (1 - free * free * (3 - 2 * free));
+    const shift = lensK * w * (1 - smooth(free));
     fly.lens[0] = regionNdc[0]! * shift;
     fly.lens[1] = regionNdc[1]! * shift;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
@@ -875,7 +879,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const spec = activeDef.flight?.heli, m = activeDef.flight?.metres;
     if (!spec || !m) return null;
     const hp = heliP;
-    toWorld(s, [(hp.n - m.origin[1]) / m.across, m.ground + hp.h / m.up, (hp.e - m.origin[0]) / m.across], heliW, s.scale);
+    toWorld(s, planToLocal(m, hp.e, hp.n, hp.h, heliL), heliW, s.scale);
     const v = fly.view, x = heliW[0]!, y = heliW[1]!, z = heliW[2]!;
     const vz = v[2]! * x + v[6]! * y + v[10]! * z + v[14]!;
     if (vz > -0.05) return null;
@@ -1067,7 +1071,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (near !== active) onActive(near);
       const i = p.index;
       const j = Math.min(i + 1, lastBeat);
-      const sm = p.t * p.t * (3 - 2 * p.t);
+      const sm = smooth(p.t);
       const pos = i + sm;
 
       // camera preset of the beat in focus, eased
@@ -1182,12 +1186,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
         // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
         // Only while it plays: at rest the pin would hold a beat at its stop even when the page sits elsewhere.
-        styled = frame.style && ua !== ub && Math.abs(p.t - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: styleM * styleM * (3 - 2 * styleM) } : null;
+        styled = frame.style && ua !== ub && Math.abs(p.t - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: smooth(styleM) } : null;
         fillSide(sideA, ka, ua, time, offA);
         fillSide(sideB, kb, ub, time, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
-        frame.morph = ua === ub ? 0 : jump ? jt * jt * (3 - 2 * jt) : settled ? dWant : p.t;
+        frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : p.t;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         if (styled) frame.morph = styled.e;
         if (canvas.dataset.style !== String(frame.style)) canvas.dataset.style = String(frame.style);
@@ -1208,12 +1212,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         heliP = heliPose(hs.loop, heliT);
         // In the chase view the craft is drawn where the player flies it; heliP stays the lap the seat rides.
         const chase = pilot.chase(), hp = chase ?? heliP;
-        heliF.at[0] = (hp.n - hm.origin[1]) / hm.across;
-        heliF.at[1] = hm.ground + hp.h / hm.up;
-        heliF.at[2] = (hp.e - hm.origin[0]) / hm.across;
-        heliF.yaw = (hp.hdg * Math.PI) / 180;
-        heliF.bank = (hp.bank * Math.PI) / 180;
-        heliF.tilt = (hp.tilt * Math.PI) / 180;
+        planToLocal(hm, hp.e, hp.n, hp.h, heliF.at);
+        heliF.yaw = hp.hdg * DEG;
+        heliF.bank = hp.bank * DEG;
+        heliF.tilt = hp.tilt * DEG;
         if (chase) heliF.vis = chase.vis;
         else heliF.vis += ((seated ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
@@ -1249,7 +1251,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       altCache ??= activeDef.alt?.(theme) ?? DEFAULT_ALT;
       const top = tops[i]!;
-      frame.beat = i < lastBeat ? Math.min(1, Math.max(0, (y - top) / Math.max(1, tops[i + 1]! - top))) : 0;
+      frame.beat = i < lastBeat ? clamp01((y - top) / Math.max(1, tops[i + 1]! - top)) : 0;
       frame.time = time;
       frame.dt = dt;
       frame.intro = Math.min(1, time / introS);
@@ -1271,7 +1273,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.pulse = activeDef.pulse?.(time) ?? 0;
       // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
       const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
-      frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * je * je * (3 - 2 * je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
+      frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * smooth(je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
       engine.frame(frame);
 
       if (ua >= 0 && !ready) {
@@ -1323,8 +1325,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
     if (!m) return null;
-    const dist = Math.hypot((eyeL[0] - aimL[0]) * m.across, (eyeL[1] - aimL[1]) * m.up, (eyeL[2] - aimL[2]) * m.across);
-    return [(eyeL[1] - m.ground) * m.up, dist, (aimL[1] - m.ground) * m.up];
+    const dist = Math.hypot(...localDeltaM(m, aimL, eyeL, dM));
+    return [localToPlan(m, eyeL, dM)[2], dist, localToPlan(m, aimL, dM)[2]];
   };
   const look = new Float32Array(3);
   layout();

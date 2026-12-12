@@ -1,11 +1,10 @@
+import { clamp01, smooth, wrapDeg } from "./math";
+
 /** Metres off the craft's right side where the approach ends, before stepping aboard. */
 export const DOOR_M = 14;
 /** Seconds of the step aboard: slide in from the door while turning to the nose. */
 export const BOARD_S = 2;
 
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const smooth = (u: number) => u * u * (3 - 2 * u);
-const wrap = (d: number) => ((((d % 360) + 540) % 360) - 180);
 const deg = (r: number) => (r * 180) / Math.PI;
 
 /** The chase camera's distance behind and height above the craft, metres. */
@@ -30,7 +29,7 @@ export function swoopAt(k: number, f: number[], t: number[], doorAt = 0.6): numb
   if (p < doorAt) return lineAt(p / doorAt, f, door, t);
   const s = smooth((p - doorAt) / (1 - doorAt));
   const side = t[3]! - 90;
-  return [0, 1, 2].map((i) => door[i]! + (t[i]! - door[i]!) * s).concat([side + wrap(t[3]! - side) * s, t[4]! * s]);
+  return [0, 1, 2].map((i) => door[i]! + (t[i]! - door[i]!) * s).concat([side + wrapDeg(t[3]! - side) * s, t[4]! * s]);
 }
 
 // Constant speed from f to dest; the look turns onto `at` over the first fifth and then tracks it.
@@ -39,7 +38,7 @@ function lineAt(a: number, f: number[], dest: number[], at: number[]): number[] 
   const de = at[0]! - pos[0]!, dn = at[1]! - pos[1]!, dh = at[2]! - pos[2]!;
   const look = [deg(Math.atan2(de, dn)), deg(Math.atan2(dh, Math.hypot(de, dn)))];
   const s = smooth(clamp01(a / 0.2));
-  return [pos[0]!, pos[1]!, pos[2]!, f[3]! + wrap(look[0]! - f[3]!) * s, f[4]! + (look[1]! - f[4]!) * s];
+  return [pos[0]!, pos[1]!, pos[2]!, f[3]! + wrapDeg(look[0]! - f[3]!) * s, f[4]! + (look[1]! - f[4]!) * s];
 }
 
 /** The chase view's approach: a straight line to CHASE_BACK off the craft's right side, ending looking at it. */

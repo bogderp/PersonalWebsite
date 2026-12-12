@@ -1,4 +1,5 @@
 // The particle arcade: a block-breaker over the page. Loaded only once the Konami code is entered.
+import { clamp01, smooth } from "../math";
 import { createTilt, TILT_MAX } from "../tilt";
 import type { StoryApi } from "../types";
 import { sample } from "./bricks";
@@ -12,7 +13,7 @@ const RETURN_S = 1.1;
 const SIGN_OFF = "thanks for playing";
 
 type Phase = "burst" | "play" | "gather" | "hold" | "return";
-const ease = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t));
+const ease = (t: number) => smooth(clamp01(t));
 
 let running = false;
 

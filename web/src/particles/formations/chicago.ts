@@ -8,7 +8,8 @@
 import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FlightSpec, Pass } from "../flight";
 import type { FormationId } from "../ids";
-import { mulberry, type Rand } from "../rand";
+import { smooth } from "../math";
+import { cumulative, mulberry, pick } from "../rand";
 import type { FormationDef } from "../types";
 import { heliPose, type HeliLoop } from "../heli-path";
 import { MODE, Writer } from "../writer";
@@ -348,23 +349,6 @@ function polyDist(path: Pt[], e: number, n: number): number {
 }
 
 type Prim = { weight: number; sample: () => void };
-
-function pick(cdf: number[], r: Rand): number {
-  const v = r() * cdf[cdf.length - 1]!;
-  let lo = 0;
-  let hi = cdf.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (cdf[mid]! < v) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
-const cumulative = (xs: number[]) => {
-  let a = 0;
-  return xs.map((x) => (a += x));
-};
 
 function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: number[]; full?: boolean }) {
   if (!ctx.data) throw new Error("chicago: data missing");
@@ -1665,7 +1649,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const side = c > 0 ? SF.bowl.h.e : SF.bowl.h.w;
     const end = s > 0 ? SF.bowl.h.n : SF.bowl.h.s;
     const k = Math.min(1, Math.abs(c) * 1.25);
-    return end + (side - end) * k * k * (3 - 2 * k);
+    return end + (side - end) * smooth(k);
   };
   const WHITE: [number, number, number] = [0.95, 0.95, 0.9];
   const colonnadePoint = () => {

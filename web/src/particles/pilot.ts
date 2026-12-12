@@ -1,14 +1,8 @@
 // `?pilot`: the owner flies the fly-by camera by hand and copies a `?cam=` link that reproduces the shot headless.
 import type { V3 } from "./flight";
+import { localDeltaM, localToPlan, planToLocal, type Metres } from "./frame";
+import { DEG, approach } from "./math";
 import { heliHit, mountTouchPad, type HeliHit, type TouchPad } from "./pilot-touch";
-
-/** Metres per local unit across and up, the ground's local y, and the plan point at the local origin. */
-export interface Metres {
-  across: number;
-  up: number;
-  ground: number;
-  origin: [number, number];
-}
 
 export interface Pilot {
   /** Writes eye and aim (local units); false until the formation's scale is known. */
@@ -39,9 +33,6 @@ import { tiltFor } from "./heli-path";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
-// One-pole ease: a time constant of ~1/3 of the settle time reaches 95%.
-const ease = (cur: number, to: number, tau: number, dt: number) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
-
 const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back";
 const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
@@ -333,11 +324,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       dt = Math.min(dt, 0.1);
       if (seed) {
         seed = false;
-        // Inverts toL below: local (x,y,z) is (north, up, east).
-        e = m.origin[0] + eye[2] * m.across;
-        n = m.origin[1] + eye[0] * m.across;
-        h = Math.max(2, (eye[1] - m.ground) * m.up);
-        const de = (aim[2] - eye[2]) * m.across, dn = (aim[0] - eye[0]) * m.across, dh = (aim[1] - eye[1]) * m.up;
+        [e, n, h] = localToPlan(m, eye, [0, 0, 0]);
+        h = Math.max(2, h);
+        const [de, dn, dh] = localDeltaM(m, eye, aim, [0, 0, 0]);
         hdg = hdgT = (Math.atan2(de, dn) * 180) / Math.PI;
         pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
         vF = vS = vR = bank = dip = 0;
@@ -366,8 +355,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         hdgT = hdg;
       }
       if (mode === "out") {
-        back = ease(back, 0, 0.35, dt);
-        bank = ease(bank, 0, 0.15, dt);
+        back = approach(back, 0, 1 / 0.35, dt);
+        bank = approach(bank, 0, 1 / 0.15, dt);
         if (back < 0.01) {
           mode = "off";
           return false;
@@ -400,19 +389,19 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         const tR = lim(k(" ") - k("Control") + (ax?.climb ?? 0)) * top;
         // Slower to stop than to start, like rotor inertia.
         const tau = (to: number, v: number) => (Math.abs(to) < Math.abs(v) ? 0.27 : 0.2);
-        vF = ease(vF, tF, tau(tF, vF), dt);
-        vS = ease(vS, tS, tau(tS, vS), dt);
-        vR = ease(vR, tR, tau(tR, vR), dt);
+        vF = approach(vF, tF, 1 / tau(tF, vF), dt);
+        vS = approach(vS, tS, 1 / tau(tS, vS), dt);
+        vR = approach(vR, tR, 1 / tau(tR, vR), dt);
         const prev = hdg;
-        hdg = ease(hdg, hdgT, 0.08, dt);
+        hdg = approach(hdg, hdgT, 1 / 0.08, dt);
         const yawRate = dt > 0 ? (hdg - prev) / dt : 0;
         const accel = Math.max(-1, Math.min(1, (tF - vF) / speed));
         // The rotor leans the way it pushes: more speed, more lean, plus a kick while speeding up or braking.
         const bankTo = Math.max(-35, Math.min(35, tiltFor(vS) + Math.max(-1, Math.min(1, yawRate / 120)) * 12));
-        bank = ease(bank, bankTo, 0.15, dt);
-        tilt = ease(tilt, Math.max(-35, Math.min(35, tiltFor(vF) + 8 * accel)), 0.15, dt);
-        dip = ease(dip, -5 * accel, 0.15, dt);
-        const a = (hdg * Math.PI) / 180;
+        bank = approach(bank, bankTo, 1 / 0.15, dt);
+        tilt = approach(tilt, Math.max(-35, Math.min(35, tiltFor(vF) + 8 * accel)), 1 / 0.15, dt);
+        dip = approach(dip, -5 * accel, 1 / 0.15, dt);
+        const a = hdg * DEG;
         const [fe, fn] = [Math.sin(a), Math.cos(a)];
         e += (fe * vF + fn * vS) * dt;
         n += (fn * vF - fe * vS) * dt;
@@ -422,21 +411,16 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
           vR = Math.max(0, vR);
         }
       }
-      const a = (hdg * Math.PI) / 180;
+      const a = hdg * DEG;
       const [fe, fn] = [Math.sin(a), Math.cos(a)];
-      tp = ease(tp, third && !swoop ? 1 : 0, 0.25, dt);
-      const p = ((pitch + dip) * Math.PI) / 180;
-      const toL = (pe: number, pn: number, ph: number, o: V3) => {
-        o[0] = (pn - m.origin[1]) / m.across;
-        o[1] = m.ground + ph / m.up;
-        o[2] = (pe - m.origin[0]) / m.across;
-      };
+      tp = approach(tp, third && !swoop ? 1 : 0, 1 / 0.25, dt);
+      const p = (pitch + dip) * DEG;
       orbT = Math.min(1, orbT + dt / ORBIT_S);
-      const ob = a + (orbitDeg(orbT) * Math.PI) / 180, ahead = 100 * (orbitDeg(orbT) - 90) / 90;
+      const ob = a + orbitDeg(orbT) * DEG, ahead = 100 * (orbitDeg(orbT) - 90) / 90;
       const [ce, cn, ch] = [e + Math.sin(ob) * CHASE_BACK * tp, n + Math.cos(ob) * CHASE_BACK * tp, h + CHASE_UP * tp];
-      toL(ce, cn, ch, eye);
+      planToLocal(m, ce, cn, ch, eye);
       // Aim ahead of the craft (not the eye), in metres despite the vertical stretch; mid-orbit the aim is the craft.
-      toL(e + fe * Math.cos(p) * ahead, n + fn * Math.cos(p) * ahead, h + Math.sin(p) * ahead, aim);
+      planToLocal(m, e + fe * Math.cos(p) * ahead, n + fn * Math.cos(p) * ahead, h + Math.sin(p) * ahead, aim);
       from[0] = [eye[0]!, eye[1]!, eye[2]!];
       from[1] = [aim[0]!, aim[1]!, aim[2]!];
       return true;

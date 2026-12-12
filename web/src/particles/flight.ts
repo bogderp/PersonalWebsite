@@ -1,7 +1,7 @@
 // Fly-through camera: a random route past a formation's landmarks, in formation-local units.
 // Keys are (time, eye, aim); both are sampled with a time-parameterised Catmull-Rom so speed stays smooth.
 import type { HeliLoop } from "./heli-path";
-import type { Metres } from "./pilot";
+import type { Metres } from "./frame";
 import type { Rand } from "./rand";
 
 export type V3 = [number, number, number];

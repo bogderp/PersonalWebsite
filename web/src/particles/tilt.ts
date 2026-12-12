@@ -1,5 +1,5 @@
 // Phone tilt as extra yaw/pitch for a formation, fed into the same user-rotation state drags use.
-import { damp } from "./scroll";
+import { DEG, damp } from "./math";
 
 export const TILT_MAX = 0.5;
 // The model is a flat plate, so 1:1 reads timid; 1.6x makes a wrist flick register.
@@ -23,7 +23,7 @@ const wrap = (d: number, turn: number) => d - turn * Math.round(d / turn);
 
 /** Tilt relative to the pose held on entry, scaled and clamped to about 29 degrees. */
 export function tiltTarget(ref: Pose, now: Pose): Tilt {
-  const rad = (Math.PI / 180) * TILT_GAIN;
+  const rad = DEG * TILT_GAIN;
   return {
     yaw: clamp(wrap(now.gamma - ref.gamma, 180) * rad),
     pitch: clamp(wrap(now.beta - ref.beta, 360) * rad),

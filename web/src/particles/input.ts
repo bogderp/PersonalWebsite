@@ -1,6 +1,6 @@
 // Drag, touch and touchpad rotation. Events store raw deltas only; the frame loop calls take()
 // and dragStep(), so nothing here reads layout or touches the engine.
-import { damp } from "./scroll";
+import { damp } from "./math";
 
 export const YAW_PER_PX = 0.0065;
 export const PITCH_PER_PX = 0.0045;

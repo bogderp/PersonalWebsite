@@ -29,8 +29,6 @@ export function jumpDuration(distancePx: number, vh: number): number {
 export const easeInOutExpo = (x: number): number =>
   x === 0 ? 0 : x === 1 ? 1 : x < 0.5 ? 2 ** (20 * x - 10) / 2 : (2 - 2 ** (-20 * x + 10)) / 2;
 
-export const damp = (k: number, dt: number): number => 1 - Math.exp(-k * dt);
-
 export const NAME_FADE_S = 0.8;
 /** Share of the dot name's draw-in by which the h1 has fully faded (owner ask). */
 export const NAME_FADE_DONE = 0.75;
