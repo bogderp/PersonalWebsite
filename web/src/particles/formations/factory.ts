@@ -263,8 +263,10 @@ function duoBuild(n: number): Formation {
 
 // Same trio slots as the pillars; two-up.ts passes the ?trio= variant as focus 2..4.
 function trioBuild(n: number, focus?: number): Formation {
-  const lay = focus && focus >= 2 ? TRIO_LAYOUTS[TRIO_NAMES[focus - 2]!] : undefined;
-  if (lay) return composite(n, lay.map((l, k) => ({ build: (m: number) => shapeBuild(k, m), ...l })), true);
+  const name = focus && focus >= 2 ? TRIO_NAMES[focus - 2] : undefined, lay = name && TRIO_LAYOUTS[name];
+  // The two-systems model is taller than the pillars' middle one; on the stairs it would run into the first copy.
+  const drop = (k: number) => (name === "stairs" && k === 1 ? 0.75 : 0);
+  if (lay) return composite(n, lay.map((l, k) => ({ build: (m: number) => shapeBuild(k, m), ...l, y: l.y - drop(k) })), true);
   const s = Math.min(GRID.w / 3 / view.w, GRID.h / 2 / view.h) * 0.95;
   return composite(n, [0, 1, 2].map((k) => ({ build: (m: number) => shapeBuild(k, m), x: (k - 1) * (GRID.w / 3), y: GRID.h / 4, s })));
 }
