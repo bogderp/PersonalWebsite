@@ -9,7 +9,7 @@ export const LEVELS: { dpr: number; frac: number }[] = [
   { dpr: 1, frac: 0.4 },
 ];
 
-export type Size = 512 | 320 | 192;
+export type Size = 1024 | 512 | 320 | 192;
 
 /** 512 holds every fly-by landmark in full detail at once; only roomy desktops get it (weak iGPUs, <8 threads or <8 GB stay at 320). */
 export function startQuality(o: {

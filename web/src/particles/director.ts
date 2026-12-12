@@ -178,7 +178,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     coarse: matchMedia("(pointer: coarse)").matches,
     memory: (navigator as { deviceMemory?: number }).deviceMemory,
     renderer,
-    pin: (({ "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""],
+    pin: (({ "1024": 1024, "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""],
   });
   // Enough points for every landmark in full detail: the fly-by then never swaps detail variants.
   const allDetail = quality.size >= 512;
