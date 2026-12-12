@@ -1,6 +1,6 @@
 // Other pilots over /api/sky/ws, drawn as ghost helicopters. Every failure path ends quietly: no throws, no logging.
-import { wrapDeg } from "./math";
-import type { HeliPose } from "./heli-path";
+import { approach, wrapDeg } from "./math";
+import { tiltFor, type HeliPose } from "./heli-path";
 import { SKY_CLOSE, SKY_DELAY_MS, SKY_DOWN_MS, SKY_HZ, SKY_V, type ClientMsg, type PeerTuple, type SkyEdge } from "./sky-protocol";
 
 export interface SkyPeer extends HeliPose {
@@ -51,6 +51,58 @@ const BOOM_S = 0.6;
 const EDGES: readonly unknown[] = ["n", "e", "s", "w"];
 const MAX_PEERS = 4;
 
+/** Scripted leave: climb clear of the towers, turn east, cross the lake. Plan metres, compass degrees. */
+export interface ExitState {
+  e: number;
+  n: number;
+  h: number;
+  hdg: number;
+  speed: number;
+  vz: number;
+  bank: number;
+  tilt: number;
+  /** Seconds since the exit began. */
+  t: number;
+}
+export const EXIT_H = 480;
+export const EXIT_SPEED = 70;
+export const EXIT_FADE_E = 3200;
+// Starting inside the city, the climb plus the lake crossing takes ~45 s; the cap is only a backstop.
+export const EXIT_CAP_S = 60;
+const EXIT_CLIMB = 14;
+const EXIT_TURN = 36;
+const EXIT_FADE_S = 0.8;
+
+export const newExit = (): ExitState => ({ e: 0, n: 0, h: 0, hdg: 0, speed: 0, vz: 0, bank: 0, tilt: 0, t: 0 });
+
+export function beginExit(x: ExitState, p: HeliPose, speed: number): ExitState {
+  x.e = p.e;
+  x.n = p.n;
+  x.h = p.h;
+  x.hdg = wrapDeg(p.hdg);
+  x.speed = Math.min(EXIT_SPEED, Math.max(0, speed));
+  x.vz = 0;
+  x.bank = p.bank;
+  x.tilt = p.tilt;
+  x.t = 0;
+  return x;
+}
+
+/** Height never drops, so the path clears the city whatever the start. */
+export function stepExit(x: ExitState, dt: number): void {
+  const turn = Math.max(-EXIT_TURN, Math.min(EXIT_TURN, wrapDeg(90 - x.hdg) * 1.2));
+  x.hdg = wrapDeg(x.hdg + turn * dt);
+  x.bank = approach(x.bank, Math.max(-22, Math.min(22, turn * 0.7)), 4, dt);
+  x.speed = approach(x.speed, EXIT_SPEED, 0.35, dt);
+  const r = (x.hdg * Math.PI) / 180;
+  x.e += Math.sin(r) * x.speed * dt;
+  x.n += Math.cos(r) * x.speed * dt;
+  x.vz = approach(x.vz, Math.max(0, Math.min(EXIT_CLIMB, (EXIT_H - x.h) * 0.5)), 1.2, dt);
+  x.h += x.vz * dt;
+  x.tilt = tiltFor(x.speed);
+  x.t += dt;
+}
+
 interface Sample {
   t: number;
   v: [number, number, number, number, number, number];
@@ -61,6 +113,10 @@ interface Slot {
   vis: number;
   /** Local time the crash scatter starts; -1 when not crashing. */
   boomAt: number;
+  /** On the scripted leave; `fading` once far enough out. */
+  exiting: boolean;
+  fading: boolean;
+  ex: ExitState;
   ring: Sample[];
   peer: SkyPeer;
 }
@@ -95,7 +151,7 @@ export function createSky(deps: SkyDeps = {}): Sky {
   let myId = 0;
   let group = 0;
   const slots: Slot[] = [];
-  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, boomAt: -1, ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0, boom: 0 } });
+  for (let i = 0; i < SLOTS; i++) slots.push({ id: -1, present: false, vis: 0, boomAt: -1, exiting: false, fading: false, ex: newExit(), ring: [], peer: { id: -1, e: 0, n: 0, h: 0, hdg: 0, bank: 0, tilt: 0, vis: 0, boom: 0 } });
   const out: (SkyPeer | null)[] = [null, null];
   let crashCb: ((c: OwnCrash) => void) | null = null;
   // The server keeps our seat while we're down; a land now would only confuse it.
@@ -153,12 +209,15 @@ export function createSky(deps: SkyDeps = {}): Sky {
       let s = slots.find((x) => x.id === id);
       if (!s) {
         s = slots.find((x) => x.id < 0);
+        // Live peers outrank a leaver: take the exit that has flown longest.
+        if (!s) for (const x of slots) if (x.exiting && (!s || x.ex.t > s.ex.t)) s = x;
         if (!s) continue;
         s.id = id;
         s.vis = 0;
         s.boomAt = -1;
         s.ring.length = 0;
       }
+      s.exiting = s.fading = false;
       seen.add(id);
       s.present = true;
       const tail = s.ring[s.ring.length - 1];
@@ -337,17 +396,38 @@ export function createSky(deps: SkyDeps = {}): Sky {
           if (s.id >= 0) {
             const tail = s.ring[s.ring.length - 1];
             const rt = s.present || !tail ? renderBase : Math.min(renderBase, tail.t);
+            if (s.boomAt >= 0) s.exiting = false;
+            else if (!s.present && !s.exiting && s.vis >= GONE && s.ring.length) {
+              const a = s.ring[s.ring.length - 2], b = s.ring[s.ring.length - 1]!;
+              const sp = a && b.t > a.t ? (Math.hypot(b.v[0] - a.v[0], b.v[1] - a.v[1]) * 1000) / (b.t - a.t) : 0;
+              beginExit(s.ex, s.peer, sp);
+              s.exiting = true;
+              s.fading = false;
+            }
             const boom = s.boomAt < 0 ? 0 : Math.min(1, Math.max(0, (nowMs - s.boomAt) / 1000 / BOOM_S));
             // A crashing copy stays fully drawn while it scatters; the shader fades its points.
-            const to = s.present || s.boomAt >= 0 ? 1 : 0;
-            s.vis += (to - s.vis) * (1 - Math.exp(-dt / (to ? FADE_IN_S : FADE_OUT_S)));
-            if ((!s.present && s.vis < GONE) || boom >= 1) {
+            const to = s.present || s.boomAt >= 0 || (s.exiting && !s.fading) ? 1 : 0;
+            s.vis += (to - s.vis) * (1 - Math.exp(-dt / (to ? FADE_IN_S : s.exiting ? EXIT_FADE_S : FADE_OUT_S)));
+            if (s.exiting) {
+              stepExit(s.ex, dt);
+              if (s.ex.e > EXIT_FADE_E || s.ex.t > EXIT_CAP_S) s.fading = true;
+            }
+            if ((!s.present && !s.exiting && s.vis < GONE) || (s.fading && s.vis < GONE) || boom >= 1) {
               s.id = -1;
               s.vis = 0;
               s.boomAt = -1;
+              s.exiting = s.fading = false;
               s.ring.length = 0;
             } else {
-              sample(s, rt, s.peer);
+              if (s.exiting) {
+                const x = s.ex, p = s.peer;
+                p.e = x.e;
+                p.n = x.n;
+                p.h = x.h;
+                p.hdg = x.hdg;
+                p.bank = x.bank;
+                p.tilt = x.tilt;
+              } else sample(s, rt, s.peer);
               s.peer.id = s.id;
               s.peer.vis = s.vis;
               s.peer.boom = boom;
