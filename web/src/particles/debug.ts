@@ -26,6 +26,7 @@ const deg = (r: number) => ((r * 180) / Math.PI).toFixed(1);
 export function createDebug(force = false): ((s: DebugState) => void) | null {
   if (!force && !new URLSearchParams(location.search).has("debug")) return null;
   const el = document.createElement("pre");
+  el.className = "debug-panel";
   el.setAttribute("aria-hidden", "true");
   el.style.cssText =
     "position:fixed;right:8px;bottom:8px;z-index:9999;margin:0;padding:8px 10px;font:11px/1.45 ui-monospace,monospace;" +

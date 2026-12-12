@@ -54,7 +54,7 @@ export async function mountParamsMenu(): Promise<void> {
   box.open = sessionStorage.getItem(OPEN) === "1";
   box.addEventListener("toggle", () => sessionStorage.setItem(OPEN, box.open ? "1" : "0"));
   box.style.cssText =
-    "position:fixed;left:8px;bottom:8px;z-index:10000;max-width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;" +
+    "position:fixed;right:8px;bottom:8px;z-index:10000;max-width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;" +
     "font:12px/1.4 ui-monospace,monospace;color:#e8e8e8;background:rgba(0,0,0,.82);border-radius:6px;padding:6px 10px";
   const sum = document.createElement("summary");
   sum.textContent = "params";
@@ -122,4 +122,15 @@ export async function mountParamsMenu(): Promise<void> {
   list.append(bar);
   box.append(sum, list);
   document.body.append(box);
+  // Sits on top of the live panel, whose height changes with what it shows.
+  const panel = document.querySelector<HTMLElement>(".debug-panel");
+  if (panel) {
+    const place = () => {
+      const b = panel.offsetHeight ? panel.offsetHeight + 16 : 8;
+      box.style.bottom = `${b}px`;
+      box.style.maxHeight = `calc(100vh - ${b + 8}px)`;
+    };
+    new ResizeObserver(place).observe(panel);
+    place();
+  }
 }
