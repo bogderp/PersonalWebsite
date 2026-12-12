@@ -13,7 +13,6 @@ const PARAMS = (landmarks: string[]): Param[] => [
   { key: "debug", label: "Debug panel", hint: "Live engine numbers, bottom right; off hides this menu too", options: "flag" },
   { key: "intro", label: "Intro", hint: "Landing animation; default is random (Santa in December)", options: ["", ...INTROS] },
   { key: "morph", label: "Scroll transition", hint: "Pins one style; default rotates and scans when the art changes sides", options: ["", "print", "siphon", "scan", "traces", "lattice", "reels"] },
-  { key: "pillar", label: "Agents shape", hint: "Spike: replaces the tree on Agents you can check", options: ["", "waterfall", "scorecard", "ribbon"] },
   { key: "dots", label: "Particle grid", hint: "Pins the particle count (side²); default follows the GPU tier", options: ["", "512", "320", "192"] },
   { key: "skyline", label: "Skyline data", hint: "packed = the smaller skyline file", options: ["", "packed"] },
   { key: "fly", label: "Fly-by opener", hint: "Opens the Chicago route at this landmark; default plans a route", options: ["", ...landmarks] },

@@ -108,23 +108,19 @@ const ROUTE_WAIT_S = 1.2;
 const STYLE_S = 1.6;
 // Heading back to A, these play forward into A instead of scrubbing in reverse (print 5, siphon 9).
 const BACK_STYLE: Partial<Record<number, number>> = { 1: 5, 2: 9 };
-/** `?morph=<name>` pins one scroll transition (shader uStyle) for review; otherwise print, siphon, scan rotate. */
+/** `?morph=<name>` pins one scroll transition (shader uStyle) for review; otherwise ROTATION plays in turn. */
 const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan: 3, traces: 6, lattice: 7, reels: 8 };
+const ROTATION = [1, 2, 3, 6, 7, 8];
 const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
 
-// Spike (owner hated the tree): ?pillar=waterfall|scorecard|ribbon swaps the "Agents you can check" shape.
-const PILLAR = ["waterfall", "scorecard", "ribbon"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("pillar") ?? ""));
-const beatFocus = (el: HTMLElement, id: string) => {
-  const f = Number(el.dataset.focus) || undefined;
-  return id === "pillars" && f === 1 && PILLAR >= 0 ? 4 + PILLAR : f;
-};
+const beatFocus = (el: HTMLElement) => Number(el.dataset.focus) || undefined;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
   return [...document.querySelectorAll<HTMLElement>("article.beat")].map((el, index) => {
     const raw = el.dataset.formation ?? "placeholder";
     const id = (raw in FORMATIONS ? raw : "placeholder") as FormationId;
-    const focus = beatFocus(el, id);
+    const focus = beatFocus(el);
     return {
       el,
       index,
@@ -327,7 +323,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const { def, fallback } = await ensureDef(b.id);
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
-    const focus = beatFocus(b.el, b.id);
+    const focus = beatFocus(b.el);
     const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
@@ -716,7 +712,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
   let jumpTimer = 0;
   let stylePair = "";
-  let styleN = Math.floor(Math.random() * 3);
+  let styleK = Math.floor(Math.random() * ROTATION.length);
+  let styleN = 0;
   let styleM = 0;
   // The end a style set off from; a printer heading back to it prints that beat instead (style 5).
   let styleFrom = 0;
@@ -1189,7 +1186,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const pair = `${Math.min(ka.index, kb.index)}-${Math.max(ka.index, kb.index)}`;
         // A same-model pair (Chicago overview/fly) still claims the pair, else styleM keeps its p.t and the way back skips the style.
         if (pair !== stylePair) {
-          if (ua !== ub) styleN = MORPH_PIN || (styleN % 3) + 1;
+          if (ua !== ub) {
+            styleK = (styleK + 1) % ROTATION.length;
+            styleN = MORPH_PIN || ROTATION[styleK]!;
+          }
           [stylePair, styleM] = [pair, Math.round(p.t)];
         }
         // Art changing sides always scans (owner), sweeping the way the art moves (4 = right to left).
