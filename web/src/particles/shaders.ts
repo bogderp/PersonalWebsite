@@ -393,6 +393,8 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D uPos, uVel;
 uniform int uSize;
+// Rows from here on were hidden and unsimulated; they land on their targets this step.
+uniform int uSnapRow;
 uniform float uDt, uTurb;
 uniform int uDispersion;
 uniform mat3 uDeltaA, uDeltaB;
@@ -470,7 +472,8 @@ void main() {
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
   V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
-  if (uJump * gMove > 0.5 || gSnap > 0.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
+  bool fresh = c.y >= uSnapRow;
+  if (uJump * gMove > 0.5 || gSnap > 0.5 || fresh) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   // Exact paths; intros (1) keep velocity so the speed tint flares, printers and styles (2) carry none.
   if (gPrint > 0.5) {
     oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
@@ -517,7 +520,7 @@ void main() {
   acc.z += f * 4.5 * wave;
   acc.xyz += uMouseVel * f * 0.4;
 
-  if (gSnap > 0.5) acc = vec3(0.0);
+  if (gSnap > 0.5 || fresh) acc = vec3(0.0);
   vec3 vel = V.xyz + acc * uDt;
   vec3 pos = P.xyz + vel * uDt;
   // pack both chapter hues and morph progress; requires RGBA32F state
@@ -569,6 +572,9 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D uPos, uVel;
 uniform int uSize;
+// Rows a quality step-up just revealed fade in over uFade.
+uniform int uFadeRow;
+uniform float uFade;
 uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
@@ -592,6 +598,7 @@ void main() {
   vec4 tint;
   gLatch = m;
   target(c, id, tA, tB, tBright, tint);
+  if (c.y >= uFadeRow) gVis *= uFade;
   ${renderTail}
 }`;
 
