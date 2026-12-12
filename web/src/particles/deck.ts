@@ -26,6 +26,8 @@ type Kind = "duo" | "trio";
 const GROUPS: { kind: Kind; n: number; match: (el: HTMLElement) => boolean }[] = [
   { kind: "duo", n: 2, match: (el) => el.dataset.formation === "agent-paths" && ["3", "6"].includes(el.dataset.focus ?? "") },
   { kind: "trio", n: 3, match: (el) => el.dataset.formation === "pillars" },
+  { kind: "duo", n: 2, match: (el) => el.dataset.formation === "factory" },
+  { kind: "trio", n: 3, match: (el) => el.dataset.formation === "factory" },
 ];
 
 export interface Deck {

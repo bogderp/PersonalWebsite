@@ -30,6 +30,8 @@ export const MODE = {
   HELI: 21,
   /** Another pilot's helicopter: copies 22 to 22 + SKY_COPIES - 1, placed by uPeer; see modes/heli. */
   HELI_PEER: 22,
+  /** A status light, amber or red turning green in a cycle; see modes/signal. Past the peer copies. */
+  SIGNAL: 30,
 } as const;
 
 export class Writer {
