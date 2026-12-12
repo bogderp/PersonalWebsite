@@ -3,6 +3,7 @@ import type { Formation, FormationDef } from "../types";
 import { pageDust } from "./dust";
 import { gauss, mulberry } from "../rand";
 import { MODE, Writer } from "../writer";
+import { consoleBuild } from "./pillars";
 
 // The module owns its seeds, so agents and agent-paths keep identical node and dust points and morph in place.
 type V = [number, number, number];
@@ -133,7 +134,8 @@ const agents: FormationDef = {
 const agentPaths: FormationDef = {
   view,
   portrait,
-  build: (n, ctx) => buildGraph(n, true, ctx.focus),
+  // Focus 3 is the console model (owner); reusing the focus keeps its existing poster slot.
+  build: (n, ctx) => (ctx.focus === 3 ? consoleBuild(n) : buildGraph(n, true, ctx.focus)),
 };
 
 export const formations: Partial<Record<FormationId, FormationDef>> = { agents, "agent-paths": agentPaths };

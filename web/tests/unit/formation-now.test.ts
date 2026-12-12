@@ -36,7 +36,7 @@ describe("agent-paths", () => {
   it.each([undefined, 1, 2, 3, 4, 5, 6, 7, 8])("focus %s is well formed", (k) => expectWellFormed(focused(paths, k), N));
   it("keeps the agents node and dust points in place", () => {
     const a = withFocus(agents);
-    const b = withFocus(paths, 3);
+    const b = withFocus(paths, 4);
     let same = 0;
     for (let i = 0; i < N; i++) {
       if (modeOf(a, i) !== MODE.STATIC && modeOf(a, i) !== MODE.ORBIT) continue;
@@ -45,7 +45,8 @@ describe("agent-paths", () => {
     }
     expect(same).toBeGreaterThan(N * 0.3);
   });
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])("focus %i lights only stages up to it, with u along the path", (k) => {
+  // Focus 3 draws the console model instead of the graph.
+  it.each([1, 2, 4, 5, 6, 7, 8])("focus %i lights only stages up to it, with u along the path", (k) => {
     const f = withFocus(paths, k);
     const lit = new Set<number>();
     let count = 0;

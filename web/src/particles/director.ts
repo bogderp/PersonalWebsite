@@ -113,19 +113,14 @@ const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan
 const ROTATION = [1, 2, 3, 6, 7, 8];
 const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
 
-// Spike (owner wants a mosaic-level model): ?pillar=console|dashboard|circuit swaps the Agents you can check shape.
-const PILLAR = ["console", "dashboard", "circuit"].indexOf(typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("pillar") ?? ""));
-const beatFocus = (el: HTMLElement, id: string) => {
-  const f = Number(el.dataset.focus) || undefined;
-  return id === "pillars" && f === 1 && PILLAR >= 0 ? 4 + PILLAR : f;
-};
+const beatFocus = (el: HTMLElement) => Number(el.dataset.focus) || undefined;
 
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
   return [...document.querySelectorAll<HTMLElement>("article.beat")].map((el, index) => {
     const raw = el.dataset.formation ?? "placeholder";
     const id = (raw in FORMATIONS ? raw : "placeholder") as FormationId;
-    const focus = beatFocus(el, id);
+    const focus = beatFocus(el);
     return {
       el,
       index,
@@ -328,7 +323,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const { def, fallback } = await ensureDef(b.id);
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
-    const focus = beatFocus(b.el, b.id);
+    const focus = beatFocus(b.el);
     const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
