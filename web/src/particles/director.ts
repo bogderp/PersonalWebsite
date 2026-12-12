@@ -30,6 +30,7 @@ import type {
   BuildCtx,
   DispersionId,
   Formation,
+  FormationDef,
   PaletteId,
   ScreenMap,
   StoryApi,
@@ -37,6 +38,8 @@ import type {
   Theme,
   View,
 } from "./types";
+import { GRID } from "./formations/composite";
+import { applyTwoUp } from "./two-up";
 
 declare global {
   interface Window {
@@ -115,6 +118,12 @@ const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSea
 
 const beatFocus = (el: HTMLElement) => Number(el.dataset.focus) || undefined;
 
+/** A two-up grid's view: the 16:9 grid box, and a gentler sway since its models turn about the grid's centre. */
+function beatView(b: BeatInfo, def: FormationDef, portrait: boolean): View {
+  const v = viewFor(def, portrait);
+  return b.el.dataset.group ? { ...v, w: GRID.w, h: GRID.h, swing: v.swing * 0.4 } : v;
+}
+
 function readBeats(): BeatInfo[] {
   const acts = [...document.querySelectorAll<HTMLElement>("section.act")];
   return [...document.querySelectorAll<HTMLElement>("article.beat")].map((el, index) => {
@@ -126,7 +135,7 @@ function readBeats(): BeatInfo[] {
       index,
       act: Math.max(0, acts.indexOf(el.closest<HTMLElement>("section.act")!)),
       id,
-      key: buildKey(id, focus),
+      key: buildKey(id, focus) + (el.dataset.group ? `--g${el.dataset.group}` : ""),
       camera: el.dataset.camera,
       actionAsk: el.querySelector<HTMLElement>(".api-status"),
     };
@@ -143,6 +152,7 @@ function readActColors(): ActColors[] {
 export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const { signal } = opts;
   const root = document.documentElement;
+  applyTwoUp();
   const beats = readBeats();
   if (!beats.length) throw new Error("no beats");
   const first = beats[0]!;
@@ -324,7 +334,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (fallback) retry.set(b.key, (retry.get(b.key) ?? 0) + 1);
     else retry.delete(b.key);
     const focus = beatFocus(b.el);
-    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
+    const group = b.el.dataset.group as BuildCtx["group"];
+    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(group ? { group } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
       // A height-neutral font swap leaves the cached h1 box stale.
@@ -508,15 +519,16 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     };
     for (const b of beats) {
       const def = (defs.get(b.id)?.def ?? placeholder);
-      const view = viewFor(def, portrait);
+      const view = beatView(b, def, portrait);
       const p = place[b.index]!;
-      const rg = regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
+      const grid = b.el.dataset.group ? b.el.querySelector(".two-grid")?.getBoundingClientRect() : undefined;
+      const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height } : regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
       // The stand-in sphere would sit on the real h1, so it takes the side region instead.
       const anchored = b.index === 0 && b.id === "name" && defs.get("name")?.fallback === false && box;
       const w = anchored ? box.w : rg.w;
       const h = anchored ? box.h : rg.h;
       const fit = Math.min((w * k) / view.w, (h * k) / view.h);
-      p.scale = anchored ? fit : Math.min(fit, 1.25);
+      p.scale = anchored || grid ? fit : Math.min(fit, 1.25);
       p.off[0] = ((anchored ? box.x : rg.x) - cw / 2) * k;
       p.off[1] = (ch / 2 - (anchored ? box.y - scrollY : rg.y)) * k;
       p.trackY = anchored ? box.y : null;
@@ -904,7 +916,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   function fillSide(s: Side, b: BeatInfo, slot: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
-    const v = viewFor(def, portrait);
+    const v = beatView(b, def, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
@@ -976,7 +988,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (stepped[idx] === frameNo) return;
     stepped[idx] = frameNo;
     const b = beats[idx]!;
-    const v: View = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
+    const v: View = beatView(b, defs.get(b.id)?.def ?? placeholder, portrait);
     const s = drags[idx]!;
     const live = idx === active && dragOn(idx);
     // Polled here because the def loads after the beat turns active.
@@ -1005,7 +1017,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const b = beats[active];
     const f = b && builds!.cpu.get(b.key);
     if (!b || !f) return null;
-    const v = viewFor(defs.get(b.id)?.def ?? placeholder, portrait);
+    const v = beatView(b, defs.get(b.id)?.def ?? placeholder, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
     writeMat3(scratch, turn(v, b.index), v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);

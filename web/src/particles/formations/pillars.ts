@@ -5,6 +5,7 @@ import { gauss, mulberry, type Rand } from "../rand";
 import { draw, kit, LINE, plane, type Plane, type Prim } from "./kit";
 import { laptop } from "./models";
 import { MODE, Writer } from "../writer";
+import { composite, GRID } from "./composite";
 
 
 // One seed per shape, so each focus is its own fixed figure.
@@ -184,6 +185,7 @@ const pillars: FormationDef = {
   // Flat panels read wrong from behind, so these sway about the front; drag turns them by hand (owner).
   view: { w: 8, h: 7, spin: 0, tilt: 0.06, pitch: 0.12, drag: true, swing: 0.3 },
   build(n, ctx) {
+    if (ctx.group === "trio") return trioBuild(n);
     const k = Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1;
     const r = mulberry(SEEDS[k]!);
     const w = new Writer(n);
@@ -192,6 +194,20 @@ const pillars: FormationDef = {
     return w.finish();
   },
 };
+
+function shapeBuild(k: number, n: number): Formation {
+  const r = mulberry(SEEDS[k]!);
+  const w = new Writer(n);
+  SHAPES[k]!(w, r, n - Math.floor(n * 0.06));
+  pageDust(w, r, n - w.i);
+  return w.finish();
+}
+
+// Triptych: the three models across the top row, their copy underneath.
+function trioBuild(n: number): Formation {
+  const v = pillars.view, s = Math.min(GRID.w / 3 / v.w, GRID.h / 2 / v.h) * 0.95;
+  return composite(n, [0, 1, 2].map((k) => ({ build: (m: number) => shapeBuild(k, m), x: (k - 1) * (GRID.w / 3), y: GRID.h / 4, s })));
+}
 
 /** The console stands in for agent-paths focus 3 (One lead, many workers); see agents.ts. */
 export function consoleBuild(n: number): Formation {

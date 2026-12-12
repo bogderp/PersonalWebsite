@@ -5,6 +5,7 @@ import { gauss, mulberry } from "../rand";
 import { MODE, Writer } from "../writer";
 import { consoleBuild } from "./pillars";
 import { mergeBuild, systemBuild } from "./models";
+import { composite, GRID } from "./composite";
 
 // The module owns its seeds, so agents and agent-paths keep identical node and dust points and morph in place.
 type V = [number, number, number];
@@ -136,7 +137,16 @@ const agentPaths: FormationDef = {
   view,
   portrait,
   // Focus 3 and 6 are the console and merge models (owner); reusing the focus keeps their poster slots.
-  build: (n, ctx) => (ctx.focus === 3 ? consoleBuild(n) : ctx.focus === 6 ? mergeBuild(n) : buildGraph(n, true, ctx.focus)),
+  build: (n, ctx) => ctx.group === "duo" ? duoBuild(n) : (ctx.focus === 3 ? consoleBuild(n) : ctx.focus === 6 ? mergeBuild(n) : buildGraph(n, true, ctx.focus)),
 };
+
+// Checkerboard: console top right, merge graph bottom left (copy fills the other two cells).
+function duoBuild(n: number): Formation {
+  const s = Math.min(GRID.w / 2 / view.w, GRID.h / 2 / view.h) * 0.95;
+  return composite(n, [
+    { build: consoleBuild, x: GRID.w / 4, y: GRID.h / 4, s },
+    { build: mergeBuild, x: -GRID.w / 4, y: -GRID.h / 4, s },
+  ]);
+}
 
 export const formations: Partial<Record<FormationId, FormationDef>> = { agents, "agent-paths": agentPaths };
