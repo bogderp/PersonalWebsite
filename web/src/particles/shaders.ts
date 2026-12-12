@@ -317,10 +317,10 @@ layout(location = 0) out vec4 oPos;
 layout(location = 1) out vec4 oVel;
 ${common}
 
-// Ashima 3D simplex noise
+// Ashima 3D simplex noise; returns the analytic gradient (webgl-noise's snoise(v, out gradient)).
 vec4 permute(vec4 x) { return mod(((x * 34.0) + 1.0) * x, 289.0); }
 vec4 taylorInvSqrt(vec4 r) { return 1.79284291400159 - 0.85373472095314 * r; }
-float snoise(vec3 v) {
+vec3 snoiseGrad(vec3 v) {
   const vec2 C = vec2(1.0 / 6.0, 1.0 / 3.0);
   const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
   vec3 i = floor(v + dot(v, C.yyy));
@@ -356,22 +356,15 @@ float snoise(vec3 v) {
   vec4 norm = taylorInvSqrt(vec4(dot(p0, p0), dot(p1, p1), dot(p2, p2), dot(p3, p3)));
   p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
   vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
-  m = m * m;
-  return 42.0 * dot(m * m, vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3)));
+  vec4 m2 = m * m;
+  vec4 m3 = m2 * m * vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3));
+  vec4 m4 = m2 * m2;
+  return 42.0 * (m4.x * p0 + m4.y * p1 + m4.z * p2 + m4.w * p3 - 8.0 * (m3.x * x0 + m3.y * x1 + m3.z * x2 + m3.w * x3));
 }
-vec3 snoise3(vec3 p) {
-  return vec3(snoise(p), snoise(p + vec3(31.4, -12.7, 7.1)), snoise(p + vec3(-9.2, 47.3, 19.9)));
-}
+// Curl of three offset noise fields; the exact limit of the old 6-tap central difference (e = 0.1).
 vec3 curl(vec3 p) {
-  const float e = 0.1;
-  vec3 dx = vec3(e, 0.0, 0.0), dy = vec3(0.0, e, 0.0), dz = vec3(0.0, 0.0, e);
-  vec3 px0 = snoise3(p - dx), px1 = snoise3(p + dx);
-  vec3 py0 = snoise3(p - dy), py1 = snoise3(p + dy);
-  vec3 pz0 = snoise3(p - dz), pz1 = snoise3(p + dz);
-  float x = py1.z - py0.z - pz1.y + pz0.y;
-  float y = pz1.x - pz0.x - px1.z + px0.z;
-  float z = px1.y - px0.y - py1.x + py0.x;
-  return vec3(x, y, z) / (2.0 * e);
+  vec3 g1 = snoiseGrad(p), g2 = snoiseGrad(p + vec3(31.4, -12.7, 7.1)), g3 = snoiseGrad(p + vec3(-9.2, 47.3, 19.9));
+  return vec3(g3.y - g2.z, g1.z - g3.x, g2.x - g1.y);
 }
 
 void main() {
