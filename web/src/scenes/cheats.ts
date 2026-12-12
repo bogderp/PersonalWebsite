@@ -108,7 +108,7 @@ export function toggleMenu(btn: HTMLElement): void {
     closeMenu(btn);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced || !window.__particles?.screen) return (await loadChunk(() => import("./konami-ui"))).calmMessage(reduced);
-    void loadChunk(() => import("../particles").then((m) => m.loadArcade())).then((a) => a.startArcade(window.__particles));
+    void loadChunk(() => import("../particles/loaders").then((m) => m.loadArcade())).then((a) => a.startArcade(window.__particles));
   });
   const beats = [...document.querySelectorAll<HTMLElement>("article.beat")];
   if (beats.length) {

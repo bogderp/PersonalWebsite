@@ -94,7 +94,7 @@ export function initKonami(): void {
     if (r.at === 1) startY = scrollY;
     // Back to the starting beat early, so the controller hint lights on the beat it belongs to.
     if (r.at === SUPPRESS_FROM) void settleAt(startY);
-    if (r.ok && !r.done) void loadChunk(() => import("../particles").then((m) => m.loadHint())).then((h) => h.flash(s, r.at)).catch(() => {});
+    if (r.ok && !r.done) void loadChunk(() => import("../particles/loaders").then((m) => m.loadHint())).then((h) => h.flash(s, r.at)).catch(() => {});
     if (r.done) void unlock(startY);
     return suppressArrow(s, r.at, r.ok);
   };
@@ -148,7 +148,7 @@ async function unlock(y: number) {
     const m = await loadChunk(() => import("./konami-ui"));
     m.calmMessage(reduced());
   } else {
-    const { loadArcade } = await loadChunk(() => import("../particles"));
+    const { loadArcade } = await loadChunk(() => import("../particles/loaders"));
     const a = await loadArcade();
     a.startArcade(window.__particles);
   }

@@ -1,5 +1,7 @@
 import { loadChunk } from "../lib/chunk";
-import { loadDirector, warmGl, type StoryApi, type StoryOptions } from "../particles";
+import { loadDirector } from "../particles/loaders";
+import type { StoryApi, StoryOptions } from "../particles/types";
+import { warmGl } from "../particles/warm-gl";
 
 // Lazy so the first load stays small; only the ask beat needs it.
 const apiStatus = () => loadChunk(() => import("../lib/api")).then((m) => m.getStatus());
