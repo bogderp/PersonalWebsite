@@ -40,7 +40,7 @@ const ivec4 LSVC[${svc.length}] = ivec4[](${svc.join(", ")});
 const vec2 LPER[${per.length}] = vec2[](${per.join(", ")});
 const vec3 LRGB[${rgb.length}] = vec3[](${rgb.join(", ")});
 float lEase(float f, bool a, bool b) {
-  if (a && b) return f - sin(6.2831853 * f) / 6.2831853;
+  if (a && b) return f - sin(TAU * f) / TAU;
   if (a) return 1.0 - cos(f * 1.5707963);
   if (b) return sin(f * 1.5707963);
   return f;

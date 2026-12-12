@@ -16,8 +16,7 @@ float uhash(float id, uint k) {
 float introWin(float d, float len) { return clamp((uIntro - d) / len, 0.0, 1.0); }
 float easeOut3(float e) { float a = 1.0 - e; return 1.0 - a * a * a; }
 float backOut(float e) { float a = e - 1.0; return 1.0 + 2.7 * a * a * a + 1.7 * a * a; }
-vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
-vec2 inEll(vec2 c, vec2 r, float u1, float u2) { float a = 6.2831853 * u2; return c + r * sqrt(u1) * vec2(cos(a), sin(a)); }
+vec2 inEll(vec2 c, vec2 r, float u1, float u2) { float a = TAU * u2; return c + r * sqrt(u1) * vec2(cos(a), sin(a)); }
 vec2 onSeg(vec2 a, vec2 b, float w, float u1, float u2) {
   vec2 d = b - a;
   return mix(a, b, u1) + normalize(vec2(-d.y, d.x) + 1e-5) * (u2 - 0.5) * w;
@@ -62,7 +61,7 @@ vec2 reindeer(float s, float u1, float u2, float ph, bool lead, out vec4 col, ou
   bool front = k < 2.0;
   float lp = ph + k * 0.7;
   vec2 hip = vec2(front ? 0.33 : -0.33, -0.08);
-  float a = front ? 0.85 + 0.45 * sin(lp) : -0.95 + 0.45 * sin(lp + 3.14159);
+  float a = front ? 0.85 + 0.45 * sin(lp) : -0.95 + 0.45 * sin(lp + PI);
   float fold = 0.6 + 0.6 * sin(lp + 1.2);
   vec2 knee = hip + 0.27 * vec2(sin(a), -cos(a));
   float b = front ? a - fold - 0.6 : a + fold * 0.5;
@@ -144,7 +143,7 @@ vec3 introSanta(vec3 p, float id, float h, inout float bright) {
       // Reins from Santa's hand to the lead reindeer, sagging a little.
       col = introCol(vec3(0.98, 0.76, 0.22));
       glow = 0.5;
-      l = mix(vec2(0.066, 0.09), vec2(0.86, 0.1), u1) + vec2(0.0, -0.025 * sin(3.14159 * u1) + (u2 - 0.5) * 0.006);
+      l = mix(vec2(0.066, 0.09), vec2(0.86, 0.1), u1) + vec2(0.0, -0.025 * sin(PI * u1) + (u2 - 0.5) * 0.006);
     } else {
       float r = (s - 0.44) / 0.56 * 4.0;
       float k = floor(r);
@@ -206,9 +205,9 @@ vec3 introAt(vec3 p, float id, float h, float sky, float dust, float ord, inout 
     float a = 1.0 - e;
     float spin = -uIntroSide;
     float r0 = uField.y * (0.06 + 0.85 * r1);
-    float th0 = floor(uhash(id, 9u) * 2.0) * 3.14159 + r1 * 6.0 + (uhash(id, 10u) - 0.5) * 1.3 + spin * uTime * 1.4;
+    float th0 = floor(uhash(id, 9u) * 2.0) * PI + r1 * 6.0 + (uhash(id, 10u) - 0.5) * 1.3 + spin * uTime * 1.4;
     float dth = atan(p.y, p.x) - th0;
-    dth -= 6.2831853 * floor(dth / 6.2831853 + 0.5) - spin * 6.2831853;
+    dth -= TAU * floor(dth / TAU + 0.5) - spin * TAU;
     float th = th0 + dth * e;
     bright += 0.25 * a;
     return vec3(mix(r0, length(p.xy), e) * vec2(cos(th), sin(th)), p.z * e);

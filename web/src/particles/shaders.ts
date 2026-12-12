@@ -15,6 +15,8 @@ import { travel } from "./modes/travel";
 // Shared target maths: both the GPGPU sim and the static (reduced-motion) renderer call target().
 // Mode modules write gTint (rgb premultiplied by its weight in .a) when a point wears a tone off the pair.
 const common = /* glsl */ `
+#define TAU 6.2831853
+#define PI 3.14159265
 uniform highp sampler2D uTA, uXA, uTB, uXB;
 uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
@@ -38,6 +40,8 @@ float gFade;
 
 float hash1(float n) { return fract(sin(n) * 43758.5453123); }
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+// Fades in over 0..a and out over b..1 of a looping phase s.
+float edge(float s, float a, float b) { return smoothstep(0.0, a, s) * smoothstep(1.0, b, s); }
 
 ${travel}
 ${sequence}
@@ -77,7 +81,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     float s = fract(u + uTime * sp);
     p = bezier(t.xyz, x.xyz, s);
     // comet head brightens, tail fades
-    bright *= 0.3 + 1.1 * hash1(id * 5.3) * smoothstep(0.0, 0.08, s) * smoothstep(1.0, 0.92, s);
+    bright *= 0.3 + 1.1 * hash1(id * 5.3) * edge(s, 0.08, 0.92);
     p += (vec3(hash1(id), hash1(id + 3.1), hash1(id + 7.3)) - 0.5) * 0.06;
   } else if (mode == 4.0) {
     p = bezier(t.xyz, x.xyz, u) + (vec3(hash1(id), hash1(id + 3.1), hash1(id + 7.3)) - 0.5) * 0.02;
@@ -94,11 +98,11 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     vec3 c = x.xyz;
     float ph = hash3(c);
     float f = clamp((fract(uTime / 12.0 + ph) - 0.9) / 0.1, 0.0, 1.0);
-    float ang = 6.2831853 * f * f * (3.0 - 2.0 * f);
+    float ang = TAU * f * f * (3.0 - 2.0 * f);
     vec3 l = rotY(ang) * (p - c);
     p = c + l;
-    p.z += 0.12 * sin(uTime * 1.1 + ph * 6.2831);
-    bright *= 1.0 + 0.8 * sin(3.14159 * f);
+    p.z += 0.12 * sin(uTime * 1.1 + ph * TAU);
+    bright *= 1.0 + 0.8 * sin(PI * f);
   } else if (mode == 5.0) {
     vec3 c = x.xyz;
     float sp = 0.5 + 0.5 * hash3(c);
@@ -137,7 +141,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
 }
 
 vec3 noiseHome(float id) {
-  float a = hash1(id * 3.3) * 6.2831853;
+  float a = hash1(id * 3.3) * TAU;
   float z = hash1(id * 5.1) * 2.0 - 1.0;
   float r = pow(hash1(id * 9.7), 0.33) * 11.0;
   return vec3(cos(a) * sqrt(1.0 - z * z) * r * 1.5, z * r * 0.7, sin(a) * sqrt(1.0 - z * z) * r * 0.5 - 2.0);
@@ -405,7 +409,7 @@ void main() {
 
   // transit turbulence peaks mid-morph so shapes dissolve through a current
   // Only points that change place: a detail morph leaves the rest of the city still.
-  float transit = sin(3.14159 * T.w) * gMove * (uStyle == 0 ? 1.0 : 0.08);
+  float transit = sin(PI * T.w) * gMove * (uStyle == 0 ? 1.0 : 0.08);
   float turb = uTurb + transit * 9.0 + (1.0 - uIntro) * 4.0;
   // The settled fly-by's 0.0175 swirl is invisible but would cost the whole noise.
   if (turb > 0.05) acc += curl(P.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * turb;

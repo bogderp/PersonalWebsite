@@ -9,7 +9,7 @@ const vec3 FW_GOLD = vec3(1.0, 0.72, 0.3);
 const float FW_LEAN = 0.07;
 vec3 fwDir(float s) {
   float z = hash1(s) * 2.0 - 1.0;
-  float a = hash1(s + 0.37) * 6.2831853;
+  float a = hash1(s + 0.37) * TAU;
   return vec3(cos(a) * sqrt(1.0 - z * z), z, sin(a) * sqrt(1.0 - z * z));
 }
 vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
