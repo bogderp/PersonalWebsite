@@ -58,6 +58,17 @@ export interface FrameInput {
   fly?: FlyView | undefined;
   /** The helicopter's live hub (formation space), yaw and bank in radians; absent leaves it at its baked pose. */
   heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number } | undefined;
+  /** Other pilots, one per baked copy (index = copy); null or absent hides that copy. */
+  peers?: readonly (PeerDraw | null)[] | undefined;
+}
+
+/** Another pilot's helicopter, like `heli`: hub in formation space, angles in radians, vis 0..1. */
+export interface PeerDraw {
+  at: V3;
+  yaw: number;
+  bank: number;
+  tilt: number;
+  vis: number;
 }
 
 /** A free camera that replaces yaw/pitch; `w` is how far the blend into it has gone (fades the page dust). */
