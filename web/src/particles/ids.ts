@@ -12,6 +12,7 @@ export const FORMATIONS = {
   agents: { cameras: ["ask"] },
   "agent-paths": { focus: 8 },
   pillars: { focus: 3 },
+  factory: { focus: 3 },
   games: {},
   snowboard: {},
   music: {},

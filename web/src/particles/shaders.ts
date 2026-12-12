@@ -9,6 +9,7 @@ import { intro } from "./modes/intro";
 import { pulse } from "./modes/pulse";
 import { rotate } from "./modes/rotate";
 import { sequence } from "./modes/sequence";
+import { signal } from "./modes/signal";
 import { skate } from "./modes/skate";
 import { spray } from "./modes/spray";
 import { train } from "./modes/train";
@@ -62,6 +63,7 @@ ${spray}
 ${firework}
 ${car}
 ${skate}
+${signal}
 ${rotate}
 ${train}
 ${heli}
@@ -140,6 +142,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeSkate(t, x, id, u, hue, bright);
   } else if (mode == 18.0) {
     gTint = vec4(x.xyz, 1.0);
+  } else if (mode == 30.0) {
+    p = modeSignal(t, x, id, u, hue, bright);
   } else if (mode == 19.0) {
     p = modeRotate(t, x, id, u, hue, bright);
   } else if (mode == 20.0) {
