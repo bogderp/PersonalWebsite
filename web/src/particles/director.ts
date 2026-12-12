@@ -708,6 +708,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let stylePair = "";
   let styleN = Math.floor(Math.random() * 3);
   let styleM = 0;
+  // The end a style set off from; a printer heading back to it prints that beat instead (style 5).
+  let styleFrom = 0;
   let styled: { a: BeatInfo; b: BeatInfo; ya: number; yb: number; e: number } | null = null;
   let reveal: AbortController | null = null;
   const stopReveal = () => {
@@ -1180,7 +1182,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const side = (b: BeatInfo) => b.el.dataset.art ?? "right";
         const [sa0, sb0] = [side(ka), side(kb)];
         const across = !MORPH_PIN && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
-        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleN;
+        if (Math.abs(styleM - Math.round(styleM)) < 1e-3) styleFrom = Math.round(styleM);
+        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleN === 1 && styleFrom === 1 ? 5 : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
         styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, p.t - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);

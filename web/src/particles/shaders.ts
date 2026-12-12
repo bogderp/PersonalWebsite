@@ -22,7 +22,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
-uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left
+uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
@@ -198,10 +198,13 @@ vec3 styled(vec3 a, vec3 b, float id, float M, out float k, out float glow, out 
   float s = hash1(id * 5.31 + 0.7);
   glow = 0.0;
   vis = 1.0;
-  if (uStyle == 1) {
-    float va;
-    vec3 p = printAt(a, b, id, hash1(id * 0.731 + 0.17), M, k, glow, va);
-    vis = k > 0.0 ? 1.0 : va;
+  if (uStyle == 1 || uStyle == 5) {
+    // Scrolling back prints A, so whichever beat is arriving builds bottom-up.
+    bool back = uStyle == 5;
+    float va, kp;
+    vec3 p = printAt(back ? b : a, back ? a : b, id, hash1(id * 0.731 + 0.17), back ? 1.0 - M : M, kp, glow, va);
+    k = back ? 1.0 - kp : kp;
+    vis = kp > 0.0 ? 1.0 : va;
     return p;
   }
   if (uStyle == 2) {
