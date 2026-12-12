@@ -48,6 +48,9 @@ interface Group {
 const GROUPS: Group[] = [
   { kind: "duo", match: (el) => el.dataset.formation === "agent-paths" && ["3", "6"].includes(el.dataset.focus ?? ""), cells: [0, -1, -1, 1] },
   { kind: "trio", match: (el) => el.dataset.formation === "pillars", cells: [-1, -1, -1, 0, 1, 2] },
+  // Two factory beats by default, three with ?mfg=3 (index.astro drops the third); only the matching count groups.
+  { kind: "duo", match: (el) => el.dataset.formation === "factory", cells: [0, -1, -1, 1] },
+  { kind: "trio", match: (el) => el.dataset.formation === "factory", cells: [-1, -1, -1, 0, 1, 2] },
 ];
 
 export function applyTwoUp() {
