@@ -30,8 +30,10 @@ uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon an
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
 uniform vec4 uHeliB;
+uniform vec4 uHeliC;
 uniform vec4 uPeer[2];
 uniform vec4 uPeerB[2];
+uniform vec4 uPeerC[2];
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
