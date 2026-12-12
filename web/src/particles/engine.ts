@@ -92,6 +92,78 @@ export interface FlyView {
 
 type GL = WebGL2RenderingContext;
 
+type TimerGL = Pick<GL, "createQuery" | "deleteQuery" | "beginQuery" | "endQuery" | "getQueryParameter" | "getParameter" | "getExtension" | "QUERY_RESULT" | "QUERY_RESULT_AVAILABLE">;
+const RING = 4;
+
+/**
+ * GPU ms per frame from EXT_disjoint_timer_query_webgl2, read a few frames late from a fixed ring
+ * so the frame path allocates nothing. A disjoint event voids every query in flight.
+ */
+export class GpuTimer {
+  private qs: WebGLQuery[] = [];
+  private live = new Uint8Array(RING);
+  private stale = new Uint8Array(RING);
+  private head = 0;
+  private tail = 0;
+  private open = false;
+  private elapsed = 0;
+  private disjoint = 0;
+  /** Newest valid sample not yet taken, or -1. */
+  private latest = -1;
+
+  static create(gl: TimerGL): GpuTimer | null {
+    const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+    return ext ? new GpuTimer(gl, ext.TIME_ELAPSED_EXT, ext.GPU_DISJOINT_EXT) : null;
+  }
+
+  private constructor(private gl: TimerGL, elapsed: number, disjoint: number) {
+    this.elapsed = elapsed;
+    this.disjoint = disjoint;
+    for (let i = 0; i < RING; i++) this.qs.push(gl.createQuery()!);
+  }
+
+  begin() {
+    this.poll();
+    // All queries still in flight: skip timing this frame rather than block.
+    if (this.live[this.head]) return;
+    this.gl.beginQuery(this.elapsed, this.qs[this.head]!);
+    this.open = true;
+  }
+
+  end() {
+    if (!this.open) return;
+    this.gl.endQuery(this.elapsed);
+    this.open = false;
+    this.live[this.head] = 1;
+    this.stale[this.head] = 0;
+    this.head = (this.head + 1) % RING;
+  }
+
+  take(): number {
+    const v = this.latest;
+    this.latest = -1;
+    return v;
+  }
+
+  destroy() {
+    for (const q of this.qs) this.gl.deleteQuery(q);
+    this.qs.length = 0;
+  }
+
+  private poll() {
+    const gl = this.gl;
+    if (gl.getParameter(this.disjoint)) for (let i = 0; i < RING; i++) if (this.live[i]) this.stale[i] = 1;
+    while (this.live[this.tail]) {
+      const q = this.qs[this.tail]!;
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return;
+      const ns = gl.getQueryParameter(q, gl.QUERY_RESULT) as number;
+      if (!this.stale[this.tail] && ns > 0) this.latest = ns / 1e6;
+      this.live[this.tail] = 0;
+      this.tail = (this.tail + 1) % RING;
+    }
+  }
+}
+
 // One step per 60 Hz frame (stiffest spring: omega*h ~ 0.1); SLACK absorbs rAF jitter so a 16.9 ms
 // frame doesn't pay a second step. The 1/20 s clamp still splits into three 1/60 s steps.
 const MAX_STEP = 1 / 60;
@@ -156,6 +228,7 @@ export class Engine {
   private peerB = new Float32Array(4 * SKY_COPIES);
   private peerC = new Float32Array(4 * SKY_COPIES);
   private drawBufs: number[];
+  private timer: GpuTimer | null;
   private onLost = (e: Event) => {
     e.preventDefault();
     this.destroy("lost");
@@ -208,6 +281,17 @@ export class Engine {
     }
     this.simulated = sim;
     this.drawProg = compile(gl, sim ? renderVert : staticVert, pointFrag);
+    this.timer = GpuTimer.create(gl);
+  }
+
+  /** Whether `takeGpu` can ever report; false sends quality to probing by frame time alone. */
+  get timed() {
+    return !!this.timer;
+  }
+
+  /** GPU ms of the newest frame whose timing came back since the last call, or -1. */
+  takeGpu(): number {
+    return this.timer?.take() ?? -1;
   }
 
   get count() {
@@ -284,6 +368,15 @@ export class Engine {
   frame(f: FrameInput) {
     remapTrio(f);
     this.live();
+    this.timer?.begin();
+    try {
+      this.render(f);
+    } finally {
+      this.timer?.end();
+    }
+  }
+
+  private render(f: FrameInput) {
     const gl = this.gl;
     const ta = this.targets[f.a.index];
     const tb = this.targets[f.b.index];
@@ -361,6 +454,7 @@ export class Engine {
       gl.deleteTexture(s.vel);
       gl.deleteFramebuffer(s.fb);
     }
+    if (why === "destroyed") this.timer?.destroy();
     if (this.simProg) gl.deleteProgram(this.simProg);
     gl.deleteProgram(this.drawProg);
     gl.deleteVertexArray(this.vao);

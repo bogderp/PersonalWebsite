@@ -15,6 +15,8 @@ interface Probe {
 /** The part of Engine the director drives, so a worker proxy can stand in for it. */
 export interface EngineLike {
   readonly simulated: boolean;
+  /** A GPU timer exists where the context lives; without it quality probes by frame time alone. */
+  readonly timed: boolean;
   readonly worldPerPx: number;
   setFraction(frac: number): void;
   setTheme(t: Theme): void;
@@ -24,6 +26,8 @@ export interface EngineLike {
   destroy(): void;
   /** Resolves once the last frame passed to `frame` is on screen; absent when `frame` draws synchronously. */
   drawn?(): Promise<void>;
+  /** Main-thread engines only; a worker engine sends its GPU samples with each frame instead. */
+  takeGpu?(): number;
 }
 
 /**
@@ -34,7 +38,7 @@ export interface EngineLike {
 export function remoteEngine(
   canvas: HTMLCanvasElement,
   o: { size: number; simulate: boolean; theme: Theme },
-  hooks: { onFrame(ms: number): void; onFail(e: Error): void },
+  hooks: { onFrame(ms: number, gpuMs: number): void; onFail(e: Error): void },
 ): Promise<EngineLike> {
   return new Promise((resolve, reject) => {
     if (!("transferControlToOffscreen" in canvas)) return reject(new Error("no OffscreenCanvas"));
@@ -55,6 +59,7 @@ export function remoteEngine(
     };
     const api: EngineLike = {
       simulated: false,
+      timed: false,
       get worldPerPx() {
         return VIEW_H / cssH;
       },
@@ -88,10 +93,10 @@ export function remoteEngine(
           probe.maxDt = Math.max(probe.maxDt, m.dt);
           probe.maxSimDt = Math.max(probe.maxSimDt, m.simDt);
         }
-        hooks.onFrame(m.ms);
+        hooks.onFrame(m.ms, m.gpu);
       } else if (m.op === "ready") {
         ready = true;
-        resolve(Object.assign(api, { simulated: m.simulated }));
+        resolve(Object.assign(api, { simulated: m.simulated, timed: m.timed }));
       } else if (m.op === "lost") {
         if (!ready) return down(new Error("context lost"));
         stop();

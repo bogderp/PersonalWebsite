@@ -14,11 +14,11 @@ export type EngineCall =
   // e2e only, sent through the host's `__particlesProbe` hook.
   | { op: "test"; lose?: boolean; stallMs?: number };
 export type EngineReply =
-  | { op: "ready"; simulated: boolean }
+  | { op: "ready"; simulated: boolean; timed: boolean }
   | { op: "error"; message: string }
   | { op: "lost" }
   | { op: "fail"; message: string }
-  | { op: "frame"; ms: number; seq: number; shown: number; uploads: number; dt: number; simDt: number };
+  | { op: "frame"; ms: number; gpu: number; seq: number; shown: number; uploads: number; dt: number; simDt: number };
 
 const scope = self as unknown as {
   onmessage: ((e: MessageEvent<EngineCall>) => void) | null;
@@ -57,7 +57,7 @@ function render(now: number) {
     return fail(e);
   }
   drawnSeq = seq;
-  scope.postMessage({ op: "frame", ms: last ? now - last : 0, seq, shown, uploads: engine.uploads - reported, dt: f.dt, simDt: engine.stepped });
+  scope.postMessage({ op: "frame", ms: last ? now - last : 0, gpu: engine.takeGpu(), seq, shown, uploads: engine.uploads - reported, dt: f.dt, simDt: engine.stepped });
   reported = engine.uploads;
   last = now;
 }
@@ -81,7 +81,7 @@ scope.onmessage = ({ data: m }) => {
           dead = true;
           scope.postMessage({ op: "lost" });
         });
-        scope.postMessage({ op: "ready", simulated: engine.simulated });
+        scope.postMessage({ op: "ready", simulated: engine.simulated, timed: engine.timed });
         return;
       case "frame":
         pending = pending ? fold(pending, m.f) : m.f;

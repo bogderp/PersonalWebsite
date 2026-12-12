@@ -4,6 +4,8 @@ import type { FrameInput } from "../../src/particles/engine";
 vi.mock("../../src/particles/engine", () => ({
   Engine: class {
     simulated = true;
+    timed = false;
+    takeGpu = () => -1;
     uploads = 0;
     stepped = 0;
     frame() {}
