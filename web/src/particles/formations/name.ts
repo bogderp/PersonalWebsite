@@ -2,8 +2,8 @@ import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
 import { pageDust } from "./dust";
-import skylineUrl from "../data/skyline.bin?url&no-inline";
 import { MODE, Writer } from "../writer";
+import { SKY_PACKED, skylineUrl, unpackSkyline } from "./skyline-src";
 
 const SEED = 10;
 
@@ -63,7 +63,7 @@ export const name: FormationDef = {
       return LINES.slice(0, line).join("").length + (k < 0 ? edges[line]!.length - 1 : k);
     };
     const s = VIEW_W / frameW;
-    const sky = ctx.data ? new Int16Array(ctx.data) : new Int16Array(0);
+    const sky = !ctx.data ? new Int16Array(0) : SKY_PACKED ? unpackSkyline(ctx.data) : new Int16Array(ctx.data);
     const skyN = sky.length ? Math.floor(n * SKY) : 0;
     const nameN = Math.floor(n * 0.6);
     for (let k = 0; k < nameN; k++) {
