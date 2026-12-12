@@ -23,7 +23,7 @@ import { pairsFor, type ActColors } from "./palette";
 import { LEVELS, nextLevel, startQuality } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
-import { beatProgress, easeInOutExpo, jumpDuration, nearestBeat, viewFor } from "./scroll";
+import { easeInOutExpo, jumpDuration, viewFor } from "./scroll";
 import { localDeltaM, localToPlan, planToLocal } from "./frame";
 import { DEG, clamp01, damp, smooth } from "./math";
 import type {
@@ -40,6 +40,7 @@ import type {
 } from "./types";
 import { GRID } from "./formations/composite";
 import { applyTwoUp } from "./two-up";
+import { applyDeck, pairAt, screensOf } from "./deck";
 
 declare global {
   interface Window {
@@ -153,11 +154,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const { signal } = opts;
   const root = document.documentElement;
   applyTwoUp();
+  const decks = applyDeck();
   const beats = readBeats();
   if (!beats.length) throw new Error("no beats");
+  // A deck's cards are beats of their own that share one screen; deckOf maps a beat to its deck.
+  const deckOf = beats.map((b) => decks.findIndex((d) => d.cards.includes(b.el)));
+  const screens = screensOf(beats.length, decks.map((d) => ({ first: deckOf.indexOf(decks.indexOf(d)), n: d.cards.length })));
+  const boxOf = (b: BeatInfo) => decks[deckOf[b.index]!]?.el ?? b.el;
   const first = beats[0]!;
   const actColors = readActColors();
-  const lastBeat = beats.length - 1;
   const main = document.querySelector<HTMLElement>("main")!;
   const nameEl = first.el.querySelector<HTMLElement>("h1");
 
@@ -428,6 +433,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let sizeDirty = false;
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
+  let screenTops: number[] = [];
   let heights: number[] = [];
   // Top of the form-free view after Say hello; NaN when the page has none.
   let viewTop = NaN;
@@ -447,6 +453,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let sizedH = 0;
   let sizedDpr = 0;
   const dragRegion = new Float32Array(4);
+  // On a deck only its stage turns the model; the card row below takes sideways swipes.
+  const stageRegion = decks.map(() => new Float32Array(4));
   const regionNdc = new Float32Array(2);
 
   function nameRect(): { x: number; y: number; w: number; h: number } | null {
@@ -475,8 +483,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     portrait = vw < vh;
     canvas.dataset.layout = mobile ? "mobile" : "desktop";
     nameBox = nameRect();
-    tops = beats.map((b) => b.el.getBoundingClientRect().top + scrollY);
-    heights = beats.map((b) => b.el.getBoundingClientRect().height);
+    tops = beats.map((b) => boxOf(b).getBoundingClientRect().top + scrollY);
+    heights = beats.map((b) => boxOf(b).getBoundingClientRect().height);
+    screenTops = screens.map((sc) => tops[sc.first]!);
     const viewEl = document.getElementById("say-hello-view");
     viewTop = viewEl ? viewEl.getBoundingClientRect().top + scrollY : NaN;
     const r0 = beats[0]?.el.getBoundingClientRect();
@@ -522,7 +531,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const view = beatView(b, def, portrait);
       const p = place[b.index]!;
       const grid = b.el.dataset.group ? b.el.querySelector(".two-grid")?.getBoundingClientRect() : undefined;
-      const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height } : regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
+      const deck = decks[deckOf[b.index]!];
+      const st = deck?.stage.getBoundingClientRect();
+      // A deck's stage, measured as it sits when the deck rests at the top of the screen.
+      const sy = st ? st.y - deck!.el.getBoundingClientRect().y : 0;
+      if (st) stageRegion[deckOf[b.index]!]!.set([st.x, sy, st.right, sy + st.height]);
+      const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height }
+        : st ? { x: st.x + st.width / 2, y: sy + st.height / 2, w: st.width - 24, h: st.height - 16 }
+        : regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
       // The stand-in sphere would sit on the real h1, so it takes the side region instead.
       const anchored = b.index === 0 && b.id === "name" && defs.get("name")?.fallback === false && box;
       const w = anchored ? box.w : rg.w;
@@ -612,12 +628,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!a || !target) return;
     e.preventDefault();
     let y = target.getBoundingClientRect().top + scrollY;
+    const card = beats.findIndex((b) => b.el === target && deckOf[b.index]! >= 0);
+    if (card >= 0) {
+      decks[deckOf[card]!]!.show(card - screens.find((sc) => sc.deck === deckOf[card])!.first, true);
+      y = tops[card]!;
+    }
     const land = () => {
       if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     };
     if (a.hash !== location.hash) history.pushState(null, "", a.hash);
-    const to = nearestBeat(beatProgress(y, tops, vh), beats.length);
+    const to = nearAt(y);
     // The landing rests at the page top like the pager's first stop; its anchor sits a nav-height lower.
     if (to === 0) y = 0;
     // Neighbours still scroll; a far jump would flick every formation in between past (owner), so it cuts instead.
@@ -684,7 +705,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const input = createInput({
     signal: listeners.signal,
     canDrag: () => dragOn(active),
-    inRegion: (x, y) => x >= dragRegion[0]! && x <= dragRegion[2]! && y >= dragRegion[1]! && y <= dragRegion[3]!,
+    inRegion: (x, y) => {
+      const r = stageRegion[deckOf[active] ?? -1] ?? dragRegion;
+      return x >= r[0]! && x <= r[2]! && y >= r[1]! && y <= r[3]!;
+    },
   });
   const phone = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
   const onPointer = (e: PointerEvent) => {
@@ -952,7 +976,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
     s.draw = draw[b.index]!;
     s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
-    const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
+    const pair = (mobile && p.trackY === null && deckOf[b.index]! < 0 ? pairsDim : pairsFull)[b.act]!;
     s.c0 = pair[0]!;
     s.c1 = pair[1]!;
   }
@@ -972,7 +996,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (lit) delete lit.dataset.draggable;
     if (el) el.dataset.draggable = "1";
     // pan-y alone would also disable pinch-zoom; only a draggable beat needs horizontal touch.
-    main.style.touchAction = el ? "pan-y pinch-zoom" : "";
+    main.style.touchAction = el && deckOf[active]! < 0 ? "pan-y pinch-zoom" : "";
     lit = el;
   }
 
@@ -1027,7 +1051,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const ox = p.off[0]! + cam.panX;
     const oy = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - scrollY)) * k) + cam.panY;
     const camZ = VIEW_H / 2 / Math.tan(FOV / 2);
-    const pair = (mobile && p.trackY === null ? pairsDim : pairsFull)[b.act]!;
+    const pair = (mobile && p.trackY === null && deckOf[b.index]! < 0 ? pairsDim : pairsFull)[b.act]!;
     return {
       id: b.id,
       project(x, y, z, out) {
@@ -1046,6 +1070,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       dark: theme === "dark",
     };
   }
+
+  const pairNow = (y: number) => pairAt(y, screens, screenTops, vh, (d) => decks[d]!.pos);
+  const nearAt = (y: number) => {
+    const q = pairNow(y);
+    return q.t >= 0.5 ? q.b : q.a;
+  };
 
   function onActive(next: number) {
     mark(next);
@@ -1090,11 +1120,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       vt += Math.max(0, rawDt) * slow;
       const time = vt;
       const y = scrollY;
-      const p = beatProgress(y, tops, vh);
-      const near = nearestBeat(p, beats.length);
+      const p = pairNow(y);
+      const near = p.t >= 0.5 ? p.b : p.a;
       if (near !== active) onActive(near);
-      const i = p.index;
-      const j = Math.min(i + 1, lastBeat);
+      const i = p.a;
+      const j = p.b;
       const sm = smooth(p.t);
       const pos = i + sm;
 
@@ -1119,7 +1149,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       cam.orbit += ((preset?.pivot ? 1 : 0) - cam.orbit) * ca;
 
       for (let b = 0; b < draw.length; b++) {
-        const d = Math.abs(pos - b);
+        // Off the pair, a deck's other cards stay a screen away like the beats beside it.
+        const d = b === i ? (i === j ? 0 : sm) : b === j ? 1 - sm : Math.max(1, Math.abs(pos - b));
         if (d < 0.6) draw[b] = Math.min(1, draw[b]! + dt / 3.2);
         else if (d > 1.2) draw[b] = 0;
       }
@@ -1134,8 +1165,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         jump = null;
       }
       // Landing on the arriving beat starts a new pair; a style still playing into it would be cut mid-sweep.
-      const held = !jump && styled && styled.b === beats[i] && styled.a.index === i - 1 ? styled : null;
-      const pt = held ? 1 : p.t;
+      const fwd = !!styled && styled.b === beats[i] && styled.a.index < i;
+      // A deck at rest pairs its card with the next screen, so a swipe back must also finish its style.
+      const back = !!styled && styled.a === beats[i] && styled.b !== beats[j] && p.t === 0;
+      const held = !jump && (fwd || back) ? styled : null;
+      const pt = held ? (fwd ? 1 : 0) : p.t;
       const ba = jump ? jump.from : held ? held.a : beats[i]!;
       const bb = jump ? jump.to : held ? held.b : beats[j]!;
       const m = take();
@@ -1290,7 +1324,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
       altCache ??= activeDef.alt?.(theme) ?? DEFAULT_ALT;
       const top = tops[i]!;
-      frame.beat = i < lastBeat ? clamp01((y - top) / Math.max(1, tops[i + 1]! - top)) : 0;
+      frame.beat = j !== i && tops[j]! > top ? clamp01((y - top) / (tops[j]! - top)) : p.t;
       frame.time = time;
       frame.dt = dt;
       frame.intro = Math.min(1, time / introS);
@@ -1371,7 +1405,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   };
   const look = new Float32Array(3);
   layout();
-  const start = nearestBeat(beatProgress(scrollY, tops, vh), beats.length);
+  const start = nearAt(scrollY);
   void ensureDef(beats[start]!.id);
   onActive(start);
   raf = requestAnimationFrame(tick);
