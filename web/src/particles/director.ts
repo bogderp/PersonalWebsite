@@ -5,7 +5,8 @@ import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
 import type { BuildReply, BuildRequest } from "./build.worker";
 import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
-import type { FlyView, FrameInput, Side } from "./engine";
+import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
+import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { pickIntro } from "./intro";
@@ -251,6 +252,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     lenis?.destroy();
     worker?.terminate();
     builds?.stop();
+    sky?.destroy();
     for (const w of waiters.values()) w.rej(new Error("stopped"));
     try {
       engine.destroy();
@@ -807,6 +809,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let heliT = Math.random() * 600;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
   const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1 };
+  // Other pilots: sky-net is a lazy chunk, fetched the first time a heli beat shows.
+  let sky: Sky | null = null;
+  let skyAsked = false;
+  const peerF: PeerDraw[] = [0, 1].map(() => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0 }));
+  const peersOut: (PeerDraw | null)[] = [null, null];
+  let skyTag = "";
+  let peersTag = "";
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -1293,6 +1302,35 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         else heliF.vis += ((seated ? 0 : 1) - heliF.vis) * damp(3, dt);
         frame.heli = heliF;
       } else frame.heli = undefined;
+      if (heliBeat && !skyAsked) {
+        skyAsked = true;
+        void import("./sky-net").then((m) => {
+          if (!dead) sky = m.createSky();
+        }, () => {});
+      }
+      const peers = sky?.update(now, heliBeat, hs && hm ? pilot.craft() : null);
+      if (sky && peers && hs && hm) {
+        const shown: number[] = [];
+        for (let k = 0; k < peerF.length; k++) {
+          const p = peers[k], d = peerF[k]!;
+          if (!p) {
+            peersOut[k] = null;
+            continue;
+          }
+          planToLocal(hm, p.e, p.n, p.h, d.at);
+          d.yaw = p.hdg * DEG;
+          d.bank = p.bank * DEG;
+          d.tilt = p.tilt * DEG;
+          d.vis = p.vis;
+          peersOut[k] = d;
+          if (p.vis >= 0.5) shown.push(p.id);
+        }
+        frame.peers = peersOut;
+        const ids = shown.sort((x, y) => x - y).join(",");
+        const st = sky.state(), tag = `${st.role}:${st.group}:${st.id}`;
+        if (tag !== skyTag) canvas.dataset.sky = skyTag = tag;
+        if (ids !== peersTag) canvas.dataset.skyPeers = peersTag = ids;
+      } else frame.peers = undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
       if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
