@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     contact_daily_cap: int = 50
     contact_min_ms: int = 3000
 
+    sky_enabled: bool = True
+    sky_max_conn: int = 200
+    sky_per_ip: int = 6
+    public_host: str = ""
+
     @property
     def smtp_configured(self) -> bool:
         return all(

@@ -42,6 +42,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       CONTACT_DAILY_CAP: ${CONTACT_DAILY_CAP:-}
       CONTACT_MIN_MS: ${CONTACT_MIN_MS:-}
+      SKY_ENABLED: ${SKY_ENABLED:-}
+      SKY_MAX_CONN: ${SKY_MAX_CONN:-}
+      SKY_PER_IP: ${SKY_PER_IP:-}
     volumes:
       - api-data:/data
     healthcheck:
