@@ -28,6 +28,8 @@ export interface FrameInput {
   print?: number;
   /** Scroll transition style (shader styled()); 0 = the legacy drift. */
   style?: number;
+  /** Page scroll (world units) at A's and B's rest, while a jump or styled scroll plays. */
+  ends?: [number, number] | undefined;
   time: number;
   dt: number;
   intro: number;
@@ -404,6 +406,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uJump"), f.jump ?? 0);
     gl.uniform1f(this.u(p, "uPrint"), f.print ?? 0);
     gl.uniform1i(this.u(p, "uStyle"), f.style ?? 0);
+    gl.uniform3f(this.u(p, "uEnds"), f.ends?.[0] ?? 0, f.ends?.[1] ?? 0, f.ends ? 1 : 0);
     if (f.jump && f.fly) {
       // Same lens-shifted projection as the render, times the fly view, for the shader's off-screen test.
       const pr = this.projLens, v = f.fly.view, o = this.seeVP;

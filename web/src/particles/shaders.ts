@@ -22,6 +22,8 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
+// Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
+uniform vec3 uEnds;
 uniform int uStyle; // scroll transition: 0 legacy drift, 1 printer, 2 siphon and burst, 3 pixel scan, 4 scan right to left, 5 printer heading back to A
 uniform mat4 uSeeVP;
 uniform vec4 uHeli;
@@ -252,6 +254,10 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   float fA = gFade, snA = gSnap;
   vec3 b = uRotB * shape(pB, xB, uDrawB, id, hB, bB) * uScaleB + uOffB;
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
+  if (uEnds.z > 0.5 && (uPrint > 0.0 || uStyle == 1 || uStyle == 5)) {
+    a.y += sA * (uEnds.x - uField.w) * 0.8;
+    b.y += sB * (uEnds.y - uField.w) * 0.8;
+  }
   vec4 tB = gTint;
   float fB = gFade, snB = gSnap;
   float h = hash1(id * 0.731 + 0.17);

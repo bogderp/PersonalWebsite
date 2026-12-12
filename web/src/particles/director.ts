@@ -1277,6 +1277,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
       const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
       frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * smooth(je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
+      frame.ends = jump ? [jump.fromY * k, y * k] : styled ? [styled.ya * k, styled.yb * k] : undefined;
       engine.frame(frame);
 
       if (ua >= 0 && !ready) {
