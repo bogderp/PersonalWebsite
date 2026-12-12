@@ -1178,7 +1178,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         announce(kb);
         // Scroll transitions rotate (owner): each new pair of beats gets the next style; scrubbing back keeps it.
         const pair = `${Math.min(ka.index, kb.index)}-${Math.max(ka.index, kb.index)}`;
-        if (pair !== stylePair && ua !== ub) [stylePair, styleN, styleM] = [pair, MORPH_PIN || (styleN % 3) + 1, Math.round(p.t)];
+        // A same-model pair (Chicago overview/fly) still claims the pair, else styleM keeps its p.t and the way back skips the style.
+        if (pair !== stylePair) {
+          if (ua !== ub) styleN = MORPH_PIN || (styleN % 3) + 1;
+          [stylePair, styleM] = [pair, Math.round(p.t)];
+        }
         // Art changing sides always scans (owner), sweeping the way the art moves (4 = right to left).
         const side = (b: BeatInfo) => b.el.dataset.art ?? "right";
         const [sa0, sb0] = [side(ka), side(kb)];
