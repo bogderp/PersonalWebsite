@@ -1,11 +1,11 @@
 import { slowWindow } from "./slow-window";
 
-// Resolution first, then particle count. Index 0 is best; the Ladder below moves both ways.
+// Particle count first, resolution last: a 2x display stays at dpr >= 1.5 until the floor.
 export const LEVELS: { dpr: number; frac: number }[] = [
   { dpr: 3, frac: 1 },
-  { dpr: 1.5, frac: 1 },
-  { dpr: 1.25, frac: 0.75 },
-  { dpr: 1, frac: 0.55 },
+  { dpr: 2, frac: 0.8 },
+  { dpr: 2, frac: 0.6 },
+  { dpr: 1.5, frac: 0.5 },
   { dpr: 1, frac: 0.4 },
 ];
 const FLOOR = LEVELS.length - 1;
@@ -98,6 +98,9 @@ export function gpuHeadroom(gpuMs: number[], refreshMs: number): boolean | null 
   return ok[ok.length >> 1]! < 0.5 * refreshMs;
 }
 
+/** Fast ladder checks (about 500 ms apart) before a failed probe's ceiling is lifted. */
+const RETRY_STEPS = 60;
+
 export type Step = "up" | "down" | "grow" | "shrink" | null;
 
 /**
@@ -110,6 +113,7 @@ export class Ladder {
   /** Best level still allowed this session. */
   ceil: number;
   private probe = -1;
+  private calm = 0;
   private grew = false;
   private shrank = false;
 
@@ -122,6 +126,7 @@ export class Ladder {
 
   step(frameMs: number[], gpuMs: number[], refreshMs: number): Step {
     if (slowWindow(frameMs, slowMs(refreshMs))) {
+      this.calm = 0;
       if (this.level >= FLOOR) {
         if (this.shrank) return null;
         this.shrank = true;
@@ -133,6 +138,11 @@ export class Ladder {
       return "down";
     }
     if (!fastWindow(frameMs, refreshMs) || gpuHeadroom(gpuMs, refreshMs) === false) return null;
+    // A ceiling set in a busy moment is lifted one level after a long fast stretch.
+    if (this.level === this.ceil && this.ceil > 0 && ++this.calm >= RETRY_STEPS) {
+      this.calm = 0;
+      this.ceil--;
+    }
     if (this.level > this.ceil) {
       this.probe = --this.level;
       return "up";
@@ -145,30 +155,50 @@ export class Ladder {
   }
 }
 
-const KEY = "particles.quality.v1";
+const KEY = "particles.quality.v2";
+// A worse allocation is kept only when a second page load asks for it, so one busy moment never sticks.
+let SESSION = Math.random().toString(36).slice(2);
+/** Test seam: the next call acts as a fresh page load. */
+export const newSession = () => (SESSION = Math.random().toString(36).slice(2));
+type Store = Pick<Storage, "getItem" | "setItem">;
 
-/** The settled allocation for this device and renderer; anything unreadable or stale reads as none. */
-export function loadLearned(store: Pick<Storage, "getItem"> | undefined, renderer: string): Learned | null {
+function parse(store: Pick<Storage, "getItem"> | undefined, renderer: string): Record<string, unknown> | null {
   try {
     const v = JSON.parse(store?.getItem(KEY) ?? "null") as Record<string, unknown> | null;
-    if (!v || v.renderer !== renderer || !isSize(v.size) || !isSize(v.cap) || v.size > v.cap) return null;
-    const level = v.level;
-    if (typeof level !== "number" || !Number.isInteger(level) || level < 0 || level > FLOOR) return null;
-    return { size: v.size, level, cap: v.cap };
+    return v && v.renderer === renderer ? v : null;
   } catch {
     return null;
   }
 }
 
-export function saveLearned(store: Pick<Storage, "setItem"> | undefined, renderer: string, l: Learned): void {
+function toLearned(v: Record<string, unknown> | null): Learned | null {
+  if (!v || !isSize(v.size) || !isSize(v.cap) || v.size > v.cap) return null;
+  const level = v.level;
+  if (typeof level !== "number" || !Number.isInteger(level) || level < 0 || level > FLOOR) return null;
+  return { size: v.size, level, cap: v.cap };
+}
+
+/** The settled allocation for this device and renderer; anything unreadable or stale reads as none. */
+export function loadLearned(store: Pick<Storage, "getItem"> | undefined, renderer: string): Learned | null {
+  return toLearned(parse(store, renderer));
+}
+
+export function saveLearned(store: Store | undefined, renderer: string, l: Learned): void {
   try {
-    store?.setItem(KEY, JSON.stringify({ ...l, renderer }));
+    const prev = parse(store, renderer);
+    const old = toLearned(prev);
+    const worse = old ? l.size < old.size || l.cap < old.cap || (l.size === old.size && l.level > old.level) : l.level > 0;
+    const dip = prev?.dip as { s?: string; n?: number } | undefined;
+    const n = !dip ? 1 : dip.s === SESSION ? (dip.n ?? 1) : (dip.n ?? 1) + 1;
+    const confirmed = !worse || prev?.c === SESSION || n >= 2;
+    const mark = worse || prev?.c === SESSION ? { c: SESSION } : {};
+    store?.setItem(KEY, JSON.stringify(confirmed ? { ...l, renderer, ...mark } : { ...old, renderer, dip: { s: SESSION, n } }));
   } catch {
     // Private mode or a full quota: the next visit guesses again.
   }
 }
 
 /** The session's memory writer: a no-op when pinned or held at the floor, so those never teach the next visit. */
-export function learnedWriter(q: Quality, store: Pick<Storage, "setItem"> | undefined, renderer: string): (l: Learned) => void {
+export function learnedWriter(q: Quality, store: Store | undefined, renderer: string): (l: Learned) => void {
   return q.remember ? (l) => saveLearned(store, renderer, l) : () => {};
 }

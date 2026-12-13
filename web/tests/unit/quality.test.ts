@@ -8,6 +8,7 @@ import {
   gpuHeadroom,
   learnedWriter,
   loadLearned,
+  newSession,
   nextLevel,
   saveLearned,
   startQuality,
@@ -36,9 +37,9 @@ describe("quality", () => {
   it("has five levels from full to 40 %", () => {
     expect(LEVELS).toEqual([
       { dpr: 3, frac: 1 },
-      { dpr: 1.5, frac: 1 },
-      { dpr: 1.25, frac: 0.75 },
-      { dpr: 1, frac: 0.55 },
+      { dpr: 2, frac: 0.8 },
+      { dpr: 2, frac: 0.6 },
+      { dpr: 1.5, frac: 0.5 },
       { dpr: 1, frac: 0.4 },
     ]);
   });
@@ -166,20 +167,71 @@ describe("Ladder", () => {
   });
 });
 
+describe("crispness on a 2x display", () => {
+  const R = "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max)";
+  const dprAt = (level: number) => Math.min(2, LEVELS[level]!.dpr);
+  /** One page load: restore, run slow windows like the director, persist every step. */
+  const session = (m: Mem, slowSteps: number) => {
+    newSession();
+    const q = startQuality({ ...base, renderer: R, learned: loadLearned(m, R) });
+    const l = new Ladder(q.level, q.top);
+    const write = learnedWriter(q, m, R);
+    for (let i = 0; i < slowSteps; i++) if (l.step(slow, [], REFRESH) === "down") write({ size: q.size, level: l.level, cap: q.maxSize });
+    return { start: q.level, end: l.level };
+  };
+  it("a loaded-machine session does not leave the next visit blurry", () => {
+    const m = new Mem();
+    session(m, 4);
+    expect(dprAt(session(m, 0).start)).toBeGreaterThanOrEqual(1.5);
+  });
+  it("drops particle count before resolution below dpr 1.5", () => {
+    const firstBlur = LEVELS.findIndex((x) => Math.min(2, x.dpr) < 1.5);
+    const fracs = LEVELS.slice(0, firstBlur).map((x) => x.frac);
+    expect(fracs.length).toBeGreaterThanOrEqual(3);
+    expect(fracs.at(-1)!).toBeLessThanOrEqual(0.5);
+  });
+  it("persists a step-down only once a second session confirms it", () => {
+    const m = new Mem();
+    session(m, 2);
+    const b = session(m, 2);
+    expect(b.start).toBe(0);
+    expect(session(m, 0).start).toBeGreaterThan(0);
+  });
+  it("a calm session clears an unconfirmed step-down", () => {
+    const m = new Mem();
+    session(m, 2);
+    saveLearned(m, R, { size: 320, level: 0, cap: 1024 });
+    session(m, 2);
+    expect(session(m, 0).start).toBe(0);
+  });
+  it("retries climbing above a failed ceiling after a long quiet stretch", () => {
+    const l = new Ladder(2);
+    expect(l.step(fast, [], REFRESH)).toBe("up");
+    expect(l.step(slow, [], REFRESH)).toBe("down");
+    expect(l.step(fast, [], REFRESH)).toBeNull();
+    let up: string | null = null;
+    for (let i = 0; i < 200 && up !== "up"; i++) up = l.step(fast, [], REFRESH);
+    expect(up).toBe("up");
+    expect(l.level).toBe(1);
+  });
+});
+
 describe("learned memory", () => {
   const R = "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max)";
   it("round-trips the settled size and level", () => {
     const m = new Mem();
+    saveLearned(m, R, { size: 1024, level: 2, cap: 1024 });
+    newSession();
     saveLearned(m, R, { size: 1024, level: 2, cap: 1024 });
     expect(loadLearned(m, R)).toEqual({ size: 1024, level: 2, cap: 1024 });
   });
   it("ignores bad JSON, bad values, another renderer and other versions", () => {
     const m = new Mem();
     expect(loadLearned(m, R)).toBeNull();
-    m.data.set("particles.quality.v1", "{not json");
+    m.data.set("particles.quality.v2", "{not json");
     expect(loadLearned(m, R)).toBeNull();
     for (const v of [{ size: 777, level: 0, cap: 1024 }, { size: 512, level: 9, cap: 1024 }, { size: 512, level: 1.5, cap: 1024 }, { size: 1024, level: 0, cap: 512 }]) {
-      m.data.set("particles.quality.v1", JSON.stringify({ ...v, renderer: R }));
+      m.data.set("particles.quality.v2", JSON.stringify({ ...v, renderer: R }));
       expect(loadLearned(m, R)).toBeNull();
     }
     saveLearned(m, R, { size: 512, level: 1, cap: 1024 });
