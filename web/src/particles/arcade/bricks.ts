@@ -44,7 +44,7 @@ export function sample(map: ScreenMap, w: number, h: number): Field {
     const wv = map.pos[i * 4 + 3]!;
     const hue = wv - Math.floor(wv);
     const lum = 0.45 + 0.55 * (Math.floor(wv) / 15);
-    const c = [0, 1, 2].map((k) => Math.round(255 * Math.min(1, (map.c0[k]! + (map.c1[k]! - map.c0[k]!) * hue) * lum + (map.dark ? 0 : 0))));
+    const c = [0, 1, 2].map((k) => Math.round(255 * Math.min(1, (map.c0[k]! + (map.c1[k]! - map.c0[k]!) * hue) * lum)));
     pts.push({ x: out[0]!, y: out[1]!, color: `rgb(${c[0]},${c[1]},${c[2]})` });
   }
   return thin(pts, w, h * 0.55);

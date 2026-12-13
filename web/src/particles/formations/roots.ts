@@ -1,6 +1,6 @@
 import type { FormationId } from "../ids";
 import { gauss, mulberry } from "../rand";
-import type { FormationDef, Theme } from "../types";
+import type { FormationDef } from "../types";
 import { pageDust } from "./dust";
 import { MODE, Writer } from "../writer";
 // no-inline: a 1 KB file would otherwise become a data URL and never be fetched as a .bin.
@@ -14,11 +14,8 @@ const CENTRE = 4.2;
 const SPREAD = 0.04;
 const DUST = 0.1;
 
-// Flag blue, yellow and red (west to east on the flag), lifted on dark and deepened on light.
-const TONES: Record<Theme, number[]> = {
-  dark: [0.32, 0.5, 1, 1, 0.82, 0.18, 1, 0.3, 0.38],
-  light: [0.1, 0.25, 0.65, 0.72, 0.5, 0, 0.75, 0.1, 0.18],
-};
+// Flag blue, yellow and red (west to east on the flag).
+const TONES = [0.32, 0.5, 1, 1, 0.82, 0.18, 1, 0.3, 0.38];
 
 type Pt = [number, number];
 
@@ -62,7 +59,7 @@ function along(ring: Pt[], n: number, r: () => number): Pt[] {
 export const roots: FormationDef = {
   view: { w: 14, h: 7, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0 },
   data: dataUrl,
-  alt: (theme) => new Float32Array(TONES[theme]),
+  alt: () => new Float32Array(TONES),
   build(n, ctx) {
     const r = mulberry(ctx.seed ?? SEED);
     const w = new Writer(n);

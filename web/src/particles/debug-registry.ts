@@ -53,7 +53,6 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "debug", values: "flag", description: "This Studio and the live engine readout", section: "Debug", bootOnly: "Mounts the Studio itself, so nothing is there to switch it live" },
   { name: "f", values: "text", description: "Formation id to show", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
   { name: "camera", values: "text", description: "Named camera of the formation", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
-  { name: "theme", values: "text", description: "Force a theme (otherwise picked at random)", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
   { name: "dispersion", values: ["flow", "ripple", "scatter", "orbit"], description: "Dispersion style", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
   { name: "focus", values: "text", description: "Focus index passed to the formation", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
   { name: "size", values: ["192", "320"], description: "Particle side; default from quality", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },

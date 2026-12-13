@@ -32,7 +32,7 @@ const input = (time: number) =>
 describe("quality step-up reveal", () => {
   it("snaps revealed rows on the next sim step, then fades them in", () => {
     const { canvas, uniforms, ints } = fakeCanvas();
-    const e = new Engine(canvas, { size: 192, simulate: true, theme: "dark" });
+    const e = new Engine(canvas, { size: 192, simulate: true });
     e.setFormation(0, { pos: new Float32Array(192 * 192 * 4), aux: new Float32Array(192 * 192 * 4) } as never);
     e.resize(100, 100, 1);
     e.setFraction(0.5);
@@ -52,7 +52,7 @@ describe("quality step-up reveal", () => {
   });
   it("hides nothing on a step down", () => {
     const { canvas, uniforms, ints } = fakeCanvas();
-    const e = new Engine(canvas, { size: 192, simulate: true, theme: "dark" });
+    const e = new Engine(canvas, { size: 192, simulate: true });
     e.setFormation(0, { pos: new Float32Array(192 * 192 * 4), aux: new Float32Array(192 * 192 * 4) } as never);
     e.resize(100, 100, 1);
     e.setFraction(0.5);

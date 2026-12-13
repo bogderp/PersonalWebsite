@@ -2,9 +2,7 @@ accent: act-03
 acts:
   - id: act-01
     title: "Act 1"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: b1
         kicker: "Kicker 1.1"
@@ -21,9 +19,7 @@ acts:
         formation: name
   - id: act-02
     title: "Act 2"
-    colors:
-      dark: ["#2ee6a8", "#3aa8ff"]
-      light: ["#007e48", "#128ee4"]
+    colors: ["#2ee6a8", "#3aa8ff"]
     beats:
       - id: b1
         kicker: "Kicker 2.1"
@@ -35,9 +31,7 @@ acts:
           label: "Experience"
   - id: act-03
     title: "Act 3"
-    colors:
-      dark: ["#ffb547", "#5d6bff"]
-      light: ["#a15c00", "#5d6bff"]
+    colors: ["#ffb547", "#5d6bff"]
     beats:
       - id: b1
         kicker: "Kicker 3.1"
@@ -54,9 +48,7 @@ acts:
         formation: helix-unwind
   - id: act-04
     title: "Act 4"
-    colors:
-      dark: ["#ff4f9a", "#ffa04a"]
-      light: ["#d11975", "#cd7203"]
+    colors: ["#ff4f9a", "#ffa04a"]
     beats:
       - id: b1
         kicker: "Kicker 4.1"
@@ -68,9 +60,7 @@ acts:
           label: "Back to act 3"
   - id: act-05
     title: "Act 5"
-    colors:
-      dark: ["#36e0ff", "#9c6bff"]
-      light: ["#007794", "#9c6bff"]
+    colors: ["#36e0ff", "#9c6bff"]
     beats:
       - id: b1
         kicker: "Kicker 5.1"
@@ -110,9 +100,7 @@ acts:
   - id: act-06
     via: helix
     title: "Act 6"
-    colors:
-      dark: ["#ff8fb0", "#5ce1a6"]
-      light: ["#b24a6c", "#009d67"]
+    colors: ["#ff8fb0", "#5ce1a6"]
     beats:
       - id: b1
         kicker: "Kicker 6.1"
@@ -121,9 +109,7 @@ acts:
         formation: games
   - id: act-07
     title: "Act 7"
-    colors:
-      dark: ["#b8f35a", "#ff6bd6"]
-      light: ["#487a00", "#e14eba"]
+    colors: ["#b8f35a", "#ff6bd6"]
     beats:
       - id: b1
         kicker: "Kicker 7.1"
@@ -137,9 +123,7 @@ acts:
         formation: music
   - id: act-08
     title: "Act 8"
-    colors:
-      dark: ["#ffc46b", "#4a6cff"]
-      light: ["#986200", "#4a6cff"]
+    colors: ["#ffc46b", "#4a6cff"]
     beats:
       - id: b1
         kicker: "Kicker 8.1"
@@ -149,9 +133,7 @@ acts:
         camera: fountain
   - id: act-09
     title: "Act 9"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: b1
         kicker: "Kicker 9.1"
@@ -165,9 +147,7 @@ acts:
         formation: name
   - id: act-10
     title: "Act 10"
-    colors:
-      dark: ["#2ee6a8", "#3aa8ff"]
-      light: ["#007e48", "#128ee4"]
+    colors: ["#2ee6a8", "#3aa8ff"]
     beats:
       - id: b1
         kicker: "Kicker 10.1"
@@ -176,9 +156,7 @@ acts:
         formation: roots
   - id: act-11
     title: "Act 11"
-    colors:
-      dark: ["#ffb547", "#5d6bff"]
-      light: ["#a15c00", "#5d6bff"]
+    colors: ["#ffb547", "#5d6bff"]
     beats:
       - id: b1
         kicker: "Kicker 11.1"
@@ -192,9 +170,7 @@ acts:
         formation: helix-unwind
   - id: act-12
     title: "Act 12"
-    colors:
-      dark: ["#ff4f9a", "#ffa04a"]
-      light: ["#d11975", "#cd7203"]
+    colors: ["#ff4f9a", "#ffa04a"]
     beats:
       - id: b1
         kicker: "Kicker 12.1"

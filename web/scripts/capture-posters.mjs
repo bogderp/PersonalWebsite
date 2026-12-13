@@ -1,5 +1,5 @@
 // Regenerates public/posters by hand whenever a formation changes; CI never runs this.
-// Builds with the dev page, serves dist, and captures each distinct posterKey in both themes.
+// Builds with the dev page, serves dist, and captures each distinct posterKey.
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,6 @@ const port = Number(process.env.E2E_PORT ?? 4620);
 const SETS = ["../content/example", "../content/real", "tests/fixtures/content/example", "tests/fixtures/content/real"];
 // Dense formations overshoot the 120 KB poster budget at webp q75; step quality down for those only.
 const MAX_BYTES = 120 * 1024;
-const THEMES = ["dark", "light"];
 const bin = (name) => `${web}node_modules/.bin/${name}`;
 
 const only = process.argv.slice(2); // optional posterKeys to regenerate
@@ -49,21 +48,19 @@ try {
   page.on("pageerror", (e) => console.error(e.message));
   for (const [key, beat] of beats) {
     if (only.length && !only.includes(key)) continue;
-    for (const theme of THEMES) {
-      const q = new URLSearchParams({ f: beat.formation, theme, still: "1", clock: "fixed", size: "320", full: "1" });
-      if (beat.camera) q.set("camera", beat.camera);
-      if (beat.focus) q.set("focus", String(beat.focus));
-      await page.goto(`${base}/dev/particles?${q}`);
-      const canvas = page.locator("#particles");
-      await canvas.waitFor();
-      await page.waitForFunction(() => document.querySelector("#particles")?.dataset.settled === "1", null, { timeout: 180_000 });
-      const png = await canvas.screenshot({ type: "png" });
-      await sharp(png).avif({ quality: 50 }).toFile(`${out}/${key}-${theme}.avif`);
-      await sharp(png).webp({ quality: 75 }).toFile(`${out}/${key}-${theme}.webp`);
-      for (let qual = 65; qual >= 35 && statSync(`${out}/${key}-${theme}.webp`).size > MAX_BYTES; qual -= 10)
-        await sharp(png).webp({ quality: qual }).toFile(`${out}/${key}-${theme}.webp`);
-      console.log(`${key}-${theme}`);
-    }
+    const q = new URLSearchParams({ f: beat.formation, still: "1", clock: "fixed", size: "320", full: "1" });
+    if (beat.camera) q.set("camera", beat.camera);
+    if (beat.focus) q.set("focus", String(beat.focus));
+    await page.goto(`${base}/dev/particles?${q}`);
+    const canvas = page.locator("#particles");
+    await canvas.waitFor();
+    await page.waitForFunction(() => document.querySelector("#particles")?.dataset.settled === "1", null, { timeout: 180_000 });
+    const png = await canvas.screenshot({ type: "png" });
+    await sharp(png).avif({ quality: 50 }).toFile(`${out}/${key}.avif`);
+    await sharp(png).webp({ quality: 75 }).toFile(`${out}/${key}.webp`);
+    for (let qual = 65; qual >= 35 && statSync(`${out}/${key}.webp`).size > MAX_BYTES; qual -= 10)
+      await sharp(png).webp({ quality: qual }).toFile(`${out}/${key}.webp`);
+    console.log(key);
   }
   await browser.close();
 } finally {

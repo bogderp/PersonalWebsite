@@ -104,11 +104,8 @@ test("credits OpenStreetMap exactly when the story uses the Chicago formation @b
   await expect(credit.getByRole("link")).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
 });
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`axe is clean in ${colorScheme} mode @both`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/making-of");
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations).toEqual([]);
-  });
-}
+test("axe is clean @both", async ({ page }) => {
+  await page.goto("/making-of");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});

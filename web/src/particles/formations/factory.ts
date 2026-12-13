@@ -10,8 +10,7 @@ import { composite, GRID } from "./composite";
 const SEEDS = [31, 32] as const;
 const X: V = [1, 0, 0], Y: V = [0, 1, 0], Z: V = [0, 0, 1];
 type RGB = [number, number, number];
-// Status tints are pre-scaled by INK and drawn at STATUS_B: dark output (rgb x brightness) stays about as before,
-// while the light ground gets deep opaque ink instead of pastel.
+// Status tints are pre-scaled by INK and drawn at STATUS_B: output (rgb x brightness) stays about as before.
 const INK = 0.62, STATUS_B = 0.8;
 const ink = (c: RGB): RGB => [c[0] * INK, c[1] * INK, c[2] * INK];
 const GREEN = ink([0.22, 0.92, 0.38]), AMBER = ink([1, 0.62, 0.1]), RED = ink([1, 0.18, 0.14]);

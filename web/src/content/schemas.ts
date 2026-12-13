@@ -121,7 +121,7 @@ const actSchema = z.object({
   id,
   title: text,
   years: text.optional(),
-  colors: z.object({ dark: pair, light: pair }),
+  colors: pair,
   /** Where the act's particle art sits beside its copy on wide screens. */
   art: z.enum(["right", "left", "above"]).default("right"),
   /** Formation the dots pass through on the way into this act (both scroll directions). */
@@ -141,15 +141,12 @@ export const storySchema = z
         if (beats.has(b.id)) ctx.addIssue({ code: "custom", path: ["acts", i, "beats", j, "id"], message: `duplicate beat id "${b.id}"` });
         beats.add(b.id);
       });
-      for (const theme of ["dark", "light"] as const) {
-        const [c1, c2] = act.colors[theme];
-        const ground = THEME[theme].ground;
-        if (contrast(c1, ground) < 4.5) {
-          ctx.addIssue({ code: "custom", path: ["acts", i, "colors", theme, 0], message: `c1 needs 4.5:1 on the ${theme} ground` });
-        }
-        if (contrast(c2, ground) < 3) {
-          ctx.addIssue({ code: "custom", path: ["acts", i, "colors", theme, 1], message: `c2 needs 3:1 on the ${theme} ground` });
-        }
+      const [c1, c2] = act.colors;
+      if (contrast(c1, THEME.ground) < 4.5) {
+        ctx.addIssue({ code: "custom", path: ["acts", i, "colors", 0], message: "c1 needs 4.5:1 on the ground" });
+      }
+      if (contrast(c2, THEME.ground) < 3) {
+        ctx.addIssue({ code: "custom", path: ["acts", i, "colors", 1], message: "c2 needs 3:1 on the ground" });
       }
     });
     if (!seen.has(s.accent)) ctx.addIssue({ code: "custom", path: ["accent"], message: `accent "${s.accent}" names no act` });

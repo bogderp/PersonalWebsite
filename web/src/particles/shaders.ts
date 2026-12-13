@@ -39,7 +39,6 @@ uniform vec4 uPeerB[${SKY_COPIES}];
 uniform vec4 uPeerC[${SKY_COPIES}];
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
-uniform float uLight;
 vec4 gTint;
 // 0..1 share of the fly camera's dim a mode's own light escapes (fireworks glow over the darkened city).
 float gGlow;
@@ -560,7 +559,7 @@ uniform vec3 uA0, uA1, uB0, uB1, uHot;
 vec3 pairMix(vec3 a, vec3 b, float t) { vec3 x = mix(sqrt(a), sqrt(b), t); return x * x; }
 `;
 
-// Dark ground adds light (vCol carries the gain); light ground inks with the pair colour and vA as opacity.
+// The ground is dark, so points add light (vCol carries the gain).
 const renderTail = /* glsl */ `
   vec4 clip = uProj * uView * vec4(pos, 1.0);
   // A free camera can put points behind or right at the eye; drop them outside the clip volume.
@@ -580,21 +579,14 @@ const renderTail = /* glsl */ `
   base = mix(base, mix(uA1, uB1, m) * 0.8, far * 0.45);
   base = base * (1.0 - tint.a) + tint.rgb;
   float depth = mix(clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0), 1.0, gGlow) * smoothstep(0.1, uNear, clip.w);
-  if (uLight > 0.5) {
-    vCol = base;
-    vA = clamp((0.2 + 0.9 * bright) * depth * min(1.0, uGain * 1.5) + sp * 0.25, 0.0, 0.95);
-  } else {
-    vec3 col = base * (0.18 + 0.95 * bright);
-    // velocity tint: fast particles flare toward the shared hot accent
-    col = mix(col, uHot, sp * 0.6) * (1.0 + sp * 1.1);
-    vCol = col * depth * uGain;
-    vA = 1.0;
-  }
+  vec3 col = base * (0.18 + 0.95 * bright);
+  // velocity tint: fast particles flare toward the shared hot accent
+  col = mix(col, uHot, sp * 0.6) * (1.0 + sp * 1.1);
+  vCol = col * depth * uGain;
   // Page dust is laid out for the preset camera, so it would read as noise from a free one.
   float vis = gVis * (1.0 - gDust * uFly);
   float dim = uDim * (1.0 - gGlow);
-  vCol *= (1.0 - dim * float(uLight < 0.5)) * vis;
-  vA *= (1.0 - dim * float(uLight > 0.5)) * vis;
+  vCol *= (1.0 - dim) * vis;
   // Fully faded points (an off peer copy at its baked hub) must not leave a 1px speck.
   if (vis <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 `;
@@ -610,7 +602,6 @@ uniform float uFade;
 uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
-out float vA;
 out float vRad;
 ${common}
 ${colour}
@@ -643,7 +634,6 @@ uniform int uSize;
 uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
-out float vA;
 out float vRad;
 ${common}
 ${colour}
@@ -663,14 +653,12 @@ void main() {
 
 export const pointFrag = /* glsl */ `#version 300 es
 precision highp float;
-uniform float uLight;
 in vec3 vCol;
-in float vA;
 in float vRad;
 out vec4 o;
 void main() {
   float r = length(gl_PointCoord - 0.5) * (2.0 * vRad + 1.0);
   float a = clamp(vRad + 0.5 - r, 0.0, 1.0);
   if (a <= 0.0) discard;
-  o = uLight > 0.5 ? vec4(vCol, a * vA) : vec4(vCol * a, 1.0);
+  o = vec4(vCol * a, 1.0);
 }`;

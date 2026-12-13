@@ -128,15 +128,12 @@ for (const { path } of PAGES) {
       expect(overflow).toBeLessThanOrEqual(0);
     });
 
-    for (const scheme of ["dark", "light"] as const) {
-      test(`axe is clean on the form in the ${scheme} theme`, async ({ page }) => {
-        await page.emulateMedia({ colorScheme: scheme });
-        await page.goto(path);
-        await page.locator("form#contact").scrollIntoViewIfNeeded();
-        const results = await new AxeBuilder({ page }).include("#contact").analyze();
-        expect(results.violations).toEqual([]);
-      });
-    }
+    test("axe is clean on the form", async ({ page }) => {
+      await page.goto(path);
+      await page.locator("form#contact").scrollIntoViewIfNeeded();
+      const results = await new AxeBuilder({ page }).include("#contact").analyze();
+      expect(results.violations).toEqual([]);
+    });
   });
 }
 

@@ -1,5 +1,5 @@
 // A status light: amber (hue < 0.5) or red turns green as the 7 s cycle passes u, so a line whose u
-// runs along it greens from one end; all reset together. Fixed tones read as status in both themes.
+// runs along it greens from one end; all reset together.
 export const signal = /* glsl */ `
 vec3 modeSignal(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
   float c = fract(uTime / 7.0), at = 0.2 + u * 0.55;

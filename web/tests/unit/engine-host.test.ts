@@ -40,7 +40,7 @@ async function connect() {
   );
   const canvas = { transferControlToOffscreen: () => ({ addEventListener() {} }) } as unknown as HTMLCanvasElement;
   const { remoteEngine } = await import("../../src/particles/engine-host");
-  const engine = await remoteEngine(canvas, { size: 192, simulate: true, theme: "dark" }, { onFrame() {}, onFail() {} });
+  const engine = await remoteEngine(canvas, { size: 192, simulate: true }, { onFrame() {}, onFail() {} });
   let t = 0;
   const vsync = () => {
     const cb = raf;

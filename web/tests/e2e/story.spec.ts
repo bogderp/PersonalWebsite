@@ -16,7 +16,6 @@ const story: Story = storySchema.parse(yaml("story.yaml"));
 const site = yaml<{ name: string }>("site.yaml");
 const flat = flattenStory(story);
 const acts = story.acts;
-const THEMES = ["dark", "light"] as const;
 
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
@@ -206,25 +205,22 @@ test.describe("story home @both", () => {
     await expect(page.locator("nav.timeline ol.acts")).toBeVisible();
   });
 
-  for (const scheme of THEMES)
-    test(`each act carries its colour pair in ${scheme} mode`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto("/");
-      for (const a of acts) {
-        const got = await page
-          .locator(`section#${a.id}`)
-          .evaluate((s) => [getComputedStyle(s).getPropertyValue("--c1").trim(), getComputedStyle(s).getPropertyValue("--c2").trim()]);
-        expect(got.map((c) => c.toLowerCase())).toEqual(a.colors[scheme].map((c) => c.toLowerCase()));
-      }
-    });
+  test("each act carries its colour pair", async ({ page }) => {
+    await page.goto("/");
+    for (const a of acts) {
+      const got = await page
+        .locator(`section#${a.id}`)
+        .evaluate((s) => [getComputedStyle(s).getPropertyValue("--c1").trim(), getComputedStyle(s).getPropertyValue("--c2").trim()]);
+      expect(got.map((c) => c.toLowerCase())).toEqual(a.colors.map((c) => c.toLowerCase()));
+    }
+  });
 
   test("the accent act's pair drives the page accent", async ({ page }) => {
-    await page.emulateMedia({ colorScheme: "dark" });
     await page.goto("/agents");
     const accent = acts.find((a) => a.id === story.accent)!;
     expect(
       (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c1"))).trim().toLowerCase(),
-    ).toBe(accent.colors.dark[0].toLowerCase());
+    ).toBe(accent.colors[0].toLowerCase());
   });
 
   test.describe("poster slots", () => {
@@ -243,24 +239,20 @@ test.describe("story home @both", () => {
     });
   });
 
-  for (const scheme of THEMES) {
-    test.describe(`posters, ${scheme}, JS off`, () => {
-      test.use({ javaScriptEnabled: false, colorScheme: scheme });
-      test(`with JS off every beat shows its poster for the ${scheme} scheme`, async ({ page }) => {
-        await page.goto("/");
-        const imgs = page.locator("figure.poster img");
-        await expect(imgs).toHaveCount(flat.length);
-        for (const img of await imgs.all()) {
-          await img.scrollIntoViewIfNeeded();
-          await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(
-            new RegExp(`-${scheme}\\.(avif|webp)$`),
-          );
-          await expect(img).toBeVisible();
-          expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200);
-        }
-      });
+  test.describe("posters, JS off", () => {
+    test.use({ javaScriptEnabled: false, colorScheme: "light" });
+    test("with JS off every beat shows its poster, even when the browser prefers light", async ({ page }) => {
+      await page.goto("/");
+      const imgs = page.locator("figure.poster img");
+      await expect(imgs).toHaveCount(flat.length);
+      for (const img of await imgs.all()) {
+        await img.scrollIntoViewIfNeeded();
+        await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.currentSrc)).toMatch(/\.(avif|webp)$/);
+        await expect(img).toBeVisible();
+        expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1200);
+      }
     });
-  }
+  });
 
   test("only the first poster is fetched while WebGL is on; the rest wait in templates", async ({ page }) => {
     const posters: string[] = [];

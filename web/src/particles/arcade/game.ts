@@ -79,8 +79,7 @@ export function startArcade(api: StoryApi | undefined): void {
     const d = 80 + Math.random() * 220;
     return { x: Math.cos(a) * d, y: Math.sin(a) * d };
   });
-  const dark = map.dark;
-  const fg = dark ? "236,235,230" : "22,22,28";
+  const fg = "236,235,230";
   const gr = map.ground.map((v) => Math.round(v * 255));
   const tilt = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
   tilt.setActive(true);

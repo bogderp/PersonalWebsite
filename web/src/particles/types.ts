@@ -79,10 +79,8 @@ export interface ScreenMap {
   c0: Float32Array;
   c1: Float32Array;
   ground: [number, number, number];
-  dark: boolean;
 }
 
-export type Theme = "dark" | "light";
 export type DispersionId = "flow" | "ripple" | "scatter" | "orbit";
 export type PaletteId = "story" | "night";
 
@@ -95,8 +93,8 @@ export interface FormationDef {
   /** `.bin` URL fetched on the main thread and handed to `build` as `ctx.data`. */
   data?: string;
   thread?: "worker" | "main";
-  /** Three flag tones (rgb, 9 floats) for TRAVEL points, toned for the theme. */
-  alt?(theme: Theme): Float32Array;
+  /** Three flag tones (rgb, 9 floats) for TRAVEL points. */
+  alt?(): Float32Array;
   /** Landmarks a `fly` camera tours. */
   flight?: FlightSpec;
   /** Beat level 0..1 at time `t` seconds, fed to `uPulse` for PULSE bars. */

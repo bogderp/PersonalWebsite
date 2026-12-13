@@ -23,12 +23,13 @@ test("main nav links every page", async ({ page }) => {
     await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
 });
 
-test("light paints #f5f3ee and dark paints #08080c", async ({ page }) => {
+test("paints #08080c whatever the browser prefers", async ({ page }) => {
   await page.goto("/");
   const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-  expect(await bg()).toBe("rgb(245, 243, 238)");
-  await page.emulateMedia({ colorScheme: "dark" });
-  expect(await bg()).toBe("rgb(8, 8, 12)");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await bg()).toBe("rgb(8, 8, 12)");
+  }
 });
 
 test("keyboard focus is visible", async ({ page }) => {
