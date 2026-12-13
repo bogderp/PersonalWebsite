@@ -1,6 +1,6 @@
 # Studio (`?debug`)
 
-The corner **Studio** panel is how the owner reviews the story. Every URL param the site reads is
+The **Studio** (a tab on the right edge that opens a docked sheet) is how the owner reviews the story. Every URL param the site reads is
 an entry in `debug-registry.ts`, and every entry is one of two kinds:
 
 - **Live** (`live: true`): the change applies at once, with no reload. It is mirrored into the URL

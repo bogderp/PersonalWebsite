@@ -19,18 +19,28 @@ export interface DebugState {
   look: ArrayLike<number> | null;
 }
 
+/** One readout line; `wide` spans the panel for long values. */
+export interface ReadRow {
+  k: string;
+  v: string;
+  wide?: boolean;
+}
+
 const deg = (r: number) => ((r * 180) / Math.PI).toFixed(1);
 
-/** `?debug` on the page: a small corner panel of live engine state. Null when the flag is absent. */
+let last: readonly ReadRow[] = [];
+const sinks = new Set<(rows: readonly ReadRow[]) => void>();
+
+/** The Studio's Readout section and pill listen here; the readout has no element of its own. */
+export function watchReadout(fn: (rows: readonly ReadRow[]) => void): () => void {
+  sinks.add(fn);
+  fn(last);
+  return () => sinks.delete(fn);
+}
+
+/** `?debug`: samples live engine state for the Studio. Null when the flag is absent. */
 export function createDebug(force = false): ((s: DebugState) => void) | null {
   if (!force && !new URLSearchParams(location.search).has("debug")) return null;
-  const el = document.createElement("pre");
-  el.className = "debug-panel";
-  el.setAttribute("aria-hidden", "true");
-  el.style.cssText =
-    "position:fixed;right:8px;bottom:8px;z-index:9999;margin:0;padding:8px 10px;font:11px/1.45 ui-monospace,monospace;" +
-    "color:#e8e8e8;background:rgba(0,0,0,.72);border-radius:6px;pointer-events:none;white-space:pre";
-  document.body.append(el);
   let fps = 60;
   let shownAt = 0;
   let prev: [number, number, number] | null = null;
@@ -47,23 +57,34 @@ export function createDebug(force = false): ((s: DebugState) => void) | null {
       rates.push({ t: now, r: rate });
     } else prev = null;
     while (rates.length && now - rates[0]!.t > 3000) rates.shift();
-    if (now - shownAt < 200) return;
+    if (now - shownAt < 200 || !sinks.size) return;
     shownAt = now;
     const peak = rates.reduce((m, x) => Math.max(m, x.r), 0);
-    el.textContent = [
-      `fps     ${fps.toFixed(0)}  level ${s.level}`,
-      `beat    ${s.beat}  (${s.pos.toFixed(2)})  art ${s.art}`,
+    const flying = s.flyW > 0.5;
+    const rows: (ReadRow | false)[] = [
+      { k: "fps", v: fps.toFixed(0) },
+      { k: "level", v: String(s.level) },
+      { k: "beat", v: s.beat },
+      { k: "pos", v: s.pos.toFixed(2) },
+      { k: "art", v: s.art },
+      { k: "dots", v: `${s.dots}²` },
+      { k: "intro", v: s.intro },
+      { k: "fly", v: s.flyW.toFixed(2) },
       // The preset camera sits idle under the fly-by, so its numbers would read as stuck.
-      s.flyW > 0.5 ? "camera  fly-by (eye line below)" : `camera  yaw ${deg(s.cam.yaw)}°  pitch ${deg(s.cam.pitch)}°  zoom ${s.cam.zoom.toFixed(2)}`,
-      `dots    ${s.dots}²${s.detail ? `  detail ${s.detail}` : ""}`,
-      `intro   ${s.intro}`,
-      `fly     ${s.flyW.toFixed(2)}${s.route ? `  ${s.route}` : ""}`,
-      s.shot ? `shot    ${s.shot}` : "",
-      s.eye && s.flyW > 0.5 ? `eye     h ${s.eye[0].toFixed(0)} m  dist ${s.eye[1].toFixed(0)} m  aim h ${s.eye[2].toFixed(0)} m` : "",
-      s.pilot,
-      s.flyW > 0.5 ? `turn    ${deg(rate)}°/s  peak(3s) ${deg(peak)}°/s` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
+      !flying && { k: "yaw", v: `${deg(s.cam.yaw)}°` },
+      !flying && { k: "pitch", v: `${deg(s.cam.pitch)}°` },
+      !flying && { k: "zoom", v: s.cam.zoom.toFixed(2) },
+      flying && { k: "turn", v: `${deg(rate)}°/s` },
+      flying && { k: "peak 3s", v: `${deg(peak)}°/s` },
+      !!(s.eye && flying) && { k: "eye h", v: `${s.eye![0].toFixed(0)} m` },
+      !!(s.eye && flying) && { k: "aim h", v: `${s.eye![2].toFixed(0)} m` },
+      !!(s.eye && flying) && { k: "dist", v: `${s.eye![1].toFixed(0)} m` },
+      !!s.shot && { k: "shot", v: s.shot, wide: true },
+      !!s.route && { k: "route", v: s.route.split(",").join(", "), wide: true },
+      !!s.detail && { k: "detail", v: s.detail, wide: true },
+      !!s.pilot && { k: "pilot", v: s.pilot.replace(/^pilot\s+/, ""), wide: true },
+    ];
+    last = rows.filter((r): r is ReadRow => !!r);
+    for (const f of sinks) f(last);
   };
 }
