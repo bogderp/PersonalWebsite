@@ -9,12 +9,14 @@ export const TRIO_LAYOUTS: Record<(typeof TRIO_NAMES)[number], Slot[]> = {
   spot: [{ x: -5.7, y: 2.3, s: 0.66, yaw: 0.8 }, { x: 0, y: 1.9, s: 1.1 }, { x: 5.7, y: 2.3, s: 0.66, yaw: -0.8 }],
 };
 
-/** Variant index 0..2 (stairs by default), or -1 for ?trio=row; main thread only (workers have no page query). */
-export function trioVariant(): number {
-  if (typeof document === "undefined") return -1;
-  const q = new URLSearchParams(location.search).get("trio");
-  return q === "row" ? -1 : q === null ? 1 : TRIO_NAMES.indexOf(q as (typeof TRIO_NAMES)[number]);
-}
+const variantOf = (q: string | null) => (q === "row" ? -1 : q === null ? 1 : TRIO_NAMES.indexOf(q as (typeof TRIO_NAMES)[number]));
+// Main thread only: workers have no page query, and remapTrio runs before a frame crosses to one.
+let variant = typeof document === "undefined" ? -1 : variantOf(new URLSearchParams(location.search).get("trio"));
+
+/** Variant index 0..2 (stairs by default), or -1 for ?trio=row. */
+export const trioVariant = () => variant;
+/** The Studio's trio control; two-up.ts re-classes the grids to match. */
+export const setTrioVariant = (q: string | null) => (variant = variantOf(q));
 
 /** Model (0..2) whose copy is hovered or focused, -1 for none; the rest dim. */
 let focus = -1;

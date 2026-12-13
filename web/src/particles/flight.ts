@@ -316,6 +316,31 @@ function extend(f: Flight) {
 export function bookWatch(f: Flight, now: number, until: number): boolean {
   const w = f.spec.watch;
   if (!w) return false;
+  cutAfterLeg(f, now);
+  // Owner's favourite view is from the fountain's rim (vantage 0).
+  const from = w.vantages.length > 1 && f.rand() < 0.3 ? 1 : 0;
+  f.queue = [{ key: w.key, at: w.vantages[from]!, from, until }, ...f.queue.filter((q) => q.key !== w.key)];
+  extend(f);
+  return true;
+}
+
+/** The Studio's fly control: `p` becomes the next stop, cut in the same way as a booked watch. */
+export function flyNext(f: Flight, now: number, p: Planned) {
+  cutAfterLeg(f, now);
+  f.queue = [p, ...f.queue.filter((q) => q.key !== p.key)];
+  extend(f);
+}
+
+/** Fireworks turned off: a booked watch still ahead is dropped and the route picks on. */
+export function dropWatch(f: Flight, now: number) {
+  const w = f.spec.watch;
+  if (!w) return;
+  cutAfterLeg(f, now);
+  f.queue = f.queue.filter((q) => q.key !== w.key);
+  extend(f);
+}
+
+function cutAfterLeg(f: Flight, now: number) {
   const ks = f.keys;
   let i = 0;
   while (i + 1 < ks.length && ks[i + 1]!.t <= now) i++;
@@ -328,11 +353,6 @@ export function bookWatch(f: Flight, now: number, until: number): boolean {
   f.stops.length -= gone;
   f.route.length = Math.max(0, f.route.length - gone);
   f.lastAt = ks[cut]!.eye;
-  // Owner's favourite view is from the fountain's rim (vantage 0).
-  const from = w.vantages.length > 1 && f.rand() < 0.3 ? 1 : 0;
-  f.queue = [{ key: w.key, at: w.vantages[from]!, from, until }, ...f.queue.filter((q) => q.key !== w.key)];
-  extend(f);
-  return true;
 }
 
 type Ch = (k: Key) => number;
