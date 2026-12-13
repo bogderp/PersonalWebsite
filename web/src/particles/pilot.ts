@@ -12,8 +12,12 @@ export interface Pilot {
   hud(): string;
   /** True while the camera is hand-flown or easing back to the route; the lens shift stays off. */
   engaged(): boolean;
-  /** True for `?pilot` (dev HUD, copy link); false for the type-`fly` egg. */
+  /** True for `?pilot` or the Studio's Pilot control (dev HUD, copy link); false for the type-`fly` egg. */
   readonly dev: boolean;
+  /** The Studio's Pilot control: a dev session from the route's current pose. */
+  take(): void;
+  /** Eases back to the route, as Esc does for the egg. */
+  handBack(): void;
   /** The mouse is over the helicopter: the scene slows so a click can land. */
   hovering(): boolean;
   /** Between a tap on the helicopter and arriving in its seat. */
@@ -49,7 +53,7 @@ const SPEED0 = 40;
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
 export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number; bank: number; tilt: number } | null = () => null): Pilot {
   const q = new URLSearchParams(location.search);
-  const dev = q.has("pilot");
+  let dev = q.has("pilot");
   type Mode = "off" | "on" | "out";
   let mode: Mode = dev ? "on" : "off";
   // The egg starts from the route's current pose, captured at the first pose() call.
@@ -151,7 +155,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     { ...opts, passive: false },
   );
   addEventListener("pointerdown", (ev) => {
-    if (mode !== "on" || !active() || ev.button !== 0 || locked() || ev.pointerType === "touch" || (ev.target as Element).closest?.("a, button, input, textarea, select, label")) return;
+    if (mode !== "on" || !active() || ev.button !== 0 || locked() || ev.pointerType === "touch" || (ev.target as Element).closest?.("a, button, input, textarea, select, label, .studio")) return;
     if (noLock) drag = [ev.clientX, ev.clientY];
     else {
       try {
@@ -474,7 +478,19 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     },
     boom: () => cx?.boom ?? 0,
     engaged: () => mode !== "off",
-    dev,
+    get dev() {
+      return dev;
+    },
+    take() {
+      if (mode === "on") return;
+      [dev, mode, seed, board, swoop, ride, onHeli, third, tp, orbT] = [true, "on", true, null, null, false, false, false, 0, 1];
+      keys.clear();
+    },
+    handBack() {
+      if (mode !== "on") return;
+      release();
+      dev = false;
+    },
     park() {
       if (dev || mode === "off") return;
       mode = "off";

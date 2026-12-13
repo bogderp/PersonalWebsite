@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookWatch, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
+import { bookWatch, dropWatch, flightPose, flyNext, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
 import { FLIGHT } from "../../src/particles/formations/chicago";
 import { mulberry } from "../../src/particles/rand";
 
@@ -240,5 +240,32 @@ describe("fireworks booking", () => {
   it("refuses without a watch in the spec", () => {
     const f = fly(1);
     expect(bookWatch(f, 1, 50)).toBe(false);
+  });
+});
+
+describe("studio fly-to", () => {
+  it("makes the picked landmark the next stop without a jump under the camera", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed));
+      const now = 15 + seed * 2.3;
+      pose(f, now);
+      const at = pose(f, now).eye;
+      const lm = FLIGHT.landmarks[seed % FLIGHT.landmarks.length]!;
+      flyNext(f, now, { key: lm.key, at: lm.at, lm });
+      const moved = pose(f, now).eye;
+      expect(Math.hypot(moved[0] - at[0], moved[1] - at[1], moved[2] - at[2])).toBeLessThan(0.01);
+      const next = f.stops.filter((s) => s.t1 > now);
+      // The leg under way may finish first; the pick comes straight after it.
+      expect(next.slice(0, 2).map((s) => s.key)).toContain(lm.key);
+    }
+  });
+
+  it("drops a booked watch that has not started yet", () => {
+    const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(3));
+    pose(f, 10);
+    bookWatch(f, 10, 200);
+    dropWatch(f, 10.5);
+    for (let t = 10.5; t < 120; t += 1) pose(f, t);
+    expect(f.stops.filter((s) => s.t0 > 25).map((s) => s.key)).not.toContain("fireworks");
   });
 });
