@@ -15,8 +15,8 @@ export interface Landmark {
   reach: number;
   /** A front worth seeing (owner: the Art Institute's lions, never top-down): passes stay within `arc` degrees of `dir`. */
   face?: Face;
-  /** Name for the tour's roof banner, and the roof centre its post stands on. */
-  label?: { name: string; top: V3 };
+  /** Name for the tour's roof banner, the roof centre its post stands on, and an optional second line (cited height). */
+  label?: { name: string; top: V3; sub?: string };
 }
 
 export interface Face {
@@ -47,6 +47,8 @@ export interface FlightSpec {
   landmarks: Landmark[];
   watch?: Watch;
   solids?: Solid[];
+  /** The same towers as seen, for the banner's sightline test. */
+  screens?: Solid[];
   /** Height for long transits, above the filler blocks. */
   cruise: number;
   /** Lowest eye height the spline may dip to. */
@@ -331,6 +333,19 @@ export function flightPose(f: Flight, t: number, eye: V3, aim: V3): number {
     ks.splice(0, i - 1);
     i = 1;
   }
+  return poseOn(f, i, t, eye, aim);
+}
+
+/** flightPose for a time at or after the live one, without dropping keys the live camera still needs. */
+export function flightPoseAhead(f: Flight, t: number, eye: V3, aim: V3): number {
+  while (f.keys[f.keys.length - 2]!.t <= t) extend(f);
+  let i = 0;
+  while (f.keys[i + 1]!.t <= t) i++;
+  return poseOn(f, i, t, eye, aim);
+}
+
+function poseOn(f: Flight, i: number, t: number, eye: V3, aim: V3): number {
+  const ks = f.keys;
   const k1 = ks[i]!;
   const k2 = ks[i + 1]!;
   const h = k2.t - k1.t;

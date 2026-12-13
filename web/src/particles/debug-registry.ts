@@ -19,6 +19,7 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "morph", values: ["print", "siphon", "scan", "traces", "lattice", "reels"], description: "Pin one scroll transition; default rotates", group: "Particles & quality" },
   { name: "skyline", values: ["packed"], description: "Use the smaller packed skyline file", group: "Particles & quality" },
   { name: "layout", values: ["one"], description: "One beat per screen instead of the two-up desktop layout", group: "Layout & spikes" },
+  { name: "banner", values: ["a", "b", "c"], description: "Spike: fly-by roof banner look: a survey tag (default), b pill, c map callout", group: "Layout & spikes" },
   { name: "trio", values: ["stage", "stairs", "spot", "row"], description: "Spike: arrangement of the three-model slots (default stairs)", group: "Layout & spikes" },
   { name: "fly", values: "landmarks", description: "Open the Chicago fly-by at this landmark", group: "Camera & pilot" },
   { name: "pilot", values: "flag", description: "Hand-fly the fly-by camera from load", group: "Camera & pilot" },
