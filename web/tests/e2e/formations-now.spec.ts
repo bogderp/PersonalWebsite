@@ -78,12 +78,13 @@ test.describe("now and how I work formations @both", () => {
 });
 
 test.describe("ask beat dim @both", () => {
-  test.setTimeout(120_000);
+  // 480 settle frames per page, two pages per test; software GL under CI load runs them at a few fps.
+  test.setTimeout(360_000);
 
   // Particles' distance from the cleared ground, summed over the canvas.
   async function ink(page: Page, url: string) {
     await page.goto(url);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: FIRST });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: 150_000 });
     return page.evaluate(() => {
       const src = document.querySelector<HTMLCanvasElement>("#particles")!;
       const c = document.createElement("canvas");
