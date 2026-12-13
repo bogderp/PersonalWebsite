@@ -843,9 +843,11 @@ html[data-piloting="touch"] .site-header {
   visibility: hidden;
 }
 
-/* Fly-by roof banner (tour-banner.ts): a hairline post and name box, over the canvas and under the page. */
+/* Fly-by roof banner (tour-banner.ts): a post from the roof and a name box, over the canvas and under the page.
+   Three looks for the owner to pick from, by ?banner= (a survey tag, b pill, c map callout). */
 .tour-banner {
-  --tb-ink: color-mix(in oklab, var(--c1) 78%, transparent);
+  --tb-ink: color-mix(in oklab, var(--c1) 80%, transparent);
+  --tb-text: 1;
   position: fixed;
   inset: 0;
   height: 100vh;
@@ -854,6 +856,7 @@ html[data-piloting="touch"] .site-header {
   pointer-events: none;
   overflow: hidden;
   contain: strict;
+  font-variant-numeric: tabular-nums;
 }
 .tour-banner > * {
   position: absolute;
@@ -868,29 +871,186 @@ html[data-piloting="touch"] .site-header {
 }
 .tb-foot {
   box-sizing: border-box;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--tb-ink);
-  border-radius: 50%;
 }
 .tb-box {
-  padding: 5px 9px 4px;
-  border: 1px solid var(--tb-ink);
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--bg) 70%, transparent);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  color: var(--fg);
-  font-size: 10px;
+  white-space: nowrap;
   line-height: 1.2;
+  color: var(--fg);
+}
+.tb-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: var(--tb-text);
+}
+.tb-name {
+  font-size: 10px;
   font-weight: 600;
   font-stretch: 125%;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  white-space: nowrap;
+}
+.tb-sub {
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  color: var(--c1);
+}
+.tb-sub[hidden] {
+  display: none;
 }
 @media (min-width: 768px) {
-  .tb-box {
+  .tb-name {
     font-size: 11px;
+  }
+  .tb-sub {
+    font-size: 9px;
+  }
+}
+
+/* a: survey tag. Hairline post on a ringed survey mark; corner ticks frame the name, the cited height under it. */
+.tour-banner[data-variant="a"] .tb-foot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--tb-ink);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--c1) 0 1.5px, transparent 2px);
+}
+.tour-banner[data-variant="a"] .tb-box {
+  --tick: 6px;
+  padding: 6px 11px 5px;
+  background:
+    linear-gradient(var(--c1), var(--c1)) top left / var(--tick) 1px,
+    linear-gradient(var(--c1), var(--c1)) top left / 1px var(--tick),
+    linear-gradient(var(--c1), var(--c1)) top right / var(--tick) 1px,
+    linear-gradient(var(--c1), var(--c1)) top right / 1px var(--tick),
+    linear-gradient(var(--c1), var(--c1)) bottom left / var(--tick) 1px,
+    linear-gradient(var(--c1), var(--c1)) bottom left / 1px var(--tick),
+    linear-gradient(var(--c1), var(--c1)) bottom right / var(--tick) 1px,
+    linear-gradient(var(--c1), var(--c1)) bottom right / 1px var(--tick),
+    color-mix(in oklab, var(--bg) 62%, transparent);
+  background-repeat: no-repeat;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.tour-banner[data-variant="a"] .tb-sub {
+  margin-top: 3px;
+}
+
+/* b: pill. A soft-lit capsule; the post fades in from the roof and is solid where it meets the pill. */
+.tour-banner[data-variant="b"] .tb-post {
+  background: linear-gradient(to top, color-mix(in oklab, var(--c1) 12%, transparent), var(--c1) 85%);
+}
+.tour-banner[data-variant="b"] .tb-foot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--c1);
+  box-shadow: 0 0 6px 1px color-mix(in oklab, var(--c1) 55%, transparent);
+}
+.tour-banner[data-variant="b"] .tb-box {
+  padding: 5px 13px 5px;
+  border: 1px solid color-mix(in oklab, var(--c1) 60%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, color-mix(in oklab, var(--c1) 14%, var(--bg)) 78%, transparent);
+  box-shadow:
+    0 0 14px color-mix(in oklab, var(--c1) 30%, transparent),
+    inset 0 0 8px color-mix(in oklab, var(--c1) 12%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.tour-banner[data-variant="b"] .tb-card {
+  flex-direction: row;
+  gap: 7px;
+  align-items: baseline;
+}
+.tour-banner[data-variant="b"] .tb-name {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-stretch: 110%;
+  font-size: 11px;
+}
+.tour-banner[data-variant="b"] .tb-sub:not([hidden])::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 6px 0 0;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--tb-ink);
+}
+@media (min-width: 768px) {
+  .tour-banner[data-variant="b"] .tb-name {
+    font-size: 12px;
+  }
+}
+
+/* c: map callout. Square card with a caret the leader runs into; a monospace name; the dashed leader drifts upward. */
+.tour-banner[data-variant="c"] .tb-post {
+  background: repeating-linear-gradient(to top, var(--tb-ink) 0 3px, transparent 3px 6px);
+  animation: tb-leader 0.9s linear infinite;
+}
+@keyframes tb-leader {
+  to {
+    background-position: 0 -6px;
+  }
+}
+.tour-banner[data-variant="c"] .tb-foot {
+  width: 11px;
+  height: 11px;
+  background:
+    linear-gradient(var(--c1), var(--c1)) center / 11px 1px no-repeat,
+    linear-gradient(var(--c1), var(--c1)) center / 1px 11px no-repeat;
+  border-radius: 50%;
+  outline: 1px solid color-mix(in oklab, var(--c1) 40%, transparent);
+  outline-offset: -3px;
+}
+.tour-banner[data-variant="c"] .tb-box {
+  /* The caret's 5px sits inside the box, so the post meets its tip at the box's bottom edge. */
+  padding-bottom: 5px;
+}
+.tour-banner[data-variant="c"] .tb-box::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  transform: translateX(-50%) rotate(45deg);
+  border: solid var(--tb-ink);
+  border-width: 0 1px 1px 0;
+  background: color-mix(in oklab, var(--bg) 84%, transparent);
+}
+.tour-banner[data-variant="c"] .tb-card {
+  flex-direction: row;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 9px 5px;
+  border: 1px solid var(--tb-ink);
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--bg) 84%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.tour-banner[data-variant="c"] .tb-name {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-stretch: normal;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+.tour-banner[data-variant="c"] .tb-sub {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+  color: color-mix(in oklab, var(--fg) 60%, transparent);
+}
+.tour-banner[data-variant="c"] .tb-sub::before {
+  content: "\2191 ";
+  color: var(--c1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-banner[data-variant="c"] .tb-post {
+    animation: none;
   }
 }

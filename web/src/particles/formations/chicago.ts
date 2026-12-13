@@ -2181,13 +2181,21 @@ export const SOLIDS: [number, number, number, number][] = [
   [TRIBUNE.c[0]!, TRIBUNE.c[1]!, 37, 156], [248, 852, 60, 149], [-637, 727, 125, 120],
 ];
 
+/** SOLIDS as drawn, without the flying clearance, for the banner's sightline: the padding hid roofs seen just past a tower. */
+const SCREENS: [number, number, number, number][] = [
+  ...TOWER_PLAN.map(([e, nn, rad], i) => [e, nn, rad * FOOT, TOWERS[i]!.roofM] as [number, number, number, number]),
+  [-111.4, 664, 20, 179], [-58, 691.5, 20, 179],
+  [-742.5, 645, 30, 207], [-867.5, 626.5, 32, 150],
+  [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.half * TRIBUNE.X, TRIBUNE.top], [WRIGLEY.clock[0]!, WRIGLEY.clock[1]!, WRIGLEY.side, WRIGLEY.top], [-637, 727, 117, 105],
+];
+
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
 // `top` is the banner's roof height at the plan centre: towers' roofs, not their masts (owner: never a flag).
 const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1] } as const satisfies Record<string, [number, number]>;
-const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, [name, topM]: [string, number], face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => ({
+const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, [name, topM, sub]: [string, number, string?], face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => ({
   key,
   at: planToWorld(e, nn, aimM),
-  label: { name, top: planToWorld(e, nn, topM) },
+  label: { name, top: planToWorld(e, nn, topM), ...(sub ? { sub } : {}) },
   eyeY: planToWorld(e, nn, eyeM)[1],
   reach: reachM * WM,
   ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
@@ -2201,9 +2209,9 @@ export const FLIGHT: FlightSpec = {
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, ["Buckingham Fountain", (FOUNTAIN.jetM * FX * WM) / VM]),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, ["Millennium Park", 12]),
     flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330, ["Centennial Wheel", WHEEL.hub + WHEEL.r]),
-    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, ["Willis Tower", TOWERS[0]!.roofM]),
-    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, ["John Hancock Center", TOWERS[1]!.roofM]),
-    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, ["Trump Tower", TOWERS[2]!.roofM]),
+    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, ["Willis Tower", TOWERS[0]!.roofM, `${TOWERS[0]!.roofM} M`]),
+    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, ["John Hancock Center", TOWERS[1]!.roofM, `${TOWERS[1]!.roofM} M`]),
+    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, ["Trump Tower", TOWERS[2]!.roofM, `${TOWERS[2]!.roofM} M`]),
     flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, ["Field Museum", 48], { from: "n", arc: 60, passes: FACADE }),
     flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, ["Shedd Aquarium", 37], { from: "w", arc: 60, passes: FACADE }),
     flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360, ["Adler Planetarium", 47]),
@@ -2229,6 +2237,10 @@ export const FLIGHT: FlightSpec = {
     hold: [5, 8],
   },
   solids: SOLIDS.map(([e, nn, rad, top]) => {
+    const [x, , z] = planToWorld(e, nn, 0);
+    return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
+  }),
+  screens: SCREENS.map(([e, nn, rad, top]) => {
     const [x, , z] = planToWorld(e, nn, 0);
     return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
   }),
