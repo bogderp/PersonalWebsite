@@ -20,7 +20,6 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "skyline", values: ["packed"], description: "Use the smaller packed skyline file", group: "Particles & quality" },
   { name: "layout", values: ["one"], description: "One beat per screen instead of the two-up desktop layout", group: "Layout & spikes" },
   { name: "trio", values: ["stage", "stairs", "spot", "row"], description: "Spike: arrangement of the three-model slots (default stairs)", group: "Layout & spikes" },
-  { name: "riddle", values: ["1"], description: "Faint egg riddle near Chicago (spike)", group: "Layout & spikes" },
   { name: "fly", values: "landmarks", description: "Open the Chicago fly-by at this landmark", group: "Camera & pilot" },
   { name: "pilot", values: "flag", description: "Hand-fly the fly-by camera from load", group: "Camera & pilot" },
   { name: "cam", values: "text", description: "Pilot start pose: e,n,h,heading,pitch", group: "Camera & pilot" },
