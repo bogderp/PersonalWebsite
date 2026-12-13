@@ -2190,37 +2190,53 @@ const SCREENS: [number, number, number, number][] = [
 ];
 
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
-// `top` is the banner's roof height at the plan centre: towers' roofs, not their masts (owner: never a flag).
+// Tag anchors (plan e, n, h; a bare height stands over the roof point): the roof centre for the T, then points on the
+// building's mass, highest first, for elbow and side leaders. A test checks each sits on the landmark's own dots.
 const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1] } as const satisfies Record<string, [number, number]>;
-const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, [name, topM, sub]: [string, number, string?], face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => ({
-  key,
-  at: planToWorld(e, nn, aimM),
-  label: { name, top: planToWorld(e, nn, topM), ...(sub ? { sub } : {}) },
-  eyeY: planToWorld(e, nn, eyeM)[1],
-  reach: reachM * WM,
-  ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
-});
+type PlanPt = [number, number, number];
+interface Tagged { name: string; roof: number | PlanPt; body: (number | PlanPt)[]; sub?: string }
+const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, tag: Tagged, face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => {
+  const roof: PlanPt = typeof tag.roof === "number" ? [e, nn, tag.roof] : tag.roof;
+  const at = (p: number | PlanPt) => (typeof p === "number" ? planToWorld(roof[0], roof[1], p) : planToWorld(...p));
+  return {
+    key,
+    at: planToWorld(e, nn, aimM),
+    label: { name: tag.name, top: at(roof), body: tag.body.map(at), ...(tag.sub ? { sub: tag.sub } : {}) },
+    eyeY: planToWorld(e, nn, eyeM)[1],
+    reach: reachM * WM,
+    ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
+  };
+};
+/** Soldier Field's turf centre, where the bowl sits along the colonnades' axis; the POI point fell beside it. */
+const SOLDIER_FIELD: PlanPt = [SOLDIER.c[0]! - SOLDIER.bowl.v * Math.sin(SOLDIER.lean), SOLDIER.c[1]! + SOLDIER.bowl.v * Math.cos(SOLDIER.lean), 0.3];
+const COLONNADES: PlanPt[] = [-1, 1].map((k) => [SOLDIER.c[0]! + k * SOLDIER.col.u * Math.cos(SOLDIER.lean), SOLDIER.c[1]! + k * SOLDIER.col.u * Math.sin(SOLDIER.lean), 25]);
+const tower = (i: number, name: string): Tagged => {
+  const r = TOWERS[i]!.roofM;
+  return { name, roof: r, body: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2].map((k) => Math.round(r * k)), sub: `${r} M` };
+};
+
 /** Front-only passes: no top-down, no side-on swing. */
 const FRONT: Pass[] = ["push", "truck", "orbit", "orbit"];
 const FACADE: Pass[] = [...FRONT, "crane"];
 
 export const FLIGHT: FlightSpec = {
   landmarks: [
-    flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, ["Buckingham Fountain", (FOUNTAIN.jetM * FX * WM) / VM]),
-    flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, ["Millennium Park", 12]),
-    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330, ["Centennial Wheel", WHEEL.hub + WHEEL.r]),
-    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, ["Willis Tower", TOWERS[0]!.roofM, `${TOWERS[0]!.roofM} M`]),
-    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, ["John Hancock Center", TOWERS[1]!.roofM, `${TOWERS[1]!.roofM} M`]),
-    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, ["Trump Tower", TOWERS[2]!.roofM, `${TOWERS[2]!.roofM} M`]),
-    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, ["Field Museum", 48], { from: "n", arc: 60, passes: FACADE }),
-    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, ["Shedd Aquarium", 37], { from: "w", arc: 60, passes: FACADE }),
-    flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360, ["Adler Planetarium", 47]),
-    flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380, ["Marina City", MARINA.top]),
-    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, ["Wrigley Building", WRIGLEY.roof], { from: "s", arc: 60, passes: FACADE }),
-    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, ["Merchandise Mart", MART.roof], { from: "s", arc: 60, passes: FACADE }),
+    flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
+    flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
+    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330, { name: "Centennial Wheel", roof: WHEEL.hub + WHEEL.r, body: [WHEEL.hub, 8] }),
+    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
+    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
+    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),
+    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, { name: "Field Museum", roof: 48, body: [30, 15] }, { from: "n", arc: 60, passes: FACADE }),
+    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, { name: "Shedd Aquarium", roof: 37, body: [25, 15] }, { from: "w", arc: 60, passes: FACADE }),
+    flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360, { name: "Adler Planetarium", roof: 47, body: [28, 12] }),
+    flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380, { name: "Marina City", roof: [-58, 691.5, MARINA.top], body: [[-58, 691.5, 140], [-111.4, 664, 140], [-58, 691.5, 100], [-111.4, 664, 90], [-58, 691.5, 60]] }),
+    // Wrigley and Mart anchors measured off their built footprints; the POI points fall in the street beside them.
+    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { name: "Wrigley Building", roof: [236, 834, WRIGLEY.roof], body: [[283, 888, 50], [236, 834, 40]] }, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { name: "Merchandise Mart", roof: [-632, 727, MART.roof], body: [[-632, 682, 45], [-632, 690, 30]] }, { from: "s", arc: 60, passes: FACADE }),
     // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
-    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, ["Art Institute", 20], { from: "w", arc: 30, passes: FRONT }),
-    flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420, ["Soldier Field", 0]),
+    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { name: "Art Institute", roof: 20, body: [10] }, { from: "w", arc: 30, passes: FRONT }),
+    flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420, { name: "Soldier Field", roof: SOLDIER_FIELD, body: COLONNADES }),
   ],
   // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
   watch: {
