@@ -17,7 +17,7 @@ import { createPilot } from "./pilot";
 import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
-import { arrived, bannerPhase, book, candidates, collapsePhase, faded, fits, focusWindow, layTag, mountBanner, occluded, pickTag, projectView, rebook, slotAt, type Anchor, type Booking, type Bounds, type Metrics, type Phase, type Pick, type Tag } from "./tour-banner";
+import { arrived, bannerPhase, book, candidates, collapsePhase, faded, fits, focusWindow, layTag, mountBanner, occluded, pickClear, projectView, widen, rebook, slotAt, type Anchor, type Booking, type Bounds, type Metrics, type Phase, type Pick, type Tag } from "./tour-banner";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -1104,14 +1104,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     lookAt(peek.view, peek.eyeW, peek.aimW, peek.up);
   }
   /** Anchor a's tag through `view` from local eye `eye`; null off `b` or near-faded, "occ" behind another tower. */
-  function tagAt(s: Side, spec: FlightSpec, label: Label, a: Anchor, eye: V3, view: Float32Array, lens: ArrayLike<number>, b: Bounds, near: number): Tag | "occ" | null {
+  function tagAt(s: Side, spec: FlightSpec, label: Label, a: Anchor, eye: V3, view: Float32Array, lens: ArrayLike<number>, b: Bounds, near: number, seeThrough = false): Tag | "occ" | null {
     const p = a.at < 0 ? label.top : label.body[a.at]!;
     toWorld(s, p, ptW, s.scale);
     if (!projectView(view, lens, cw, ch, FOV, ptW, footPx)) return null;
-    const tag = layTag(a, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, b);
-    if (!fits(tag, b)) return null;
+    const bb = a.wide ? widen(b, cw, ch) : b;
+    const tag = layTag(a, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, bb);
+    if (!fits(tag, bb)) return null;
     if (faded(Math.hypot(eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]) * s.scale, near)) return null;
-    return occluded(eye, p, spec.screens ?? spec.solids ?? []) ? "occ" : tag;
+    return !seeThrough && occluded(eye, p, spec.screens ?? spec.solids ?? []) ? "occ" : tag;
   }
   /** Books one stop: one look-ahead camera per sample, shared by every candidate anchor. */
   function choose(s: Side, spec: FlightSpec, st: Stop, from0: number, until: number): Pick {
@@ -1141,7 +1142,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const near = FLY_NEAR * s.scale;
     const memo = new Map<string, Tag | "occ" | null>();
     const at = (a: Anchor, t: number) => {
-      const k = `${a.kind}${a.at}${a.dir}@${t}`;
+      const k = `${a.kind}${a.at}${a.dir}${a.wide ? "w" : ""}@${t}`;
       if (!memo.has(k)) {
         const c = cam(t);
         memo.set(k, tagAt(s, spec, label, a, c.eye, c.view, peek.lens, inset, near));
@@ -1149,11 +1150,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       return memo.get(k)!;
     };
     const cands = candidates(label.body.length, away);
-    const pick = pickTag(from, until, cands, (a, t) => { const r = at(a, t); return r !== "occ" && !!r; });
-    if (!("skip" in pick) || pick.skip !== "hidden") return pick;
-    // Would fit but for a nearer tower crossing the line of sight: report that, not a layout miss.
-    const clear = pickTag(from, until, cands, (a, t) => at(a, t) !== null);
-    return "skip" in clear ? pick : { skip: "blocked" };
+    // A nearer tower in the line of sight doesn't cancel the tag: it may sit over the tower.
+    return pickClear(from, until, cands, (a, t) => { const r = at(a, t); return r === "occ" ? "occ" : !!r; }, Math.max(from0, flight!.stops[flight!.stops.indexOf(st) - 1]?.t1 ?? -Infinity));
   }
   function tourBanner(s: Side, on: boolean, t: number, lensAim: number) {
     const spec = activeDef.flight;
@@ -1193,7 +1191,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const start = t - cur.age;
     if (abort && abort.start !== start) abort = null;
     const lb = bannerBounds();
-    const r = tagAt(s, spec, label, cur.anchor, eyeL, fly.view, fly.lens, lb, fly.near);
+    const r = tagAt(s, spec, label, cur.anchor, eyeL, fly.view, fly.lens, lb, fly.near, true);
     const live = r === "occ" ? null : r;
     const p = cur.anchor.at < 0 ? label.top : label.body[cur.anchor.at]!;
     toWorld(s, p, ptW, s.scale);
