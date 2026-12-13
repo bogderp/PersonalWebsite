@@ -21,6 +21,7 @@ const level = perfLevel(process.env.PERF_GATES);
 test("@both the LCP element is prerendered text in the first beat", async ({ page }) => {
   const server = await (await page.request.get("/")).text();
   await page.goto("/", { waitUntil: "load" });
+  await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: 60_000 });
   await page.waitForTimeout(1500);
   const lcp = await page.evaluate(
     (html) =>

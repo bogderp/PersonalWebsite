@@ -72,6 +72,8 @@ test.describe("story home @both", () => {
     await expect(h1).toHaveCount(1);
     await expect(h1).toHaveText(site.name);
     // The h1 is hidden from frame 1 while the dots write the name (4f6f278), so it can't be the LCP.
+    // The copy paints once the director settles, so a loaded CI box has no candidate before then.
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: 60_000 });
     await page.waitForTimeout(1500);
     const lcp = await page.evaluate(
       () =>
