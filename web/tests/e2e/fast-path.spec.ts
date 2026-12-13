@@ -43,7 +43,7 @@ test.describe("fast path @both", () => {
     await page.goto("/");
     await ready(page);
     await openRail(page);
-    const hrefs = [...new Set(await railLinks(page).evaluateAll((a) => a.map((x) => x.getAttribute("href")!.slice(1))))];
+    const hrefs = [...new Set(await railLinks(page).evaluateAll((a) => a.filter((x) => !x.closest("[hidden]")).map((x) => x.getAttribute("href")!.slice(1))))];
     expect(hrefs.length).toBeGreaterThan(8);
     for (const h of hrefs) {
       const link = railLinks(page).and(page.locator(`[href="#${h}"]`)).first();

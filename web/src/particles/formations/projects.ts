@@ -7,9 +7,9 @@ import { draw, frame, kit, kit3, LINE, plane, type Prim, type V } from "./kit";
 import { composite, GRID } from "./composite";
 import { TRIO_LAYOUTS, TRIO_NAMES } from "./trio-layout";
 
-// Side projects, focus 1 DMZ Tracker, 2 Homebridge PlayStation, 3 Amiibo Sync.
-// Generic shapes only: no game, console or character marks (they belong to their publishers).
-const SEEDS = [41, 42, 43] as const;
+// Side projects: trio screen (1 DMZ Tracker, 2 Homebridge PlayStation, 3 Amiibo Sync), duo screen (4 TV HDMI profile, 5 Homebridge TV).
+// Generic shapes only: no game, console, TV or character marks (they belong to their makers).
+const SEEDS = [41, 42, 43, 44, 45] as const;
 const X: V = [1, 0, 0], Y: V = [0, 1, 0], Z: V = [0, 0, 1];
 type Kit = ReturnType<typeof kit>;
 
@@ -266,7 +266,139 @@ function library(w: Writer, r: Rand, n: number) {
   draw(w, r, out, n);
 }
 
-const SHAPES = [planner, homeConsole, library];
+// A flat TV on a stand: bezel, inner screen, a stand neck and foot.
+function tv(k: Kit, hw: number, hh: number, hue: number) {
+  k.box(-hw, -hh, hw, hh, hue, 0.5, 1.8);
+  k.box(-hw + 0.08, -hh + 0.08, hw - 0.08, hh - 0.08, hue, 0.3, 1.2);
+  k.seg(0, -hh, 0, -hh - 0.3, hue, 0.45, 2.5);
+  k.seg(-hw * 0.35, -hh - 0.3, hw * 0.35, -hh - 0.3, hue, 0.5, 2.8);
+}
+
+// A toggle switch: pill track and a knob at the on (right) or off (left) end.
+function toggle(k: Kit, cx: number, cy: number, on: boolean, hue: number) {
+  const w = 0.3, h = 0.13;
+  rrect(k, cx - w, cy - h, cx + w, cy + h, h, hue, on ? 0.7 : 0.4, 2.4);
+  if (on) k.fill(cx - w + 0.06, cy - h + 0.04, cx + w - 0.06, cy + h - 0.04, hue, 0.22, 1.4, MODE.SHIMMER);
+  k.disc(cx + (on ? w - h : h - w), cy, h * 0.62, hue, on ? 0.9 : 0.45, 4, on ? MODE.SHIMMER : 0);
+}
+
+// An HDMI-style plug: a trapezoid shell with a few contact ticks.
+function plug(k: Kit, cx: number, cy: number, hue: number) {
+  k.seg(cx - 0.2, cy + 0.08, cx + 0.2, cy + 0.08, hue, 0.6, 2.4); k.seg(cx - 0.2, cy + 0.08, cx - 0.14, cy - 0.08, hue, 0.6, 2.4);
+  k.seg(cx + 0.2, cy + 0.08, cx + 0.14, cy - 0.08, hue, 0.6, 2.4); k.seg(cx - 0.14, cy - 0.08, cx + 0.14, cy - 0.08, hue, 0.6, 2.4);
+  for (let i = -2; i <= 2; i++) k.seg(cx + i * 0.06, cy + 0.02, cx + i * 0.06, cy - 0.04, hue, 0.4, 2);
+}
+
+// Focus 4: a TV with a sync box in front of it. Two lit source slabs and one dim stick feed the box,
+// one cable runs on to the screen, and a profile card holds the VRR toggle and a signal-format selector.
+function hdmiProfile(w: Writer, r: Rand, n: number) {
+  const out: Prim[] = [];
+  const k3 = kit3(w, r, out);
+  const TP = plane(1.35, 0.85, -0.2, -0.2), t = kit(w, r, TP, out);
+  const HW = 2.05, HH = 1.2;
+  tv(t, HW, HH, 0.35);
+  // Screen content: a frame-pacing trace that smooths out, with a small lit corner badge.
+  const sx0 = -HW + 0.25, sx1 = HW - 0.25;
+  const jit = (v: number) => 0.28 * Math.sin(v * 9) * Math.max(0, 1 - v * 1.6);
+  for (let i = 0; i < 24; i++) {
+    const x0 = sx0 + (i / 24) * (sx1 - sx0), x1 = sx0 + ((i + 1) / 24) * (sx1 - sx0);
+    t.seg(x0, -0.2 + jit(i / 24), x1, -0.2 + jit((i + 1) / 24), 1, 0.6, 2.2);
+  }
+  t.seg(sx0, -0.75, sx1, -0.75, 0.35, 0.25); t.seg(sx0, 0.45, sx1, 0.45, 0.35, 0.15, 0.8);
+  t.text(sx0, 0.78, 1.1, 0.35, 0.3); t.text(sx0, -0.95, 0.7, 0.35, 0.22);
+  rrect(t, sx1 - 0.62, 0.66, sx1, 0.9, 0.12, 1, 0.65, 2.2);
+  t.fill(sx1 - 0.56, 0.7, sx1 - 0.06, 0.86, 1, 0.25, 1.4, MODE.SHIMMER);
+  // The sync box: a low slab on a shelf, ports along its front, a status light.
+  const bx = -1.35, by = -1.15, bz = 0.55;
+  k3.cube([bx, by, bz], [0.95, 0.2, 0.42], 0.6, 0.5, 1.8);
+  const BF = kit(w, r, plane(bx, by, bz + 0.43), out);
+  for (let i = 0; i < 4; i++) BF.box(-0.7 + i * 0.3, -0.07, -0.5 + i * 0.3, 0.07, 0.6, 0.55, 2);
+  BF.disc(0.68, 0, 0.04, 1, 0.9, 5, MODE.SHIMMER);
+  k3.line([bx - 1.1, by - 0.2, bz], [bx + 1.1, by - 0.2, bz], 0.6, 0.25, 1.1);
+  // Sources: two lit slabs (on) and one dim stick (off), each with a cable to the box.
+  const srcs: [number, number, number][] = [[-3.45, 0.95, 1], [-3.45, -0.15, 1], [-3.35, -1.45, 0.6]];
+  srcs.forEach(([x, y, hue], i) => {
+    if (i < 2) {
+      k3.cube([x, y, 0.3], [0.55, 0.2, 0.3], hue, 0.6, 1.6);
+      k3.blob([x + 0.38, y, 0.6], 0.03, hue, 0.85, 0.006, MODE.SHIMMER);
+    } else {
+      k3.cube([x, y, 0.3], [0.38, 0.07, 0.16], hue, 0.4, 1.6);
+      k3.blob([x + 0.28, y, 0.47], 0.02, hue, 0.4, 0.003);
+    }
+    const a: V = [x + (i < 2 ? 0.6 : 0.4), y, 0.3], b: V = [bx - 0.9, by + 0.02 + (i - 1) * 0.1, bz + 0.2];
+    link(w, r, out, a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + (i === 0 ? 0.5 : i === 1 ? 0.1 : -0.3), 0.6], b, hue, i < 2 ? 0.55 : 0.22, i < 2 ? 0.05 : 0.01, 12);
+  });
+  // Box to screen: the one live cable, a plug under it.
+  const from: V = [bx + 0.95, by + 0.1, bz], to: V = TP(-HW + 0.4, -HH, 0.02);
+  link(w, r, out, from, [0.4, -0.2, 0.5], to, 1, 0.65, 0.07, 14);
+  plug(kit(w, r, plane(bx + 1.35, by + 0.1, bz), out), 0, 0, 1);
+  // Profile card: VRR toggle (on) and a format selector, a link up to the screen.
+  const CP = plane(3.0, -1.55, 0.45, -0.3), c = kit(w, r, CP, out);
+  rrect(c, -0.95, -0.8, 0.95, 0.8, 0.14, 0.6, 0.55, 2.2);
+  c.text(-0.78, 0.58, 0.9, 0.6, 0.35);
+  c.text(-0.78, 0.2, 0.5, 0.35, 0.3); toggle(c, 0.55, 0.2, true, 1);
+  c.text(-0.78, -0.18, 0.7, 0.35, 0.3);
+  for (let i = 0; i < 3; i++) c.box(-0.78 + i * 0.5, -0.62, -0.38 + i * 0.5, -0.36, i === 1 ? 1 : 0.6, i === 1 ? 0.7 : 0.35, i === 1 ? 2.4 : 1.4);
+  c.fill(-0.28, -0.6, 0.12, -0.38, 1, 0.22, 1.4, MODE.SHIMMER);
+  link(w, r, out, CP(-0.6, 0.85, 0.02), [1.9, 0.0, 0.2], TP(HW - 0.3, -0.4, 0.05), 1, 0.55, 0.05, 10);
+  // Sync waves leaving the screen's corner.
+  for (let a = 1; a <= 3; a++) k3.ring(TP(HW + 0.1, HH + 0.1, 0), X, Y, 0.22 * a, 1, 0.7 - a * 0.12, 2.2, -0.2, Math.PI / 2 + 0.2);
+  draw(w, r, out, n);
+}
+
+// A single-board computer: a rounded board, SoC, memory, two header rows, ports and mounting holes.
+function board(k: Kit, hue: number) {
+  const hw = 1.55, hh = 0.95;
+  rrect(k, -hw, -hh, hw, hh, 0.12, hue, 0.55, 2.2);
+  for (const [x, y] of [[-hw + 0.18, -hh + 0.18], [hw - 0.18, -hh + 0.18], [-hw + 0.18, hh - 0.18], [hw - 0.18, hh - 0.18]] as const) k.arc(x, y, 0.06, 0, 6.283, hue, 0.5, 3);
+  k.box(-0.35, -0.3, 0.35, 0.4, hue, 0.65, 2.2); k.fill(-0.3, -0.25, 0.3, 0.35, hue, 0.2, 1.2, MODE.SHIMMER);
+  k.box(0.6, -0.15, 1.0, 0.25, hue, 0.45, 1.6); k.box(-1.05, -0.2, -0.65, 0.2, hue, 0.45, 1.6);
+  for (let i = 0; i < 14; i++) for (const y of [hh - 0.2, hh - 0.34]) k.disc(-1.1 + i * 0.1, y, 0.022, hue, 0.6, 3);
+  k.box(hw - 0.05, -0.7, hw + 0.28, -0.4, hue, 0.5, 1.8); k.box(hw - 0.05, -0.1, hw + 0.28, 0.2, hue, 0.5, 1.8);
+  k.box(-hw - 0.2, -0.45, -hw + 0.1, 0.25, hue, 0.5, 1.8);
+  for (let i = 0; i < 3; i++) k.seg(-0.6 + i * 0.3, -hh + 0.1, -0.6 + i * 0.3, -hh - 0.12, hue, 0.45, 2);
+  k.disc(-0.95, -0.7, 0.045, 1, 0.9, 5, MODE.SHIMMER);
+}
+
+// Focus 5: a TV, a single-board computer on the shelf below it running the bridge, and a home hub with automation scenes.
+function homeTv(w: Writer, r: Rand, n: number) {
+  const out: Prim[] = [];
+  const k3 = kit3(w, r, out);
+  const TP = plane(-1.9, 0.9, -0.1, 0.25), t = kit(w, r, TP, out);
+  const HW = 1.65, HH = 1.0;
+  tv(t, HW, HH, 0.35);
+  t.text(-HW + 0.25, 0.55, 1.0, 0.35, 0.3);
+  for (let i = 0; i < 3; i++) { t.box(-HW + 0.25 + i * 0.95, -0.55, -HW + 1.05 + i * 0.95, 0.3, i === 1 ? 1 : 0.35, i === 1 ? 0.6 : 0.3, 1.6); t.disc(-HW + 0.65 + i * 0.95, -0.12, 0.17, 0.35 + i * 0.2, 0.4, 1.4); }
+  t.disc(HW - 0.28, HH - 0.3, 0.05, 1, 0.9, 5, MODE.SHIMMER);
+  // The board lies flat on a shelf in front, with a cable up to the TV.
+  const BP = (x: number, y: number, h = 0): V => [-1.2 + x, -2.0 + h, 0.9 - y], b = kit(w, r, BP, out);
+  board(b, 0.6);
+  link(w, r, out, BP(-1.5, -0.1, 0.05), [-3.4, -1.2, 0.8], TP(-HW + 0.1, -HH, 0.02), 0.6, 0.5, 0.05, 10);
+  // The hub: a round puck with a home glyph on top and waves going up to the scenes.
+  const hx = 2.2, hy = 0.15, hz = 0;
+  for (const dy of [0, 0.32]) k3.ring([hx, hy + dy, hz], X, Z, 0.95, 0.1, 0.5, 2.2);
+  for (let a = 0; a < 6.28; a += 0.785) k3.line([hx + Math.cos(a) * 0.95, hy, hz + Math.sin(a) * 0.95], [hx + Math.cos(a) * 0.95, hy + 0.32, hz + Math.sin(a) * 0.95], 0.1, 0.35, 1.4);
+  k3.ring([hx, hy + 0.33, hz], X, Z, 0.55, 0.1, 0.4, 1.4);
+  const HP = (x: number, y: number, h = 0): V => [hx + x, hy + 0.34 + h, hz - y], H = kit(w, r, HP, out);
+  H.seg(-0.3, -0.05, 0, 0.25, 1, 0.8, 3); H.seg(0, 0.25, 0.3, -0.05, 1, 0.8, 3);
+  H.box(-0.2, -0.3, 0.2, -0.05, 1, 0.7, 2.6); H.seg(-0.04, -0.3, -0.04, -0.15, 1, 0.55, 2); H.seg(0.04, -0.15, 0.04, -0.3, 1, 0.55, 2);
+  H.disc(0, 0.02, 0.04, 1, 0.9, 5, MODE.SHIMMER);
+  for (let a = 1; a <= 3; a++) k3.ring([hx, hy + 0.7, hz], X, Y, 0.25 * a, 1, 0.7 - a * 0.1, 2.2, Math.PI / 2 - 0.9, Math.PI / 2 + 0.9);
+  // Scenes: two small cards over the hub, one lit.
+  for (const [i, ox] of [[0, 1.45], [1, 3.15]] as const) {
+    const CP = plane(ox, 1.85, -0.15, -0.3), c = kit(w, r, CP, out);
+    rrect(c, -0.5, -0.4, 0.5, 0.4, 0.1, i ? 0.6 : 1, i ? 0.4 : 0.7, 2.2);
+    c.text(-0.38, 0.2, 0.5, i ? 0.6 : 1, 0.35);
+    toggle(c, 0.12, -0.12, i === 0, i ? 0.6 : 1);
+    if (!i) c.fill(-0.45, -0.35, 0.45, 0.35, 1, 0.12, 1.2, MODE.SHIMMER);
+  }
+  // Board to hub, and the TV's state across to the hub.
+  link(w, r, out, BP(1.9, 0.25, 0.05), [1.5, -1.5, 0.9], [hx - 0.6, hy + 0.1, hz + 0.5], 1, 0.6, 0.06, 14);
+  link(w, r, out, TP(HW - 0.1, 0.5, 0.02), [0.2, 2.5, 0.4], [hx - 0.6, hy + 1.3, hz], 0.6, 0.5, 0.05, 12);
+  draw(w, r, out, n);
+}
+
+const SHAPES = [planner, homeConsole, library, hdmiProfile, homeTv];
 
 function shapeBuild(k: number, n: number): Formation {
   const r = mulberry(SEEDS[k]!);
@@ -281,9 +413,19 @@ const projects: FormationDef = {
   view: { w: 8, h: 7, spin: 0, tilt: 0.06, pitch: 0.12, drag: true, swing: 0.3 },
   build(n, ctx) {
     if (ctx.group === "trio") return trioBuild(n, ctx.focus);
+    if (ctx.group === "duo") return duoBuild(n);
     return shapeBuild(Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1, n);
   },
 };
+
+// Checkerboard like factory: the TV profile top right, the home TV bottom left.
+function duoBuild(n: number): Formation {
+  const v = projects.view, s = Math.min(GRID.w / 2 / v.w, GRID.h / 2 / v.h) * 0.95;
+  return composite(n, [
+    { build: (m) => shapeBuild(3, m), x: GRID.w / 4, y: GRID.h / 4, s },
+    { build: (m) => shapeBuild(4, m), x: -GRID.w / 4, y: -GRID.h / 4, s },
+  ]);
+}
 
 // two-up.ts passes the ?trio= variant as focus 2..4 on the grouped beat, as for pillars.
 function trioBuild(n: number, focus?: number): Formation {
