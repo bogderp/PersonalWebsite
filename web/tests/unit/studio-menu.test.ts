@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDebug } from "../../src/particles/debug";
 import { PARAMS } from "../../src/particles/debug-registry";
 import { LIVE_KEYS, type LiveControl, type Studio } from "../../src/particles/studio";
 import { mountStudio } from "../../src/particles/studio-menu";
@@ -87,6 +88,31 @@ describe("studio menu", () => {
     await mountStudio(f.studio, { go });
     document.querySelector<HTMLButtonElement>('[data-again="fireworks"]')!.click();
     expect(f.again).toEqual(["fireworks"]);
+  });
+
+  it("shows the engine readout only inside the open sheet, with fps on the closed tab", async () => {
+    vi.spyOn(performance, "now").mockReturnValue(10_000);
+    const tick = createDebug(true)!;
+    await mountStudio(fakeStudio().studio, { go });
+    tick({ dt: 1 / 60, beat: "hello", pos: 0, art: "right", level: 2, cam: { yaw: 0, pitch: 0, zoom: 1 }, flyW: 0, route: "", dots: 512, shot: "", detail: "", eye: null, pilot: "", intro: "rain", look: null });
+    const tab = document.querySelector<HTMLButtonElement>(".studio-tab")!;
+    expect(tab.dataset.fps).toBe("60");
+    expect(document.querySelectorAll(".studio > :not(#studio-panel):not(.studio-tab)")).toHaveLength(0);
+    tab.click();
+    const read = document.querySelector("#studio-panel .studio-read")!;
+    expect([...read.querySelectorAll("dt")].map((d) => d.textContent)).toContain("level");
+    expect(read.textContent).toMatch(/rain/);
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.getElementById("studio-panel")!.hidden).toBe(true);
+    expect(document.activeElement).toBe(tab);
+  });
+
+  it("offers short value sets as pressed buttons and applies them live", async () => {
+    const f = fakeStudio();
+    await mountStudio(f.studio, { go });
+    document.querySelector<HTMLButtonElement>('[data-param="trio"] [data-value="spot"]')!.click();
+    expect(f.sets).toEqual([["trio", "spot"]]);
+    expect(go).not.toHaveBeenCalled();
   });
 
   it("reloads for a boot-only param, as before", async () => {

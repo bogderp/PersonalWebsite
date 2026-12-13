@@ -24,19 +24,80 @@ async function watchLoads(page: Page) {
   };
 }
 
-test.describe("studio menu @both", () => {
-  test("opens inside the viewport with the live readout beside it, not under it", async ({ page }) => {
-    await open(page, "/?debug&layout=one");
-    const vp = page.viewportSize()!;
-    const box = (await page.locator(".studio").boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
-    expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
-    // The readout lives inside the Studio box, so the two can never overlap.
-    await expect(page.locator(".studio .debug-panel")).toHaveCount(1);
-    await expect(page.locator("details.studio-url")).not.toHaveAttribute("open");
+type Rect = { x: number; y: number; width: number; height: number; what: string };
+
+/** Visible page UI the closed Studio must stay clear of: every fixed element plus copy, cues and buttons. */
+const pageUi = (page: Page) =>
+  page.evaluate(() => {
+    const vw = innerWidth;
+    const vh = innerHeight;
+    const out: Rect[] = [];
+    const seen = new Set<Element>();
+    const add = (el: Element) => {
+      if (seen.has(el) || el.closest(".studio")) return;
+      seen.add(el);
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return;
+      for (const r of el.getClientRects()) {
+        // Full-screen layers (canvas, veils, survey tags) sit under or behind everything by design.
+        if (r.width >= vw && r.height >= vh) continue;
+        if (r.width && r.height && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)
+          out.push({ x: r.x, y: r.y, width: r.width, height: r.height, what: `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}` });
+      }
+    };
+    for (const el of document.querySelectorAll("body *")) if (getComputedStyle(el).position === "fixed") add(el);
+    for (const el of document.querySelectorAll(".site-header, .acts a, .rail, .beat-copy > *, a.see, .cheat-btn, .cheat-panel, .debug-panel")) add(el);
+    return out;
   });
+
+const hits = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test.describe("studio collision @both", () => {
+  // hello, the Chicago overview, and the fly-by contact beat ("See the view", the helicopter egg button).
+  for (const [name, beat] of [["hello", 0], ["chicago", 16], ["fly-by contact", 17]] as const)
+    test(`closed, only the tab shows and it touches nothing on the ${name} beat`, async ({ page }) => {
+      await stubStatus(page);
+      await page.addInitScript(() => localStorage.setItem("site-unlock", "1"));
+      await page.goto("/?debug");
+      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+      await page.evaluate((b) => document.querySelector(`article[data-beat="${b}"]`)!.scrollIntoView({ block: "start" }), beat);
+      await page.waitForTimeout(1500);
+      await expect(page.locator(".cheat-btn")).toBeVisible();
+      const tab = page.getByRole("button", { name: "Studio", exact: true });
+      await expect(tab).toBeVisible();
+      await expect.soft(page.locator(".debug-panel")).toHaveCount(0);
+      const shown = await page.locator(".studio > :not(.studio-tab)").evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility?.()).map((e) => e.className));
+      expect.soft(shown, "Studio parts visible while closed").toEqual([]);
+      const t = { ...(await tab.boundingBox())!, what: "tab" };
+      const vp = page.viewportSize()!;
+      expect(t.x >= 0 && t.y >= 0 && t.x + t.width <= vp.width && t.y + t.height <= vp.height, "tab inside the viewport").toBe(true);
+      const clash = (await pageUi(page)).filter((r) => hits(t, r)).map((r) => r.what);
+      expect(clash, "page UI under the closed tab").toEqual([]);
+    });
+
+  test("open, the sheet stays clear of the header and the rail, and Esc returns focus to the tab", async ({ page }) => {
+    await open(page, "/?debug");
+    const vp = page.viewportSize()!;
+    // Measured after the open transition settles.
+    await page.waitForTimeout(400);
+    const s = { ...(await page.locator("#studio-panel").boundingBox())!, what: "sheet" };
+    expect(s.x >= 0 && s.y >= 0 && s.x + s.width <= vp.width && s.y + s.height <= vp.height, "sheet inside the viewport").toBe(true);
+    if (vp.width >= 768) {
+      for (const sel of [".site-header", ".acts a"])
+        for (const r of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON())))
+          expect(hits(s, { ...r, what: sel }), `sheet covers ${sel}`).toBe(false);
+    }
+    await expect(page.locator("#studio-panel .studio-read dd").first()).not.toBeEmpty();
+    await expect(page.locator("details.studio-url")).not.toHaveAttribute("open");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#studio-panel")).toBeHidden();
+    const tab = page.getByRole("button", { name: "Studio", exact: true });
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+test.describe("studio menu @both", () => {
 
   test("a fireworks kind change applies at once without a navigation", async ({ page }) => {
     test.setTimeout(150_000);
@@ -69,15 +130,15 @@ test.describe("studio menu @both", () => {
   test("quality level and trio arrangement apply without a navigation", async ({ page }) => {
     await open(page, "/?debug");
     const same = await watchLoads(page);
-    await page.locator('[data-param="level"]').selectOption("4");
+    await page.locator(`[data-param="level"] [data-value="4"]`).click();
     await expect(canvas(page)).toHaveAttribute("data-level", "4");
     const trio = page.locator('[data-param="trio"]');
     if (page.viewportSize()!.width >= 1024) {
-      await trio.selectOption("row");
+      await trio.locator(`[data-value="row"]`).click();
       await expect(page.locator(".two-grid.trio").first()).not.toHaveClass(/\balt\b/);
-      await trio.selectOption("spot");
+      await trio.locator(`[data-value="spot"]`).click();
       await expect(page.locator(".two-grid.trio").first()).toHaveClass(/trio-spot/);
-    } else await expect(trio).toBeDisabled();
+    } else await expect(trio.locator("button").first()).toBeDisabled();
     await expect(page).toHaveURL(/[?&]level=4/);
     await same();
   });
