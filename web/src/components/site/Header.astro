@@ -43,7 +43,10 @@ const icons = [
       {
         nav.map((item) => (
           <li>
-            <a href={item.href} aria-current={item.href === path ? "page" : undefined}>
+            <a
+              href={item.href}
+              aria-label={home && item.href === contactHref && form ? "Contact, jump to the message form" : undefined}
+              aria-current={item.href === path ? "page" : undefined}>
               {item.short ? (
                 <>
                   <span class="nav-long">{item.label}</span>

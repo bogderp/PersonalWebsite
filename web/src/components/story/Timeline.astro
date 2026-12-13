@@ -8,15 +8,17 @@ interface Props {
 }
 
 const { story, beats } = Astro.props;
+// The last act is the contact destination; a larger dot lets skimmers spot the way to it.
+const last = story.acts.length - 1;
 const byAct = (id: string) => beats.filter((b) => b.act.id === id);
 ---
 
 <nav class="timeline" aria-label="Story">
   <ol class="acts">
     {
-      story.acts.map((act) => (
+      story.acts.map((act, i) => (
         <li class="pair" style={pairStyle(act.colors)}>
-          <a class="act-link" href={`#${act.id}`}>
+          <a class="act-link" href={`#${act.id}`} data-end={i === last ? "" : undefined}>
             <span class="label">{act.title}</span>
           </a>
           <ol class="ticks">
@@ -36,9 +38,9 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
   <div id="story-sheet" popover>
     <ol class="sheet-acts">
       {
-        story.acts.map((act) => (
+        story.acts.map((act, i) => (
           <li>
-            <a class="act-link" href={`#${act.id}`}>{act.title}</a>
+            <a class="act-link" href={`#${act.id}`} data-end={i === last ? "" : undefined}>{act.title}</a>
             <ol class="ticks">
               {byAct(act.id).map((b) => (
                 <li>
@@ -102,6 +104,12 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
       margin-inline: 7px;
       border-radius: 50%;
       background: var(--c1);
+    }
+    .act-link[data-end]::before {
+      width: 14px;
+      height: 14px;
+      margin-inline: 5px;
+      background: var(--c2);
     }
     .ticks a::before {
       width: 4px;
