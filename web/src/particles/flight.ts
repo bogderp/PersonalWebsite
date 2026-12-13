@@ -340,7 +340,8 @@ export function cutToWatch(f: Flight, now: number, until: number): boolean {
 
 /** The Studio's fly control: `p` becomes the next stop, cut in the same way as a booked watch. */
 export function flyNext(f: Flight, now: number, p: Planned) {
-  cutAfterLeg(f, now);
+  if (flightStop(f, now)?.key === f.spec.watch?.key) cutHere(f, now);
+  else cutAfterLeg(f, now);
   f.queue = [p, ...f.queue.filter((q) => q.key !== p.key)];
   extend(f);
 }
@@ -352,6 +353,16 @@ export function dropWatch(f: Flight, now: number) {
   cutAfterLeg(f, now);
   f.queue = f.queue.filter((q) => q.key !== w.key);
   extend(f);
+}
+
+/** Restarts the route from the camera's pose at `now`: a watch hold lasts a minute, so the next leg is too far off to wait for. */
+function cutHere(f: Flight, now: number) {
+  const eye: V3 = [0, 0, 0], aim: V3 = [0, 0, 0];
+  const pull = flightPose(f, now, eye, aim);
+  f.keys = [{ t: now, eye, aim, pull }];
+  f.stops = [];
+  f.route = [];
+  f.lastAt = eye;
 }
 
 function cutAfterLeg(f: Flight, now: number) {

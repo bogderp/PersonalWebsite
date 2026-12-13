@@ -200,7 +200,9 @@ export interface Current {
 
 /** Books the named stops starting within `horizon` of `now`, each inside its focus window and after the last tag ends. */
 export function book(prev: Booking[], stops: Stop[], named: (key: string) => boolean, choose: (s: Stop, from: number, until: number) => Pick, now: number, horizon = 20): Booking[] {
-  const out = prev.filter((b, i) => i === prev.length - 1 || !b.slot || b.slot.start + runTime(b.slot.hold) > now - 1);
+  // A cut route (watch booked, Studio fly) removes stops; their bookings must not outlive them.
+  const live = prev.filter((b) => stops.some((s) => s.key === b.key && s.t0 === b.t0));
+  const out = live.filter((b, i) => i === live.length - 1 || !b.slot || b.slot.start + runTime(b.slot.hold) > now - 1);
   const done = out.at(-1)?.t0 ?? -Infinity;
   for (const s of stops) {
     if (s.t0 <= done || !named(s.key)) continue;
