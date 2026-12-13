@@ -71,15 +71,13 @@ describe("leader shapes", () => {
     expect(t.by + t.h).toBe(354);
   });
 
-  it("elbow: runs sideways from the foot, then turns up into the box's near corner", () => {
+  it("elbow: runs sideways from the foot, then turns up into the box's bottom middle", () => {
     for (const dir of [1, -1] as const) {
       const t = layTag({ kind: "elbow", at: 0, dir }, foot, size, M);
-      const ex = 600 + dir * M.run;
+      const ex = 600 + dir * (M.run + size.w / 2);
       expect(t.path).toEqual([600, 400, ex, 400, ex, 400 - M.rise]);
       expect(t.by + t.h).toBe(400 - M.rise);
-      // The box sits wholly past the turn, on the leader's side.
-      if (dir > 0) expect(t.bx).toBe(ex);
-      else expect(t.bx + t.w).toBe(ex);
+      expect(t.bx + t.w / 2).toBe(ex);
       expect(overlaps(t)).toBe(false);
     }
   });
@@ -96,19 +94,18 @@ describe("leader shapes", () => {
     }
   });
 
-  it("on a narrow screen a T or elbow box slides along its bottom edge, still meeting the leader", () => {
+  it("on a narrow screen an elbow shortens its run but still meets the box's bottom middle", () => {
     const b: Bounds = { l: 24, t: 0, r: 351, b: 800 };
     const wide = { w: 211, h: 36 };
-    for (const a of [T, { kind: "elbow", at: 0, dir: 1 }, { kind: "elbow", at: 0, dir: -1 }] as Anchor[]) {
-      const t = layTag(a, { x: 200, y: 600 }, wide, PM, b);
+    for (const dir of [1, -1] as const) {
+      const t = layTag({ kind: "elbow", at: 0, dir }, { x: 200, y: 600 }, wide, PM, b);
       const ex = t.path[t.path.length - 2]!;
-      expect(fits(t, b)).toBe(true);
-      expect(ex).toBeGreaterThanOrEqual(t.bx + 10);
-      expect(ex).toBeLessThanOrEqual(t.bx + t.w - 10);
-      expect(t.by + t.h).toBe(t.path[t.path.length - 1]);
-      expect(attachAt(t)).toBeCloseTo((ex - t.bx) / t.w);
+      expect(attachAt(t)).toBeCloseTo(0.5);
+      expect(dir * (ex - 200)).toBeGreaterThanOrEqual(PM.run);
+      if (fits(t, b)) expect(t.bx).toBeGreaterThanOrEqual(b.l);
     }
-    // With room, nothing moves.
+    // A T never slides off its post; when it can't fit, another anchor is chosen.
+    expect(attachAt(layTag(T, { x: 40, y: 600 }, wide, PM, b))).toBeCloseTo(0.5);
     expect(layTag(T, foot, size, M, { l: 0, t: 0, r: 1440, b: 900 })).toEqual(layTag(T, foot, size, M));
   });
 

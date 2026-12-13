@@ -61,9 +61,6 @@ export interface Bounds {
   b: number;
 }
 
-// The leader never meets a slid box closer than this to its corner.
-const SLIDE_EDGE = 10;
-
 export interface Tag {
   kind: Kind;
   dir: 1 | -1;
@@ -76,17 +73,19 @@ export interface Tag {
 }
 
 /** The tag's geometry for an anchor whose foot projects to `foot`; the box always lies past the leader's end.
- *  With bounds, a T or elbow box slides along its bottom edge to stay on screen (narrow phones). */
+ *  With bounds, an elbow's run shortens (never below m.run) to keep its box on screen (narrow phones). */
 export function layTag(a: Anchor, foot: { x: number; y: number }, size: { w: number; h: number }, m: Metrics, b?: Bounds): Tag {
   const { x, y } = foot, { w, h } = size, d = a.dir;
   if (a.kind === "side") {
     const ex = x + d * m.lead;
     return { kind: "side", dir: d, path: [x, y, ex, y], bx: d > 0 ? ex : ex - w, by: y - h / 2, w, h };
   }
-  const t = a.kind === "t", ex = t ? x : x + d * m.run, top = y - (t ? m.post : m.rise);
-  let bx = t ? x - w / 2 : d > 0 ? ex : ex - w;
-  if (b) bx = Math.min(Math.max(bx, b.l, ex - w + SLIDE_EDGE), b.r - w, ex - SLIDE_EDGE);
-  return { kind: a.kind, dir: d, path: t ? [x, y, x, top] : [x, y, ex, y, ex, top], bx, by: top - h, w, h };
+  const t = a.kind === "t", top = y - (t ? m.post : m.rise);
+  // Leaders always meet the bottom middle (owner); a narrow screen moves the elbow's run, never the attach point.
+  let ex = t ? x : x + d * (m.run + w / 2);
+  const slid = b && !t ? Math.min(Math.max(ex, b.l + w / 2), b.r - w / 2) : ex;
+  if (d * (slid - x) >= m.run) ex = slid;
+  return { kind: a.kind, dir: d, path: t ? [x, y, x, top] : [x, y, ex, y, ex, top], bx: ex - w / 2, by: top - h, w, h };
 }
 
 /** Where the leader meets a T or elbow box, as a share of its width: the box grows from there. */
