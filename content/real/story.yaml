@@ -117,9 +117,9 @@ acts:
       light: ["#a15c00", "#5d6bff"]
     beats:
       - id: before-amper
-        kicker: "Before Amper · 2017 to 2025"
-        heading: "Creators, referrals, recruiting"
-        body: "At Popular Pays by Lightricks I led architecture and performance work on the creator-brand platform, introduced A/B testing and redesigned subscriptions and permissions. Before that I scaled the relationship engine behind Hunt Club's referral network, and spent four years at Yello building enterprise recruiting software and its candidate data privacy architecture."
+        kicker: "Popular Pays · Hunt Club · Yello"
+        heading: "Matching people to work"
+        body: "Architecture and performance for a creator-brand marketplace, the relationship engine behind a referral network, and four years of enterprise recruiting software with its candidate privacy design."
         formation: network
         more:
           href: "/about#experience"
