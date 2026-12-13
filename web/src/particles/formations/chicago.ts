@@ -10,7 +10,8 @@ import binUrl from "../data/chicago.bin?url&no-inline";
 import type { FlightSpec, Pass } from "../flight";
 import type { FormationId } from "../ids";
 import { smooth } from "../math";
-import { cumulative, mulberry, pick } from "../rand";
+import { cumulative, gauss, mulberry, pick } from "../rand";
+import { fountainU } from "../modes/fountain";
 import type { FormationDef } from "../types";
 import { heliPose, type HeliLoop } from "../heli-path";
 import { MODE, Writer } from "../writer";
@@ -90,15 +91,20 @@ const FOOT = 1.25;
 /** Buckingham Fountain is a few dozen metres wide; plan and height are enlarged to be seen from here. */
 const FX = 3;
 
+/** Real metres before FX, heights above the pool's water. Tiers 103, 60 and 24 ft across; the pool 280 ft; jet 150 ft. */
 export const FOUNTAIN = {
   center: [...ORIGIN] as Pt,
+  X: FX,
+  pool: { r: 42.7, bay: { half: 8, depth: 4, chamfer: 2 }, lawn: 5, plaza: 66 },
   basins: [
-    { r: 42.5, y: 0.8 },
-    { r: 28, y: 4.2 },
-    { r: 14, y: 7.6 },
+    { r: 15.7, y: 2.4 },
+    { r: 9.1, y: 4.9 },
+    { r: 3.7, y: 7.6 },
   ],
-  jetM: 45,
-  seahorses: [0, 1, 2, 3].map((k) => ({ angle: Math.PI / 4 + (k * Math.PI) / 2, r: 36 })),
+  jetM: 46,
+  // Sea-horse pairs on the diagonals, facing out; small spray figures on the axes, in front of the pool's bays.
+  seahorses: [0, 1, 2, 3].map((k) => ({ angle: Math.PI / 4 + (k * Math.PI) / 2, r: 29 })),
+  axisJets: { r: 22 },
 };
 
 // Plan metres from OSM outlines: Cloud Gate; Pritzker's stage front faces south onto the Great Lawn.
@@ -622,60 +628,265 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     },
   });
 
-  // ---- Buckingham Fountain: three basins, four sea-horse groups, water as FOUNTAIN particles ----
+  // ---- Buckingham Fountain: pool with its four bays, lawn ring and plaza, three marble tiers, four sea-horse pairs ----
+  // Drawn in seen metres like the Art Institute: FX in plan and height alike, so the tiers keep their real proportions.
   const [fe, fn] = FOUNTAIN.center as [number, number];
-  const fx = (m: number) => m * FX;
   const total = prims.reduce((s, p) => s + p.weight, 0);
   const cdf = cumulative(prims.map((p) => p.weight / total));
   const fountainN = Math.floor(n * 0.14);
-  const sprayAt = (e0: number, n0: number, h0: number, a: number, vr: number, vy: number, hue: number) => {
-    const [x, y, z] = planToWorld(e0, n0, h0);
-    w.put(x, y, z, hue, 0.55 + r() * 0.4, MODE.FOUNTAIN, r(), Math.sin(a) * vr, vy, Math.cos(a) * vr);
-  };
-  const jetV = (hM: number) => Math.sqrt(12 * fx(hM) * VM);
   const fountainEnd = Math.min(n, fountainN);
   const base = w.i;
-  const rims = FOUNTAIN.basins;
-  const fountainPoint = (k: number) => {
-    const q = r();
-    if (k % 10 < 3) {
-      const b = rims[Math.floor(r() * 3)]!;
-      const a = r() * Math.PI * 2;
-      if (r() < 0.55) put(fe + Math.cos(a) * fx(b.r), fn + Math.sin(a) * fx(b.r), fx(b.y), 0.1, 0.55 + r() * 0.2);
-      else {
-        const rr = fx(b.r) * Math.sqrt(r());
-        put(fe + Math.cos(a) * rr, fn + Math.sin(a) * rr, fx(b.y) - 0.5, 0.97, 0.12 + r() * 0.12);
-      }
-    } else if (q < 0.32) {
-      const v = jetV(FOUNTAIN.jetM * (0.7 + r() * 0.3));
-      const a = r() * Math.PI * 2;
-      sprayAt(fe, fn, fx(rims[2]!.y), a, r() * 0.35, v, 0.97);
-    } else if (q < 0.72) {
-      const bi = Math.floor(r() * 2);
-      const b = rims[bi]!;
-      const next = rims[bi + 1]!;
-      const a = r() * Math.PI * 2;
-      const hv = fx(5 + r() * 3) * VM;
-      const vy = Math.sqrt(12 * hv);
-      const reach = (fx(b.r) - fx(next.r)) * 0.8 * WM;
-      sprayAt(fe + Math.cos(a) * fx(next.r), fn + Math.sin(a) * fx(next.r), fx(next.y), a, (3 * reach) / vy, vy, 0.95);
-    } else {
-      const s = FOUNTAIN.seahorses[Math.floor(r() * 4)]!;
-      const u = r();
-      const cx = fe + Math.cos(s.angle) * fx(s.r);
-      const cn = fn + Math.sin(s.angle) * fx(s.r);
-      if (r() < 0.6) {
-        const sway = Math.sin(u * 5) * fx(2.2);
-        const body = 0.5 + 0.5 * Math.sin(u * Math.PI);
-        put(cx + Math.cos(s.angle) * sway + (r() - 0.5) * fx(1.6) * body, cn + Math.sin(s.angle) * sway + (r() - 0.5) * fx(1.6) * body, fx(1 + u * 12), 0.1, 0.5 + r() * 0.4);
-      } else {
-        const hv = fx(4 + r() * 3) * VM;
-        const vy = Math.sqrt(12 * hv);
-        sprayAt(cx, cn, fx(13), s.angle + Math.PI + (r() - 0.5) * 0.5, (3 * fx(14) * WM) / vy, vy, 0.97);
+  const FS = VM / WM;
+  const KW = FX * WM;
+  type V3 = [number, number, number];
+  const MARBLE: V3 = [0.86, 0.47, 0.4];
+  const BRONZE: V3 = [0.22, 0.66, 0.55];
+  const LAWN: V3 = [0.24, 0.58, 0.26];
+  const GRANITE: V3 = [0.78, 0.5, 0.45];
+  const POOLW: V3 = [0.14, 0.48, 0.46];
+  const P = FOUNTAIN.pool;
+  const [T1, T2, T3] = FOUNTAIN.basins as [{ r: number; y: number }, { r: number; y: number }, { r: number; y: number }];
+  const W1 = T1.y - 0.3;
+  const W2 = T2.y - 0.3;
+  const W3 = T3.y - 0.2;
+  /** e east, n north, z up: real metres from the centre at pool water level. */
+  const at = (e: number, nn: number, z: number, rgb: V3, bright: number) => put(fe + e * FX, fn + nn * FX, (z * FX) / FS, 0, bright, MODE.TINT, 0, ...rgb);
+  const polar = (rad: number, a: number, z: number, rgb: V3, bright: number) => at(Math.cos(a) * rad, Math.sin(a) * rad, z, rgb, bright);
+  /** A stream from a to b, peaking `peak` m over the higher end; FOUNTAIN mode flies it and drops it into b's basin. */
+  const water = (a: V3, b: V3, peak: number, bright: number) => {
+    const vy = Math.sqrt(12 * (Math.max(a[2], b[2]) + peak - a[2]) * KW);
+    const sEnd = (vy + Math.sqrt(Math.max(0, vy * vy - 12 * (b[2] - a[2]) * KW))) / 6;
+    const { u, k } = fountainU(sEnd / (vy / 3), r());
+    const s = (k * vy) / 3;
+    const [x, y, z] = planToWorld(fe + a[0] * FX, fn + a[1] * FX, (a[2] * FX) / FS);
+    w.put(x, y, z, 0.97, bright, MODE.FOUNTAIN, u, ((b[1] - a[1]) * KW) / s, vy, ((b[0] - a[0]) * KW) / s);
+  };
+  const ring = (rad: number, a: number, z: number): V3 => [Math.cos(a) * rad, Math.sin(a) * rad, z];
+  /** Circle with a chamfered rectangular bay on each axis, as one closed path; equal vertex counts for every size. */
+  const bayRing = (rad: number, half: number, depth: number, ch: number) => {
+    const pts: Pt[] = [];
+    const d = Math.asin(half / rad);
+    const foot = Math.sqrt(rad * rad - half * half);
+    for (let k = 0; k < 4; k++) {
+      const a0 = (k * Math.PI) / 2;
+      const rot = (u: number, v: number): Pt => [u * Math.cos(a0) - v * Math.sin(a0), u * Math.sin(a0) + v * Math.cos(a0)];
+      const out = rad + depth;
+      pts.push(rot(foot, -half), rot(out - ch, -half), rot(out, -half + ch), rot(out, half - ch), rot(out - ch, half), rot(foot, half));
+      for (let i = 1; i < 16; i++) {
+        const a = a0 + d + ((Math.PI / 2 - 2 * d) * i) / 16;
+        pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
       }
     }
+    return pts;
   };
+  const B = P.bay;
+  const poolRing = bayRing(P.r, B.half, B.depth, B.chamfer);
+  const lawnRing = bayRing(P.r + P.lawn, B.half + P.lawn, B.depth, B.chamfer + 2);
+  const lawnPlan = lawnRing.map(([e, nn]) => [fe + e! * FX, fn + nn! * FX]);
+  const segCdf = cumulative(poolRing.map((p, i) => Math.hypot(poolRing[(i + 1) % poolRing.length]![0]! - p[0]!, poolRing[(i + 1) % poolRing.length]![1]! - p[1]!)));
+  const along = (path: Pt[], i: number, t: number): Pt => {
+    const p = path[i]!;
+    const q = path[(i + 1) % path.length]!;
+    return [p[0]! + (q[0]! - p[0]!) * t, p[1]! + (q[1]! - p[1]!) * t];
+  };
+  const blob = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number): V3 => {
+    const th = Math.acos(1 - 2 * r());
+    const ph = r() * Math.PI * 2;
+    return [cx + rx * Math.sin(th) * Math.cos(ph), cy + ry * Math.sin(th) * Math.sin(ph), cz + rz * Math.cos(th)];
+  };
+  const fan = (c: V3, a: V3, b: V3): V3 => {
+    const s = r();
+    const t = r() * (1 - 0.3 * s);
+    return [c[0] + (a[0] - c[0]) * t + (b[0] - a[0]) * t * s, c[1] + (a[1] - c[1]) * t + (b[1] - a[1]) * t * s, c[2] + (a[2] - c[2]) * t + (b[2] - a[2]) * t * s];
+  };
+  /** One rearing Art Deco sea horse in its own frame: f forward, l left, z up (m); returns a point and its brightness. */
+  const seaHorse = (): [V3, number] => {
+    const q = r();
+    const tube = (p: V3, rad: number): V3 => {
+      const c = r() * Math.PI * 2;
+      return [p[0], p[1] + Math.cos(c) * rad, p[2] + Math.sin(c) * rad];
+    };
+    if (q < 0.2) return [blob(0.25, 0, 1.5, 0.62, 0.48, 0.8), 0.45 + 0.2 * r()]; // chest and barrel
+    if (q < 0.32) {
+      const t = r();
+      return [tube([0.45 + 0.5 * t - 0.12 * Math.sin(Math.PI * t), 0, 2.1 + 0.85 * t], 0.26), 0.55]; // neck
+    }
+    if (q < 0.42) return [blob(1.22, 0, 2.92, 0.48, 0.21, 0.24), 0.75]; // head
+    if (q < 0.46) return [blob(1.62, 0, 2.76, 0.15, 0.15, 0.13), 0.9]; // muzzle
+    if (q < 0.48) return [blob(1.0, r() < 0.5 ? -0.1 : 0.1, 3.25, 0.06, 0.05, 0.1), 0.85]; // ears
+    if (q < 0.58) {
+      // Stepped deco mane down the back of the neck, its edge bright.
+      const t = r();
+      const h = r();
+      return [[0.35 + 0.55 * t - 0.25 - 0.3 * h, 0, 2.3 + 0.85 * t + 0.2 * h], h > 0.8 ? 0.95 : 0.6];
+    }
+    if (q < 0.7) {
+      // Forelegs raised and bent, ending in webbed fins.
+      const side = r() < 0.5 ? -0.28 : 0.28;
+      const t = r();
+      if (r() < 0.35) return [fan([1.2, side, 0.95], [1.65, side * 1.6, 0.7], [1.5, side * 1.6, 1.25]), 0.8];
+      const p: V3 = t < 0.5 ? [0.6 + 1.1 * t, side, 1.3 + 0.3 * t] : [1.15 + 0.1 * (t - 0.5), side, 1.45 - 1.0 * (t - 0.5)];
+      return [tube(p, 0.12), 0.6];
+    }
+    if (q < 0.9) {
+      // Fish tail: sweeps back low and curls up behind, thinning to the fluke.
+      const t = r();
+      const p: V3 = [-0.2 - 1.6 * t + 0.4 * t ** 3, 0.15 * Math.sin(t * 3), 0.75 - 0.35 * Math.sin(Math.PI * t) + 1.5 * t ** 3];
+      return [tube(p, 0.34 * (1 - 0.7 * t)), 0.5 + 0.2 * t];
+    }
+    if (q < 0.95) return [fan([-1.4, 0.15, 2.25], [-1.9, 0.15, 2.8], [-1.05, 0.15, 2.95]), 0.85]; // fluke
+    const side = r() < 0.5 ? -1 : 1;
+    return [fan([0.1, side * 0.45, 1.9], [-0.7, side * 0.85, 2.6], [-0.9, side * 0.7, 1.7]), 0.7]; // flank fins
+  };
+  const fountainPoint = (k: number) => {
+    // Golden-ratio strata keep each part's share exact in any count, the detail variant's included.
+    const q = (k * 0.6180339887498949) % 1;
+    const a = r() * Math.PI * 2;
+    if (q < 0.05) {
+      // Pool coping on the bayed outline, the inner lip brighter.
+      const [e, nn] = along(poolRing, pick(segCdf, r), r()) as [number, number];
+      const lip = r() < 0.6;
+      const s = lip ? 1 : 1 + 0.6 / P.r;
+      return at(e * s, nn * s, 0.5, MARBLE, lip ? 0.85 : 0.4);
+    }
+    if (q < 0.09) {
+      const rr = Math.sqrt(T1.r ** 2 + r() * (P.r ** 2 - T1.r ** 2));
+      return polar(rr, a, 0, POOLW, 0.25 + 0.2 * r());
+    }
+    if (q < 0.13) {
+      // Lawn ring between the coping and the plaza, following the bays.
+      const i = pick(segCdf, r);
+      const t = r();
+      const [e0, n0] = along(poolRing, i, t);
+      const [e1, n1] = along(lawnRing, i, t);
+      const s = 0.15 + 0.85 * r();
+      return at(e0! + (e1! - e0!) * s, n0! + (n1! - n0!) * s, 0.4, LAWN, 0.4 + 0.25 * r());
+    }
+    if (q < 0.15) {
+      // Pink granite plaza, thinning outward so it fades into the park instead of ending on a hard edge.
+      const rr = P.r + P.lawn + r() ** 1.6 * (P.plaza - P.r - P.lawn);
+      const e = Math.cos(a) * rr;
+      const nn = Math.sin(a) * rr;
+      if (inside(lawnPlan, fe + e * FX, fn + nn * FX) || onWater(fe + e * FX, fn + nn * FX)) return;
+      return at(e, nn, 0.4, GRANITE, (0.2 + 0.3 * r()) * (1 - rr / P.plaza));
+    }
+    if (q < 0.24) {
+      // Lower tier: rusticated wall with coursing, sixteen buttresses with caps, coping, its basin's water.
+      const roll = r();
+      if (roll < 0.25) return polar(T1.r + (r() < 0.5 ? 0.25 : -0.4), a, T1.y, MARBLE, 0.85);
+      if (roll < 0.5) {
+        const z = r() * T1.y;
+        const course = Math.abs(z * 2.5 - Math.round(z * 2.5)) < 0.08;
+        return polar(T1.r, a, z, MARBLE, course ? 0.5 : 0.25);
+      }
+      if (roll < 0.8) {
+        const b = ((Math.floor(r() * 16) + 0.5) / 16) * Math.PI * 2;
+        const z = r() * (T1.y + 0.5);
+        const cap = z > T1.y + 0.25;
+        const off = (r() - 0.5) * 1.0;
+        const out = T1.r + 0.15 + r() * 0.55;
+        return at(Math.cos(b) * out - Math.sin(b) * off, Math.sin(b) * out + Math.cos(b) * off, z, MARBLE, cap ? 0.95 : 0.55);
+      }
+      if (roll < 0.86) return polar(T1.r + 0.5, a, 0.05, MARBLE, 0.4);
+      return polar(T2.r + 0.6 + r() * (T1.r - T2.r - 1), a, W1, POOLW, 0.12 + 0.1 * r());
+    }
+    if (q < 0.3) {
+      // Middle tier: a flared wall rising out of the lower basin, twelve rounded lobes, coping, water.
+      const roll = r();
+      if (roll < 0.28) return polar(T2.r + (r() < 0.5 ? 0.2 : -0.35), a, T2.y, MARBLE, 0.85);
+      if (roll < 0.6) {
+        const t = r();
+        const lobe = Math.abs(Math.cos(a * 6));
+        return polar(T2.r - 0.7 * (1 - t) ** 2 + 0.3 * lobe, a, W1 + t * (T2.y - W1), MARBLE, 0.25 + 0.35 * lobe ** 8);
+      }
+      if (roll < 0.8) {
+        const b = ((Math.floor(r() * 12) + 0.5) / 12) * Math.PI * 2;
+        return polar(T2.r + 0.25, b + (r() - 0.5) * 0.08, W1 + r() * (T2.y + 0.4 - W1), MARBLE, 0.6);
+      }
+      return polar(T3.r * 0.6 + r() * (T2.r - T3.r * 0.6 - 0.4), a, W2, POOLW, 0.12 + 0.1 * r());
+    }
+    if (q < 0.335) {
+      // Top bowl on its stem: flared underside, bright rim, water, the central nozzle's finial.
+      const roll = r();
+      if (roll < 0.3) return polar(T3.r + (r() < 0.5 ? 0.1 : -0.2), a, T3.y, MARBLE, 0.95);
+      if (roll < 0.65) {
+        const t = r();
+        return polar(1.0 + (T3.r - 1.0) * t, a, 6.0 + (T3.y - 6.0) * t ** 1.6, MARBLE, 0.35 + 0.2 * t);
+      }
+      if (roll < 0.85) {
+        const z = W2 + r() * (6.0 - W2);
+        return polar(z < W2 + 0.5 ? 1.6 : 1.0, a, z, MARBLE, 0.45);
+      }
+      if (roll < 0.93) return polar(r() * (T3.r - 0.3), a, W3, POOLW, 0.2);
+      const t = r();
+      return polar(0.6 * (1 - t), a, W3 + t * 1.0, MARBLE, 0.8);
+    }
+    if (q < 0.505) {
+      // Sea-horse pairs: two rearing horses on a rock, angled apart, facing out over the plaza.
+      const s = FOUNTAIN.seahorses[Math.floor(r() * 4)]!;
+      const [ce, cn] = [Math.cos(s.angle) * s.r, Math.sin(s.angle) * s.r];
+      const toWorld = (f: number, l: number, z: number, yaw: number, rgb: V3, bright: number) => {
+        const h = s.angle + yaw;
+        at(ce + Math.cos(h) * f - Math.sin(h) * l, cn + Math.sin(h) * f + Math.cos(h) * l, z, rgb, bright);
+      };
+      if (r() < 0.08) {
+        const [f, l, z] = blob(0, 0, 0.15, 1.9, 2.6, 0.35);
+        return toWorld(f, l, Math.max(0, z), 0, BRONZE, 0.2 + 0.15 * r());
+      }
+      const side = r() < 0.5 ? -1 : 1;
+      const [[f, l, z], bright] = seaHorse();
+      return toWorld(f, l + side * 1.3, z, side * 0.35, BRONZE, bright);
+    }
+    if (q < 0.52) {
+      // Small spray figures on the axes, in front of the bays.
+      const b = (Math.floor(r() * 4) * Math.PI) / 2;
+      const t = r();
+      return at(Math.cos(b) * FOUNTAIN.axisJets.r + Math.cos(a) * 0.5 * (1 - 0.4 * t), Math.sin(b) * FOUNTAIN.axisJets.r + Math.sin(a) * 0.5 * (1 - 0.4 * t), t * 1.1, BRONZE, t > 0.85 ? 0.85 : 0.5);
+    }
+    const j = () => (r() - 0.5) * 0.3;
+    if (q < 0.63) {
+      // Central jet, 150 ft at peak, its plume falling back into the top bowl and the middle basin.
+      const rho = Math.min(T2.r - 0.5, Math.abs(gauss(r)) * 2.2);
+      return water([j() * 0.4, j() * 0.4, W3 + 1.0], ring(rho, a, rho < T3.r ? W3 : W2), (FOUNTAIN.jetM - W3 - 1) * (0.78 + 0.22 * r()), 0.6 + 0.35 * r());
+    }
+    if (q < 0.73) {
+      // Lower tier rim: twenty-four jets arching inward into the middle basin, the crown seen from the plaza.
+      const b = ((Math.floor(r() * 24) + 0.5) / 24) * Math.PI * 2;
+      return water(ring(T1.r - 0.3, b, T1.y + 0.1), ring(T2.r - 1.2 + j(), b + j() * 0.05, W2), 7 + j() * 2, 0.55 + 0.35 * r());
+    }
+    if (q < 0.8) {
+      const b = ((Math.floor(r() * 16) + 0.5) / 16) * Math.PI * 2;
+      return water(ring(T2.r - 0.3, b, T2.y + 0.1), ring(T3.r + 0.9 + j(), b + j() * 0.05, W2), 6 + j() * 2, 0.55 + 0.35 * r());
+    }
+    if (q < 0.83) {
+      const b = ((Math.floor(r() * 8) + 0.5) / 8) * Math.PI * 2;
+      return water(ring(T3.r - 0.2, b, T3.y + 0.1), ring(T3.r + 3.2 + j(), b + j() * 0.05, W2), 2.5 + j(), 0.5 + 0.3 * r());
+    }
+    if (q < 0.88) {
+      // Sheets spilling over each tier's coping.
+      const t = r();
+      const [rim, low] = t < 0.45 ? [T1, 0] : t < 0.8 ? [T2, W1] : [T3, W2];
+      return water(ring(rim.r + 0.15, a, rim.y), ring(rim.r + 0.7 + r() * 0.3, a, low), 0.15, 0.35 + 0.25 * r());
+    }
+    if (q < 0.94) {
+      // Each sea horse spouts from its mouth, out and down into the pool.
+      const s = FOUNTAIN.seahorses[Math.floor(r() * 4)]!;
+      const side = r() < 0.5 ? -1 : 1;
+      const h = s.angle + side * 0.35;
+      const [me, mn] = [Math.cos(s.angle) * s.r + Math.cos(h) * 1.75 - Math.sin(h) * side * 1.3, Math.sin(s.angle) * s.r + Math.sin(h) * 1.75 + Math.cos(h) * side * 1.3];
+      return water([me, mn, 2.75], [me + Math.cos(h) * (6.5 + j() * 2), mn + Math.sin(h) * (6.5 + j() * 2), 0], 2.2 + j(), 0.5 + 0.35 * r());
+    }
+    // Axis figures throw a fan of spray, wider than tall.
+    const b = (Math.floor(r() * 4) * Math.PI) / 2;
+    const [ae, an] = [Math.cos(b) * FOUNTAIN.axisJets.r, Math.sin(b) * FOUNTAIN.axisJets.r];
+    const reach = 1.5 + r() * 3;
+    return water([ae, an, 1.1], [ae + Math.cos(a) * reach, an + Math.sin(a) * reach, 0], 2 + r() * 3, 0.45 + 0.35 * r());
+  };
+  // Its own stream, so reshaping the fountain never reshuffles the rest of the city.
+  const cityR = r;
+  r = mulberry((ctx.seed ?? 0) * 13 + 5);
   while (w.i < base + fountainEnd) fountainPoint(w.i - base);
+  r = cityR;
 
   // ---- Navy Pier: the OSM buildings and the Centennial Wheel ----
   const pierEnd = w.i + Math.floor(n * PIER_SHARE);
@@ -1456,7 +1667,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       if (Math.abs(u) > 0.92 || (u * 6) % 1 < 0.15) return put(e, nn, MART.roof + r() * (MART.top - MART.roof), 0.08, 0.7);
       return windows(e, nn, MART.roof, MART.top, 66 + side, u * 20, 0.35, 4.2, 4);
     }
-    if (q < 0.82) {
+    if (q < 0.83) {
       const i = r() < 0.55 ? 0 : 1;
       const g = wolf[i];
       if (!g) return;
