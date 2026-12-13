@@ -24,7 +24,7 @@ export async function mountParamsMenu(): Promise<void> {
     if (side.length) sessionStorage.setItem(SIDE, side.map((x) => `${x.on ? "Turned on" : "Turned off"} ${x.key}: ${x.why}.`).join("\n"));
     location.assign(`${location.pathname}?${queryOf(next)}${location.hash}`);
   };
-  /** What else a click would switch, for the chip's marker and tooltip. */
+  /** What else a click would switch, for the option's marker and tooltip. */
   const effect = (key: string, value: string | null) =>
     stack(q, key, value)
       .side.map((x) => `${x.on ? "+" : "−"}${x.key}`)
@@ -48,7 +48,10 @@ export async function mountParamsMenu(): Promise<void> {
   const list = document.createElement("div");
   list.id = "debug-params-list";
   list.style.cssText =
-    "display:grid;gap:8px;width:min(360px,calc(100vw - 16px));max-height:min(60vh,calc(100vh - 64px));overflow:auto;padding:8px 10px;background:rgba(0,0,0,.82);border-radius:6px";
+    "display:grid;gap:6px;width:min(480px,calc(100vw - 16px));max-height:calc(100vh - 64px);overflow:auto;overscroll-behavior:contain;padding:6px 8px;background:rgba(0,0,0,.82);border-radius:6px;font-size:11px;line-height:1.3";
+  // Lenis and the pager cancel wheel/touch at window; the menu keeps its own.
+  list.dataset.lenisPrevent = "";
+  for (const t of ["wheel", "touchmove"]) list.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
   list.hidden = true;
   const notes = [sessionStorage.getItem(SIDE) ?? "", ...clashes(q).map((c) => `?${c.key} has no effect: ${c.why}.`)].filter(Boolean);
   sessionStorage.removeItem(SIDE);
@@ -62,59 +65,70 @@ export async function mountParamsMenu(): Promise<void> {
   const legend = Object.assign(document.createElement("small"), { textContent: "+x / −x on a choice: it also turns x on / off" });
   legend.style.cssText = "color:#aaa";
   list.append(legend);
-  const css = "font:inherit;color:inherit;background:#222;border:1px solid #555;border-radius:4px;padding:2px 7px;cursor:pointer";
-  const chip = (text: string, on: boolean, act: () => void, fx = "") => {
-    const b = Object.assign(document.createElement("button"), { type: "button", textContent: fx && !on ? `${text} ${fx}` : text });
-    if (fx && !on) b.title = `Also switches ${fx}`;
-    b.style.cssText = css + (on ? ";background:#e8e8e8;color:#111;border-color:#e8e8e8" : "");
-    b.setAttribute("aria-pressed", String(on));
+  const chip = (text: string, act: () => void) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: text });
+    b.style.cssText = btn;
     b.addEventListener("click", act);
     return b;
   };
+  const field = "font:inherit;color:inherit;background:#222;border:1px solid #555;border-radius:3px;padding:1px 3px;min-width:0;cursor:pointer";
+  const btn = field + ";padding:2px 7px";
 
   const row = (p: ParamDef) => {
-    const el = document.createElement("div");
-    el.style.cssText = "display:grid;gap:3px";
     const cur = q.get(p.name);
-    const head = document.createElement("span");
-    head.textContent = `?${p.name}  ${cur === null ? "off" : cur === "" ? "on" : cur}`;
-    head.style.cssText = cur === null ? "" : "color:#9fe3a0";
-    const hint = document.createElement("small");
-    hint.textContent = `${p.description}${typeof p.values === "object" && p.page === "dev" ? ` (${p.values.join(" | ")})` : ""}`;
-    hint.style.cssText = "color:#aaa";
-    el.append(head, hint);
-    if (p.page === "dev") return el;
-    const chips = document.createElement("div");
-    chips.style.cssText = "display:flex;gap:4px;flex-wrap:wrap";
     const key = p.name;
-    if (p.values === "flag") {
-      chips.append(
-        chip("on", cur !== null, () => cur === null && go(key, ""), effect(key, "")),
-        chip("off", cur === null, () => cur !== null && go(key, null), effect(key, null)),
-      );
-    } else if (p.values === "text") {
-      const field = Object.assign(document.createElement("input"), { type: "text", value: cur ?? "", placeholder: "120,-271,70,90,-14", enterKeyHint: "go" });
-      field.setAttribute("aria-label", p.name);
-      field.style.cssText = css + ";cursor:text;flex:1";
-      field.addEventListener("keydown", (e) => e.key === "Enter" && go(key, field.value.trim() || null));
-      chips.append(field, chip("set", false, () => go(key, field.value.trim() || null), effect(key, "x")));
-    } else {
-      const vals = p.values === "landmarks" ? landmarks : p.values;
-      for (const o of ["", ...vals]) chips.append(chip(o || "default", (cur ?? "") === o, () => (cur ?? "") !== o && go(key, o || null), effect(key, o || null)));
+    const el = document.createElement("label");
+    el.title = p.description;
+    el.style.cssText = "display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:6px";
+    const name = Object.assign(document.createElement("span"), { textContent: `?${key}` });
+    name.style.cssText = `overflow:hidden;text-overflow:ellipsis;white-space:nowrap${cur === null ? "" : ";color:#9fe3a0"}`;
+    el.append(name);
+    if (p.values === "text") {
+      const input = Object.assign(document.createElement("input"), { type: "text", value: cur ?? "", placeholder: "default", enterKeyHint: "go" });
+      input.style.cssText = field + ";cursor:text";
+      input.addEventListener("keydown", (e) => e.key === "Enter" && go(key, input.value.trim() || null));
+      input.addEventListener("change", () => go(key, input.value.trim() || null));
+      el.append(input);
+      return el;
     }
-    el.append(chips);
+    const sel = document.createElement("select");
+    sel.style.cssText = field;
+    // A flag is "" when on, absent when off; the select's own value is "" for absent, so it needs a sentinel.
+    const flag = p.values === "flag";
+    const vals = flag ? ["on"] : p.values === "landmarks" ? landmarks : p.values;
+    const mk = (value: string, label: string, to: string | null) => {
+      const fx = cur === (to ?? null) ? "" : effect(key, to);
+      sel.add(Object.assign(new Option(fx ? `${label} ${fx}` : label, value), fx ? { title: `Also switches ${fx}` } : {}));
+    };
+    mk("", flag ? "off" : "default", null);
+    for (const v of vals) mk(v, v, flag ? "" : v);
+    sel.value = cur === null ? "" : flag ? "on" : cur;
+    sel.addEventListener("change", () => go(key, flag ? (sel.value === "on" ? "" : null) : sel.value || null));
+    el.append(sel);
     return el;
   };
   for (const g of GROUPS) {
     const title = Object.assign(document.createElement("strong"), { textContent: g });
-    title.style.cssText = "border-bottom:1px solid #444;padding-top:4px";
-    list.append(title, ...PARAMS.filter((p) => p.group === g).map(row));
+    title.style.cssText = "border-bottom:1px solid #444;margin-bottom:4px";
+    const params = PARAMS.filter((p) => p.group === g);
+    const body = document.createElement("div");
+    if (params.every((p) => p.page === "dev")) {
+      // Only meaningful on /dev, so just names; the description is the tooltip.
+      body.style.cssText = "display:flex;flex-wrap:wrap;gap:2px 8px;color:#aaa";
+      body.append(...params.map((p) => Object.assign(document.createElement("span"), { textContent: `?${p.name}`, title: `${p.description}${typeof p.values === "object" ? ` (${p.values.join(" | ")})` : ""}` })));
+    } else {
+      body.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:3px 14px";
+      body.append(...params.map(row));
+    }
+    const sec = document.createElement("section");
+    sec.append(title, body);
+    list.append(sec);
   }
 
   const bar = document.createElement("div");
   bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
-  bar.append(chip("Reset all", false, () => location.assign(`${location.pathname}?debug${location.hash}`)));
-  const copy = chip("Copy link", false, () => {
+  bar.append(chip("Reset all", () => location.assign(`${location.pathname}?debug${location.hash}`)));
+  const copy = chip("Copy link", () => {
     void navigator.clipboard?.writeText(location.href).then(() => (copy.textContent = "Copied"));
   });
   bar.append(copy);
