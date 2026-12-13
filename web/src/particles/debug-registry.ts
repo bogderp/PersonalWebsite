@@ -1,4 +1,5 @@
 import { INTROS } from "./intro";
+import { FORCE_VALUES } from "./fireworks";
 
 export type ParamGroup = "Particles & quality" | "Layout & spikes" | "Camera & pilot" | "Debug" | "Dev page (/dev)";
 
@@ -24,6 +25,7 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "fly", values: "landmarks", description: "Open the Chicago fly-by at this landmark", group: "Camera & pilot" },
   { name: "pilot", values: "flag", description: "Hand-fly the fly-by camera from load", group: "Camera & pilot" },
   { name: "cam", values: "text", description: "Pilot start pose: e,n,h,heading,pitch", group: "Camera & pilot" },
+  { name: "fireworks", values: FORCE_VALUES, description: "Navy Pier show from when the tour starts: now, its finale, or one shell kind on repeat; default every 8 min", group: "Camera & pilot" },
   { name: "debug", values: "flag", description: "Live engine panel and this menu", group: "Debug" },
   { name: "f", values: "text", description: "Formation id to show", group: "Dev page (/dev)", page: "dev" },
   { name: "camera", values: "text", description: "Named camera of the formation", group: "Dev page (/dev)", page: "dev" },

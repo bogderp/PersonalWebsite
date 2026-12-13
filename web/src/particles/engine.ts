@@ -7,6 +7,7 @@ import { L_TABLE } from "./modes/train";
 import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
+import { FW_SLOTS, FW_STRIDE } from "./fireworks";
 import type { Formation, Theme } from "./types";
 
 export interface Side {
@@ -65,6 +66,8 @@ export interface FrameInput {
   heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number; boom?: number } | undefined;
   /** Other pilots, one per baked copy (index = copy); null or absent hides that copy. */
   peers?: readonly (PeerDraw | null)[] | undefined;
+  /** The fireworks show's live shells, packed per launch slot (fireworks.ts packSlots); absent = none. */
+  fireworks?: Float32Array | undefined;
 }
 
 /** Another pilot's helicopter, like `heli`: hub in formation space, angles in radians, vis 0..1. */
@@ -94,6 +97,7 @@ export interface FlyView {
 }
 
 type GL = WebGL2RenderingContext;
+const FW_NONE = new Float32Array(FW_SLOTS * FW_STRIDE);
 
 type TimerGL = Pick<GL, "createQuery" | "deleteQuery" | "beginQuery" | "endQuery" | "getQueryParameter" | "getParameter" | "getExtension" | "QUERY_RESULT" | "QUERY_RESULT_AVAILABLE">;
 const RING = 4;
@@ -591,6 +595,7 @@ export class Engine {
     gl.uniform4fv(this.u(p, "uPeer"), pa);
     gl.uniform4fv(this.u(p, "uPeerB"), pb);
     gl.uniform4fv(this.u(p, "uPeerC"), pc);
+    gl.uniform4fv(this.u(p, "uFw"), f.fireworks ?? FW_NONE);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);

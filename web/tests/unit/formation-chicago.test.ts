@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { SKY_COPIES } from "../../src/particles/sky-protocol";
 import { gzipSync } from "node:zlib";
+import { FW_SLOTS, FW_TRAIL } from "../../src/particles/fireworks";
 import { describe, expect, it } from "vitest";
 import { buildChicagoBin } from "../../scripts/build-chicago-data.mjs";
 import {
@@ -308,34 +309,31 @@ describe("chicago formation", () => {
     expect(wl / N, "West Loop buildings").toBeGreaterThan(0.005);
   });
 
-  it("launches about 3.5% of points as staggered fireworks past the pier, as shells and stars", () => {
+  it("gives the show about 4% of points: every launch slot gets stars of FW_TRAIL samples", () => {
     let fw = 0;
-    const kinds = new Set<string>();
-    const phases = new Set<number>();
+    const slots = new Map<number, Map<number, number>>();
     for (let k = 0; k < N; k++) {
       if (Math.floor(built.aux[k * 4 + 3]! + 1e-4) !== MODE.FIREWORK) continue;
       fw++;
-      kinds.add(((built.pos[k * 4 + 3]! % 1) * 5) % 1 > 0.6 ? "shell" : "star");
-      phases.add(Math.round((built.aux[k * 4 + 3]! % 1) * 100));
+      const su = (built.aux[k * 4 + 3]! % 1) * FW_SLOTS;
+      const star = Math.round((built.pos[k * 4 + 3]! % 1) * 1e4);
+      const m = slots.get(Math.floor(su)) ?? new Map<number, number>();
+      m.set(star, (m.get(star) ?? 0) + 1);
+      slots.set(Math.floor(su), m);
       expect(built.pos[k * 4 + 2]! / WM + FOUNTAIN.center[0]!).toBeGreaterThan(Math.max(...plan.pier.map((p) => p[0]!)));
+      // Launched from the barge deck, a star's direction scaled to the reference reach.
+      expect(built.pos[k * 4 + 1]!).toBeCloseTo(GROUND_Y, 4);
+      expect(Math.hypot(built.aux[k * 4]!, built.aux[k * 4 + 1]!, built.aux[k * 4 + 2]!)).toBeGreaterThan(0.3);
     }
-    expect(fw / N).toBeGreaterThan(0.03);
-    expect(fw / N).toBeLessThan(0.04);
-    expect([...kinds].sort()).toEqual(["shell", "star"]);
-    expect(phases.size).toBeGreaterThanOrEqual(4);
-  });
-
-  it("launches shells straight up from the barge deck, with no sideways offset", () => {
-    let shells = 0;
-    for (let k = 0; k < N; k++) {
-      if (Math.floor(built.aux[k * 4 + 3]! + 1e-4) !== MODE.FIREWORK) continue;
-      if (((built.pos[k * 4 + 3]! % 1) * 5) % 1 <= 0.6) continue;
-      shells++;
-      expect(built.aux[k * 4]).toBe(0);
-      expect(built.aux[k * 4 + 2]).toBe(0);
-      expect(built.pos[k * 4 + 1]! + built.aux[k * 4 + 1]!).toBeCloseTo(GROUND_Y, 4);
+    expect(fw / N).toBeGreaterThan(0.035);
+    expect(fw / N).toBeLessThan(0.05);
+    expect(slots.size).toBe(FW_SLOTS);
+    for (const m of slots.values()) {
+      expect(m.size).toBeGreaterThanOrEqual(5);
+      const whole = [...m.values()].filter((c) => c === FW_TRAIL).length;
+      // Only the slot's last star may run short, so every slot spends its exact share.
+      expect(whole).toBeGreaterThanOrEqual(m.size - 1);
     }
-    expect(shells).toBeGreaterThan(20);
   });
 
   it("floats a launch barge under every burst and spectator boats out on the lake", () => {
