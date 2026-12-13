@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { buildKey, flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
+import { beatAt, domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const set = process.env.CONTENT_SET ?? "example";
@@ -24,11 +25,9 @@ test.describe("career formations @both", () => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
     for (const f of beats) {
-      await page.evaluate((i) => {
-        const el = document.querySelectorAll("[data-formation]")[i]!;
-        scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.1);
-      }, flat.indexOf(f));
-      await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", String(f.index), { timeout: 15_000 });
+      const beat = beatAt(page, f.index);
+      await beat.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.1));
+      await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: 15_000 });
       await page.waitForTimeout(400);
     }
     await expectLoadedOnce(page, [...new Set(beats.map((b) => buildKey(b.beat)))]);

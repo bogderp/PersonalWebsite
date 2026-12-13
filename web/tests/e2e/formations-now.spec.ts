@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
+import { beatAt, domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
 const FIRST = 60_000;
@@ -32,7 +33,7 @@ test.describe("now and how I work formations @both", () => {
     await ready(page);
     const beat = page.locator("article.beat:has(.ask-invite)");
     await toBeat(beat);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", (await beat.getAttribute("data-beat"))!);
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat));
     const camera = await beat.getAttribute("data-camera");
     if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera);
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true");
@@ -51,11 +52,25 @@ test.describe("now and how I work formations @both", () => {
     await trackLoads(page);
     await page.goto("/");
     await ready(page);
-    const beats = page.locator('article.beat[data-formation="agent-paths"]');
-    const keys = await beats.evaluateAll((els) => els.map((e) => `agent-paths${(e as HTMLElement).dataset.focus ? `--f${(e as HTMLElement).dataset.focus}` : ""}`));
-    expect(keys.length).toBeGreaterThan(1);
-    for (let i = 0; i < keys.length; i++) {
-      await toBeat(beats.nth(i));
+    const wide = page.locator('article.beat[data-formation="agent-paths"]');
+    // A two-up group builds one composite key (--g<kind>); a phone deck builds a card's key only once it is swiped to.
+    const keys = await wide.evaluateAll((els) =>
+      els.map((e) => {
+        const d = (e as HTMLElement).dataset;
+        return `agent-paths${d.focus ? `--f${d.focus}` : ""}${d.group ? `--g${d.group}` : ""}`;
+      }),
+    );
+    // Content indexes, since regrouping reorders the DOM under a live locator.
+    const own = page.locator('article[data-formation="agent-paths"]:not([data-group])');
+    const ids = await own.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.beat!));
+    expect(ids.length).toBeGreaterThan(1);
+    for (const id of ids) {
+      const beat = beatAt(page, Number(id));
+      await toBeat(beat);
+      if (await beat.evaluate((el) => el.classList.contains("deck-card"))) {
+        const at = await beat.evaluate((el) => [...el.parentElement!.children].indexOf(el));
+        await beat.evaluate((el, i) => el.closest("section.deck")!.querySelectorAll<HTMLElement>(".deck-dots button")[i]!.click(), at);
+      }
       await page.waitForTimeout(150);
     }
     await expectLoadedOnce(page, keys);
