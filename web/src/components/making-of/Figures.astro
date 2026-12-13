@@ -34,7 +34,7 @@ const { figures } = Astro.props;
   .value {
     display: block;
     color: var(--c1);
-    font-size: 40px;
+    font-size: clamp(28px, 9vw, 40px); /* six-digit figures must fit a 132px tile at 320 */
     line-height: 1;
     font-weight: 700;
     font-stretch: 125%;
