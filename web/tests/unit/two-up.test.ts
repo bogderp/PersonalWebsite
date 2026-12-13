@@ -56,6 +56,15 @@ describe("applyTwoUp anchor", () => {
     expect(groups.map((g) => g.dataset.focus)).toEqual(["3", "4"]);
   });
 
+  it("groups the career pair into its own duo", () => {
+    const c = (f: number) => beat("career-pair").replace("data-formation", `data-focus="${f}" data-formation`);
+    document.body.innerHTML = c(1) + c(2);
+    applyTwoUp();
+    const g = document.querySelector<HTMLElement>("article[data-group='duo']");
+    expect(g?.dataset.formation).toBe("career-pair");
+    expect(g?.querySelectorAll(".two-cell")).toHaveLength(2);
+  });
+
   it("does nothing without a hash", () => {
     document.body.innerHTML = beat("pillars") + beat("pillars") + beat("pillars");
     applyTwoUp();

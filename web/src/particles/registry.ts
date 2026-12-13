@@ -18,6 +18,7 @@ const mosaic = () => import("./formations/mosaic");
 const agents = () => import("./formations/agents");
 const pillars = () => import("./formations/pillars");
 const factory = () => import("./formations/factory");
+const careerPair = () => import("./formations/career-pair");
 const projects = () => import("./formations/projects");
 const games = () => import("./formations/games");
 const snowboard = () => import("./formations/snowboard");
@@ -39,6 +40,7 @@ export const LOADERS: Loaders = {
   "agent-paths": agents,
   pillars,
   factory,
+  "career-pair": careerPair,
   projects,
   games,
   snowboard,

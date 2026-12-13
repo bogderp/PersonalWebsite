@@ -29,6 +29,7 @@ const GROUPS: { kind: Kind; n: number; match: (el: HTMLElement) => boolean }[] =
   { kind: "trio", n: 3, match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) <= 3 },
   { kind: "duo", n: 2, match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) >= 4 },
   { kind: "duo", n: 2, match: (el) => el.dataset.formation === "factory" },
+  { kind: "duo", n: 2, match: (el) => el.dataset.formation === "career-pair" },
   { kind: "trio", n: 3, match: (el) => el.dataset.formation === "factory" },
 ];
 

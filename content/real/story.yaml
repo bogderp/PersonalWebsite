@@ -119,11 +119,19 @@ acts:
       dark: ["#ffb547", "#5d6bff"]
       light: ["#a15c00", "#5d6bff"]
     beats:
-      - id: before-amper
-        kicker: "Popular Pays · Hunt Club · Yello"
-        heading: "Matching people to work"
-        body: "Architecture and performance for a creator-brand marketplace, the relationship engine behind a referral network, and four years of enterprise recruiting software with its candidate privacy design."
-        formation: network
+      - id: popular-pays
+        tick: "Matching people to work"
+        kicker: "Popular Pays by Lightricks · 2023 to 2025"
+        heading: "Creators and brands"
+        body: "I led architecture and performance work on the creator-brand platform, introduced A/B testing and redesigned subscriptions and permissions."
+        formation: career-pair
+        focus: 1
+      - id: hunt-club-yello
+        kicker: "Hunt Club · Yello · 2017 to 2022"
+        heading: "Referrals and recruiting"
+        body: "I scaled the relationship engine behind Hunt Club's referral network, and spent four years at Yello building enterprise recruiting software and its candidate data privacy architecture."
+        formation: career-pair
+        focus: 2
         more:
           href: "/about#experience"
           label: "Experience"

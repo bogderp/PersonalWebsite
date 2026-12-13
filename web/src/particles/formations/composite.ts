@@ -27,7 +27,8 @@ export function composite(n: number, parts: Part[], interleave = false): Formati
       const mode = Math.floor(f.aux[a + 3]!);
       // Page dust lives in page space; FLOW's aux xyz is its far end, so it moves with the model.
       const move = mode !== MODE.FIELD;
-      const flow = mode === MODE.FLOW;
+      // Modes whose aux xyz is a model-space point: flow end, edge end, tile centre.
+      const flow = mode === MODE.FLOW || mode === MODE.DRAW || mode === MODE.TILE;
       const fx = f.pos[a]!, fz = f.pos[a + 2]!;
       pos[b] = move ? (fx * cy + fz * sy) * p.s + p.x : fx;
       pos[b + 1] = move ? f.pos[a + 1]! * p.s + p.y : f.pos[a + 1]!;
