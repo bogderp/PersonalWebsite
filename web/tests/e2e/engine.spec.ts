@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pointFrag } from "../../src/particles/shaders";
 
 const URL = "/dev/particles?f=placeholder&still=1&clock=fixed";
 
@@ -123,6 +124,51 @@ test("every mode compiles and each dispersion stays bounded and returns", async 
     expect(away.max).toBeLessThan(60);
     const back = await dev(0, 80);
     expect(back.median).toBeCloseTo(home.median, 0);
+  }
+});
+
+// Twice the pixels must mean a sharper dot, not a bigger blur: the rim stays one pixel at any sprite size.
+test("a dot's edge falls off within about one pixel, however large it is drawn", async ({ page }) => {
+  const rows = await page.evaluate(
+    ({ frag, radii }) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const gl = c.getContext("webgl2", { preserveDrawingBuffer: true })!;
+      const vert = `#version 300 es
+uniform float uRad;
+out vec3 vCol;
+out float vA;
+out float vRad;
+void main() { vCol = vec3(1.0); vA = 1.0; vRad = uRad; gl_Position = vec4(0.0, 0.0, 0.0, 1.0); gl_PointSize = 2.0 * uRad + 1.0; }`;
+      const prog = gl.createProgram()!;
+      for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
+        const sh = gl.createShader(type)!;
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        gl.attachShader(prog, sh);
+      }
+      gl.linkProgram(prog);
+      gl.useProgram(prog);
+      gl.uniform1f(gl.getUniformLocation(prog, "uLight"), 0);
+      gl.bindVertexArray(gl.createVertexArray());
+      return radii.map((rad) => {
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(gl.getUniformLocation(prog, "uRad"), rad);
+        gl.drawArrays(gl.POINTS, 0, 1);
+        const px = new Uint8Array(64 * 4);
+        gl.readPixels(0, 32, 64, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return [...px].filter((_, i) => i % 4 === 0);
+      });
+    },
+    { frag: pointFrag, radii: [3, 6, 12] },
+  );
+  for (const row of rows) {
+    const peak = Math.max(...row);
+    // Pixels strictly between 10% and 90% of the peak, on both sides of the dot.
+    const rim = row.filter((v) => v > 0.1 * peak && v < 0.9 * peak).length;
+    expect(peak).toBeGreaterThan(200);
+    expect(rim).toBeLessThanOrEqual(4);
   }
 });
 

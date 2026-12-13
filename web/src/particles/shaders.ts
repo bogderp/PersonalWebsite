@@ -545,7 +545,10 @@ const renderTail = /* glsl */ `
   gl_Position = clip.w < 0.1 ? vec4(0.0, 0.0, 2.0, 1.0) : clip;
   float h = hash1(id * 2.11);
   float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / max(clip.w, 0.1));
-  gl_PointSize = clamp(sz, 1.0, uMaxPoint);
+  // A hard disc with the light of a Gaussian sprite of size sz (0.51 of its width) and a 1 px rim:
+  // a falloff that scales with the sprite makes a 2x screen draw a bigger blur, not a sharper dot.
+  vRad = max(0.51 * clamp(sz, 1.0, uMaxPoint), 1.0) * 0.5;
+  gl_PointSize = 2.0 * vRad + 1.0;
   float sp = smoothstep(0.5, 9.0, speed);
   vec3 base = mix(pairMix(uA0, uA1, hA), pairMix(uB0, uB1, hB), m);
   // depth tint: the far side of 3D shapes cools toward the chapter's second colour
@@ -583,6 +586,7 @@ uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
 out float vA;
+out float vRad;
 ${common}
 ${colour}
 void main() {
@@ -615,6 +619,7 @@ uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
 out float vA;
+out float vRad;
 ${common}
 ${colour}
 void main() {
@@ -636,11 +641,11 @@ precision highp float;
 uniform float uLight;
 in vec3 vCol;
 in float vA;
+in float vRad;
 out vec4 o;
 void main() {
-  vec2 q = gl_PointCoord * 2.0 - 1.0;
-  float d = dot(q, q);
-  if (d > 1.0) discard;
-  float a = exp(-d * 3.2) - 0.04;
+  float r = length(gl_PointCoord - 0.5) * (2.0 * vRad + 1.0);
+  float a = clamp(vRad + 0.5 - r, 0.0, 1.0);
+  if (a <= 0.0) discard;
   o = uLight > 0.5 ? vec4(vCol, a * vA) : vec4(vCol * a, 1.0);
 }`;
