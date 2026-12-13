@@ -252,6 +252,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
   let nameShown = false;
+  // Must precede teardown(): the early reduced-motion and abort exits call it before the sky section.
+  let sky: Sky | null = null;
 
   function teardown() {
     if (dead) return;
@@ -848,7 +850,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
   const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1, boom: 0 };
   // Other pilots: sky-net is a lazy chunk, fetched the first time a heli beat shows.
-  let sky: Sky | null = null;
   let skyAsked = false;
   const peerF: PeerDraw[] = Array.from({ length: SKY_COPIES }, () => ({ at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 0, boom: 0 }));
   const peersOut: (PeerDraw | null)[] = Array.from({ length: SKY_COPIES }, () => null);

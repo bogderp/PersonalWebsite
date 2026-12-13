@@ -53,6 +53,13 @@ const GROUPS: Group[] = [
   { kind: "trio", match: (el) => el.dataset.formation === "factory", cells: [-1, -1, -1, 0, 1, 2] },
 ];
 
+// Regrouping moves beats after the browser's anchor scroll, leaving it stale; redo it instantly.
+function rescrollToHash() {
+  const id = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : "";
+  const target = id ? document.getElementById(id) : null;
+  (target?.closest<HTMLElement>("article[data-group]") ?? target)?.scrollIntoView({ behavior: "instant" });
+}
+
 export function applyTwoUp() {
   if (new URLSearchParams(location.search).get("layout") === "one" || innerWidth < 1024) return;
   const style = document.createElement("style");
@@ -92,4 +99,5 @@ export function applyTwoUp() {
       grid.append(el);
     }
   }
+  rescrollToHash();
 }
