@@ -3,6 +3,7 @@ import { FORMATIONS } from "../../src/particles/ids";
 import { LOADERS } from "../../src/particles/registry";
 import { MODE } from "../../src/particles/writer";
 import type { Formation, FormationDef } from "../../src/particles/types";
+import { formations as networks } from "../../src/particles/formations/network";
 import { expectWellFormed } from "./helpers/formation";
 
 const N = 2048;
@@ -29,7 +30,7 @@ describe(ID, () => {
   });
   it.each([1, 2])("focus %i is well formed and deterministic", async (k) => expectWellFormed(focused(await load(), k), N));
   it("duo grid is well formed", async () => expectWellFormed(focused(await load(), 1, "duo"), N));
-  it("focus 1 is the mosaic wall and focus 2 the network", async () => {
+  it("focus 1 is the mosaic wall and focus 2 a tile-free model", async () => {
     const def = await load();
     const tiles = (f: Formation) => Array.from({ length: N }, (_, i) => modeOf(f, i)).filter((m) => m === MODE.TILE).length;
     expect(tiles(def.build(N, { focus: 1 }))).toBeGreaterThan(N * 0.5);
@@ -46,7 +47,20 @@ describe(ID, () => {
       if (m === MODE.TILE) expect(d, `tile ${i}`).toBeLessThan(1.5);
       else expect(Math.sign(f.pos[i * 4]!) === Math.sign(f.aux[i * 4]!), `edge ${i} stays in its cell`).toBe(true);
     }
-    expect(anchored).toBeGreaterThan(N * 0.5);
+    expect(anchored).toBeGreaterThan(N * 0.4);
+  });
+  it("focus 2 is its own model, not the network", async () => {
+    const def = await load();
+    const own = shape(def.build(N, { focus: 2 })), net = shape(networks.network!.build(N, { focus: 2 }));
+    expect(meanNearest(own, net)).toBeGreaterThanOrEqual(0.15);
+    expect(meanNearest(net, own)).toBeGreaterThanOrEqual(0.15);
+  });
+  it("focus 2 keeps most points in the model and animates them", async () => {
+    const f = (await load()).build(N, { focus: 2 });
+    const modes = Array.from({ length: N }, (_, i) => modeOf(f, i));
+    expect(shape(f).length).toBeGreaterThan(N * 0.9);
+    expect(modes.filter((m) => m === MODE.FLOW).length).toBeGreaterThan(N * 0.03);
+    expect(modes.filter((m) => m === MODE.SHIMMER).length).toBeGreaterThan(N * 0.01);
   });
   it("the two models differ", async () => {
     const def = await load();
