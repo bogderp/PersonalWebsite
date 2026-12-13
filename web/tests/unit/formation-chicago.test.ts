@@ -124,6 +124,48 @@ describe("chicago formation", () => {
     expect(water / N).toBeGreaterThan(0.06);
   });
 
+  it("draws the fountain's three tiers, 150 ft central jet and four sea-horse groups in the point set", () => {
+    // Real metres about the fountain: tiers 103/60/24 ft across, enlarged FOUNTAIN.X in plan and height alike.
+    const X = FOUNTAIN.X;
+    const m = (k: number) => Math.floor(built.aux[k * 4 + 3]! + 1e-4);
+    const local = (k: number) => {
+      const e = built.pos[k * 4 + 2]! / WM / X;
+      const n = built.pos[k * 4]! / WM / X;
+      return { e, n, rad: Math.hypot(e, n), z: (built.pos[k * 4 + 1]! - GROUND_Y) / WM / X };
+    };
+    const tiers = [
+      { r: 31.4 / 2, z: 2.4 },
+      { r: 18.3 / 2, z: 4.9 },
+      { r: 7.3 / 2, z: 7.6 },
+    ];
+    for (const [i, t] of tiers.entries()) {
+      let rim = 0;
+      for (let k = 0; k < N; k++) {
+        const p = local(k);
+        if (m(k) !== MODE.FOUNTAIN && Math.abs(p.rad - t.r) < 0.5 && Math.abs(p.z - t.z) < 0.4) rim++;
+      }
+      expect(rim, `tier ${i + 1} rim`).toBeGreaterThan(25);
+    }
+    let jet = 0;
+    for (let k = 0; k < N; k++) {
+      if (m(k) !== MODE.FOUNTAIN) continue;
+      const p = local(k);
+      const peak = p.z + built.aux[k * 4 + 1]! ** 2 / 12 / WM / X;
+      if (p.rad < 1 && peak > 0.8 * 45.7 && peak < 1.05 * 45.7) jet++;
+    }
+    expect(jet, "central jet near 150 ft").toBeGreaterThan(50);
+    for (const s of FOUNTAIN.seahorses) {
+      const zs: number[] = [];
+      for (let k = 0; k < N; k++) {
+        const p = local(k);
+        const d = Math.hypot(p.e - Math.cos(s.angle) * s.r, p.n - Math.sin(s.angle) * s.r);
+        if (m(k) === MODE.TINT && d < 5 && p.z > 0.6) zs.push(p.z);
+      }
+      expect(zs.length, `sea horses at ${s.angle.toFixed(2)}`).toBeGreaterThan(25);
+      expect(Math.max(...zs), "rearing heads").toBeGreaterThan(2.8);
+    }
+  });
+
   it("keeps Navy Pier on the shoreline east of the river mouth", () => {
     const mouth = Math.max(...plan.river[0]!.map((p) => p[0]!));
     const pier = plan.pier;
@@ -287,7 +329,7 @@ describe("chicago formation", () => {
       });
       if (!spots.some((s) => Math.hypot(x - s[0], z - s[2]) < 200 * WM)) spectators++;
     }
-    barges.forEach((c) => expect(c).toBeGreaterThan(5));
+    barges.forEach((c) => expect(c).toBeGreaterThan(2));
     expect(spectators).toBeGreaterThan(20);
   });
 

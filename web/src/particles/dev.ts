@@ -11,6 +11,7 @@ import { LEVELS, startQuality } from "./quality";
 import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
 import { gauss, mulberry } from "./rand";
 import { MODE, Writer } from "./writer";
+import { fountainU } from "./modes/fountain";
 
 // 4 s simulated at the fixed step: long enough for morphs and the intro to settle for posters.
 const STILL_FRAMES = 480;
@@ -105,7 +106,7 @@ const modes: FormationDef = {
             break;
           }
           case MODE.FOUNTAIN:
-            w.put(cx, cy - 0.9, 0, hue, b, m, u, gauss(r) * 0.3, 3.2 + r() * 0.8, gauss(r) * 0.3);
+            w.put(cx, cy - 0.9, 0, hue, b, m, fountainU(1, u).u, gauss(r) * 0.3, 3.2 + r() * 0.8, gauss(r) * 0.3);
             break;
           default:
             w.put(cx - 0.8, cy - 0.5, 0, hue, b, m, u, 1.4 * r(), 1.2 * gauss(r), 0.5 * gauss(r));
