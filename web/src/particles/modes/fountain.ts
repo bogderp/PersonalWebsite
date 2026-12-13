@@ -16,7 +16,9 @@ vec3 modeFountain(vec4 t, vec4 x, float id, float u, inout float hue, inout floa
   float q = u * ${K_STEPS}.0;
   float sEnd = max((${K_MIN} + floor(q) * ${K_STEP}) * max(x.y, 0.02) / 3.0, 0.01);
   float ph = fract(fract(q) + uTime / clamp(5.5 * sEnd, 0.8, 4.0));
-  float s = ph * sEnd;
+  // Pinned: the spring sim can't follow a sub-second loop and smears it into a ring. pow() = denser at the source.
+  gSnap = 1.0;
+  float s = pow(ph, 1.35) * sEnd;
   vec3 p = t.xyz + x.xyz * s - vec3(0.0, 3.0 * s * s, 0.0);
   float fall = smoothstep(0.4, 1.0, ph);
   vec3 j = vec3(hash1(id * 2.3), hash1(id * 4.1), hash1(id * 6.7)) - 0.5;

@@ -23,6 +23,7 @@ import {
   planToWorld,
 } from "../../src/particles/formations/chicago";
 import { heliPose } from "../../src/particles/heli-path";
+import { fountain } from "../../src/particles/modes/fountain";
 import { WHEEL_TURN_S } from "../../src/particles/modes/rotate";
 import { MODE } from "../../src/particles/writer";
 import type { FormationDef } from "../../src/particles/types";
@@ -396,5 +397,51 @@ describe("chicago formation", () => {
     const src = JSON.parse(readFileSync(new URL("../../scripts/data/chicago-sources.json", import.meta.url), "utf8"));
     expect(Buffer.compare(buildChicagoBin(src), bin)).toBe(0);
     expect(gzipSync(bin).length).toBeLessThan(70 * 1024);
+  });
+});
+
+describe("sea-horse spouts", () => {
+  const [cx, , cz] = planToWorld(FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 0);
+  const mouthY = GROUND_Y + 2.75 * FOUNTAIN.X * WM;
+  const spouts = [...Array(N).keys()].filter((i) => {
+    const mode = Math.floor(built.aux[i * 4 + 3]!);
+    return mode === MODE.FOUNTAIN && Math.hypot(built.pos[i * 4]! - cx, built.pos[i * 4 + 2]! - cz) > 80 * WM;
+  });
+  // Mirrors modes/fountain.ts: launch at pos, flight time from the packed landing ratio.
+  const flight = (i: number) => {
+    const vy = built.aux[i * 4 + 1]!;
+    const sEnd = ((0.5 + Math.floor((built.aux[i * 4 + 3]! % 1) * 32) * 0.125) * vy) / 3;
+    const at = (s: number) => [built.pos[i * 4]! + built.aux[i * 4]! * s, built.pos[i * 4 + 1]! + vy * s - 3 * s * s, built.pos[i * 4 + 2]! + built.aux[i * 4 + 2]! * s];
+    return { vy, sEnd, at };
+  };
+
+  it("has spout particles", () => expect(spouts.length).toBeGreaterThan(100));
+
+  it("launches at the mouth and lands in the pool's water", () => {
+    for (const i of spouts) {
+      const { sEnd, at } = flight(i);
+      expect(Math.abs(at(0)[1]! - mouthY)).toBeLessThan(0.05 * WM);
+      expect(Math.abs(at(sEnd)[1]! - GROUND_Y)).toBeLessThan(1.2 * WM);
+    }
+  });
+
+  it("arcs out flat and falls monotonically, reaching several metres", () => {
+    for (const i of spouts) {
+      const { vy, sEnd, at } = flight(i);
+      expect(at(vy / 6)[1]! - mouthY).toBeLessThan(1.5 * FOUNTAIN.X * WM);
+      let last = Infinity;
+      for (let k = 0; k <= 20; k++) {
+        const y = at(vy / 6 + ((sEnd - vy / 6) * k) / 20)[1]!;
+        expect(y).toBeLessThanOrEqual(last + 1e-9);
+        last = y;
+      }
+      const [x0, , z0] = at(0);
+      const [x1, , z1] = at(sEnd);
+      expect(Math.hypot(x1! - x0!, z1! - z0!)).toBeGreaterThan(4 * FOUNTAIN.X * WM);
+    }
+  });
+
+  it("pins fountain points to their path so the spring sim cannot smear them into a ring", () => {
+    expect(fountain).toMatch(/gSnap\s*=\s*1\.0/);
   });
 });
