@@ -66,6 +66,8 @@ export interface StoryApi {
   hold(v: number): void;
   /** Time scale for the whole scene, 1 = normal. */
   slow(f: number): void;
+  /** A beat's current yaw in rad (idle spin or swing plus the user's drag); e2e reads it across a transition. */
+  turnOf(index: number): number;
 }
 
 export interface ScreenMap {

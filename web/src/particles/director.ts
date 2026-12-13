@@ -298,6 +298,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     heli: () => heliNow,
     hold: (v) => (holdTo = v),
     slow: (f) => (slow = f),
+    turnOf: (index) => {
+      const b = beats[index];
+      return b ? turn(beatView(b, defs.get(b.id)?.def ?? placeholder, portrait), index) : 0;
+    },
   };
   signal.addEventListener("abort", teardown);
   if (signal.aborted) {
@@ -765,6 +769,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const spinHeld = beats.map(() => 0);
   // Each beat's own spin clock runs only while it is in view and resets off screen, so every arrival faces front (owner).
   const spinT = beats.map(() => 0);
+  // Beats the last frame drew on a side: a style or jump still plays them after the scroll pair moves on.
+  let onSides: number[] = [];
   const turn = (v: View, idx: number) => (v.swing ? Math.sin(spinT[idx]! * 0.22) * v.swing : v.spin * spinT[idx]! + spinHeld[idx]!) + drags[idx]!.yaw;
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
@@ -1253,7 +1259,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(i, dt, m, now);
       stepDrag(j, dt, m, now);
       for (let k = 0; k < beats.length; k++) {
-        if (k === active || k === i || k === j) spinT[k]! += dt;
+        if (k === active || k === i || k === j || onSides.includes(k)) spinT[k]! += dt;
         else if (spinT[k]) [spinT[k], spinHeld[k], drags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }];
       }
       // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
@@ -1353,6 +1359,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (vs && ua !== ub && Math.abs(pt - viaM) > 1e-3) styled = { a: ba, b: bb, ya: rest(ba), yb: rest(bb), e: vs.m };
         fillSide(sideA, ka, ua, offA);
         fillSide(sideB, kb, ub, offB);
+        onSides = [ka.index, kb.index, ba.index, bb.index];
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
         const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
         frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : pt;

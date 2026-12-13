@@ -284,4 +284,41 @@ test.describe("story director @both", () => {
       .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
       .toBeLessThanOrEqual(2);
   });
+
+  test("the outgoing model keeps its spin when the next beat's transition starts", async ({ page }) => {
+    const SPINNERS = ["helix", "network", "music", "snowboard"];
+    const at = flat.findIndex((f, k) => SPINNERS.includes(f.beat.formation) && flat[k + 1]?.beat.formation !== f.beat.formation);
+    test.skip(at < 0, "no spinning beat with a different successor");
+    await recordLoads(page);
+    await page.goto("/");
+    await ready(page);
+    await settled(page);
+    const here = await domIndex(beatAt(page, at));
+    const to = (b: ReturnType<typeof beatAt>) => b.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY));
+    await to(beatAt(page, at));
+    await expect(canvas(page)).toHaveAttribute("data-beat", here);
+    const turn = (i: number) => page.evaluate((n) => (window as unknown as { __particles: { turnOf(i: number): number } }).__particles.turnOf(n), i);
+    await expect.poll(() => turn(Number(here)), { timeout: 30_000 }).toBeGreaterThan(0.4);
+    const before = await turn(Number(here));
+    const dy = await beatAt(page, at + 1).evaluate((el) => el.getBoundingClientRect().top);
+    // A quick scroll leaves the style playing the old beat; it must not snap back to zero meanwhile.
+    const seen = await page.evaluate(
+      ([n, dy]) =>
+        new Promise<number[]>((done) => {
+          const api = (window as unknown as { __particles: { turnOf(i: number): number } }).__particles;
+          const out: number[] = [];
+          let f = 0;
+          const tick = () => {
+            f++;
+            if (f > 5 && f < 16) scrollBy(0, dy / 10);
+            if (f >= 16) out.push(api.turnOf(n));
+            if (f < 45) requestAnimationFrame(tick);
+            else done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+      [Number(here), dy] as const,
+    );
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(before - 1e-3);
+  });
 });
