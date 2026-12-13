@@ -674,7 +674,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const timeline = createMarker(
     document.querySelector<HTMLElement>("nav.timeline"),
     sections.map((a) => a.id),
-    beats.map((b) => ({ act: b.act, anchor: b.el.id || sections[b.act]!.id })),
+    beats.map((b) => ({ act: b.act, anchor: b.el.id || sections[b.act]!.id, el: b.el })),
   );
   const { mark } = timeline;
 

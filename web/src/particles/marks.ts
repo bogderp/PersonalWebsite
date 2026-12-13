@@ -5,12 +5,25 @@
 export function createMarker(
   nav: HTMLElement | null,
   actIds: string[],
-  beats: { act: number; anchor: string }[],
+  beats: { act: number; anchor: string; el?: HTMLElement }[],
 ): { mark: (beat: number) => void; measure: () => void } {
   const actsList = nav?.querySelector<HTMLElement>("ol.acts") ?? null;
   const find = (sel: string) => [...(nav?.querySelectorAll<HTMLElement>(sel) ?? [])];
   const actLinks = actIds.map((id) => find(`a.act-link[href="#${CSS.escape(id)}"]`));
   const tickLinks = beats.map((b) => find(`.ticks a[href="#${CSS.escape(b.anchor)}"]`));
+  // Beats grouped onto one screen (two-up, deck) keep only the lead's tick: one tick per screen.
+  for (const s of document.querySelectorAll("article[data-group], section.deck")) {
+    for (const m of [...s.querySelectorAll<HTMLElement>(".two-cell, .deck-card")].slice(1)) {
+      const id = m.id || m.closest("section.act")?.id;
+      if (id) for (const a of find(`.ticks a[href="#${CSS.escape(id)}"]`)) a.closest("li")!.hidden = true;
+    }
+  }
+  // Deck cards stay separate beats; their hidden ticks hand the mark to the lead's.
+  const screenOf = (i: number) => beats[i]!.el?.closest("section.deck") ?? null;
+  for (let i = 1; i < beats.length; i++) {
+    const s = screenOf(i);
+    if (s && s === screenOf(i - 1)) tickLinks[i] = tickLinks[i - 1]!;
+  }
   let markedAct = -1;
   let markedBeat = -1;
   let rows: ({ top: number; bottom: number } | null)[] = [];
