@@ -108,6 +108,7 @@ acts:
         formation: pillars
         focus: 1
   - id: act-06
+    via: helix
     title: "Act 6"
     colors:
       dark: ["#ff8fb0", "#5ce1a6"]

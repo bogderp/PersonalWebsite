@@ -12,6 +12,6 @@ interface Props {
 const { act, beats, name } = Astro.props;
 ---
 
-<section class="act pair" id={act.id} data-act style={pairStyle(act.colors)}>
+<section class="act pair" id={act.id} data-act data-via={act.via} style={pairStyle(act.colors)}>
   {beats.map((b, i) => <Beat item={b} name={i === 0 ? name : undefined} />)}
 </section>

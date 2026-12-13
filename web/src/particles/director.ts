@@ -25,6 +25,7 @@ import { pairsFor, type ActColors } from "./palette";
 import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
 import { VIEW_H, FOV } from "./view";
+import { VIA_S, viaOf, viaStage } from "./via";
 import { easeInOutExpo, jumpDuration, viewFor } from "./scroll";
 import { localDeltaM, localToPlan, planToLocal } from "./frame";
 import { DEG, clamp01, damp, smooth } from "./math";
@@ -77,6 +78,8 @@ interface BeatInfo {
   key: string;
   camera: string | undefined;
   actionAsk: HTMLElement | null;
+  /** Waypoint stand-in: takes the arriving beat's place and shows another formation. */
+  via?: true;
 }
 interface Place {
   off: Float32Array;
@@ -378,6 +381,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   }
 
   const byKey = new Map(beats.map((b) => [b.key, b]));
+  // Acts that set `via`: the waypoint formation is built like a beat's, under one key per formation.
+  const actVia = [...document.querySelectorAll<HTMLElement>("section.act")].map((s) => {
+    const v = s.dataset.via;
+    return v && v in FORMATIONS ? (v as FormationId) : undefined;
+  });
+  const viaKey = (f: FormationId) => `${f}--via`;
+  const viaBeats = new Map<string, BeatInfo>();
+  /** The waypoint's stand-in for the arriving beat: same place and spin, its own formation. */
+  const viaBeat = (f: FormationId, to: BeatInfo): BeatInfo => {
+    const k = `${viaKey(f)}:${to.index}`;
+    let b = viaBeats.get(k);
+    if (!b) viaBeats.set(k, (b = { ...to, id: f, key: viaKey(f), camera: undefined, actionAsk: null, el: document.createElement("div"), via: true }));
+    byKey.set(b.key, b);
+    return b;
+  };
+  if (!MORPH_PIN) for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
   builds = new BuildCache((key) => {
     const d = /^(.*)--d([\d.]+)$/.exec(key);
     return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
@@ -426,6 +445,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       .map((b) => b.key)
       .flatMap((k) => (k === flyBeat?.key && routeKey() ? [routeKey(), k] : [k]))
       .concat(detailWant);
+    // A waypoint is wanted from the act before its target, so it is built by the time the pair is on screen.
+    for (const b of beats) {
+      const f = actVia[b.act];
+      if (f && !MORPH_PIN && b.index && beats[b.index - 1]!.act !== b.act && Math.abs(b.act - act) <= 1 && !keys.includes(viaKey(f))) keys.push(viaKey(f));
+    }
     for (const [k, tries] of retry) {
       if (tries >= 2 || !builds!.cpu.has(k) || builds!.isBuilding(k)) continue;
       builds!.invalidate(k);
@@ -795,6 +819,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let styleK = Math.floor(Math.random() * ROTATION.length);
   let styleN = 0;
   let styleM = 0;
+  // A via pair plays on its own clock too: viaM chases the pager's progress, viaPair is the pair it belongs to.
+  let viaM = 0;
+  let viaPair = "";
   // The end a style set off from; a printer heading back to it prints that beat instead (style 5).
   let styleFrom = 0;
   let styled: { a: BeatInfo; b: BeatInfo; ya: number; yb: number; e: number } | null = null;
@@ -1007,7 +1034,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     s.delta = d;
     off[0] = p.off[0]! + cam.panX;
     // A jump's departing beat stays where it was on screen while the page has already cut away under it.
-    const sy = jump && b === jump.from ? jump.fromY : styled?.a === b ? styled.ya : styled?.b === b ? styled.yb : scrollY;
+    const sy = jump && b === jump.from ? jump.fromY : styled?.a === b ? styled.ya : styled?.b === b || (b.via && styled?.b.index === b.index) ? styled!.yb : scrollY;
     off[1] = (p.trackY === null ? p.off[1]! : (ch / 2 - (p.trackY - sy)) * k) + cam.panY;
     off[2] = cam.panZ;
     s.scale = p.scale * cam.zoom;
@@ -1262,36 +1289,50 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         [dA, dB, dWant, legKey, detailWant] = ["", "", 0, "", []];
         plan();
       }
-      const keyA = jump?.fromKey ?? (settled && !allDetail ? dA || entryKey(ba) : entryKey(ba));
+      // Into an act that sets `via`, the dots pass through that formation; only on a plain scroll once it is built.
+      const vf = !jump && !settled && !MORPH_PIN ? viaOf(ba, bb, actVia) : null;
+      const vReady = !!vf && ba.index < bb.index && builds!.cpu.has(viaKey(vf));
+      if (vReady) {
+        const vp = `${ba.index}-${bb.index}`;
+        if (vp !== viaPair) [viaPair, viaM] = [vp, Math.round(pt)];
+        // Scrolled on while it still plays: finish fast instead of holding the reader on the waypoint.
+        const rate = (held && p.t > 0.02 ? 5 : 1) * dt / VIA_S;
+        viaM += Math.max(-rate, Math.min(rate, pt - viaM));
+      } else viaPair = "";
+      const vs = vReady ? viaStage(viaM) : null;
+      const vb = vReady ? viaBeat(vf!, bb) : null;
+      const keyA = jump?.fromKey ?? (vs?.side === "A" ? viaKey(vf!) : settled && !allDetail ? dA || entryKey(ba) : entryKey(ba));
       // A jump onto the city waits for the route variant rather than printing the plain city and swapping under it.
       const waitRoute = jump && bb.key === flyBeat?.key && time - jump.asked < ROUTE_WAIT_S && routeKey();
-      const keyB = settled && !allDetail ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
+      const keyB = vs?.side === "B" ? viaKey(vf!) : settled && !allDetail ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
       const dNow = (dWant ? dB : dA) || [keyB, keyA].find((k) => k.includes("--d")) || "";
       if (canvas.dataset.detail !== dNow) canvas.dataset.detail = dNow;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
-      let ka = ba, kb = bb, ua = -1, ub = -1;
+      const fa = vs?.side === "A" ? vb! : ba, fb = vs?.side === "B" ? vb! : bb;
+      let ka = fa, kb = fb, ua = -1, ub = -1;
       if (sa >= 0 && sb >= 0) {
         [ua, ub] = [sa, sb];
         shown = [sa, sb];
       } else if (sa >= 0) {
         ua = ub = sa;
-        kb = ba;
+        kb = fa;
       } else if (sb >= 0) {
         ua = ub = sb;
-        ka = bb;
+        ka = fb;
       }
       styled = null;
       if (ua >= 0) {
         announce(ka);
         announce(kb);
         // Scroll transitions rotate (owner): each new pair of beats gets the next style; scrubbing back keeps it.
-        const pair = `${Math.min(ka.index, kb.index)}-${Math.max(ka.index, kb.index)}`;
+        const [pa, pb] = vs ? [ba, bb] : [ka, kb];
+        const pair = `${Math.min(pa.index, pb.index)}-${Math.max(pa.index, pb.index)}`;
         // A same-model pair (Chicago overview/fly) still claims the pair, else styleM keeps its p.t and the way back skips the style.
         if (pair !== stylePair) {
-          if (ua !== ub) {
+          if (ua !== ub && !vs) {
             styleK = (styleK + 1) % ROTATION.length;
             styleN = MORPH_PIN || ROTATION[styleK]!;
           }
@@ -1302,13 +1343,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         const [sa0, sb0] = [side(ka), side(kb)];
         const across = !MORPH_PIN && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
         if (Math.abs(styleM - Math.round(styleM)) < 1e-3) styleFrom = Math.round(styleM);
-        frame.style = jump || settled ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleFrom === 1 ? (BACK_STYLE[styleN] ?? styleN) : styleN;
+        frame.style = jump || settled || vs ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleFrom === 1 ? (BACK_STYLE[styleN] ?? styleN) : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
         styleM += Math.max(-dt / STYLE_S, Math.min(dt / STYLE_S, pt - styleM));
         const rest = (b: BeatInfo) => (b.index ? tops[b.index]! : 0);
         // Both beats hold their settled place until the style ends, so a scrolled-away model still plays out on screen.
         // Only while it plays: at rest the pin would hold a beat at its stop even when the page sits elsewhere.
         styled = frame.style && ua !== ub && Math.abs(pt - styleM) > 1e-3 ? { a: ka, b: kb, ya: rest(ka), yb: rest(kb), e: smooth(styleM) } : null;
+        if (vs && ua !== ub && Math.abs(pt - viaM) > 1e-3) styled = { a: ba, b: bb, ya: rest(ba), yb: rest(bb), e: vs.m };
         fillSide(sideA, ka, ua, offA);
         fillSide(sideB, kb, ub, offB);
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
@@ -1316,6 +1358,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : pt;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         if (styled) frame.morph = styled.e;
+        else if (vs && ua !== ub) frame.morph = vs.m;
+        const vd = vs && ua !== ub ? `${vf}:${viaM.toFixed(2)}` : "";
+        if (canvas.dataset.via !== vd) canvas.dataset.via = vd;
         if (canvas.dataset.style !== String(frame.style)) canvas.dataset.style = String(frame.style);
         const js = jump ? `${ka.key}>${kb.key}:${jump.t0 === null ? "wait" : jt.toFixed(2)}` : "";
         if (canvas.dataset.jump !== js) canvas.dataset.jump = js;
