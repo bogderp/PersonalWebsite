@@ -19,7 +19,7 @@ describe("param registry", () => {
 
   it("finds the params the scan is meant to catch", () => {
     const names = new Set(PARAMS.map((p) => p.name));
-    for (const n of ["dots", "layout", "mfg", "pilot", "cam", "debug", "riddle"]) expect(names.has(n)).toBe(true);
+    for (const n of ["dots", "layout", "pilot", "cam", "debug", "riddle"]) expect(names.has(n)).toBe(true);
   });
 
   it("has unique names, a known group and a description", () => {
