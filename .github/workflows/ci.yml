@@ -116,7 +116,7 @@ jobs:
           build-args: |
             CONTENT_SET=${{ env.CONTENT_SET }}
             PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
-            PUBLIC_UMAMI_WEBSITE_ID=${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
+            PUBLIC_UMAMI_WEBSITE_ID=${{ github.ref_name == 'master' && vars.PUBLIC_UMAMI_WEBSITE_ID || vars.PUBLIC_UMAMI_WEBSITE_ID_STAGING }}
           load: true
           tags: ghcr.io/bogderp/site-web:ci
           cache-from: type=gha,scope=web
@@ -166,6 +166,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # master counts as production in Umami; every other branch reports to the staging site.
       - name: Push web image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -174,7 +175,7 @@ jobs:
           build-args: |
             CONTENT_SET=${{ env.CONTENT_SET }}
             PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
-            PUBLIC_UMAMI_WEBSITE_ID=${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
+            PUBLIC_UMAMI_WEBSITE_ID=${{ github.ref_name == 'master' && vars.PUBLIC_UMAMI_WEBSITE_ID || vars.PUBLIC_UMAMI_WEBSITE_ID_STAGING }}
           push: true
           tags: |
             ghcr.io/bogderp/site-web:${{ github.sha }}

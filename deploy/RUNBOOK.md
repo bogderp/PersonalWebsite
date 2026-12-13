@@ -273,7 +273,7 @@ with `gl=none` over all `env`.
    ```yaml
    services:
      umami:
-       image: ghcr.io/umami-software/umami:postgresql-latest   # pin a 3.5.x tag
+       image: ghcr.io/umami-software/umami:3.5.1
        restart: unless-stopped
        ports: ["127.0.0.1:3100:3000"]
        environment:
@@ -295,7 +295,8 @@ with `gl=none` over all `env`.
 
    Log in once (default `admin` / `umami`), change the password, add the site, and copy its
    website id.
-2. Edge nginx (`bogdan.pozderca.com.conf`), inside the `server` block. The tracker posts to
+2. Edge nginx, inside the `server` block of each host that runs the new site (`soap.pozderca.com`
+   in `pozderca-develop` now, `bogdan.pozderca.com` at cutover). The tracker posts to
    `/api/send` on its own origin, which does not collide with the site API's exact-match paths:
 
    ```nginx
@@ -303,8 +304,10 @@ with `gl=none` over all `env`.
        proxy_pass http://127.0.0.1:3100/script.js;
        include /etc/nginx/snippets/site-proxy.conf;
        proxy_set_header Accept-Encoding "";
+       # a location add_header drops the server-level ones, so repeat them
        add_header Cache-Control "public, max-age=3600" always;
-       include /etc/nginx/snippets/security-headers.conf;
+       add_header Strict-Transport-Security "max-age=63072000" always;
+       add_header Alt-Svc 'h3=":443"; ma=86400' always;
    }
    location = /api/send {
        proxy_pass http://127.0.0.1:3100/api/send;
@@ -323,7 +326,8 @@ with `gl=none` over all `env`.
 
    ```
    PUBLIC_UMAMI_SRC=/u/script.js
-   PUBLIC_UMAMI_WEBSITE_ID=<website id from step 1>
+   PUBLIC_UMAMI_WEBSITE_ID=<production website id>          # used by master builds
+   PUBLIC_UMAMI_WEBSITE_ID_STAGING=<staging website id>     # every other branch
    ```
 
    A value that does not start with `/` is ignored, so the tracker can never point off-site.
