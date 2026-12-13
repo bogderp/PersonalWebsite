@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
 import { beatAt, domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
+import { SETTLE, SETTLE_TEST } from "./settle";
 
 const FIRST = 60_000;
 const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
@@ -78,13 +79,12 @@ test.describe("now and how I work formations @both", () => {
 });
 
 test.describe("ask beat dim @both", () => {
-  // 480 settle frames per page, two pages per test; software GL under CI load runs them at a few fps.
-  test.setTimeout(360_000);
+  test.setTimeout(SETTLE_TEST);
 
   // Particles' distance from the cleared ground, summed over the canvas.
   async function ink(page: Page, url: string) {
     await page.goto(url);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: 150_000 });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
     return page.evaluate(() => {
       const src = document.querySelector<HTMLCanvasElement>("#particles")!;
       const c = document.createElement("canvas");

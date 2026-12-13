@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pointFrag } from "../../src/particles/shaders";
+import { SETTLE, SETTLE_TEST } from "./settle";
+
+test.describe.configure({ timeout: SETTLE_TEST });
 
 const URL = "/dev/particles?f=placeholder&still=1&clock=fixed";
 
@@ -28,7 +31,7 @@ test("draws the placeholder on GPU sim", async ({ page }) => {
   await page.goto(`${URL}&theme=dark`);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
-  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
+  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   expect(Number(await canvas.getAttribute("data-frames"))).toBeGreaterThan(0);
   const { px, ground } = await centreBox(page);
   expect(ground).toEqual([8, 8, 12]);
@@ -58,7 +61,7 @@ test("no float render targets falls back to the static renderer", async ({ page 
   await page.goto(`${URL}&theme=dark`);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-sim", "static", { timeout: 60_000 });
-  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
+  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const { px, ground } = await centreBox(page);
   expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
 });
@@ -83,17 +86,16 @@ test("light theme draws dark ink on the light ground", async ({ page }) => {
   await page.goto(URL);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-theme", "light", { timeout: 60_000 });
-  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
+  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const { px, ground } = await centreBox(page);
   expect(ground).toEqual([245, 243, 238]);
   expect(px.some((c) => lum(c) < lum(ground) - 60)).toBe(true);
 });
 
 test("every mode compiles and each dispersion stays bounded and returns", async ({ page }) => {
-  test.setTimeout(120_000);
   await page.goto("/dev/particles?f=modes&still=1&clock=fixed&theme=dark");
   await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
-  await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: 60_000 });
+  await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const dev = (d: number, frames: number) =>
     page.evaluate(
       ([disp, n]) => {

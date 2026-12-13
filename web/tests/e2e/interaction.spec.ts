@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
 import { stubStatus } from "./helpers/api";
+import { SETTLE, SETTLE_TEST } from "./settle";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url));
@@ -115,8 +116,8 @@ test.describe("touch @both", () => {
 });
 
 test.describe("dev page", () => {
-  test.setTimeout(180_000);
-  const sim = (page: Page) => expect(canvas(page)).toHaveAttribute("data-settled", "1", { timeout: FIRST });
+  test.setTimeout(SETTLE_TEST);
+  const sim = (page: Page) => expect(canvas(page)).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const state = (page: Page) =>
     page.evaluate(() => {
       const e = (window as unknown as { __dev: { engine: { readState(): Float32Array; count: number } } }).__dev.engine;

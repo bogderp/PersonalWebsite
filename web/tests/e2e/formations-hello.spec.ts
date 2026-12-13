@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { stubStatus } from "./helpers/api";
+import { SETTLE, SETTLE_TEST } from "./settle";
 
 const FIRST = 60_000;
 
@@ -63,12 +64,13 @@ test.describe("hello formations @both", () => {
   });
 
   test("roots loads its data once", async ({ page }) => {
+    test.setTimeout(SETTLE_TEST);
     const bins: string[] = [];
     page.on("request", (r) => {
       if (/roots[^/]*\.bin(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) bins.push(r.url());
     });
     await page.goto("/dev/particles?f=roots&still=1&clock=fixed");
-    await expect(page.locator("canvas")).toHaveAttribute("data-settled", "1", { timeout: FIRST });
+    await expect(page.locator("canvas")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
     await expect(page.locator("canvas")).not.toHaveAttribute("data-fallback", "1");
     expect(bins).toHaveLength(1);
   });
