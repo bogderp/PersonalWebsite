@@ -1128,6 +1128,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     mark(next);
     active = next;
     canvas.dataset.beat = String(next);
+    document.dispatchEvent(new CustomEvent("story:beat", { detail: { index: next, el: beats[next]!.el } }));
     const b = beats[next]!;
     if (b.camera) canvas.dataset.camera = b.camera;
     else delete canvas.dataset.camera;
