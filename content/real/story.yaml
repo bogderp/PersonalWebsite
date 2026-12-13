@@ -148,6 +148,18 @@ acts:
         body: "A native macOS app in SwiftUI that keeps one amiibo library and exports it for AmiiBox on iPhone and a Flipper Zero. The library zooms from large tiles down to a table, with an inspector for each figure."
         formation: projects
         focus: 3
+      - id: tv-hdmi-profile
+        kicker: "Side project"
+        heading: "TV HDMI auto-profile"
+        body: "A small Android app with no screen that runs on my TV. It sets VRR and the HDMI signal format for whichever device is live behind my sync box, on for the consoles and off for the streaming box, through the TV's own local API."
+        formation: projects
+        focus: 4
+      - id: homebridge-tv
+        kicker: "Side project"
+        heading: "Homebridge TV plugin"
+        body: "Brought my previous TV into HomeKit through Homebridge on a Raspberry Pi, so it could take part in HomeKit automations."
+        formation: projects
+        focus: 5
         more:
           href: "/about#projects"
           label: "All projects"

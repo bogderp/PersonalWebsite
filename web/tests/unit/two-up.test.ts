@@ -5,6 +5,8 @@ import { applyTwoUp } from "../../src/particles/two-up";
 const beat = (formation: string, id = "") =>
   `<article class="beat" data-beat="0" data-formation="${formation}"${id ? ` id="${id}"` : ""}><div class="beat-copy">x</div></article>`;
 
+const at = (f: number) => beat("projects").replace("data-formation", `data-focus="${f}" data-formation`);
+
 describe("applyTwoUp anchor", () => {
   const spy = vi.fn();
   beforeEach(() => {
@@ -38,11 +40,20 @@ describe("applyTwoUp anchor", () => {
   });
 
   it("groups the pillars and the projects into two separate trios", () => {
-    document.body.innerHTML = [1, 2, 3].map(() => beat("pillars")).join("") + [1, 2, 3].map(() => beat("projects")).join("");
+    document.body.innerHTML = [1, 2, 3].map(() => beat("pillars")).join("") + [1, 2, 3].map(at).join("");
     applyTwoUp();
     const groups = [...document.querySelectorAll<HTMLElement>("article[data-group='trio']")];
     expect(groups.map((g) => g.dataset.formation)).toEqual(["pillars", "projects"]);
     for (const g of groups) expect(g.querySelectorAll(".two-cell")).toHaveLength(3);
+  });
+
+  it("groups the projects trio and duo into separate screens by focus", () => {
+    document.body.innerHTML = [1, 2, 3, 4, 5].map(at).join("");
+    applyTwoUp();
+    const groups = [...document.querySelectorAll<HTMLElement>("article[data-group]")];
+    expect(groups.map((g) => g.dataset.group)).toEqual(["trio", "duo"]);
+    expect(groups.map((g) => g.querySelectorAll(".two-cell").length)).toEqual([3, 2]);
+    expect(groups.map((g) => g.dataset.focus)).toEqual(["3", "4"]);
   });
 
   it("does nothing without a hash", () => {

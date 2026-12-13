@@ -13,7 +13,7 @@ export const FORMATIONS = {
   "agent-paths": { focus: 8 },
   pillars: { focus: 3 },
   factory: { focus: 2 },
-  projects: { focus: 3 },
+  projects: { focus: 5 },
   games: {},
   snowboard: {},
   music: {},
