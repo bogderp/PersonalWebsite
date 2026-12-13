@@ -34,7 +34,7 @@ export interface Pilot {
   park(): void;
 }
 
-import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt } from "./swoop";
+import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt, TURN_AT } from "./swoop";
 import { tiltFor } from "./heli-path";
 import { pushBack } from "./sky-bounds";
 import { CRASH, createCrash, createOverlay, respawnPose, type Crash, type CrashOverlay } from "./crash";
@@ -286,10 +286,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     startSwoop(live);
     return true;
   }
-  // The chase view comes in off the craft's side and orbits to its tail; the cockpit steps in from the door.
+  // The chase view comes in on the side it faces, then arcs to the craft's tail; the cockpit steps in from the door.
   function startSwoop(c: { e: number; n: number; h: number; hdg: number }) {
     const far = approachS(Math.hypot(c.e - e, c.n - n, c.h - h));
-    const dur = third ? far : far + BOARD_S;
+    const dur = third ? far / TURN_AT : far + BOARD_S;
     swoop = { t: 0, dur, door: far / dur, chase: third, from: [e, n, h, hdg, pitch], to: [c.e, c.n, c.h + 4, c.hdg, -6] };
   }
   function boardHeli(h: HeliHit) {
@@ -362,11 +362,11 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
         const k = Math.min(1, swoop.t);
         [e, n, h, hdg, pitch] = (swoop.chase ? chaseAt(k, swoop.from, swoop.to) : swoopAt(k, swoop.from, swoop.to, swoop.door)) as [number, number, number, number, number];
         if (k >= 1) {
-          // Seat the state on the craft with the camera already out at its side, then orbit round.
+          // Seat the state on the craft; the camera is already at its tail.
           if (swoop.chase) {
             [e, n, h, hdg, pitch] = swoop.to as [number, number, number, number, number];
             tp = 1;
-            orbT = 0;
+            orbT = 1;
           }
           swoop = null;
           ride = true;

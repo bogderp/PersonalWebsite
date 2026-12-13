@@ -31,13 +31,49 @@ describe("swoopAt", () => {
 });
 
 describe("chaseAt", () => {
-  it("ends CHASE_BACK off the craft's right side, looking at it", () => {
+  // Heading 90 (east): front is +e, behind -e, left +n, right -n.
+  const starts: Record<string, number[]> = {
+    front: [1200, 0, 250, -90, -10],
+    behind: [-1200, 0, 250, 90, -10],
+    left: [0, 1200, 250, 180, -10],
+    right: [0, -1200, 250, 0, -10],
+    above: [-50, 40, 1400, 90, -80],
+    diagonal: [900, 900, 200, 180, -5],
+  };
+  const R_MIN = 0.95 * Math.hypot(CHASE_BACK, CHASE_UP);
+  const N = 240;
+  const samples = (f: number[]) => Array.from({ length: N + 1 }, (_, i) => chaseAt(i / N, f, to));
+
+  it("ends behind the craft at chase distance, looking at it", () => {
     const r = chaseAt(1, from, to);
-    expect(r[0]).toBeCloseTo(0, 6);
-    expect(r[1]).toBeCloseTo(-CHASE_BACK, 6);
+    expect(r[0]).toBeCloseTo(-CHASE_BACK, 6);
+    expect(r[1]).toBeCloseTo(0, 6);
     expect(r[2]).toBeCloseTo(170 + CHASE_UP, 6);
-    expect(r[3]).toBeCloseTo(0, 6);
-    expect(r[4]).toBeLessThan(0);
+    expect(r[3]).toBeCloseTo(90, 6);
+  });
+  for (const [name, f] of Object.entries(starts)) {
+    it(`never comes closer than R_min to the craft from the ${name}`, () => {
+      const d = samples(f).map((p) => Math.hypot(p[0]! - to[0]!, p[1]! - to[1]!, p[2]! - to[2]!));
+      expect(Math.min(...d)).toBeGreaterThanOrEqual(R_MIN);
+    });
+    it(`turns smoothly, never flipping, from the ${name}`, () => {
+      const s = samples(f);
+      const steps = s.slice(1).map((p, i) => Math.abs(p[3]! - s[i]![3]!));
+      expect(Math.max(...steps)).toBeLessThan(6);
+    });
+  }
+  it("approaches on the side it starts on", () => {
+    const mid = chaseAt(0.4, starts.left!, to);
+    expect(mid[1]).toBeGreaterThan(CHASE_BACK);
+  });
+  it("keeps clear of a craft that flies on during the approach", () => {
+    let min = Infinity;
+    for (let i = 0; i <= N; i++) {
+      const t = [0, 0 + 60 * (i / N) * 2.3 * 0.5, 170, 90 + 40 * (i / N), -6];
+      const p = chaseAt(i / N, starts.left!, t);
+      min = Math.min(min, Math.hypot(p[0]! - t[0]!, p[1]! - t[1]!, p[2]! - t[2]!));
+    }
+    expect(min).toBeGreaterThanOrEqual(R_MIN);
   });
   it("orbits gently from the side to the tail", () => {
     expect(orbitDeg(0)).toBe(90);
