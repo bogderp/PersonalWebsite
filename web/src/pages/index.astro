@@ -6,7 +6,6 @@ import Spine from "../components/story/Spine.astro";
 import Timeline from "../components/story/Timeline.astro";
 import Base from "../layouts/Base.astro";
 import { ABOUT_SECTIONS } from "../lib/about";
-import { HIDE_SPIKE_BEATS } from "../lib/spikes";
 import { splitName } from "../lib/format";
 import { checkMoreLinks, flattenStory } from "../lib/story";
 
@@ -43,7 +42,6 @@ const beats = story ? flattenStory(story) : [];
         {story.acts.map((act, i) => (
           <Act act={act} beats={beats.filter((b) => b.act === act)} name={i === 0 ? name : undefined} />
         ))}
-        <script is:inline set:html={HIDE_SPIKE_BEATS} />
         <Riddle />
       </>
     ) : (

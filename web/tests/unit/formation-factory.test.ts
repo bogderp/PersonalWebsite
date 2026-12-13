@@ -23,20 +23,18 @@ const meanNearest = (a: number[][], b: number[][]) =>
   a.reduce((s, p) => s + Math.sqrt(Math.min(...b.map((q) => (p[0]! - q[0]!) ** 2 + (p[1]! - q[1]!) ** 2 + (p[2]! - q[2]!) ** 2))), 0) / a.length;
 
 describe("factory", () => {
-  it("is registered with three focus models", () => {
-    expect((FORMATIONS as Record<string, { focus?: number }>).factory?.focus).toBe(3);
+  it("is registered with two focus models", () => {
+    expect((FORMATIONS as Record<string, { focus?: number }>).factory?.focus).toBe(2);
   });
-  it.each([1, 2, 3])("focus %i is well formed and deterministic", async (k) => expectWellFormed(focused(await load(), k), N));
-  // Duo carries the beat's focus 1; trio carries the ?trio= variant 2..4 (see two-up.ts).
-  it.each([["duo", 1], ["trio", 2], ["trio", 3], ["trio", 4]] as const)("%s grid (focus %i) is well formed", async (g, k) =>
-    expectWellFormed(focused(await load(), k, g), N));
-  it.each([[1, 2], [1, 3], [2, 3]] as const)("models %i and %i differ", async (i, j) => {
+  it.each([1, 2])("focus %i is well formed and deterministic", async (k) => expectWellFormed(focused(await load(), k), N));
+  it("duo grid is well formed", async () => expectWellFormed(focused(await load(), 1, "duo"), N));
+  it("the two models differ", async () => {
     const def = await load();
-    const a = shape(def.build(N, { focus: i })), b = shape(def.build(N, { focus: j }));
+    const a = shape(def.build(N, { focus: 1 })), b = shape(def.build(N, { focus: 2 }));
     expect(meanNearest(a, b)).toBeGreaterThanOrEqual(0.4);
     expect(meanNearest(b, a)).toBeGreaterThanOrEqual(0.4);
   });
-  it.each([1, 2, 3])("focus %i animates (lamps, flows, signals or moving cards)", async (k) => {
+  it.each([1, 2])("focus %i animates (lamps, flows, signals or moving cards)", async (k) => {
     const f = (await load()).build(N, { focus: k });
     const moving = Array.from({ length: N }, (_, i) => modeOf(f, i)).filter((m) => m === MODE.FLOW || m === MODE.SIGNAL || m === MODE.SEQUENCE);
     expect(moving.length).toBeGreaterThan(N * 0.04);

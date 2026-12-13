@@ -5,15 +5,18 @@ import { MODE, Writer } from "../writer";
 import { pageDust } from "./dust";
 import { draw, frame, kit, kit3, LINE, plane, type Plane, type Prim, type V } from "./kit";
 import { composite, GRID } from "./composite";
-import { TRIO_LAYOUTS, TRIO_NAMES } from "./trio-layout";
 
-// Focus 1 machines on the ERP, 2 two systems one flow, 3 installs itself.
-const SEEDS = [31, 32, 33] as const;
+// Focus 1 machines on the ERP, 2 two systems one flow.
+const SEEDS = [31, 32] as const;
 const X: V = [1, 0, 0], Y: V = [0, 1, 0], Z: V = [0, 0, 1];
 type RGB = [number, number, number];
-const GREEN: RGB = [0.22, 0.92, 0.38], AMBER: RGB = [1, 0.62, 0.1], RED: RGB = [1, 0.18, 0.14];
-// SIGNAL hues: below 0.5 starts amber, above starts red (modes/signal).
-const AMBER_SIG = 0.1, RED_SIG = 0.8;
+// Status tints are pre-scaled by INK and drawn at STATUS_B: dark output (rgb x brightness) stays about as before,
+// while the light ground gets deep opaque ink instead of pastel.
+const INK = 0.62, STATUS_B = 0.8;
+const ink = (c: RGB): RGB => [c[0] * INK, c[1] * INK, c[2] * INK];
+const GREEN = ink([0.22, 0.92, 0.38]), AMBER = ink([1, 0.62, 0.1]), RED = ink([1, 0.18, 0.14]);
+// SIGNAL hue below 0.5 starts amber (modes/signal).
+const AMBER_SIG = 0.1;
 
 function extras(w: Writer, r: Rand, out: Prim[]) {
   const j = () => gauss(r) * 0.006;
@@ -78,15 +81,15 @@ function shopFloor(w: Writer, r: Rand, n: number) {
   const D = frame([0, 1.55, -0.55], X, [0, Math.cos(0.2), Math.sin(0.2)]);
   const dk = kit(w, r, D, out);
   const W = 3.3, H = 1.25;
-  dk.box(-W, -H, W, H, 0.35, 0.45, 1.6);
-  dk.seg(-W, H - 0.3, W, H - 0.3, 0.35, 0.3);
+  dk.box(-W, -H, W, H, 0.92, 0.45, 1.6);
+  dk.seg(-W, H - 0.3, W, H - 0.3, 0.92, 0.3);
   [0, 0.5, 1].forEach((hue, i) => dk.disc(-W + 0.18 + i * 0.15, H - 0.15, 0.045, hue, 0.55, 4));
   dk.text(-W + 0.7, H - 0.15, 1.6, 0.4, 0.35);
   dk.text(W - 1.1, H - 0.15, 0.9, 0.2, 0.3);
   // Time axis with hour ticks under the strips.
   const ax0 = -W + 1.15, ax1 = W - 0.25, ay = -H + 0.32;
-  dk.seg(ax0, ay, ax1, ay, 0.35, 0.4, 1.4);
-  for (let x = ax0; x <= ax1 + 0.01; x += (ax1 - ax0) / 8) { dk.seg(x, ay, x, ay - 0.08, 0.35, 0.4, 2); dk.fill(x - 0.08, ay - 0.2, x + 0.08, ay - 0.15, 0.35, 0.3, 2.4); }
+  dk.seg(ax0, ay, ax1, ay, 0.92, 0.4, 1.4);
+  for (let x = ax0; x <= ax1 + 0.01; x += (ax1 - ax0) / 8) { dk.seg(x, ay, x, ay - 0.08, 0.92, 0.4, 2); dk.fill(x - 0.08, ay - 0.2, x + 0.08, ay - 0.15, 0.92, 0.3, 2.4); }
   const rows = [0.5, 0.05, -0.4];
   rows.forEach((ry, i) => {
     dk.text(-W + 0.2, ry, 0.55, 0.4, 0.32);
@@ -96,7 +99,7 @@ function shopFloor(w: Writer, r: Rand, n: number) {
     while (x < ax1 - 0.02) {
       const run = r() < 0.68, len = Math.min(ax1 - x, run ? 0.35 + r() * 0.8 : 0.12 + r() * 0.3);
       const c = i === 1 && x > 0.4 && x < 1.2 ? RED : run ? GREEN : AMBER;
-      ex.tint(D, x + 0.01, ry - 0.13, x + len - 0.01, ry + 0.13, c, 0.42, 0.7);
+      ex.tint(D, x + 0.01, ry - 0.13, x + len - 0.01, ry + 0.13, c, STATUS_B, 0.7);
       x += len;
     }
     // The stream from that machine's lamp lands at the live end of its strip.
@@ -114,8 +117,8 @@ function cabinet(w: Writer, r: Rand, out: Prim[], x: number, body: (k: ReturnTyp
   k3.cube([x, 0, 0], [hw, hh, hd], 0.35, 0.4, 1.6);
   for (const y of [-hh + 0.35, -hh + 0.6]) k3.line([x - hw, y, hd], [x + hw, y, hd], 0.35, 0.3, 1.2);
   const k = kit(w, r, plane(x, 0.25, hd + 0.01), out);
-  k.box(-hw + 0.1, -1.05, hw - 0.1, 1.25, 0.35, 0.45, 1.4);
-  k.seg(-hw + 0.1, 1.0, hw - 0.1, 1.0, 0.35, 0.3);
+  k.box(-hw + 0.1, -1.05, hw - 0.1, 1.25, 0.92, 0.45, 1.4);
+  k.seg(-hw + 0.1, 1.0, hw - 0.1, 1.0, 0.92, 0.3);
   k.text(-hw + 0.2, 1.12, 0.8, 0.4, 0.35);
   body(k);
   for (let i = 0; i < 4; i++) k.disc(-hw + 0.25 + i * 0.16, -1.55 + 0.25, 0.035, i === 3 ? 0.1 : 1, 0.6, 4, i === 3 ? MODE.SHIMMER : 0);
@@ -133,11 +136,11 @@ function twoSystems(w: Writer, r: Rand, n: number) {
       if (i % 2 === 0) k.fill(-0.72, y - 0.1, 0.72, y + 0.1, 0.35, 0.08, 0.6);
       k.text(-0.68, y, 0.35, 0.1, 0.32); k.text(-0.22, y, 0.45, 0.35, 0.28); k.text(0.32, y, 0.34, 0.35, 0.28);
     }
-    k.seg(-0.27, 0.95, -0.27, -0.98, 0.35, 0.2); k.seg(0.27, 0.95, 0.27, -0.98, 0.35, 0.2);
+    k.seg(-0.27, 0.95, -0.27, -0.98, 0.92, 0.2); k.seg(0.27, 0.95, 0.27, -0.98, 0.92, 0.2);
   });
   // Right: a production view, bars over a short list.
   cabinet(w, r, out, R, (k) => {
-    k.seg(-0.65, 0.05, 0.68, 0.05, 0.35, 0.35);
+    k.seg(-0.65, 0.05, 0.68, 0.05, 0.92, 0.35);
     [0.45, 0.7, 0.55, 0.85, 0.62, 0.78].forEach((h, i) => k.fill(-0.6 + i * 0.21, 0.07, -0.47 + i * 0.21, 0.07 + h, 0.9, 0.3, 1.1));
     for (let i = 0; i < 3; i++) { const y = -0.25 - i * 0.26; k.disc(-0.6, y, 0.05, 1, 0.55, 3); k.text(-0.45, y, 0.9 + r() * 0.2, 0.6, 0.3); }
   });
@@ -177,60 +180,7 @@ function twoSystems(w: Writer, r: Rand, n: number) {
   draw(w, r, out, n);
 }
 
-// Focus 3: a gateway on a machine pairs with a phone; the link and the phone's checks turn red to green,
-// then the machine's lamp comes on.
-function selfInstall(w: Writer, r: Rand, n: number) {
-  const out: Prim[] = [];
-  const k3 = kit3(w, r, out), ex = extras(w, r, out);
-  const fy = -2.5;
-  const fk = kit(w, r, frame([-1.6, fy, 0], X, [0, 0, -1]), out);
-  fk.box(-1.8, -1.0, 1.8, 1.0, 0.35, 0.25, 1.2);
-  machine(w, r, out, -2.0, fy, -0.15, 1.0, 1.1);
-  // Gateway: a box on a bracket at the machine's side, three LEDs, an antenna and radio arcs.
-  const gc: V = [-0.35, -1.55, 0.45], gs: V = [0.5, 0.3, 0.32];
-  k3.cube(gc, gs, 0.6, 0.5, 2);
-  k3.line([gc[0] - gs[0], gc[1], gc[2] - 0.1], [-2.0 + 0.86, gc[1] + 0.1, -0.15], 0.35, 0.35, 2);
-  const gf = plane(gc[0], gc[1], gc[2] + gs[2] + 0.01);
-  const gk = kit(w, r, gf, out);
-  gk.text(-0.4, 0.12, 0.45, 0.4, 0.35);
-  for (let i = 0; i < 5; i++) gk.seg(-0.4 + i * 0.09, -0.18, -0.4 + i * 0.09, -0.04, 0.35, 0.3, 2);
-  [0.0, 0.3, 0.6].forEach((u, i) => ex.lamp(gf(0.12 + i * 0.12, -0.1), 0.02, RED_SIG, u, 0.006));
-  const ant0: V = [gc[0] + gs[0] - 0.12, gc[1] + gs[1], gc[2]], tip: V = [ant0[0], ant0[1] + 0.6, ant0[2]];
-  k3.line(ant0, tip, 0.6, 0.55, 3.5);
-  k3.blob(tip, 0.03, 0.6, 0.8, 0.003, MODE.SHIMMER);
-  const tv: V = [0.85, 0.5, 0.15], tl = Math.hypot(...tv);
-  for (let a = 1; a <= 3; a++) k3.ring(tip, [tv[0] / tl, tv[1] / tl, tv[2] / tl], Y, 0.18 * a, 0.6, 0.55 - a * 0.1, 2.5, -0.7, 0.7);
-  // Phone, turned a little toward the gateway.
-  const PH = plane(2.5, 0.35, 0.35, -0.3);
-  const pk = kit(w, r, PH, out);
-  const W = 0.95, H = 1.95;
-  pk.box(-W, -H, W, H, 0.35, 0.5, 1.8);
-  pk.box(-W + 0.08, -H + 0.25, W - 0.08, H - 0.25, 0.35, 0.3, 1.2);
-  pk.seg(-0.2, H - 0.12, 0.2, H - 0.12, 0.35, 0.5, 3);
-  pk.seg(-0.3, -H + 0.12, 0.3, -H + 0.12, 0.35, 0.45, 3);
-  // Pairing badge, then a checklist whose ticks pass in order, then a progress bar.
-  pk.arc(0, 1.2, 0.32, 0, 6.283, 0.6, 0.5, 2.5);
-  pk.disc(-0.1, 1.08, 0.04, 0.6, 0.7, 4);
-  for (let a = 1; a <= 3; a++) pk.arc(-0.1, 1.08, 0.08 * a, 0.15, 1.42, 0.6, 0.6 - a * 0.06, 3.5);
-  pk.text(-0.5, 0.75, 1.0, 0.4, 0.35);
-  [0.15, 0.4, 0.65, 0.9].forEach((u, i) => {
-    const y = 0.35 - i * 0.38;
-    pk.box(-0.72, y - 0.12, -0.48, y + 0.12, 0.35, 0.4, 2);
-    ex.sig(PH, -0.68, y, -0.62, y - 0.07, RED_SIG, 0.75, u, u, 6); ex.sig(PH, -0.62, y - 0.07, -0.5, y + 0.1, RED_SIG, 0.75, u, u, 6);
-    pk.text(-0.36, y, 0.75 + r() * 0.3, 0.4, 0.3);
-  });
-  const by = -1.3;
-  pk.box(-0.72, by - 0.09, 0.72, by + 0.09, 0.35, 0.4, 2);
-  ex.sig(PH, -0.68, by, 0.68, by, RED_SIG, 0.6, 0, 1, 14);
-  // The link: a dotted arc from the antenna to the phone, greening from the gateway end.
-  const end = PH(-W, 0.2);
-  const ctrl: V = [(tip[0] + end[0]) / 2, Math.max(tip[1], end[1]) + 0.9, 0.6];
-  const at = (s: number): V => [0, 1, 2].map((c) => (1 - s) * (1 - s) * tip[c]! + 2 * (1 - s) * s * ctrl[c]! + s * s * end[c]!) as V;
-  out.push({ wgt: 4.5 * LINE * 5, put: () => { const s = Math.round(r() * 26) / 26 + gauss(r) * 0.006, p = at(Math.min(1, Math.max(0, s))); w.put(p[0] + gauss(r) * 0.012, p[1] + gauss(r) * 0.012, p[2], RED_SIG, 0.75 + r() * 0.1, MODE.SIGNAL, s); } });
-  draw(w, r, out, n);
-}
-
-const SHAPES = [shopFloor, twoSystems, selfInstall];
+const SHAPES = [shopFloor, twoSystems];
 
 function shapeBuild(k: number, n: number): Formation {
   const r = mulberry(SEEDS[k]!);
@@ -247,7 +197,6 @@ const factory: FormationDef = {
   view,
   build(n, ctx) {
     if (ctx.group === "duo") return duoBuild(n);
-    if (ctx.group === "trio") return trioBuild(n, ctx.focus);
     return shapeBuild(Math.min(SHAPES.length, Math.max(1, ctx.focus ?? 1)) - 1, n);
   },
 };
@@ -259,16 +208,6 @@ function duoBuild(n: number): Formation {
     { build: (m) => shapeBuild(0, m), x: GRID.w / 4, y: GRID.h / 4, s },
     { build: (m) => shapeBuild(1, m), x: -GRID.w / 4, y: -GRID.h / 4, s },
   ]);
-}
-
-// Same trio slots as the pillars; two-up.ts passes the ?trio= variant as focus 2..4.
-function trioBuild(n: number, focus?: number): Formation {
-  const name = focus && focus >= 2 ? TRIO_NAMES[focus - 2] : undefined, lay = name && TRIO_LAYOUTS[name];
-  // The two-systems model is taller than the pillars' middle one; on the stairs it would run into the first copy.
-  const drop = (k: number) => (name === "stairs" && k === 1 ? 0.75 : 0);
-  if (lay) return composite(n, lay.map((l, k) => ({ build: (m: number) => shapeBuild(k, m), ...l, y: l.y - drop(k) })), true);
-  const s = Math.min(GRID.w / 3 / view.w, GRID.h / 2 / view.h) * 0.95;
-  return composite(n, [0, 1, 2].map((k) => ({ build: (m: number) => shapeBuild(k, m), x: (k - 1) * (GRID.w / 3), y: GRID.h / 4, s })));
 }
 
 export const formations: Partial<Record<FormationId, FormationDef>> = { factory };
