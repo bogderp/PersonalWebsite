@@ -1,30 +1,11 @@
 import { clashes, queryOf, stack } from "./debug-params";
-import { INTROS } from "./intro";
-
-interface Param {
-  key: string;
-  label: string;
-  hint: string;
-  /** Choices; "" = the default (flag left out). Absent = a free text field; "flag" = present or not. */
-  options?: string[] | "flag";
-}
-
-const PARAMS = (landmarks: string[]): Param[] => [
-  { key: "debug", label: "Debug panel", hint: "Live engine numbers, bottom right; off hides this menu too", options: "flag" },
-  { key: "intro", label: "Intro", hint: "Landing animation; default is random (Santa in December)", options: ["", ...INTROS] },
-  { key: "morph", label: "Scroll transition", hint: "Pins one style; default rotates and scans when the art changes sides", options: ["", "print", "siphon", "scan", "traces", "lattice", "reels"] },
-  { key: "dots", label: "Particle grid", hint: "Pins the particle count (side²); default follows measured performance and never writes it", options: ["", "1024", "512", "320", "192"] },
-  { key: "skyline", label: "Skyline data", hint: "packed = the smaller skyline file", options: ["", "packed"] },
-  { key: "fly", label: "Fly-by opener", hint: "Opens the Chicago route at this landmark; default plans a route", options: ["", ...landmarks] },
-  { key: "pilot", label: "Pilot", hint: "Hand-flown camera on the fly-by from load", options: "flag" },
-  { key: "cam", label: "Pilot start", hint: "e,n,h,heading,pitch (plan metres, degrees); needs Pilot" },
-];
+import { GROUPS, PARAMS, type ParamDef } from "./debug-registry";
 
 const OPEN = "debug-params-open";
 const SCROLL = "debug-params-y";
 const SIDE = "debug-params-side";
 
-/** With `?debug`: every story URL flag as chips; a click reloads with it, keeping the menu open and the scroll place. */
+/** With `?debug`: a corner toggle, closed by default, listing every registry param; a click reloads with it, keeping the scroll place. */
 export async function mountParamsMenu(): Promise<void> {
   const y = sessionStorage.getItem(SCROLL);
   sessionStorage.removeItem(SCROLL);
@@ -33,7 +14,7 @@ export async function mountParamsMenu(): Promise<void> {
   const { FLIGHT } = await import("./formations/chicago");
   // A restarted director mounts again; one menu is enough.
   if (document.querySelector(".debug-params")) return;
-  const params = PARAMS(FLIGHT.landmarks.map((l) => l.key));
+  const landmarks = FLIGHT.landmarks.map((l) => l.key);
   const q = new URLSearchParams(location.search);
 
   const go = (key: string, value: string | null) => {
@@ -49,18 +30,26 @@ export async function mountParamsMenu(): Promise<void> {
       .side.map((x) => `${x.on ? "+" : "−"}${x.key}`)
       .join(" ");
 
-  const box = document.createElement("details");
+  const box = document.createElement("div");
   box.className = "debug-params";
-  box.open = sessionStorage.getItem(OPEN) === "1";
-  box.addEventListener("toggle", () => sessionStorage.setItem(OPEN, box.open ? "1" : "0"));
-  box.style.cssText =
-    "position:fixed;right:8px;bottom:8px;z-index:10000;max-width:min(380px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;" +
-    "font:12px/1.4 ui-monospace,monospace;color:#e8e8e8;background:rgba(0,0,0,.82);border-radius:6px;padding:6px 10px";
-  const sum = document.createElement("summary");
+  box.style.cssText = "position:fixed;right:8px;bottom:8px;z-index:10000;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:12px/1.4 ui-monospace,monospace;color:#e8e8e8";
+  const sum = document.createElement("button");
+  sum.type = "button";
   sum.textContent = "params";
-  sum.style.cssText = "cursor:pointer;padding:2px 0";
+  sum.setAttribute("aria-expanded", "false");
+  sum.setAttribute("aria-controls", "debug-params-list");
+  sum.style.cssText = "font:inherit;color:inherit;background:rgba(0,0,0,.82);border:1px solid #555;border-radius:6px;padding:3px 9px;cursor:pointer";
+  const setOpen = (on: boolean) => {
+    sum.setAttribute("aria-expanded", String(on));
+    list.hidden = !on;
+    sessionStorage.setItem(OPEN, on ? "1" : "0");
+  };
+  sum.addEventListener("click", () => setOpen(sum.getAttribute("aria-expanded") !== "true"));
   const list = document.createElement("div");
-  list.style.cssText = "display:grid;gap:10px;margin:8px 0 4px";
+  list.id = "debug-params-list";
+  list.style.cssText =
+    "display:grid;gap:8px;width:min(360px,calc(100vw - 16px));max-height:min(60vh,calc(100vh - 64px));overflow:auto;padding:8px 10px;background:rgba(0,0,0,.82);border-radius:6px";
+  list.hidden = true;
   const notes = [sessionStorage.getItem(SIDE) ?? "", ...clashes(q).map((c) => `?${c.key} has no effect: ${c.why}.`)].filter(Boolean);
   sessionStorage.removeItem(SIDE);
   if (notes.length) {
@@ -68,7 +57,7 @@ export async function mountParamsMenu(): Promise<void> {
     n.style.cssText = "margin:0;white-space:pre-wrap;color:#ffc46b";
     list.append(n);
     // Say what changed even if the menu was closed.
-    box.open = true;
+    sessionStorage.setItem(OPEN, "1");
   }
   const legend = Object.assign(document.createElement("small"), { textContent: "+x / −x on a choice: it also turns x on / off" });
   legend.style.cssText = "color:#aaa";
@@ -83,33 +72,43 @@ export async function mountParamsMenu(): Promise<void> {
     return b;
   };
 
-  for (const p of params) {
-    const row = document.createElement("div");
-    row.style.cssText = "display:grid;gap:4px";
+  const row = (p: ParamDef) => {
+    const el = document.createElement("div");
+    el.style.cssText = "display:grid;gap:3px";
+    const cur = q.get(p.name);
     const head = document.createElement("span");
-    head.textContent = `${p.label}  ?${p.key}`;
+    head.textContent = `?${p.name}  ${cur === null ? "off" : cur === "" ? "on" : cur}`;
+    head.style.cssText = cur === null ? "" : "color:#9fe3a0";
+    const hint = document.createElement("small");
+    hint.textContent = `${p.description}${typeof p.values === "object" && p.page === "dev" ? ` (${p.values.join(" | ")})` : ""}`;
+    hint.style.cssText = "color:#aaa";
+    el.append(head, hint);
+    if (p.page === "dev") return el;
     const chips = document.createElement("div");
     chips.style.cssText = "display:flex;gap:4px;flex-wrap:wrap";
-    const cur = q.get(p.key);
-    if (p.options === "flag") {
+    const key = p.name;
+    if (p.values === "flag") {
       chips.append(
-        chip("on", cur !== null, () => cur === null && go(p.key, ""), effect(p.key, "")),
-        chip("off", cur === null, () => cur !== null && go(p.key, null), effect(p.key, null)),
+        chip("on", cur !== null, () => cur === null && go(key, ""), effect(key, "")),
+        chip("off", cur === null, () => cur !== null && go(key, null), effect(key, null)),
       );
-    } else if (p.options) {
-      for (const o of p.options) chips.append(chip(o || "default", (cur ?? "") === o, () => (cur ?? "") !== o && go(p.key, o || null), effect(p.key, o || null)));
-    } else {
+    } else if (p.values === "text") {
       const field = Object.assign(document.createElement("input"), { type: "text", value: cur ?? "", placeholder: "120,-271,70,90,-14", enterKeyHint: "go" });
-      field.setAttribute("aria-label", p.label);
+      field.setAttribute("aria-label", p.name);
       field.style.cssText = css + ";cursor:text;flex:1";
-      field.addEventListener("keydown", (e) => e.key === "Enter" && go(p.key, field.value.trim() || null));
-      chips.append(field, chip("set", false, () => go(p.key, field.value.trim() || null), effect(p.key, "x")));
+      field.addEventListener("keydown", (e) => e.key === "Enter" && go(key, field.value.trim() || null));
+      chips.append(field, chip("set", false, () => go(key, field.value.trim() || null), effect(key, "x")));
+    } else {
+      const vals = p.values === "landmarks" ? landmarks : p.values;
+      for (const o of ["", ...vals]) chips.append(chip(o || "default", (cur ?? "") === o, () => (cur ?? "") !== o && go(key, o || null), effect(key, o || null)));
     }
-    const hint = document.createElement("small");
-    hint.textContent = p.hint;
-    hint.style.cssText = "color:#aaa";
-    row.append(head, chips, hint);
-    list.append(row);
+    el.append(chips);
+    return el;
+  };
+  for (const g of GROUPS) {
+    const title = Object.assign(document.createElement("strong"), { textContent: g });
+    title.style.cssText = "border-bottom:1px solid #444;padding-top:4px";
+    list.append(title, ...PARAMS.filter((p) => p.group === g).map(row));
   }
 
   const bar = document.createElement("div");
@@ -120,7 +119,8 @@ export async function mountParamsMenu(): Promise<void> {
   });
   bar.append(copy);
   list.append(bar);
-  box.append(sum, list);
+  box.append(list, sum);
+  setOpen(sessionStorage.getItem(OPEN) === "1" || notes.length > 0);
   document.body.append(box);
   // Sits on top of the live panel, whose height changes with what it shows.
   const panel = document.querySelector<HTMLElement>(".debug-panel");
@@ -128,7 +128,6 @@ export async function mountParamsMenu(): Promise<void> {
     const place = () => {
       const b = panel.offsetHeight ? panel.offsetHeight + 16 : 8;
       box.style.bottom = `${b}px`;
-      box.style.maxHeight = `calc(100vh - ${b + 8}px)`;
     };
     new ResizeObserver(place).observe(panel);
     place();
