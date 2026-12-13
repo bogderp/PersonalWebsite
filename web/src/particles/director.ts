@@ -1197,7 +1197,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     if (banner.el.dataset.t !== t.toFixed(1)) banner.el.dataset.t = t.toFixed(1);
     // Piloting frames the city by hand; the tour's names would label whatever the player isn't looking at.
-    const cur = on && flyW > 0.6 && !pilot.engaged() ? slotAt(bookings, t) : null;
+    const cur = on && flyW > 0.6 && !pilot.engaged() && flightStop(flight, t)?.key !== spec.watch?.key ? slotAt(bookings, t) : null;
     const label = cur && spec.landmarks.find((l) => l.key === cur.key)?.label;
     if (!cur || !label) {
       [tagLast, abort] = [null, null];

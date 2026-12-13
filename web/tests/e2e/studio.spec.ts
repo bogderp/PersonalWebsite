@@ -111,6 +111,30 @@ test.describe("studio menu @both", () => {
     await same();
   });
 
+  test("a fly pick during a fireworks watch goes to the landmark at once", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, "/?debug&fireworks=now");
+    const fly = page.locator('[data-param="fly"]');
+    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: FIRST });
+    await page.evaluate(() => document.querySelector('article.beat[data-camera="fly"]')!.scrollIntoView({ block: "start" }));
+    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: FIRST });
+    const lm = await fly.locator("option").nth(2).getAttribute("value");
+    await fly.selectOption(lm!);
+    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`), { timeout: 10_000 });
+  });
+
+  test("pilot takes the camera during a fireworks watch", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, "/?debug&pilot&fireworks=now");
+    await page.evaluate(() => document.querySelector('article.beat[data-camera="fly"]')!.scrollIntoView({ block: "start" }));
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: FIRST });
+    const pilot = page.locator('[data-param="pilot"]');
+    await pilot.click();
+    await expect(pilot).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas(page)).toHaveAttribute("data-eye", /,/, { timeout: 10_000 });
+  });
+
   test("a morph pin and an intro replay apply without a navigation", async ({ page }) => {
     test.setTimeout(150_000);
     await open(page, "/?debug&layout=one");
