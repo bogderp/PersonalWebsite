@@ -194,3 +194,12 @@ jobs:
             ghcr.io/bogderp/site-api:${{ github.sha }}
             ghcr.io/bogderp/site-api:${{ github.ref_name }}
           cache-from: type=gha,scope=api
+      # Watchtower otherwise polls only weekday mornings; this pulls the new :staging now.
+      - name: Deploy staging
+        if: github.ref_name == 'staging'
+        env:
+          TOKEN: ${{ secrets.WATCHTOWER_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::warning::WATCHTOWER_TOKEN unset, staging waits for the schedule"; exit 0; }
+          curl -fsS --max-time 600 -X POST -H "Authorization: Bearer $TOKEN" \
+            "https://soap.pozderca.com/hooks/watchtower?image=ghcr.io/bogderp/site-web:staging,ghcr.io/bogderp/site-api:staging"

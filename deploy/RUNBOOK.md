@@ -335,6 +335,29 @@ with `gl=none` over all `env`.
    check Realtime shows `env` and `beat` events. With DNT on in the browser, nothing should arrive.
 6. Rollback: clear the two build vars and redeploy; the nginx blocks can stay.
 
+## Staging auto-deploy (owner steps)
+
+Watchtower polls only at 04:00 on weekdays, so CI's publish job calls Watchtower's update API
+right after pushing the `:staging` images. Without the `WATCHTOWER_TOKEN` secret the step only
+warns and staging waits for the schedule.
+
+1. Make a token (`openssl rand -hex 32`) and save it as the GitHub Actions secret
+   `WATCHTOWER_TOKEN`.
+2. In the Portainer `watchtower` stack add, keeping the existing command and env:
+
+   ```yaml
+       ports: ["127.0.0.1:8090:8080"]
+       environment:
+         - WATCHTOWER_HTTP_API_ENDPOINTS=update
+         - WATCHTOWER_HTTP_API_TOKEN=<the token>
+         - WATCHTOWER_HTTP_API_PERIODIC_POLLS=true   # keeps the 04:00 schedule
+   ```
+
+3. Edge nginx: the `location = /hooks/watchtower` block from `soap.pozderca.com.conf`
+   (POST only, proxies to 127.0.0.1:8090/v1/update; Watchtower checks the token).
+4. Verify: push to `staging`; the publish job's "Deploy staging" step ends green and
+   `/api/status` reports the new sha.
+
 ## Production cutover
 
 Phase 4 writes this section. It will cover the `site-prod` stack on port 8080, copying
