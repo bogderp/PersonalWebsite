@@ -122,6 +122,8 @@ const actSchema = z.object({
   colors: z.object({ dark: pair, light: pair }),
   /** Where the act's particle art sits beside its copy on wide screens. */
   art: z.enum(["right", "left", "above"]).default("right"),
+  /** Formation the dots pass through on the way into this act (both scroll directions). */
+  via: formationId.optional(),
   beats: z.array(beatSchema).min(1),
 });
 
