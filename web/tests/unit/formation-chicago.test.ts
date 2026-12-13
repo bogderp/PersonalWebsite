@@ -23,6 +23,8 @@ import {
   planToWorld,
 } from "../../src/particles/formations/chicago";
 import { heliPose } from "../../src/particles/heli-path";
+import { TAIL, TAIL_U, tailHubOffset } from "../../src/particles/heli-tail";
+import { heli } from "../../src/particles/modes/heli";
 import { fountain } from "../../src/particles/modes/fountain";
 import { WHEEL_TURN_S } from "../../src/particles/modes/rotate";
 import { MODE } from "../../src/particles/writer";
@@ -59,6 +61,26 @@ describe("chicago formation", () => {
     expect(k.some((i) => built.aux[i * 4 + 3]! % 1 >= 0.5)).toBe(true);
     expect(FLIGHT.heli?.loop).toBe(HELI_LOOP);
     expect(HELI_LOOP.h).toBe(HELI_ALT_M);
+  });
+
+  it("bakes the tail rotor as a disc of tagged points around the tail hub, with the shader's offset matching", () => {
+    const tail = [...Array(N).keys()].filter((i) => {
+      const u = built.aux[i * 4 + 3]! % 1;
+      return Math.floor(built.aux[i * 4 + 3]! + 1e-4) === MODE.HELI && u >= TAIL_U.lo && u < TAIL_U.hi;
+    });
+    expect(tail.length).toBeGreaterThan(10);
+    const off = tailHubOffset();
+    const rad = TAIL.r * HELI.scale * WM;
+    const rel = tail.map((i) => [0, 1, 2].map((a) => built.pos[i * 4 + a]! - built.aux[i * 4 + a]!));
+    const ctr = [0, 1, 2].map((a) => (Math.min(...rel.map((p) => p[a]!)) + Math.max(...rel.map((p) => p[a]!))) / 2);
+    for (const a of [0, 1, 2]) expect(Math.abs(ctr[a]! - off[a]!)).toBeLessThan(0.2 * rad);
+    for (const [i, p] of tail.map((t, j) => [t, rel[j]!] as const)) {
+      expect(Math.abs(p[2]! - off[2]!)).toBeLessThan(0.1 * rad);
+      const d = Math.hypot(p[0]! - off[0]!, p[1]! - off[1]!);
+      expect(d).toBeLessThanOrEqual(rad * 1.001);
+      if (built.aux[i * 4 + 3]! % 1 >= TAIL_U.rim) expect(d).toBeCloseTo(rad, 5);
+    }
+    expect(heli).toContain(`vec3(${off.map((v) => v.toFixed(6)).join(", ")})`);
   });
 
   it("bakes three peer helicopter copies at the lap start, each with spinning rotor points", () => {
