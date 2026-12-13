@@ -1,0 +1,13 @@
+---
+// Imported dynamically by Base.astro so a build without the env vars emits no analytics chunk.
+interface Props {
+  src: string;
+  id: string;
+}
+const { src, id } = Astro.props;
+---
+
+<script is:inline defer src={src} data-website-id={id} data-do-not-track="true"></script>
+<script>
+  import("../../lib/analytics").then((m) => m.initAnalytics());
+</script>

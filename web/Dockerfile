@@ -2,6 +2,10 @@
 FROM node:26-bookworm-slim AS build
 ARG CONTENT_SET=example
 ENV CONTENT_SET=${CONTENT_SET}
+# Both empty = no analytics in the build.
+ARG PUBLIC_UMAMI_SRC=
+ARG PUBLIC_UMAMI_WEBSITE_ID=
+ENV PUBLIC_UMAMI_SRC=${PUBLIC_UMAMI_SRC} PUBLIC_UMAMI_WEBSITE_ID=${PUBLIC_UMAMI_WEBSITE_ID}
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci

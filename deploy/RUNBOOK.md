@@ -253,6 +253,78 @@ answers, the WebSocket upgrade just fails and the client retries twice, then giv
    the site in two browsers, type `fly` on the helicopter beat, and each should see the other.
 6. Rollback: restore the nginx backup, or set `SKY_ENABLED=false` and redeploy the API.
 
+## Analytics: Umami (owner steps)
+
+Self-hosted, cookie-free scroll-depth stats. The site code is done and off by default: with the
+two build vars unset the HTML carries no analytics reference. Nothing below is done by CI.
+
+Events (all honour Do Not Track; the tracker also sets `data-do-not-track`):
+`beat` `{act, index, id}` once per beat per page view, `egg` `{id: "pilot"}` when the fly egg
+starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet jump to the form.
+
+1. Umami and its own Postgres, on the droplet, bound to loopback only (never publish 3000):
+
+   ```yaml
+   services:
+     umami:
+       image: ghcr.io/umami-software/umami:postgresql-latest   # pin a 3.5.x tag
+       restart: unless-stopped
+       ports: ["127.0.0.1:3100:3000"]
+       environment:
+         DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD}@umami-db:5432/umami
+         APP_SECRET: ${UMAMI_APP_SECRET}      # openssl rand -hex 32
+         DISABLE_TELEMETRY: "1"
+       depends_on: [umami-db]
+     umami-db:
+       image: postgres:17-alpine
+       restart: unless-stopped
+       environment:
+         POSTGRES_DB: umami
+         POSTGRES_USER: umami
+         POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD}
+       volumes: [umami-db:/var/lib/postgresql/data]
+   volumes:
+     umami-db:
+   ```
+
+   Log in once (default `admin` / `umami`), change the password, add the site, and copy its
+   website id.
+2. Edge nginx (`bogdan.pozderca.com.conf`), inside the `server` block. The tracker posts to
+   `/api/send` on its own origin, which does not collide with the site API's exact-match paths:
+
+   ```nginx
+   location = /u/script.js {
+       proxy_pass http://127.0.0.1:3100/script.js;
+       include /etc/nginx/snippets/site-proxy.conf;
+       proxy_set_header Accept-Encoding "";
+       add_header Cache-Control "public, max-age=3600" always;
+       include /etc/nginx/snippets/security-headers.conf;
+   }
+   location = /api/send {
+       proxy_pass http://127.0.0.1:3100/api/send;
+       include /etc/nginx/snippets/site-proxy.conf;
+       limit_except POST { deny all; }
+   }
+   ```
+
+   Umami reads the client IP from `X-Forwarded-For`, which `site-proxy.conf` sets from
+   `$remote_addr`. Keep the dashboard private: reach it over an SSH tunnel to port 3100, not
+   through nginx.
+3. CSP: no change. `script-src 'self'` allows `/u/script.js` and `connect-src 'self'` allows
+   `/api/send`. If a script is ever served from another host, that host must not be added.
+4. Build vars, set where the web image is built. `web/Dockerfile` takes both as build args; add
+   them to the `build-args` of the web image in `.github/workflows/ci.yml`:
+
+   ```
+   PUBLIC_UMAMI_SRC=/u/script.js
+   PUBLIC_UMAMI_WEBSITE_ID=<website id from step 1>
+   ```
+
+   A value that does not start with `/` is ignored, so the tracker can never point off-site.
+5. Verify: `curl -s https://<host>/u/script.js | head -c 80`, then load the site, scroll, and
+   check Realtime shows `beat` events. With DNT on in the browser, nothing should arrive.
+6. Rollback: clear the two build vars and redeploy; the nginx blocks can stay.
+
 ## Production cutover
 
 Phase 4 writes this section. It will cover the `site-prod` stack on port 8080, copying
