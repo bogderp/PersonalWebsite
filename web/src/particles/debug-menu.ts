@@ -48,7 +48,7 @@ export async function mountParamsMenu(): Promise<void> {
   const list = document.createElement("div");
   list.id = "debug-params-list";
   list.style.cssText =
-    "display:grid;gap:8px;width:min(360px,calc(100vw - 16px));max-height:calc(100vh - 64px);overflow:auto;padding:8px 10px;background:rgba(0,0,0,.82);border-radius:6px";
+    "display:grid;gap:8px;width:min(360px,calc(100vw - 16px));max-height:min(60vh,calc(100vh - 64px));overflow:auto;padding:8px 10px;background:rgba(0,0,0,.82);border-radius:6px";
   list.hidden = true;
   const notes = [sessionStorage.getItem(SIDE) ?? "", ...clashes(q).map((c) => `?${c.key} has no effect: ${c.why}.`)].filter(Boolean);
   sessionStorage.removeItem(SIDE);
@@ -80,7 +80,7 @@ export async function mountParamsMenu(): Promise<void> {
     head.textContent = `?${p.name}  ${cur === null ? "off" : cur === "" ? "on" : cur}`;
     head.style.cssText = cur === null ? "" : "color:#9fe3a0";
     const hint = document.createElement("small");
-    hint.textContent = `${p.description}${typeof p.values === "object" ? ` (${p.values.join(" | ")})` : ""}`;
+    hint.textContent = `${p.description}${typeof p.values === "object" && p.page === "dev" ? ` (${p.values.join(" | ")})` : ""}`;
     hint.style.cssText = "color:#aaa";
     el.append(head, hint);
     if (p.page === "dev") return el;
