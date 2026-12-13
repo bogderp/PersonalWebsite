@@ -119,7 +119,10 @@ jobs:
         with:
           context: .
           file: web/Dockerfile
-          build-args: CONTENT_SET=${{ env.CONTENT_SET }}
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
+            PUBLIC_UMAMI_WEBSITE_ID=${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
           load: true
           tags: ghcr.io/bogderp/site-web:ci
           cache-from: type=gha,scope=web
@@ -174,7 +177,10 @@ jobs:
         with:
           context: .
           file: web/Dockerfile
-          build-args: CONTENT_SET=${{ env.CONTENT_SET }}
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
+            PUBLIC_UMAMI_WEBSITE_ID=${{ vars.PUBLIC_UMAMI_WEBSITE_ID }}
           push: true
           tags: |
             ghcr.io/bogderp/site-web:${{ github.sha }}

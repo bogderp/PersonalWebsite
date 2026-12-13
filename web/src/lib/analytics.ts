@@ -3,6 +3,8 @@
 interface Umami {
   track(name: string, data?: Record<string, string | number>): void;
 }
+import { observeBeats } from "./beat-observer";
+
 export interface BeatDetail {
   index: number;
   el: Element;
@@ -10,6 +12,7 @@ export interface BeatDetail {
 
 const seen = new Set<string>();
 let egg = false;
+let envSent = false;
 
 const dnt = () => navigator.doNotTrack === "1" || (window as { doNotTrack?: string }).doNotTrack === "1";
 
@@ -32,6 +35,60 @@ export function onBeat({ index, el }: BeatDetail): void {
   track("beat", { act, index, id });
 }
 
+export interface EnvPayload {
+  gl: "webgl2" | "none";
+  motion: "full" | "reduced";
+  path: "story" | "fallback";
+}
+
+/** The director's `on` already proves WebGL2; otherwise the caller's probe decides. */
+export function envPayload(directorOn: boolean, reduced: boolean, probe: () => boolean): EnvPayload {
+  const gl = directorOn || probe() ? "webgl2" : "none";
+  return { gl, motion: reduced ? "reduced" : "full", path: directorOn ? "story" : "fallback" };
+}
+
+export function sendEnv(p: EnvPayload): void {
+  if (envSent) return;
+  envSent = true;
+  track("env", { ...p });
+}
+
+const probeGl2 = (): boolean => {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+};
+
+/** Waits for boot to settle `data-gl` (on, off, or absent under reduced motion). */
+function whenSettled(root: HTMLElement, reduced: boolean, done: () => void): void {
+  const settled = () => root.dataset.gl === "on" || root.dataset.gl === "off" || (reduced && !root.dataset.gl);
+  if (settled()) return done();
+  const mo = new MutationObserver(() => settled() && finish());
+  const t = window.setTimeout(finish, 15000);
+  function finish() {
+    mo.disconnect();
+    clearTimeout(t);
+    done();
+  }
+  mo.observe(root, { attributes: true, attributeFilter: ["data-gl"] });
+}
+
+function initStory(): void {
+  const beats = [...document.querySelectorAll("article.beat")];
+  if (!beats.length) return;
+  const root = document.documentElement;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  whenSettled(root, reduced, () => {
+    const p = envPayload(root.dataset.gl === "on", reduced, probeGl2);
+    sendEnv(p);
+    if (p.path === "fallback") observeBeats(beats, onBeat, () => root.dataset.gl === "on");
+  });
+}
+
 export function onEgg(): void {
   if (egg) return;
   egg = true;
@@ -49,6 +106,7 @@ export function isContactLink(a: HTMLAnchorElement): boolean {
 export function initAnalytics(): void {
   document.addEventListener("story:beat", (e) => onBeat((e as CustomEvent<BeatDetail>).detail));
   document.addEventListener("story:egg", onEgg);
+  initStory();
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a");
     if (a && isContactLink(a)) track("contact", { from: a.closest(".timeline, #story-sheet") ? "rail" : "nav" });
@@ -58,4 +116,5 @@ export function initAnalytics(): void {
 export function resetForTest(): void {
   seen.clear();
   egg = false;
+  envSent = false;
 }

@@ -260,9 +260,15 @@ two build vars unset the HTML carries no analytics reference. Nothing below is d
 
 Events (all honour Do Not Track; the tracker also sets `data-do-not-track`):
 `beat` `{act, index, id}` once per beat per page view, `egg` `{id: "pilot"}` when the fly egg
-starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet jump to the form.
+starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet jump to the form,
+and `env` `{gl: "webgl2" | "none", motion: "full" | "reduced", path: "story" | "fallback"}` once
+per page view on story pages (`path` is whether the particle director ran). Without WebGL or
+with reduced motion, `beat` still fires from an IntersectionObserver. No-WebGL share is `env`
+with `gl=none` over all `env`.
 
-1. Umami and its own Postgres, on the droplet, bound to loopback only (never publish 3000):
+1. Create a Portainer stack named `umami` (Web editor, paste the compose below, set
+   `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` as stack env vars). It runs Umami and its own
+   Postgres on the droplet, bound to loopback only (never publish 3000):
 
    ```yaml
    services:
@@ -312,8 +318,8 @@ starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet j
    through nginx.
 3. CSP: no change. `script-src 'self'` allows `/u/script.js` and `connect-src 'self'` allows
    `/api/send`. If a script is ever served from another host, that host must not be added.
-4. Build vars, set where the web image is built. `web/Dockerfile` takes both as build args; add
-   them to the `build-args` of the web image in `.github/workflows/ci.yml`:
+4. Set the two repo variables in GitHub Settings > Variables; CI passes them as build args of
+   the web image, and empty means analytics off:
 
    ```
    PUBLIC_UMAMI_SRC=/u/script.js
@@ -322,7 +328,7 @@ starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet j
 
    A value that does not start with `/` is ignored, so the tracker can never point off-site.
 5. Verify: `curl -s https://<host>/u/script.js | head -c 80`, then load the site, scroll, and
-   check Realtime shows `beat` events. With DNT on in the browser, nothing should arrive.
+   check Realtime shows `env` and `beat` events. With DNT on in the browser, nothing should arrive.
 6. Rollback: clear the two build vars and redeploy; the nginx blocks can stay.
 
 ## Production cutover
