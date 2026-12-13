@@ -27,4 +27,13 @@ describe("fold", () => {
     close(f.a.delta, ry(0.3));
     close(f.b.delta, ry(0.7));
   });
+
+  it("composes each model's own rotation on a grouped slot", () => {
+    const cells = (t: number[]) => Float32Array.from(t.flatMap((x) => [...ry(x)]));
+    const g = (d: Float32Array, c: Float32Array) => ({ index: 1, delta: d, cellDelta: c }) as unknown as Side;
+    const f = fold(frame(0.016, g(ry(0), cells([0.1, 0, 0])), side(2, ry(0))), frame(0.016, g(ry(0), cells([0.2, 0, 0.3])), side(2, ry(0))));
+    close(f.a.cellDelta!.subarray(0, 9), ry(0.3));
+    close(f.a.cellDelta!.subarray(9, 18), ry(0));
+    close(f.a.cellDelta!.subarray(18, 27), ry(0.3));
+  });
 });

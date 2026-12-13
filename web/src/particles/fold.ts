@@ -1,4 +1,4 @@
-import type { FrameInput } from "./engine";
+import type { FrameInput, Side } from "./engine";
 
 /** a * b for column-major 3x3 matrices. */
 export function mul3(a: Float32Array, b: Float32Array): Float32Array {
@@ -8,10 +8,19 @@ export function mul3(a: Float32Array, b: Float32Array): Float32Array {
   return o;
 }
 
+function foldSide(prev: Side, next: Side) {
+  next.delta = mul3(next.delta, prev.delta);
+  const p = prev.cellDelta, n = next.cellDelta;
+  if (!p || !n) return;
+  const o = new Float32Array(27);
+  for (let c = 0; c < 27; c += 9) o.set(mul3(n.subarray(c, c + 9), p.subarray(c, c + 9)), c);
+  next.cellDelta = o;
+}
+
 /** Frames that arrive while the GPU is busy fold into one: time and each slot's rigid rotation accumulate. */
 export function fold(prev: FrameInput, next: FrameInput): FrameInput {
   next.dt += prev.dt;
-  if (prev.a.index === next.a.index) next.a.delta = mul3(next.a.delta, prev.a.delta);
-  if (prev.b.index === next.b.index) next.b.delta = mul3(next.b.delta, prev.b.delta);
+  if (prev.a.index === next.a.index) foldSide(prev.a, next.a);
+  if (prev.b.index === next.b.index) foldSide(prev.b, next.b);
   return next;
 }
