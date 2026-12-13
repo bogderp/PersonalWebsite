@@ -30,6 +30,7 @@ acts:
           href: "/work/factory-briefing-agent"
           label: "AI agents for the factory floor"
       - id: lead-and-workers
+        tick: "Agent teams, checked"
         kicker: "How I run a task"
         heading: "One lead, many workers"
         body: |
@@ -58,6 +59,7 @@ acts:
       light: ["#b24a6c", "#009d67"]
     beats:
       - id: agentic-ai
+        tick: "Agents, product, foundations"
         kicker: "How I work"
         heading: "Agents you can check"
         body: "Production LLM agents with tracing and evaluations, plus a multi-agent engineering workflow on Claude Code. Two of them tell a plant manager how yesterday went, why performance moved, and what to do about it."
@@ -90,6 +92,7 @@ acts:
       light: ["#557000", "#1f6fd1"]
     beats:
       - id: machines
+        tick: "Machines to ERP"
         kicker: "Manufacturing software · 2025 to now"
         heading: "Machines on the ERP"
         body: "I brought Amper's machine monitoring into ECI's next-generation ERP, from the Bluetooth gateway setup to live shop-floor dashboards."
@@ -131,6 +134,7 @@ acts:
       light: ["#6a3fd1", "#00806a"]
     beats:
       - id: dmz-tracker
+        tick: "Gaming tools"
         kicker: "Side project"
         heading: "DMZ Tracker"
         body: "A planner for Call of Duty DMZ upgrades that reads my stash from screenshots. An early Windows companion watches the game window for the raid phase and extraction loot, with plain image matching instead of a machine-learning model."
@@ -149,6 +153,7 @@ acts:
         formation: projects
         focus: 3
       - id: tv-hdmi-profile
+        tick: "TV automation"
         kicker: "Side project"
         heading: "TV HDMI auto-profile"
         body: "A small Android app with no screen that runs on my TV. It sets VRR and the HDMI signal format for whichever device is live behind my sync box, on for the consoles and off for the streaming box, through the TV's own local API."

@@ -95,6 +95,8 @@ const beatSchema = z
     id,
     kicker: text,
     heading: text,
+    // Timeline label for a screen that groups several beats; set it on the group's first beat.
+    tick: text.optional(),
     body: text,
     formation: formationId,
     camera: id.optional(),
