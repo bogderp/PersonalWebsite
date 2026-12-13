@@ -62,28 +62,3 @@ test.describe("fast path @both", () => {
     expect(await size("nav.timeline ol.acts a.act-link[data-end]")).toBeGreaterThan(await size("nav.timeline ol.acts a.act-link:not([data-end]) >> nth=0"));
   });
 });
-
-test.describe("riddle spike @both", () => {
-  test("is absent from the DOM without ?riddle=1", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("article.beat").first()).toBeAttached();
-    await expect(page.locator(".egg-riddle")).toHaveCount(0);
-    await expect(page.locator("body")).not.toContainText("What do helicopters do");
-  });
-
-  test("shows one quiet line on the Chicago beat with ?riddle=1, without shifting layout", async ({ page }) => {
-    await page.goto("/");
-    const beat = page.locator('article.beat[data-formation="chicago"]').first();
-    const heightOff = await beat.evaluate((b) => b.getBoundingClientRect().height);
-    await page.goto("/?riddle=1");
-    const riddle = page.locator(".egg-riddle");
-    await expect(riddle).toHaveCount(1);
-    await expect(beat.locator(".egg-riddle")).toHaveText("Something's hidden here. What do helicopters do?");
-    expect(await beat.evaluate((b) => b.getBoundingClientRect().height)).toBe(heightOff);
-    const anim = await riddle.evaluate((e) => {
-      const s = getComputedStyle(e);
-      return [s.animationName, s.boxShadow, s.outlineStyle, s.filter];
-    });
-    expect(anim).toEqual(["none", "none", "none", "none"]);
-  });
-});

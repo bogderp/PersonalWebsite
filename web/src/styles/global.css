@@ -678,7 +678,7 @@ html[data-egg-here] .cheat-btn {
   display: grid;
   grid-template-rows: 0fr;
   margin-top: -8px;
-  /* Zero intrinsic width, so the riddle wraps to the buttons' width instead of widening the panel. */
+  /* Zero intrinsic width, so the hint wraps to the buttons' width instead of widening the panel. */
   contain: inline-size;
   transition: grid-template-rows 0.3s ease, margin-top 0.3s ease;
 }

@@ -1,7 +1,6 @@
 ---
 import { getCollection, getEntry } from "astro:content";
 import Act from "../components/story/Act.astro";
-import Riddle from "../components/story/Riddle.astro";
 import Spine from "../components/story/Spine.astro";
 import Timeline from "../components/story/Timeline.astro";
 import Base from "../layouts/Base.astro";
@@ -42,7 +41,6 @@ const beats = story ? flattenStory(story) : [];
         {story.acts.map((act, i) => (
           <Act act={act} beats={beats.filter((b) => b.act === act)} name={i === 0 ? name : undefined} />
         ))}
-        <Riddle />
       </>
     ) : (
       <h1 class="name t-display">
