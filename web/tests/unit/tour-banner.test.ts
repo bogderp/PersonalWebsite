@@ -223,6 +223,14 @@ describe("focus window", () => {
     expect(rebook(b, w.start - 1)).toEqual([]);
   });
 
+  it("drops the running tag when the route is cut and its stop is gone", () => {
+    const b = book([], [stop("adler", 5, 5)], () => true, (...a) => pickTag(a[1], a[2], [T], () => true), 0, 60);
+    const t = b[0]!.slot!.start + 1;
+    expect(slotAt(b, t)).not.toBeNull();
+    const cut = book(b, [stop("fireworks", 5, 20)], (k) => k !== "fireworks", () => ({ skip: "hidden" }), t, 60);
+    expect(slotAt(cut, t)).toBeNull();
+  });
+
   it("hides a tag whose dots are fading at the near plane", () => {
     expect(faded(1, 0.4)).toBe(false);
     expect(faded(0.2, 0.4)).toBe(true);
