@@ -19,14 +19,11 @@ describe("roots", () => {
     expectWellFormed({ ...roots, build: (n, ctx) => roots.build(n, { ...ctx, data: data() }) }, N);
   });
 
-  it("declares its data file and the three flag tones per theme", () => {
+  it("declares its data file and the three flag tones", () => {
     expect(roots.data).toBeTruthy();
-    for (const t of ["dark", "light"] as const) {
-      const a = roots.alt!(t);
-      expect(a).toHaveLength(9);
-      expect(Array.from(a).every((v) => v >= 0 && v <= 1)).toBe(true);
-    }
-    expect(Array.from(roots.alt!("dark"))).not.toEqual(Array.from(roots.alt!("light")));
+    const a = roots.alt!();
+    expect(a).toHaveLength(9);
+    expect(Array.from(a).every((v) => v >= 0 && v <= 1)).toBe(true);
   });
 
   it("starts Romania east of where Michigan lands, earliest leavers eastmost", () => {

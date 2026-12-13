@@ -81,15 +81,15 @@ describe("story schema", () => {
     expect(storySchema.safeParse(s).success).toBe(false);
   });
 
-  it("rejects a light c1 below 4.5:1 on the light ground", () => {
+  it("rejects a c1 below 4.5:1 on the ground", () => {
     const s = base();
-    s.acts[0].colors.light = ["#ffb547", s.acts[0].colors.light[1]];
+    s.acts[0].colors = ["#303040", s.acts[0].colors[1]];
     expect(storySchema.safeParse(s).success).toBe(false);
   });
 
-  it("rejects a dark c2 below 3:1 on the dark ground", () => {
+  it("rejects a c2 below 3:1 on the ground", () => {
     const s = base();
-    s.acts[0].colors.dark = [s.acts[0].colors.dark[0], "#101018"];
+    s.acts[0].colors = [s.acts[0].colors[0], "#101018"];
     expect(storySchema.safeParse(s).success).toBe(false);
   });
 
@@ -145,15 +145,12 @@ describe("story helpers", () => {
     expect(contrast("#ffffff", "#ffffff")).toBeCloseTo(1, 5);
   });
 
-  it("writes the four pair custom properties", () => {
-    expect(pairStyle({ dark: ["#111111", "#222222"], light: ["#333333", "#444444"] })).toBe(
-      "--c1-dark:#111111;--c2-dark:#222222;--c1-light:#333333;--c2-light:#444444",
-    );
+  it("writes the pair custom properties", () => {
+    expect(pairStyle(["#111111", "#222222"])).toBe("--c1:#111111;--c2:#222222");
   });
 
-  it("exposes theme grounds", () => {
-    expect(THEME.dark.ground).toBe("#08080c");
-    expect(THEME.light.ground).toBe("#f5f3ee");
+  it("exposes the ground", () => {
+    expect(THEME.ground).toBe("#08080c");
   });
 
   it("lists every formation id", () => expect(FORMATION_IDS).toEqual(Object.keys(FORMATIONS)));
@@ -190,7 +187,7 @@ describe("example story structure", () => {
     expect(get("now", "agents")).toMatchObject({ formation: "agents" });
     expect(get("now", "ask")).toMatchObject({ formation: "agents", camera: "ask", action: "ask" });
     expect(get("chicago", "hello").action).toBe("contact");
-    expect(s.acts.map((a) => a.colors.dark)).toEqual([
+    expect(s.acts.map((a) => a.colors)).toEqual([
       ["#ff7a59", "#8a6bff"], ["#2ee6a8", "#3aa8ff"], ["#ffb547", "#5d6bff"], ["#ff4f9a", "#ffa04a"],
       ["#36e0ff", "#9c6bff"], ["#ff8fb0", "#5ce1a6"], ["#b8f35a", "#ff6bd6"], ["#ffc46b", "#4a6cff"],
     ]);

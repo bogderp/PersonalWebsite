@@ -25,11 +25,6 @@ vec3 fwStar(int kind, vec3 v, vec3 side, float k, float g, float s, float ts) {
   if (kind != 5 || s < ts) return fwPath(v, k, g, s);
   return fwPath(v, k, g, ts) + fwPath(fwVel(v, k, g, ts) + side, k * 1.2, g, s - ts);
 }
-// Light ground inks rather than glows: deepen the tones and turn silver to slate so it still reads.
-vec3 fwInk(vec3 c) {
-  vec3 d = pow(c, vec3(1.7)) * 0.8;
-  return mix(d, vec3(0.32, 0.38, 0.5), smoothstep(0.75, 0.9, min(min(c.r, c.g), c.b)));
-}
 vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
   gSnap = 1.0;
   gGlow = 0.8;
@@ -141,7 +136,6 @@ vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout floa
       b = 1.5 * step(0.45, fl);
     }
   }
-  if (uLight > 0.5) col = fwInk(col);
   gTint = vec4(col, 1.0);
   gFade = 1.0;
   bright = b;

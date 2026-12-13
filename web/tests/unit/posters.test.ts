@@ -10,14 +10,13 @@ const dir = `${web}public/posters`;
 const sets = ["../content/example", "../content/real", "tests/fixtures/content/example", "tests/fixtures/content/real"];
 
 describe("posters", () => {
-  it.each(sets)("every beat in %s has a poster in both themes and formats", (set) => {
+  it.each(sets)("every beat in %s has a poster in both formats", (set) => {
     const story = parse(readFileSync(`${web}${set}/story.yaml`, "utf8")) as Story;
     for (const b of flattenStory(story))
-      for (const t of ["dark", "light"])
-        for (const ext of ["avif", "webp"]) {
-          const file = `${posterKey(b.beat)}-${t}.${ext}`;
-          expect(existsSync(`${dir}/${file}`), file).toBe(true);
-        }
+      for (const ext of ["avif", "webp"]) {
+        const file = `${posterKey(b.beat)}.${ext}`;
+        expect(existsSync(`${dir}/${file}`), file).toBe(true);
+      }
   });
 
   it("keeps posters small", () => {

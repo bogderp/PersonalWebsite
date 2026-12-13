@@ -23,6 +23,7 @@ import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
 import { createTilt } from "./tilt";
+import { GROUND } from "./ground";
 import { pairsFor, type ActColors } from "./palette";
 import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
@@ -40,7 +41,6 @@ import type {
   ScreenMap,
   StoryApi,
   StoryOptions,
-  Theme,
   View,
 } from "./types";
 import { GRID } from "./formations/composite";
@@ -80,7 +80,6 @@ function relRot(d: Float32Array, rot: Float32Array, pr: Float32Array) {
 const HOT = new Float32Array([1, 0.93, 0.88]);
 const DEFAULT_ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
 const DISPERSION: Record<DispersionId, 0 | 1 | 2 | 3> = { flow: 0, ripple: 1, scatter: 2, orbit: 3 };
-const GROUND_RGB: Record<Theme, number[]> = { dark: [8 / 255, 8 / 255, 12 / 255], light: [245 / 255, 243 / 255, 238 / 255] };
 const CAM_Z = VIEW_H / 2 / Math.tan(FOV / 2);
 /** Flight, in local units per unit of formation scale: nominal-size distance, fog scale, near fade. */
 const FLY_REF = 4;
@@ -171,7 +170,7 @@ function readBeats(): BeatInfo[] {
 function readActColors(): ActColors[] {
   return [...document.querySelectorAll<HTMLElement>("section.act")].map((s) => {
     const v = (n: string) => s.style.getPropertyValue(n).trim();
-    return { dark: [v("--c1-dark"), v("--c2-dark")], light: [v("--c1-light"), v("--c2-light")] };
+    return [v("--c1"), v("--c2")] as const;
   });
 }
 
@@ -221,10 +220,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const on = <T extends EventTarget>(t: T, type: string, f: (e: never) => void, o: AddEventListenerOptions = {}) =>
     t.addEventListener(type, f as EventListener, { ...o, signal: listeners.signal });
 
-  const darkMq = matchMedia("(prefers-color-scheme: dark)");
   const reduceMq = matchMedia("(prefers-reduced-motion: reduce)");
   const mobileMq = matchMedia("(max-width: 767.98px)");
-  let theme: Theme = darkMq.matches ? "dark" : "light";
   let palette: PaletteId = "story";
   let dispersion: 0 | 1 | 2 | 3 = 0;
 
@@ -234,7 +231,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
     "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
-  canvas.dataset.theme = theme;
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
   const banner = mountBanner();
@@ -242,7 +238,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   let engine: EngineLike;
   let remote = true;
-  const engineOpts = { size: quality.size, simulate: true, theme } as const;
+  const engineOpts = { size: quality.size, simulate: true } as const;
   try {
     engine = await remoteEngine(canvas, engineOpts, {
       onFrame: (ms, gpu) => pushFrame(ms, gpu),
@@ -435,7 +431,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
   const flyBeat = beats.find((b) => b.camera === "fly");
   const flyAct = flyBeat?.el.closest<HTMLElement>("section[data-act]");
-  for (const p of ["--c1-dark", "--c1-light", "--c2-dark", "--c2-light"]) banner.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
+  for (const p of ["--c1", "--c2"]) banner.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
   const flyCopy = flyBeat?.el.querySelector<HTMLElement>(".beat-copy");
   const header = document.querySelector<HTMLElement>(".site-header");
   // The route variant's key needs the city's flight spec; a plan made before it loaded never asked for it.
@@ -628,13 +624,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let pairsFull: Float32Array[][] = [];
   let pairsDim: Float32Array[][] = [];
   function refreshPairs() {
-    pairsFull = pairsFor(theme, palette, actColors);
-    const g = GROUND_RGB[theme];
-    pairsDim = pairsFull.map((pair) =>
-      pair.map((c) =>
-        c.map((v, i) => (theme === "dark" ? v * MOBILE_DIM : g[i]! + (v - g[i]!) * MOBILE_DIM)),
-      ),
-    );
+    pairsFull = pairsFor(palette, actColors);
+    pairsDim = pairsFull.map((pair) => pair.map((c) => c.map((v) => v * MOBILE_DIM)));
     altCache = null;
   }
 
@@ -776,12 +767,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   });
   ro = new ResizeObserver(() => (layoutDirty = true));
   ro.observe(main);
-  on(darkMq, "change", () => {
-    theme = darkMq.matches ? "dark" : "light";
-    canvas.dataset.theme = theme;
-    engine.setTheme(theme);
-    refreshPairs();
-  });
   on(document, "visibilitychange", () => {
     last = performance.now();
   });
@@ -1378,8 +1363,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       aux: f.aux,
       c0: pair[0]!,
       c1: pair[1]!,
-      ground: GROUND_RGB[theme] as [number, number, number],
-      dark: theme === "dark",
+      ground: GROUND,
     };
   }
 
@@ -1688,7 +1672,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         mouseVel[1] = mouseVel[1]! + (vy - mouseVel[1]!) * bl;
       }
 
-      altCache ??= activeDef.alt?.(theme) ?? DEFAULT_ALT;
+      altCache ??= activeDef.alt?.() ?? DEFAULT_ALT;
       const top = tops[i]!;
       frame.beat = j !== i && tops[j]! > top ? clamp01((y - top) / (tops[j]! - top)) : p.t;
       frame.time = time;

@@ -9,18 +9,13 @@ interface Props {
 
 const { posterKey, eager = false } = Astro.props;
 const dir = join(process.cwd(), "public", "posters");
-const files = (["dark", "light"] as const).flatMap((t) =>
-  (["avif", "webp"] as const).map((ext) => `${posterKey}-${t}.${ext}`),
-);
+const files = (["avif", "webp"] as const).map((ext) => `${posterKey}.${ext}`);
 const missing = files.filter((f) => !existsSync(join(dir, f)));
 if (missing.length) throw new Error(`Missing poster files for "${posterKey}": ${missing.join(", ")}. Run npm run posters.`);
-const src = (t: string, ext: string) => `/posters/${posterKey}-${t}.${ext}`;
+const src = (ext: string) => `/posters/${posterKey}.${ext}`;
 const picture = `<picture>
-    <source media="(prefers-color-scheme: dark)" srcset="${src("dark", "avif")}" type="image/avif" />
-    <source media="(prefers-color-scheme: dark)" srcset="${src("dark", "webp")}" type="image/webp" />
-    <source srcset="${src("light", "avif")}" type="image/avif" />
-    <source srcset="${src("light", "webp")}" type="image/webp" />
-    <img src="${src("light", "webp")}" width="1200" height="900" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" />
+    <source srcset="${src("avif")}" type="image/avif" />
+    <img src="${src("webp")}" width="1200" height="900" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" />
   </picture>`;
 ---
 

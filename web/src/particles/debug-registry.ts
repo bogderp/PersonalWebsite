@@ -28,7 +28,6 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "debug", values: "flag", description: "Live engine panel and this menu", group: "Debug" },
   { name: "f", values: "text", description: "Formation id to show", group: "Dev page (/dev)", page: "dev" },
   { name: "camera", values: "text", description: "Named camera of the formation", group: "Dev page (/dev)", page: "dev" },
-  { name: "theme", values: "text", description: "Force a theme (otherwise picked at random)", group: "Dev page (/dev)", page: "dev" },
   { name: "dispersion", values: ["flow", "ripple", "scatter", "orbit"], description: "Dispersion style", group: "Dev page (/dev)", page: "dev" },
   { name: "focus", values: "text", description: "Focus index passed to the formation", group: "Dev page (/dev)", page: "dev" },
   { name: "size", values: ["192", "320"], description: "Particle side; default from quality", group: "Dev page (/dev)", page: "dev" },

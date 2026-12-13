@@ -74,7 +74,7 @@ vec2 reindeer(float s, float u1, float u2, float ph, bool lead, out vec4 col, ou
 
 // The sleigh with Santa and his sack, facing +x, length 1.
 vec2 sleigh(float s, float u1, float u2, out vec4 col, out float glow) {
-  vec3 white = uLight > 0.5 ? vec3(0.62, 0.66, 0.72) : vec3(1.0);
+  vec3 white = vec3(1.0);
   vec3 suit = vec3(1.0, 0.3, 0.24);
   vec3 gold = vec3(0.98, 0.76, 0.22);
   glow = 0.0;
@@ -155,8 +155,7 @@ vec3 introSanta(vec3 p, float id, float h, inout float bright) {
       l = reindeer(fract(r), u1, u2, ph, k > 2.5, col, glow) * 0.105 + vec2(0.3 + 0.17 * k, 0.07 + 0.012 * sin(ph));
     }
     gIntroTint = col;
-    // Light ground inks at low opacity; the team needs more weight there to read.
-    bright = (uLight > 0.5 ? 1.3 : 0.55) + glow;
+    bright = 0.55 + glow;
     return vec3(santaAt(l, q), 0.4 + (u2 - 0.5) * 0.04);
   }
   // Payload: dropped from the sack as it passes over the point's spot on screen, then falls into place.
@@ -179,8 +178,7 @@ vec3 introSanta(vec3 p, float id, float h, inout float bright) {
   float tw = pow(hash1(floor(uTime * 14.0) + id * 0.37), 6.0);
   bright += (1.0 - e) * 2.4 * tw;
   float c = floor(u2 * 3.0);
-  // Green muddies to brown where light-ground ink piles up behind the sack.
-  vec3 alt = uLight > 0.5 ? vec3(0.95, 0.45, 0.2) : vec3(0.2, 0.85, 0.35);
+  vec3 alt = vec3(0.2, 0.85, 0.35);
   gIntroTint = introCol(c < 1.0 ? vec3(1.0, 0.2, 0.18) : c < 2.0 ? alt : vec3(1.0, 0.8, 0.25)) * (1.0 - e) * 0.85;
   return pos;
 }

@@ -1,5 +1,5 @@
 // Dev page driver (/dev/particles, built only with DEV_PAGES=1): renders one formation with the real
-// engine. Params: f, camera, theme, dispersion, focus, size, still=1, clock=fixed, full=1, hover=x,y (world).
+// engine. Params: f, camera, dispersion, focus, size, still=1, clock=fixed, full=1, hover=x,y (world).
 import { Engine, type FrameInput, type Side } from "./engine";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
@@ -8,7 +8,7 @@ import { createInput, dragStep, type DragState } from "./input";
 import { loadFormation } from "./registry";
 import { viewFor } from "./scroll";
 import { LEVELS, startQuality } from "./quality";
-import type { BuildCtx, Formation, FormationDef, Theme } from "./types";
+import type { BuildCtx, Formation, FormationDef } from "./types";
 import { gauss, mulberry } from "./rand";
 import { MODE, Writer } from "./writer";
 import { fountainU } from "./modes/fountain";
@@ -18,7 +18,7 @@ const STILL_FRAMES = 480;
 const FIXED_DT = 1 / 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const DISPERSIONS = ["flow", "ripple", "scatter", "orbit"] as const;
-const PAIRS: Record<Theme, string[]> = { dark: ["#ff7a59", "#8a6bff"], light: ["#c2410c", "#4c2fb8"] };
+const PAIRS = ["#ff7a59", "#8a6bff"];
 const ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
 
 const rgb = (hex: string) => {
@@ -134,13 +134,6 @@ export async function start(): Promise<void> {
   const q = new URLSearchParams(location.search);
   const root = document.documentElement;
   const canvas = document.querySelector<HTMLCanvasElement>("#particles")!;
-  const media = matchMedia("(prefers-color-scheme: light)");
-  const forced = q.get("theme");
-  const pick = (): Theme => (forced === "light" || forced === "dark" ? forced : media.matches ? "light" : "dark");
-  let theme = pick();
-  canvas.dataset.theme = theme;
-  root.dataset.theme = theme;
-
   const renderer = probeRenderer();
   if (renderer === null) {
     root.dataset.gl = "off";
@@ -160,18 +153,12 @@ export async function start(): Promise<void> {
 
   let engine: Engine;
   try {
-    engine = new Engine(canvas, { size, simulate: !reduced, theme, preserve: true });
+    engine = new Engine(canvas, { size, simulate: !reduced, preserve: true });
   } catch {
     root.dataset.gl = "off";
     return;
   }
   root.dataset.gl = "on";
-  media.addEventListener("change", () => {
-    if (forced) return;
-    theme = pick();
-    canvas.dataset.theme = theme;
-    engine.setTheme(theme);
-  });
   const level = quality.level;
   // full=1 ignores the capture machine's GPU tier so posters always show every particle.
   const L = q.get("full") === "1" ? { dpr: 1, frac: 1 } : LEVELS[level]!;
@@ -219,7 +206,7 @@ export async function start(): Promise<void> {
   layout();
   addEventListener("resize", layout);
 
-  const pairs = { dark: PAIRS.dark.map(rgb), light: PAIRS.light.map(rgb) } as Record<Theme, [Float32Array, Float32Array]>;
+  const pairs = PAIRS.map(rgb) as [Float32Array, Float32Array];
   const side = (): Side => ({
     index: 0,
     rot: new Float32Array(9),
@@ -250,7 +237,7 @@ export async function start(): Promise<void> {
     hot: new Float32Array([1, 0.93, 0.88]),
     beat: 0,
     dispersion,
-    alt: def.alt?.(theme) ?? ALT,
+    alt: def.alt?.() ?? ALT,
     pulse: 0,
   };
   const hover = (q.get("hover") ?? "").split(",").map(Number);
@@ -287,7 +274,7 @@ export async function start(): Promise<void> {
     prev.set(a.rot);
     for (const s of [a, b]) {
       s.scale = scale;
-      [s.c0, s.c1] = pairs[theme];
+      [s.c0, s.c1] = pairs;
     }
     frame.time = t;
     frame.dt = dt;

@@ -8,7 +8,7 @@ import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
 import { FW_SLOTS, FW_STRIDE } from "./fireworks";
-import type { Formation, Theme } from "./types";
+import type { Formation } from "./types";
 
 export interface Side {
   index: number;
@@ -50,7 +50,7 @@ export interface FrameInput {
   yaw: number;
   pitch: number;
   hot: Float32Array;
-  /** Overrides the theme's ground, e.g. for a tint. */
+  /** Overrides the ground, e.g. for a tint. */
   clear?: Float32Array;
   beat: number; // 0..1 within the current beat
   dispersion: 0 | 1 | 2 | 3;
@@ -221,7 +221,6 @@ export class Engine {
   readonly camZ: number;
   private gl: GL;
   private rows: number;
-  private theme: Theme;
   private dead: "lost" | "destroyed" | null = null;
   private targets: { pos: WebGLTexture; aux: WebGLTexture }[] = [];
   private state: { pos: WebGLTexture; vel: WebGLTexture; fb: WebGLFramebuffer }[] = [];
@@ -257,7 +256,7 @@ export class Engine {
 
   constructor(
     private canvas: HTMLCanvasElement | OffscreenCanvas,
-    o: { size: number; simulate: boolean; theme: Theme; preserve?: boolean },
+    o: { size: number; simulate: boolean; preserve?: boolean },
   ) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
@@ -269,7 +268,6 @@ export class Engine {
     this.gl = gl;
     this.size = o.size;
     this.rows = o.size;
-    this.theme = o.theme;
     this.renderer = rendererString(gl);
     this.camZ = this.viewH / 2 / Math.tan(this.fov / 2);
     this.drawBufs = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
@@ -345,11 +343,6 @@ export class Engine {
     this.rows = rows;
   }
 
-  setTheme(t: Theme) {
-    this.live();
-    this.theme = t;
-  }
-
   setFormation(slot: number, f: Formation) {
     this.live();
     const gl = this.gl;
@@ -408,8 +401,7 @@ export class Engine {
     const gl = this.gl;
     const ta = this.targets[f.a.index];
     const tb = this.targets[f.b.index];
-    const light = this.theme === "light";
-    const ground = f.clear ?? GROUND[this.theme];
+    const ground = f.clear ?? GROUND;
     gl.bindVertexArray(this.vao);
     this.stepped = 0;
     if (ta && tb && this.simulated && this.simProg && f.dt > 0) this.simulate(f);
@@ -438,7 +430,6 @@ export class Engine {
     gl.uniform3fv(this.u(p, "uB0"), f.b.c0);
     gl.uniform3fv(this.u(p, "uB1"), f.b.c1);
     gl.uniform3fv(this.u(p, "uHot"), f.hot);
-    gl.uniform1f(this.u(p, "uLight"), light ? 1 : 0);
     gl.uniform1i(this.u(p, "uSize"), this.size);
     const fly = f.fly;
     if (fly) {
@@ -468,8 +459,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)) * (fly?.gain ?? 1));
     gl.uniform1f(this.u(p, "uNear"), fly?.near ?? 0.25);
     gl.enable(gl.BLEND);
-    if (light) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    else gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.POINTS, 0, this.count);
   }
 

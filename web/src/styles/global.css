@@ -91,22 +91,18 @@
 
 /* c1/c2 default to the "now" pair until a story act sets the accent. */
 :root {
-  --ground: #f5f3ee;
-  --text: #16161c;
-  --muted: #5c5b57;
-  --c1-light: #007794;
-  --c2-light: #9c6bff;
-  --c1-dark: #36e0ff;
-  --c2-dark: #9c6bff;
-  --c1: var(--c1-light);
-  --c2: var(--c2-light);
+  --ground: #08080c;
+  --text: #ecebe6;
+  --muted: #a3a29c;
+  --c1: #36e0ff;
+  --c2: #9c6bff;
   --bg: var(--ground);
   --fg: var(--text);
   --accent-ink: var(--c1);
   --gutter: 20px;
   --col-gap: 16px;
   --section-top: 64px;
-  color-scheme: light dark;
+  color-scheme: dark;
 }
 
 @media (min-width: 768px) {
@@ -124,28 +120,9 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #08080c;
-    --text: #ecebe6;
-    --muted: #a3a29c;
-    --c1: var(--c1-dark);
-    --c2: var(--c2-dark);
-  }
-}
-
-/* --c1 resolves on :root, so a node that sets its own pair must re-pick it per scheme. */
+/* --accent-ink resolves on :root, so a node that sets its own pair must re-pick it. */
 .pair {
-  --c1: var(--c1-light);
-  --c2: var(--c2-light);
   --accent-ink: var(--c1);
-}
-
-@media (prefers-color-scheme: dark) {
-  .pair {
-    --c1: var(--c1-dark);
-    --c2: var(--c2-dark);
-  }
 }
 
 @theme inline {

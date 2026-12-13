@@ -2,9 +2,7 @@ accent: now
 acts:
   - id: hello
     title: "Hello"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: name
         kicker: "Hello"
@@ -13,9 +11,7 @@ acts:
         formation: name
   - id: now
     title: "Now"
-    colors:
-      dark: ["#36e0ff", "#9c6bff"]
-      light: ["#007794", "#9c6bff"]
+    colors: ["#36e0ff", "#9c6bff"]
     beats:
       - id: agents
         kicker: "Now · Amper, part of ECI Solutions"
@@ -54,9 +50,7 @@ acts:
   - id: how-i-work
     art: left
     title: "How I work"
-    colors:
-      dark: ["#ff8fb0", "#5ce1a6"]
-      light: ["#b24a6c", "#009d67"]
+    colors: ["#ff8fb0", "#5ce1a6"]
     beats:
       - id: agentic-ai
         tick: "Agents, product, foundations"
@@ -87,9 +81,7 @@ acts:
     art: left
     title: "Manufacturing software"
     years: "2025 to now"
-    colors:
-      dark: ["#c6f24e", "#3fa7ff"]
-      light: ["#557000", "#1f6fd1"]
+    colors: ["#c6f24e", "#3fa7ff"]
     beats:
       - id: machines
         tick: "Machines to ERP"
@@ -115,9 +107,7 @@ acts:
     art: above
     title: "Before Amper"
     years: "2017 to 2025"
-    colors:
-      dark: ["#ffb547", "#5d6bff"]
-      light: ["#a15c00", "#5d6bff"]
+    colors: ["#ffb547", "#5d6bff"]
     beats:
       - id: popular-pays
         tick: "Matching people to work"
@@ -137,9 +127,7 @@ acts:
           label: "Experience"
   - id: projects
     title: "Side projects"
-    colors:
-      dark: ["#b18cff", "#3fe0c5"]
-      light: ["#6a3fd1", "#00806a"]
+    colors: ["#b18cff", "#3fe0c5"]
     beats:
       - id: dmz-tracker
         tick: "Gaming tools"
@@ -178,9 +166,7 @@ acts:
           label: "All projects"
   - id: say-hello
     title: "Say hello"
-    colors:
-      dark: ["#ffc46b", "#4a6cff"]
-      light: ["#986200", "#4a6cff"]
+    colors: ["#ffc46b", "#4a6cff"]
     beats:
       - id: chicago
         kicker: "Say hello"

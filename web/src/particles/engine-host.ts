@@ -1,6 +1,6 @@
 import type { FrameInput } from "./engine";
 import type { EngineCall, EngineReply } from "./engine.worker";
-import type { Formation, Theme } from "./types";
+import type { Formation } from "./types";
 import { VIEW_H } from "./view";
 import { remapTrio } from "./formations/trio-layout";
 
@@ -19,7 +19,6 @@ export interface EngineLike {
   readonly timed: boolean;
   readonly worldPerPx: number;
   setFraction(frac: number): void;
-  setTheme(t: Theme): void;
   setFormation(slot: number, f: Formation): void;
   resize(w: number, h: number, dpr: number): void;
   frame(f: FrameInput): void;
@@ -37,7 +36,7 @@ export interface EngineLike {
  */
 export function remoteEngine(
   canvas: HTMLCanvasElement,
-  o: { size: number; simulate: boolean; theme: Theme },
+  o: { size: number; simulate: boolean },
   hooks: { onFrame(ms: number, gpuMs: number): void; onFail(e: Error): void },
 ): Promise<EngineLike> {
   return new Promise((resolve, reject) => {
@@ -64,7 +63,6 @@ export function remoteEngine(
         return VIEW_H / cssH;
       },
       setFraction: (frac) => !dead && post({ op: "fraction", frac }),
-      setTheme: (theme) => !dead && post({ op: "theme", theme }),
       setFormation: (slot, f) => !dead && post({ op: "formation", slot, f }),
       resize(w, h, dpr) {
         cssH = h;
