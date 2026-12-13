@@ -15,7 +15,8 @@ function duoBuild(n: number, ctx: BuildCtx): Formation {
   const s = Math.min(GRID.w / 2 / view.w, GRID.h / 2 / view.h) * 0.95;
   return composite(n, [
     { build: (m) => one(0, m, ctx), x: GRID.w / 4, y: GRID.h / 4, s },
-    { build: (m) => one(1, m, ctx), x: -GRID.w / 4, y: -GRID.h / 4, s },
+    // The recruiting model is sparser than the mosaic wall; a little larger evens their weight.
+    { build: (m) => one(1, m, ctx), x: -GRID.w / 4, y: -GRID.h / 4, s: s * 1.15 },
   ]);
 }
 
