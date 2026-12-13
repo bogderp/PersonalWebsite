@@ -774,9 +774,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const turn = (v: View, idx: number) => (v.swing ? Math.sin(spinT[idx]! * 0.22) * v.swing : v.spin * spinT[idx]! + spinHeld[idx]!) + drags[idx]!.yaw;
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
+  let dragSignal = true;
   const input = createInput({
     signal: listeners.signal,
     canDrag: () => dragOn(active),
+    onUse: () => dragSignal && ((dragSignal = false), document.dispatchEvent(new Event("story:drag"))),
     inRegion: (x, y) => {
       const r = stageRegion[deckOf[active] ?? -1] ?? dragRegion;
       return x >= r[0]! && x <= r[2]! && y >= r[1]! && y <= r[3]!;

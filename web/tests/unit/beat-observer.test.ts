@@ -48,10 +48,12 @@ describe("observeBeats", () => {
     const track = vi.fn();
     vi.stubGlobal("window", { umami: { track } });
     vi.stubGlobal("navigator", { doNotTrack: null });
+    vi.stubGlobal("document", { querySelector: () => null, documentElement: { dataset: {} } });
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const a = el("a");
     observeBeats([a], onBeat, () => false, IO);
     hit(a);
     onBeat({ index: 0, el: a });
-    expect(track).toHaveBeenCalledExactlyOnceWith("beat", { act: "act", index: 0, id: "a" });
+    expect(track).toHaveBeenCalledExactlyOnceWith("Screen 01", expect.objectContaining({ act: "act", index: 0, id: "a" }));
   });
 });

@@ -116,6 +116,7 @@ jobs:
           build-args: |
             CONTENT_SET=${{ env.CONTENT_SET }}
             PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
+            PUBLIC_UMAMI_RECORDER=${{ vars.PUBLIC_UMAMI_RECORDER }}
             PUBLIC_UMAMI_WEBSITE_ID=${{ github.ref_name == 'master' && vars.PUBLIC_UMAMI_WEBSITE_ID || vars.PUBLIC_UMAMI_WEBSITE_ID_STAGING }}
           load: true
           tags: ghcr.io/bogderp/site-web:ci
@@ -175,6 +176,7 @@ jobs:
           build-args: |
             CONTENT_SET=${{ env.CONTENT_SET }}
             PUBLIC_UMAMI_SRC=${{ vars.PUBLIC_UMAMI_SRC }}
+            PUBLIC_UMAMI_RECORDER=${{ vars.PUBLIC_UMAMI_RECORDER }}
             PUBLIC_UMAMI_WEBSITE_ID=${{ github.ref_name == 'master' && vars.PUBLIC_UMAMI_WEBSITE_ID || vars.PUBLIC_UMAMI_WEBSITE_ID_STAGING }}
           push: true
           tags: |

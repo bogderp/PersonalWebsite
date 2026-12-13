@@ -18,6 +18,7 @@ const story = (await getEntry("story", "story"))?.data;
 const accent = story?.acts.find((a) => a.id === story.accent);
 const umamiSrc = import.meta.env.PUBLIC_UMAMI_SRC;
 const umamiId = import.meta.env.PUBLIC_UMAMI_WEBSITE_ID;
+const umamiRecorder = import.meta.env.PUBLIC_UMAMI_RECORDER === "1";
 // Path-only src keeps the tracker same-origin; a full URL is ignored on purpose.
 const Analytics =
   umamiSrc?.startsWith("/") && umamiId ? (await import("../components/site/Analytics.astro")).default : null;
@@ -36,7 +37,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <Font cssVariable="--font-archivo" preload />
-    {Analytics && <Analytics src={umamiSrc!} id={umamiId!} />}
+    {Analytics && <Analytics src={umamiSrc!} id={umamiId!} recorder={umamiRecorder} />}
     <slot name="head" />
   </head>
   <body class="font-sans">
