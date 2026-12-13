@@ -214,7 +214,8 @@ test.describe("touch-action @both", () => {
     await openAct(page);
     await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(1);
     expect(await touchAction(page, "main")).toBe("pan-y pinch-zoom");
-    await page.evaluate(() => scrollTo(0, 0));
+    // The closing fly-by moves the camera, not a model: the one beat without drag.
+    await page.evaluate(() => [...document.querySelectorAll("article.beat")].at(-1)!.scrollIntoView({ behavior: "instant" }));
     await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(0);
     expect(await touchAction(page, "main")).toBe("auto");
   });

@@ -6,7 +6,7 @@ import { formations as networks } from "./network";
 
 // Focus 1 is the mosaic wall, 2 the network; both are reused unchanged so the pair stays in step with them.
 const parts = [mosaics.mosaic!, networks.network!];
-const view = { w: 7.6, h: 7.6, spin: 0, tilt: 0.12, pitch: 0, drag: false, swing: 0.3 };
+const view = { w: 7.6, h: 7.6, spin: 0, tilt: 0.12, pitch: 0, drag: true, swing: 0.3 };
 
 const one = (k: number, n: number, ctx: BuildCtx): Formation => parts[k]!.build(n, ctx);
 
