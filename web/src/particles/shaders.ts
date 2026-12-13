@@ -25,6 +25,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uGroupA, uGroupB; // two-up: 2 checkerboard, 3 triptych, 0 one model
+uniform mat3 uCellA[3], uCellB[3]; // two-up: each model's own rotation, in cellOf order
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;
@@ -40,6 +41,7 @@ uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
 vec3 gPivA, gPivB;
+float gCellA, gCellB;
 float gVis, gDust, gMove, gLatch, gSnap, gPrint;
 // Off-screen (with a margin for the dot's size) under the fly-by camera.
 float hidden(vec3 p) {
@@ -302,6 +304,15 @@ vec3 pivotOf(vec3 p, float g, float id) {
   if (g < 2.5) return p.x >= 0.0 ? vec3(4.0, 2.25, 0.0) : vec3(-4.0, -2.25, 0.0);
   return vec3(clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) * (16.0 / 3.0), 2.25, 0.0);
 }
+// Which model a point belongs to (-1 for one model); same branches as pivotOf, order as cells.ts cellPivots.
+float cellOf(vec3 p, float g, float id) {
+  g = mod(g, 10.0);
+  if (g < 1.5) return -1.0;
+  if (g > 3.5) return mod(id, 3.0);
+  if (g < 2.5) return p.x >= 0.0 ? 0.0 : 1.0;
+  return clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) + 1.0;
+}
+mat3 cellRot(mat3 one, mat3 c0, mat3 c1, mat3 c2, float c) { return c < -0.5 ? one : c < 0.5 ? c0 : c < 1.5 ? c1 : c2; }
 
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
@@ -315,12 +326,14 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 cA = pivotOf(pA.xyz, uGroupA, id), cB = pivotOf(pB.xyz, uGroupB, id);
   gPivA = cA * uScaleA + uOffA;
   gPivB = cB * uScaleB + uOffB;
-  vec3 a = uRotA * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
+  gCellA = cellOf(pA.xyz, uGroupA, id);
+  gCellB = cellOf(pB.xyz, uGroupB, id);
+  vec3 a = cellRot(uRotA, uCellA[0], uCellA[1], uCellA[2], gCellA) * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
   bA *= trioDim(uGroupA, id);
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
   float fA = gFade, snA = gSnap;
-  vec3 b = uRotB * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
+  vec3 b = cellRot(uRotB, uCellB[0], uCellB[1], uCellB[2], gCellB) * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
   bB *= trioDim(uGroupB, id);
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   if (uEnds.z > 0.5 && (uPrint > 0.0 || uStyle == 1 || uStyle == 5)) {
@@ -401,7 +414,7 @@ uniform int uSize;
 uniform int uSnapRow;
 uniform float uDt, uTurb;
 uniform int uDispersion;
-uniform mat3 uDeltaA, uDeltaB;
+uniform mat3 uDeltaA, uDeltaB, uCellDA[3], uCellDB[3];
 uniform vec3 uMouse, uMouseVel;
 uniform float uMouseOn, uRadius;
 layout(location = 0) out vec4 oPos;
@@ -471,10 +484,12 @@ void main() {
   vec3 ctr = mix(uOffA, uOffB, T.w);
 
   // Carry particles rigidly with this frame's rotation so drags and spins don't lag behind the springs.
-  vec3 pa = gPivA + uDeltaA * (P.xyz - gPivA);
-  vec3 pb = gPivB + uDeltaB * (P.xyz - gPivB);
+  mat3 dA = cellRot(uDeltaA, uCellDA[0], uCellDA[1], uCellDA[2], gCellA);
+  mat3 dB = cellRot(uDeltaB, uCellDB[0], uCellDB[1], uCellDB[2], gCellB);
+  vec3 pa = gPivA + dA * (P.xyz - gPivA);
+  vec3 pb = gPivB + dB * (P.xyz - gPivB);
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
-  V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
+  V.xyz = mix(mix(dA * V.xyz, dB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   bool fresh = c.y >= uSnapRow;
   if (uJump * gMove > 0.5 || gSnap > 0.5 || fresh) { P.xyz = T.xyz; V.xyz = vec3(0.0); }

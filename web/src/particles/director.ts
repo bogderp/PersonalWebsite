@@ -43,6 +43,8 @@ import type {
 } from "./types";
 import { GRID } from "./formations/composite";
 import { applyTwoUp } from "./two-up";
+import { cellAt, cellPivots, gridPoint, stepCells } from "./cells";
+import { groupFor, trioVariant } from "./formations/trio-layout";
 import { applyDeck, pairAt, screensOf } from "./deck";
 
 declare global {
@@ -57,6 +59,22 @@ const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swar
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const REST: DragState = { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 };
+const restCells = () => [REST, REST, REST];
+
+// Shader group code (two-up.ts kind; trios carry the ?trio= variant as remapTrio sends it).
+function groupOf(el: HTMLElement): number {
+  if (el.dataset.group === "duo") return 2;
+  if (el.dataset.group !== "trio") return 0;
+  const v = trioVariant();
+  return v < 0 ? 3 : groupFor(v);
+}
+
+// d = rot * prev^T, column-major.
+function relRot(d: Float32Array, rot: Float32Array, pr: Float32Array) {
+  for (let col = 0; col < 3; col++)
+    for (let row = 0; row < 3; row++) d[col * 3 + row] = rot[row]! * pr[col]! + rot[3 + row]! * pr[3 + col]! + rot[6 + row]! * pr[6 + col]!;
+}
 const HOT = new Float32Array([1, 0.93, 0.88]);
 const DEFAULT_ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
 const DISPERSION: Record<DispersionId, 0 | 1 | 2 | 3> = { flow: 0, ripple: 1, scatter: 2, orbit: 3 };
@@ -298,9 +316,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     heli: () => heliNow,
     hold: (v) => (holdTo = v),
     slow: (f) => (slow = f),
-    turnOf: (index) => {
+    turnOf: (index, cell) => {
       const b = beats[index];
-      return b ? turn(beatView(b, defs.get(b.id)?.def ?? placeholder, portrait), index) : 0;
+      return b ? turn(beatView(b, defs.get(b.id)?.def ?? placeholder, portrait), index) + (cellDrags[index]?.[cell ?? -1]?.yaw ?? 0) : 0;
     },
   };
   signal.addEventListener("abort", teardown);
@@ -465,6 +483,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const slots = new GpuSlots((slot, f) => engine.setFormation(slot, f));
   const prevRot = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   const deltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
+  const prevCells = Array.from({ length: GPU_SLOTS }, () => new Float32Array(27));
+  const cellDeltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(27));
   let frameNo = 0;
   let shown: [number, number] | null = null;
 
@@ -497,6 +517,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const dragRegion = new Float32Array(4);
   // On a deck only its stage turns the model; the card row below takes sideways swipes.
   const stageRegion = decks.map(() => new Float32Array(4));
+  // A two-up grid takes drags over its whole box, so a model left of the copy column can be turned too.
+  const gridRegion: (Float32Array | undefined)[] = beats.map(() => undefined);
   const regionNdc = new Float32Array(2);
 
   function nameRect(): { x: number; y: number; w: number; h: number } | null {
@@ -578,6 +600,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // A deck's stage, measured as it sits when the deck rests at the top of the screen.
       const sy = st ? st.y - deck!.el.getBoundingClientRect().y : 0;
       if (st) stageRegion[deckOf[b.index]!]!.set([st.x, sy, st.right, sy + st.height]);
+      gridRegion[b.index] = grid ? new Float32Array([grid.x, (vh - grid.height) / 2, grid.right, (vh + grid.height) / 2]) : undefined;
       const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height }
         : st ? { x: st.x + st.width / 2, y: sy + st.height / 2, w: st.width - 24, h: st.height - 16 }
         : regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
@@ -764,6 +787,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const mouse = new Float32Array([99, 99, 0]);
   const mouseVel = new Float32Array(3);
   const drags: DragState[] = beats.map(() => ({ yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }));
+  // Two-up beats: each model's own drag on top of the shared spin; `grab` is the model the gesture started on.
+  const cellDrags: DragState[][] = beats.map(() => restCells());
+  let grab = -1;
   const stepped = beats.map(() => 0);
   // Yaw taken back from the idle spin while phone tilt steers, so the spin resumes where it paused.
   const spinHeld = beats.map(() => 0);
@@ -778,8 +804,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     signal: listeners.signal,
     canDrag: () => dragOn(active),
     inRegion: (x, y) => {
-      const r = stageRegion[deckOf[active] ?? -1] ?? dragRegion;
+      const r = stageRegion[deckOf[active] ?? -1] ?? gridRegion[active] ?? dragRegion;
       return x >= r[0]! && x <= r[2]! && y >= r[1]! && y <= r[3]!;
+    },
+    onStart: (x, y) => {
+      const b = beats[active], p = place[active];
+      if (!b || !p) return;
+      const [gx, gy] = gridPoint(x, y, cw, ch, k, p.off[0]! + cam.panX, p.off[1]! + cam.panY, p.scale * cam.zoom);
+      grab = cellAt(gx, gy, cellPivots(groupOf(b.el)));
     },
   });
   const phone = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
@@ -801,7 +833,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const offA = new Float32Array(3);
   const offB = new Float32Array(3);
   const mkSide = (off: Float32Array): Side => ({
-    index: 0, rot: new Float32Array(9), delta: IDENTITY3, off, scale: 1, draw: 0,
+    index: 0, rot: new Float32Array(9), delta: IDENTITY3, off, scale: 1, draw: 0, cells: new Float32Array(27),
     c0: new Float32Array(3), c1: new Float32Array(3),
   });
   const draw = beats.map(() => 0);
@@ -1019,25 +1051,37 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: hp.e, n: hp.n, h: hp.h, hdg: hp.hdg };
   }
 
+  const cellTmp = new Float32Array(9);
   function fillSide(s: Side, b: BeatInfo, slot: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
     const v = beatView(b, def, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, turn(v, b.index), v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
-    const d = deltas[slot]!;
+    const base = turn(v, b.index), pitched = v.drag || v.phoneTilt;
+    writeMat3(s.rot, base, v.tilt, v.pitch, pitched ? user.pitch : 0);
+    s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
+    const cells = s.cells!, own = cellDrags[b.index]!;
+    for (let c = 0; c < 3; c++) {
+      if (s.group) writeMat3(cellTmp, base + own[c]!.yaw, v.tilt, v.pitch, pitched ? user.pitch + own[c]!.pitch : 0);
+      cells.set(s.group ? cellTmp : s.rot, c * 9);
+    }
+    const d = deltas[slot]!, cd = cellDeltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
-      const pr = prevRot[slot]!;
+      const pr = prevRot[slot]!, pc = prevCells[slot]!;
       if (slots.seen[slot] === frameNo - 1) {
-        for (let col = 0; col < 3; col++)
-          for (let row = 0; row < 3; row++)
-            d[col * 3 + row] = s.rot[row]! * pr[col]! + s.rot[3 + row]! * pr[3 + col]! + s.rot[6 + row]! * pr[6 + col]!;
-      } else d.set(IDENTITY3);
+        relRot(d, s.rot, pr);
+        for (let c = 0; c < 27; c += 9) relRot(cd.subarray(c, c + 9), cells.subarray(c, c + 9), pc.subarray(c, c + 9));
+      } else {
+        d.set(IDENTITY3);
+        for (let c = 0; c < 27; c += 9) cd.set(IDENTITY3, c);
+      }
       pr.set(s.rot);
+      pc.set(cells);
       slots.seen[slot] = frameNo;
     }
     s.delta = d;
+    s.cellDelta = cd;
     off[0] = p.off[0]! + cam.panX;
     // A jump's departing beat stays where it was on screen while the page has already cut away under it.
     const sy = jump && b === jump.from ? jump.fromY : styled?.a === b ? styled.ya : styled?.b === b || (b.via && styled?.b.index === b.index) ? styled!.yb : scrollY;
@@ -1056,7 +1100,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const [qx, qy, qz] = cam.pivot;
     for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
     s.draw = draw[b.index]!;
-    s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
     const pair = (mobile && p.trackY === null && deckOf[b.index]! < 0 ? pairsDim : pairsFull)[b.act]!;
     s.c0 = pair[0]!;
     s.c1 = pair[1]!;
@@ -1103,17 +1146,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // Owner: with motion on, only the phone should turn the shape.
     if (v.phoneTilt && idx === active && phone.live(now)) spinHeld[idx]! -= v.spin * dt;
     const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
+    const idle = v.swing ? 0 : v.spin;
     if (tilted) drags[idx] = { ...s, yaw: tilted.yaw, pitch: tilted.pitch };
-    else if (!rest) {
+    else if (b.el.dataset.group) {
+      cellDrags[idx] = stepCells(cellDrags[idx]!, live ? grab : -1, { dx: m.dx, dy: m.dy, held: m.held, idle, swing: v.swing > 0 }, dt);
+    } else if (!rest) {
       drags[idx] = dragStep(
         s,
-        { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle: v.swing ? 0 : v.spin, swing: v.swing > 0 },
+        { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle, swing: v.swing > 0 },
         dt,
       );
     }
     if (idx === active && now - yawShownAt > 250) {
       yawShownAt = now;
-      const y = String(Math.round(drags[idx]!.yaw * 100) / 100);
+      const y = String(Math.round((drags[idx]!.yaw + (cellDrags[idx]![grab]?.yaw ?? 0)) * 100) / 100);
       if (canvas.dataset.yaw !== y) canvas.dataset.yaw = y;
     }
   }
@@ -1260,7 +1306,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(j, dt, m, now);
       for (let k = 0; k < beats.length; k++) {
         if (k === active || k === i || k === j || onSides.includes(k)) spinT[k]! += dt;
-        else if (spinT[k]) [spinT[k], spinHeld[k], drags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }];
+        else if (spinT[k]) [spinT[k], spinHeld[k], drags[k], cellDrags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }, restCells()];
       }
       // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
       const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;

@@ -68,6 +68,8 @@ export interface InputOptions {
   canDrag(): boolean;
   /** Reads cached layout only. */
   inRegion(x: number, y: number): boolean;
+  /** Fires where a drag or touchpad swipe starts, before any of its moves. */
+  onStart?(x: number, y: number): void;
   /** Fires on the first rotation of a gesture. */
   onUse?(): void;
 }
@@ -109,6 +111,7 @@ export function createInput(o: InputOptions): Input {
       // A mouse drag over copy selects text; a touch drag never does, so only mouse skips the copy.
       if ((e.target as Element | null)?.closest?.(touch ? CONTROLS : `${CONTROLS}, .beat-copy`)) return;
       id = e.pointerId;
+      o.onStart?.(e.clientX, e.clientY);
       locked = !touch;
       dragging = !touch;
       lastX = e.clientX;
@@ -163,6 +166,7 @@ export function createInput(o: InputOptions): Input {
       if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       if (!o.canDrag() || !o.inRegion(e.clientX, e.clientY)) return;
       e.preventDefault();
+      o.onStart?.(e.clientX, e.clientY);
       pendX -= e.deltaX;
       wheelHeld = true;
       o.onUse?.();

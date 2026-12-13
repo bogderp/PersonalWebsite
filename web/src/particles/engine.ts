@@ -20,6 +20,9 @@ export interface Side {
   c1: Float32Array;
   /** Two-up grid (2 or 3 models), each turning about its own cell; 0 or absent = one model. */
   group?: number;
+  /** Two-up only: each model's own rotation and frame delta, 3 mat3 back to back (shaders.ts cellOf order). */
+  cells?: Float32Array;
+  cellDelta?: Float32Array;
 }
 
 export interface FrameInput {
@@ -174,6 +177,13 @@ const MAX_DT = 1 / 20;
 const NO_ROW = 1 << 30;
 const FADE_S = 0.4;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const IDENTITY_3X = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const tripled = new Float32Array(27);
+// A side without per-model matrices turns every cell as one.
+function triple(m: Float32Array): Float32Array {
+  for (let c = 0; c < 3; c++) tripled.set(m, c * 9);
+  return tripled;
+}
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
@@ -531,6 +541,7 @@ export class Engine {
     gl.uniform1f(this.u(p, isA ? "uScaleA" : "uScaleB"), side.scale);
     gl.uniform1f(this.u(p, isA ? "uDrawA" : "uDrawB"), side.draw);
     gl.uniform1f(this.u(p, isA ? "uGroupA" : "uGroupB"), side.group ?? 0);
+    gl.uniformMatrix3fv(this.u(p, isA ? "uCellA" : "uCellB"), false, side.cells ?? triple(side.rot));
   }
 
   private bindTargets(p: WebGLProgram, f: FrameInput, unit0: number) {
@@ -639,6 +650,8 @@ export class Engine {
     // rigid carry only once per frame
     gl.uniformMatrix3fv(this.u(p, "uDeltaA"), false, first ? f.a.delta : IDENTITY);
     gl.uniformMatrix3fv(this.u(p, "uDeltaB"), false, first ? f.b.delta : IDENTITY);
+    gl.uniformMatrix3fv(this.u(p, "uCellDA"), false, first ? (f.a.cellDelta ?? triple(f.a.delta)) : IDENTITY_3X);
+    gl.uniformMatrix3fv(this.u(p, "uCellDB"), false, first ? (f.b.cellDelta ?? triple(f.b.delta)) : IDENTITY_3X);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.cur = 1 - this.cur;
   }
