@@ -118,8 +118,15 @@ vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout floa
   float b;
   if (j < 0.5) {
     b = (solo ? 0.95 : 1.25) * (1.0 + 0.9 * exp(-tau * 7.0)) * (1.0 - 0.6 * cool) * (0.8 + 0.4 * sh);
-    if (cool > 0.3) b *= 0.55 + 0.45 * step(0.3, fl);
-    if ((flags & 1) != 0 && s > 0.45) b *= 1.3 * step(0.6, fract(uTime * 9.0 + sh * 7.0));
+    if (cool > 0.3 && (flags & 1) == 0) b *= 0.55 + 0.45 * step(0.3, fl);
+    if ((flags & 1) != 0 && s > 0.45) {
+      // Strobe: a hard flash then a long dark, each star on its own rate and phase, all from uTime (no frame noise).
+      float on = 0.035 + 0.03 * hash1(id * 7.1 + seed);
+      float per = on + 0.1 + 0.15 * hash1(id * 3.3 + seed * 5.0);
+      float lit = step(fract(uTime / per + hash1(id * 5.7 + seed * 2.0)), on / per);
+      b = 2.4 * lit * (1.0 - 0.6 * cool) * smoothstep(0.45, 0.6, s);
+      col = mix(col, vec3(1.0), 0.75);
+    }
   } else {
     float f = 1.0 - j / ${FW_TRAIL}.0;
     b = 0.95 * f * (1.0 - 0.7 * cool) * ((flags & 8) != 0 ? step(0.45, fl) * 1.4 : 0.7 + 0.3 * fl);

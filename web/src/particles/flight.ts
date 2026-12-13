@@ -324,6 +324,20 @@ export function bookWatch(f: Flight, now: number, until: number): boolean {
   return true;
 }
 
+/** Cuts the camera to the watch vantage at flight time `now` (no fly-in) and holds it until `until`. */
+export function cutToWatch(f: Flight, now: number, until: number): boolean {
+  const w = f.spec.watch;
+  if (!w) return false;
+  const v = w.vantages[0]!;
+  f.keys = [{ t: now, eye: [...v], aim: [...w.aim], pull: 0, still: true }];
+  f.stops = [];
+  f.route = [];
+  f.lastAt = v;
+  f.queue = [{ key: w.key, at: v, from: 0, until }, ...f.queue.filter((q) => q.key !== w.key)];
+  extend(f);
+  return true;
+}
+
 /** The Studio's fly control: `p` becomes the next stop, cut in the same way as a booked watch. */
 export function flyNext(f: Flight, now: number, p: Planned) {
   cutAfterLeg(f, now);

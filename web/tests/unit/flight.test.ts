@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookWatch, dropWatch, flightPose, flyNext, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
+import { bookWatch, cutToWatch, dropWatch, flightPose, flyNext, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
 import { FLIGHT } from "../../src/particles/formations/chicago";
 import { mulberry } from "../../src/particles/rand";
 
@@ -193,6 +193,15 @@ describe("fireworks booking", () => {
       for (let t = 0; t < 300; t += 1) pose(f, t);
       expect(f.route).not.toContain("fireworks");
     }
+  });
+
+  it("cutToWatch puts the camera at the vantage at once and holds to the end", () => {
+    const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(4));
+    expect(cutToWatch(f, 20, 100)).toBe(true);
+    const e = pose(f, 20).eye;
+    const v = watch.vantages[0]!;
+    expect(Math.hypot(e[0] - v[0], e[1] - v[1], e[2] - v[2])).toBeLessThan(0.01);
+    expect(f.stops.find((s) => s.key === "fireworks")!.t1).toBeGreaterThanOrEqual(100);
   });
 
   it("cuts the current leg without a jump, reaches a vantage within the lead and holds until the show ends", () => {

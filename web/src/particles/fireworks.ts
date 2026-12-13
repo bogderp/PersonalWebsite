@@ -239,10 +239,11 @@ export function showAt(clock: number, c: ShowClock): ShowState {
 /** `?fireworks=` values: now (a show one lead away), finale (the lead before its finale), or a kind on repeat. */
 export const FORCE_VALUES = ["now", "finale", ...KINDS] as const;
 
-export function forcedClock(v: string | null, now: number): ShowClock | null {
-  if (v === "now") return { anchor: now + SHOW_LEAD_S };
-  if (v === "finale") return { anchor: now + SHOW_LEAD_S + 4 - FINALE_AT };
-  if ((KINDS as readonly string[]).includes(v ?? "")) return { anchor: now + SHOW_LEAD_S, solo: v as Kind };
+/** `lead` is the run-up before the show; a live Studio pick passes 0 so it starts at once. */
+export function forcedClock(v: string | null, now: number, lead = SHOW_LEAD_S): ShowClock | null {
+  if (v === "now") return { anchor: now + lead };
+  if (v === "finale") return { anchor: now + (lead ? lead + 4 : 0) - FINALE_AT };
+  if ((KINDS as readonly string[]).includes(v ?? "")) return { anchor: now + lead, solo: v as Kind };
   return null;
 }
 
