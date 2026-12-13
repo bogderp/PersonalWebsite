@@ -51,6 +51,7 @@ const GROUPS: Group[] = [
   { kind: "trio", match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) <= 3, cells: [-1, -1, -1, 0, 1, 2] },
   { kind: "duo", match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) >= 4, cells: [0, -1, -1, 1] },
   { kind: "duo", match: (el) => el.dataset.formation === "factory", cells: [0, -1, -1, 1] },
+  { kind: "duo", match: (el) => el.dataset.formation === "career-pair", cells: [0, -1, -1, 1] },
 ];
 
 // Regrouping moves beats after the browser's anchor scroll, leaving it stale; redo it instantly.
