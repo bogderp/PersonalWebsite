@@ -1,48 +1,32 @@
-asOf: "2026-12-10"
+asOf: "2026-12-11"
 intro: |
-  This site was built by AI agents that I directed, over two days. A lead agent planned the work, split it across parallel workers, had every task reviewed and merged it one piece at a time, while I steered. This page shows how that went, with the numbers and the mistakes left in, because the process that corrects itself is the part worth showing.
+  AI agents wrote the code for this site. I directed them. The first two days were a full rewrite run as a pipeline I set up: a lead agent planned, parallel workers built, a fresh reviewer checked every task, and the lead merged one piece at a time. Then I changed the process on purpose, to short design cycles with the gates off. This page is about the calls that were mine: what I chose, what I turned down, and what each one bought. The numbers at the top are outcomes you can measure on the site today, not how busy the agents were.
 figures:
+  - id: lighthouse
+    label: Lighthouse performance on a phone
+    value: 100
+    how: Lighthouse with its default mobile emulation and throttling, against a local preview of the home page, three runs on 2026-12-11. All three scored 100, with the largest paint under a second and no layout shift.
+  - id: dots
+    label: Dots in the scene
+    value: 262144
+    how: A 512 by 512 grid on roomy desktops (8 or more threads, 8 GB or more of memory, no older Intel integrated graphics); phones and other machines get 102400, and slow frames step it down further.
+  - id: landmarks
+    label: Chicago landmarks to fly past
+    value: 14
+    how: Stops in the fly-by route over the Chicago model, counted in the site's formation code on 2026-12-11. Navy Pier's fireworks are a separate watch stop and not counted.
+  - id: unit-tests
+    label: Unit tests passing
+    value: 395
+    how: vitest run on the design branch on 2026-12-11, 50 files, one skipped. Playwright lists 723 end-to-end tests across three widths, but design cycles do not run them, so they are not counted here.
+  - id: sent-back
+    label: Tasks sent back by review
+    value: 21
+    how: Review verdicts in the private rewrite ledgers that asked for changes before a task could merge, out of 87 reviews and re-reviews.
   - id: days
-    label: Days
+    label: Days for the full rewrite
     value: 2
     unit: days
-    how: Calendar days from the first commit on the rewrite branch to the commit that closed the final review, inclusive.
-  - id: commits
-    label: Commits
-    value: 155
-    how: Commits on the rewrite branch that are not merges, counted at the last refresh.
-  - id: tasks
-    label: Planned tasks
-    value: 59
-    how: Task headings across the four plan files in the repository.
-  - id: agent-runs
-    label: Agent runs
-    value: 184
-    how: Worker, reviewer and debugger sessions, counted as transcript files in the lead's private session folder. Lead sessions are not included.
-  - id: reviews
-    label: Reviews
-    value: 87
-    how: Review and re-review reports in the private ledgers, final reviews included.
-  - id: sent-back
-    label: Sent back by review
-    value: 21
-    how: Ledger review lines whose verdict asked for changes before the task could merge.
-  - id: fix-rounds
-    label: Fix rounds
-    value: 22
-    how: Ledger lines that record a finished round of fixes after a review, at most five per task.
-  - id: preflight
-    label: Pre-flight findings
-    value: 50
-    how: Conflicts between tasks found by scanning each plan before any code, summed across the phases.
-  - id: rulings
-    label: Lead rulings
-    value: 157
-    how: Ledger lines where the lead recorded a decision, why, and what it costs if wrong.
-  - id: tests
-    label: Tests
-    value: 920
-    how: Unit and end-to-end tests passing at the final gate run.
+    how: Calendar days from the first commit on the rewrite branch to the commit that closed its final review, inclusive.
 stages:
   - id: brainstorm
     title: Brainstorm
@@ -71,69 +55,66 @@ stages:
   - id: final
     title: Final review
     body: One more review of the whole branch, on a stronger model, before it ships.
+  - id: design
+    title: Design cycle
+    body: Once the design is in flux, I ask for one or two changes, a worker builds them, I look at a preview and say what to do next. No review gates until the design settles, and they come back before it merges.
 stories:
-  - id: too-plain
+  - id: plain-to-particles
     kind: pivot
-    title: The first design was too plain
-    before: An industrial-themed site with a scripted scroll-scene system was built across sixteen tasks, reviewed and tuned to its performance budget.
-    after: I found it too plain for a site meant to show taste. One agent built a quick particle-engine spike, and it won me over.
-    outcome: The scene system was retired and the particle engine replaced it. The budgets, tests and performance work carried over.
-  - id: resume-pipeline
+    title: I threw away a finished design
+    before: The first version was an industrial-themed site with a scripted scroll-scene system, built across sixteen reviewed tasks and tuned to its performance budget. It also generated my resume as a one-page PDF from the site content.
+    after: It passed every gate and it was boring. I said so, pointed at sites I admired, and asked to be pitched. Of four concepts I took the GPU particle cloud and turned down the one that made a chat box the front door, because the visitor I am designing for is a potential employer and I wanted them guided through my story, not handed a text box. I also cut the generated resume, since I keep a designed one by hand.
+    outcome: I approved rebuilding in place over shipping a new home page next to old pages. The scene system and the resume generator were retired after passing review, but the tests, budgets, accessibility checks and deploy pipeline carried over, so the pivot cost the visuals and not the foundation.
+  - id: motion-first
     kind: pivot
-    title: The generated resume was removed
-    before: The resume was first generated from the site content as a one-page PDF, with its own render pipeline and tests.
-    after: I wanted to keep designing my own resume by hand.
-    outcome: The pipeline was removed and the site now serves the file I make.
-  - id: richer-motion
+    title: I overruled the cautious motion plan
+    before: The lead's motion plan held animation to transform and opacity, one library and a short list of plugins, to protect a 5 KB first-load JavaScript cap.
+    after: I asked why we were avoiding JavaScript and told it to go all out on motion and deal with performance in a separate pass later. The lead proposed keeping accessibility out of that trade and I agreed, so reduced-motion still frames, a working page without JavaScript and the axe checks all kept failing the build. I also asked for the particles to make use of 120 Hz screens, which meant a simulation that does not depend on frame rate.
+    outcome: For one phase the performance gates only warned. The performance pass then turned them back into build failures and CI went green under them. Design cycles have let them slip again, so a second performance pass is owed before this design ships.
+  - id: engine-library
     kind: pivot
-    title: The motion rules were reopened
-    before: Motion was held to strict transform-and-opacity rules to protect performance.
-    after: I asked for richer motion, so the lead reopened every tool and made the performance gates warnings for one phase.
-    outcome: A dedicated performance pass later turned the gates back into errors, and they have stayed errors since.
-  - id: budget-blind
+    title: I asked for the engine to be a library, not a page
+    before: The particle spike was raw WebGL2 written for one page. I asked whether particles.js or three.js would perform better, and the answer was to stay on raw WebGL2, since particles.js draws on the CPU and three.js adds weight for the same GPU path.
+    after: If we were going to own a WebGL engine, I wanted it built like a library, so new visualizations can be added as my career moves on instead of rewriting a page each time.
+    outcome: The engine has its own folder and one entry point, a unit test fails if it imports anything from the site, and a new shape is one file plus one registry line. It holds 13 formations and 9 motion modes today, from a DNA helix to Navy Pier fireworks.
+  - id: dot-budget
+    kind: pivot
+    title: One pool of dots, spent where the camera looks
+    before: The whole page draws from one fixed pool of about 102,000 dots on the GPU. For the fly-by over Chicago, the next landmark borrows dots from distant filler blocks so it looks detailed up close, and I could see clouds of dots moving with the camera.
+    after: I set the rules for the recycling. Dots never visibly travel, and a building keeps its dots until it is out of view. Then I asked what it would cost to keep every landmark detailed at all times, which came to about 2.6 times the work on every section. Before approving it I asked what would happen to the bottom 20 percent of machines, and I took a desktop-only version.
+    outcome: Roomy desktops get 262,144 dots and skip the swapping entirely. Everything else keeps 102,400 with off-screen swaps. A weak machine that slips through the check steps down to about the old count after a short stutter. When the debug overlay later showed 30 frames per second on my laptop, I traced it to low-battery throttling rather than the bigger pool.
+  - id: camera-revert
     kind: caught
-    title: The bundle budget could not see lazy code
-    before: A script guarded the page weight budget on every build.
-    after: A reviewer found it never counted lazily loaded chunks, so the total it guarded was wrong.
-    outcome: It was fixed with test fixtures for each missed import form, before any motion code landed.
-  - id: lighthouse-no-match
+    title: I stopped patching the camera and reverted it
+    before: I asked why the fly-by sometimes showed a blank screen. The fix kept the camera aimed at the nearest landmark whenever a frame would be empty, and it worked, with no blank frames in 60 samples.
+    after: It also made the camera jerky. I had asked for a debug overlay, and it showed the turn rate climbing into triple digits of degrees per second. A smoothing patch was in progress, but rather than keep patching, I had it go back to the last stable camera and iterate from there.
+    outcome: The camera went back to the earlier tour and kept the pier, the wheel, the fireworks and the traffic built since. The median turn is now around 30 degrees per second. My next ask was built on the reverted version, weighting each next stop by distance so the route stops jumping from the planetarium to the Hancock.
+  - id: privacy
     kind: caught
-    title: The Lighthouse checks matched nothing
-    before: Performance floors were set per page in the Lighthouse configuration.
-    after: A reviewer found the URL patterns lacked a port, so every assertion silently matched no page.
-    outcome: The fix was proven by raising a floor and watching all eight pages fail, then setting it back.
-  - id: spoofed-ip
+    title: Privacy rules for a public repository
+    before: The repository is public. I set the rule early that no email or phone number appears anywhere on the site, and that people reach me through a form that mails me from my own backend. The plan then added a build check to prove my address never ships.
+    after: I asked whether that check would itself commit my address, since it had to know what to look for. It would have. Later, staging needed content in a new structure while my real copy was still a draft, and I said to use placeholder text there.
+    outcome: The check matches any email pattern and any mailto link instead of my address, which lives only in deploy settings and a private list. Every build runs it. Staging shows placeholder copy, and my real words stay uncommitted until I approve them.
+  - id: deploy-plan
     kind: caught
-    title: The contact form trusted a spoofable address
-    before: The plan rate-limited the contact form by the first forwarded-for address.
-    after: Review pointed out that a visitor can set that header to anything.
-    outcome: Review overruled the plan, and the limit now keys on the right-most public address the proxy adds.
-  - id: address-scan
-    kind: caught
-    title: A privacy check that would have leaked
-    before: A build check was planned to make sure my email address never appears in the built site.
-    after: I asked whether writing that check would itself put the address in the public repository.
-    outcome: The scan became pattern-based. The literal address lives only in deploy settings.
-  - id: final-not-ready
-    kind: caught
-    title: A final review said not ready
-    before: The static-site phase looked finished, with every task reviewed and green.
-    after: The whole-branch review found a stray type-check directive that would fail CI, and CI installing the browser after the tests that needed it.
-    outcome: Both were fixed and re-reviewed before the phase was released.
-  - id: green-local-red-ci
-    kind: caught
-    title: Green locally, red on CI
-    before: Every gate passed on my machine.
-    after: CI failed three times in a row, from a test that read build output before any build, a signal-handler race that hung the runner, and a local API container that hid console errors CI saw.
-    outcome: Each fix started from a failing test that reproduced the CI failure.
-  - id: library-boundary
-    kind: caught
-    title: The engine reached into the site
-    before: The particle engine is meant to stay a reusable library with no site code in it.
-    after: Review caught an engine module importing site code.
-    outcome: A fix round moved the dependency out and tightened the test that guards the boundary.
+    title: I corrected the deploy plan from how my server runs
+    before: The plan had CI call a Portainer webhook to redeploy, and the lead recommended reusing the old develop branch as staging. It also replaced the database my old site read from with content files in git. I liked that the database let me edit content without a deploy, but agreed it was not necessary and traded instant edits for history and previews.
+    after: I told it webhooks are not how my server works. Containers on my droplet are updated by Watchtower. And I chose a separate staging branch over reusing develop.
+    outcome: The webhook step came out of CI. Staging is its own branch, updated only by fast-forward pushes of a commit that passed CI, which Watchtower then picks up. A smoke-test flake found while standing it up, about one run in four, was fixed for CI too.
+  - id: design-mode
+    kind: pivot
+    title: I turned the review gates off on purpose
+    before: The rewrite sent every task through a spec, a plan, an independent reviewer, fix loops and a final review on a stronger model. That caught real problems, with 21 tasks sent back. But once I was reacting to how things looked rather than specifying them, each change waited on the whole pipeline.
+    after: I changed the process. One or two asks per cycle, a live preview with my real copy kept uncommitted, and no reviews or performance gates until the design settles, run by a fresh lead session.
+    outcome: The next 12 hours or so produced 78 commits, each one judged by me in a browser. I priced in the trade, knowing the first staging run would catch what the cycles skipped. It did, flagging stale end-to-end tests and three small layout bugs, all fixed the same day. The final review is held, not skipped, and runs before this design merges.
+  - id: no-blocking
+    kind: pivot
+    title: I changed how the lead is allowed to wait
+    before: The lead agents run under my own Claude Code hooks and skills. One hook nudges a lead to hand off once its context passes 200K tokens and blocks it at 350K, so every lead writes a hand-off file and a fresh one takes over. Early in the rewrite, lead turns errored twice while workers ran in the background, so the leads were told to sit in blocking waits until their workers finished.
+    after: That left me waiting too. I set a standing rule that the lead's job is to delegate and keep talking to me, and to act on completion notices instead of blocking on workers or CI.
+    outcome: The rule is saved where every new lead reads it on startup. If the old worker deaths come back, the lead is to tell me instead of quietly going back to blocking.
 human: |
-  I set the direction and the taste, approved each spec, and sent work back when it looked wrong, including retiring a finished design I did not like. I also did the steps only a person can do: credentials, the deploy, and checking the result on a real phone.
+  Agents typed the code. The engineering calls on this page are mine. I chose the direction and the audience, approved every spec, threw out a finished design, opened up motion with performance scheduled as its own pass, set the privacy rules for a public repository, corrected the deploy plan from how my own server runs, and changed the process twice when it got in the way. During design cycles I judged every change in a live preview and on my phone. I also did the steps only a person can do: credentials, the server, and the deploy.
 links:
   - label: Specs and plans in the repository
     href: https://github.com/bogderp/PersonalWebsite/tree/rewrite/docs/superpowers

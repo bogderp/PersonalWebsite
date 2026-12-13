@@ -1,45 +1,37 @@
 accent: hobbies
 acts:
   - id: roots
-    title: Lorem
+    title: "Roots"
     colors:
-      dark:
-        - "#ff7a59"
-        - "#8a6bff"
-      light:
-        - "#c14221"
-        - "#8a6bff"
+      dark: ["#ff7a59", "#8a6bff"]
+      light: ["#c14221", "#8a6bff"]
     beats:
       - id: roots
-        kicker: Sit
-        heading: Adipiscing elit sed
-        body: Do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud.
+        kicker: "Roots"
+        heading: "Romania to Michigan"
+        body: "I moved from Romania to Michigan at age 2, and I am a US and Romanian citizen."
         formation: roots
   - id: hobbies
-    title: Incididunt
+    title: "Hobbies"
     colors:
-      dark:
-        - "#b8f35a"
-        - "#ff6bd6"
-      light:
-        - "#487a00"
-        - "#e14eba"
+      dark: ["#b8f35a", "#ff6bd6"]
+      light: ["#487a00", "#e14eba"]
     beats:
       - id: games
-        kicker: Et
-        heading: Aliqua
-        body: Ad minim veniam quis nostrud exercitation.
+        kicker: "Games"
+        heading: "Videogames"
+        body: "Away from work, I play videogames."
         formation: games
       - id: snowboarding
-        kicker: Quis
-        heading: Ullamco
-        body: Ut aliquip ex.
+        kicker: "Snowboarding"
+        heading: "Snowboarding"
+        body: "I love snowboarding."
         formation: snowboard
       - id: music
-        kicker: Ea
-        heading: Lorem ipsum dolor
-        body: Sit amet consectetur adipiscing elit sed do.
+        kicker: "Music"
+        heading: "Music and piano"
+        body: "I love music, and I play piano."
         formation: music
         more:
-          href: /
-          label: Adipiscing elit sed do
+          href: "/"
+          label: "Back to the story"

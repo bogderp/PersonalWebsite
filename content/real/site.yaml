@@ -6,8 +6,11 @@ tagline: >-
   the tools and evaluations behind a model to the interfaces people use every day.
 about_short: >-
   I'm a senior software engineer in Chicago with eight years of full-stack
-  experience. I've built creator-marketing, recruiting and referral platforms
-  at Popular Pays, Hunt Club and Yello. I studied Computer Science &
+  experience, now at Amper, part of ECI Solutions, where I build software for
+  manufacturers. I've shipped LLM agents to production and built the
+  agent-driven workflow I now use to write most of my code. Before Amper I
+  built creator-marketing, recruiting and referral platforms at Popular Pays,
+  Hunt Club and Yello. I studied Computer Science &
   Engineering and Genomics at Michigan State.
 about_long: |
   I started writing software at Michigan State, building heritage-mapping apps
@@ -18,6 +21,13 @@ about_long: |
   architecture. At Hunt Club I scaled the relationship engine behind a referral
   network of thousands of experts, and at Popular Pays I introduced A/B
   testing, redesigned subscriptions and permissions, and mentored engineers.
+
+  At Amper I work across the whole stack of a manufacturing product: AI agents
+  that summarize factory performance, the hardware install flow that brings
+  machines online, integrations with ERP systems, and the machine data
+  features in ECI's next-generation ERP. Over the last year I also changed how
+  I work: I run teams of AI coding agents on real codebases, with the
+  guardrails that make their output reviewable.
 contact:
   linkedin: https://www.linkedin.com/in/bogdanpozderca
   github: https://github.com/bogderp
@@ -69,6 +79,10 @@ activities:
     title: President
     org: Spartan Hackers
     years: 2014 to 2016
+  - id: spartahack
+    title: Director of Technology
+    org: SpartaHack
+    years: 2015 to 2017
   - id: autodrive
     title: Team member
     org: Michigan State AutoDrive
