@@ -874,13 +874,16 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
       const side = r() < 0.5 ? -1 : 1;
       const h = s.angle + side * 0.35;
       const [me, mn] = [Math.cos(s.angle) * s.r + Math.cos(h) * 1.75 - Math.sin(h) * side * 1.3, Math.sin(s.angle) * s.r + Math.sin(h) * 1.75 + Math.cos(h) * side * 1.3];
-      return water([me, mn, 2.75], [me + Math.cos(h) * (6.5 + j() * 2), mn + Math.sin(h) * (6.5 + j() * 2), 0], 2.2 + j(), 0.5 + 0.35 * r());
+      // Apex stays near the mouth so the jet leaves flat and falls into the pool.
+      const reach = 6.5 + j() * 5;
+      const spread = j() * 2;
+      return water([me, mn, 2.75], [me + Math.cos(h) * reach - Math.sin(h) * spread, mn + Math.sin(h) * reach + Math.cos(h) * spread, 0], 0.5 + j(), 0.5 + 0.35 * r());
     }
     // Axis figures throw a fan of spray, wider than tall.
     const b = (Math.floor(r() * 4) * Math.PI) / 2;
     const [ae, an] = [Math.cos(b) * FOUNTAIN.axisJets.r, Math.sin(b) * FOUNTAIN.axisJets.r];
     const reach = 1.5 + r() * 3;
-    return water([ae, an, 1.1], [ae + Math.cos(a) * reach, an + Math.sin(a) * reach, 0], 2 + r() * 3, 0.45 + 0.35 * r());
+    return water([ae, an, 1.1], [ae + Math.cos(a) * reach, an + Math.sin(a) * reach, 0], 0.6 + r() * 0.9, 0.45 + 0.35 * r());
   };
   // Its own stream, so reshaping the fountain never reshuffles the rest of the city.
   const cityR = r;
