@@ -7,7 +7,7 @@ import { mulberry } from "../../src/particles/rand";
 import { FOV } from "../../src/particles/view";
 import * as tb from "../../src/particles/tour-banner";
 import {
-  BANNER, arrived, attachAt, bannerPhase, book, candidates, collapsePhase, faded, fitSlot, fits, focusWindow, layTag, occluded, pickTag, projectView, rebook, runTime, slotAt,
+  BANNER, arrived, attachAt, bannerPhase, book, candidates, collapsePhase, faded, fitSlot, fits, focusWindow, layTag, occluded, pickClear, pickTag, projectView, rebook, runTime, slotAt, widen,
   type Anchor, type Booking, type Bounds, type Pick,
 } from "../../src/particles/tour-banner";
 
@@ -342,29 +342,38 @@ describe("anchors sit on the landmark's own dots", () => {
   });
 });
 
+it("never shows a tag for less than a second", () => {
+  expect(minHold).toBeGreaterThanOrEqual(1);
+});
+
 describe("every named stop gets a tag along real tours", () => {
   const e: V3 = [0, 0, 0], a: V3 = [0, 0, 0];
   const view = new Float32Array(16), px = new Float32Array(2);
   const label = (k: string) => FLIGHT.landmarks.find((l) => l.key === k)?.label;
   const widths = [
-    { cw: 1440, ch: 900, lens: [0.48, 0], back: 1, bounds: { l: 740, t: 80, r: 1424, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 0.95 },
-    { cw: 375, ch: 812, lens: [0, -0.36], back: 1.8, bounds: { l: 16, t: 390, r: 359, b: 748 }, m: { post: 34, run: 30, rise: 30, lead: 26 }, cw8: 7.2, h: 30, away: 1 as const, min: 0.9 },
+    { cw: 1440, ch: 900, lens: [0.48, 0], back: 1, bounds: { l: 740, t: 80, r: 1424, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
+    { cw: 375, ch: 812, lens: [0, -0.36], back: 1.8, bounds: { l: 16, t: 390, r: 359, b: 748 }, m: { post: 34, run: 30, rise: 30, lead: 26 }, cw8: 7.2, h: 30, away: 1 as const, min: 1 },
   ];
 
   for (const W of widths) {
     it(`tags every named stop at w${W.cw}, each tag inside the bounds at every instant`, () => {
       let named = 0, tagged = 0;
       const skips: string[] = [];
-      for (const seed of [1, 2, 3, 4]) {
+      for (const seed of Array.from({ length: 12 }, (_, i) => i + 1)) {
         const f: Flight = startFlight(FLIGHT, [0, FLIGHT.cruise, 0], [0, 0, 0], mulberry(seed));
         const lay = (key: string, an: Anchor, t: number) => {
           const pull = flightPoseAhead(f, t, e, a);
           for (let c = 0; c < 3; c++) e[c] = a[c]! + (e[c]! - a[c]!) * (1 + (W.back - 1) * pull);
           lookAt(view, e, a, [0, 1, 0]);
           const lb = label(key)!, p = an.at < 0 ? lb.top : lb.body[an.at]!;
-          if (!projectView(view, W.lens, W.cw, W.ch, FOV, p, px) || occluded(e, p, FLIGHT.screens ?? [])) return null;
-          const t2 = layTag(an, { x: px[0]!, y: px[1]! }, { w: lb.name.length * W.cw8 + 28, h: W.h }, W.m, W.bounds);
-          return fits(t2, W.bounds) ? t2 : null;
+          if (!projectView(view, W.lens, W.cw, W.ch, FOV, p, px)) return null;
+          const t2 = layTag(an, { x: px[0]!, y: px[1]! }, { w: lb.name.length * W.cw8 + 28, h: W.h }, W.m, an.wide ? widen(W.bounds, W.cw, W.ch) : W.bounds);
+          return fits(t2, an.wide ? widen(W.bounds, W.cw, W.ch) : W.bounds) ? t2 : null;
+        };
+        const plan = (key: string, an: Anchor, t: number) => {
+          if (!lay(key, an, t)) return false;
+          const lb = label(key)!;
+          return occluded(e, an.at < 0 ? lb.top : lb.body[an.at]!, FLIGHT.screens ?? []) ? ("occ" as const) : true;
         };
         let b: Booking[] = [];
         const seen = new Map<string, Booking>();
@@ -374,7 +383,7 @@ describe("every named stop gets a tag along real tours", () => {
             flightPoseAhead(f, t, e, a);
             return Math.hypot(e[0] - at[0], e[1] - at[1], e[2] - at[2]);
           };
-          b = book(b, f.stops, (k) => !!label(k), (s, from, until) => pickTag(arrived(from, s.t0, near(s)), until, candidates(label(s.key)!.body.length, W.away), (an, t) => !!lay(s.key, an, t)), now, 20);
+          b = book(b, f.stops, (k) => !!label(k), (s, from, until) => pickClear(arrived(from, s.t0, near(s)), until, candidates(label(s.key)!.body.length, W.away), (an, t) => plan(s.key, an, t), Math.max(from, f.stops[f.stops.indexOf(s) - 1]?.t1 ?? -Infinity)), now, 20);
           for (const x of b) seen.set(`${x.key}@${x.t0}`, x);
         }
         for (const x of seen.values()) {

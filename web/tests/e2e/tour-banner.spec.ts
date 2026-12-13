@@ -5,7 +5,6 @@ const FIRST = 60_000;
 // Mirrors the fly-by landmarks' labels in formations/chicago.ts.
 const NAMES = /^(Buckingham Fountain|Millennium Park|Centennial Wheel|Willis Tower|John Hancock Center|Trump Tower|Field Museum|Shedd Aquarium|Adler Planetarium|Marina City|Wrigley Building|Merchandise Mart|Art Institute|Soldier Field)$/;
 // The one documented exception: towers stand between the camera and the whole building for the whole pass.
-const EXCUSED = /skip-blocked$/;
 
 const banner = (page: Page) => page.locator(".tour-banner");
 const shown = (page: Page) => banner(page).evaluate((el) => (getComputedStyle(el).visibility === "visible" ? (el as HTMLElement).dataset.name ?? "" : ""));
@@ -86,7 +85,6 @@ test.describe("fly-by survey tag @real", () => {
     const done = [...booked.entries()].filter(([k]) => Number(k.split("@")[1]!.split("-")[1]) < last - 0.5 && Number(k.split("@")[1]!.split("-")[0]) > 0.5);
     expect(done.length).toBeGreaterThan(5);
     for (const [k, e] of done) {
-      if (EXCUSED.test(e)) continue;
       expect(e, `${k} booked`).not.toMatch(/skip/);
       expect(seen.has(k), `${k} shown (${e})`).toBe(true);
     }

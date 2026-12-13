@@ -2,7 +2,7 @@
 import type { Solid, Stop, V3 } from "./flight";
 
 /** Seconds. `lead`: the tag may start this long before the pass, once the camera is closing on the landmark. */
-export const BANNER = { grow: 0.22, open: 0.16, hold: 3, minHold: 0.7, close: 0.12, drop: 0.18, fade: 0.25, gap: 0.3, lead: 1 };
+export const BANNER = { grow: 0.18, open: 0.14, hold: 3, minHold: 1, close: 0.1, drop: 0.14, fade: 0.25, gap: 0.3, lead: 1 };
 /** Look-ahead sample spacing (s); the planning bounds carry a few px of margin for the motion between samples. */
 const STEP = 0.05;
 
@@ -44,7 +44,12 @@ export interface Anchor {
   kind: Kind;
   at: number;
   dir: 1 | -1;
+  /** Last resort: fit the wider `widen` bounds so a fast sweep still gets its tag. */
+  wide?: boolean;
 }
+
+/** The planning bounds with a little more room (never past an 8 px viewport margin, the crosshair's half width). */
+export const widen = (b: { l: number; t: number; r: number; b: number }, vw: number, vh: number) => ({ l: Math.max(8, b.l - 24), t: b.t - 8, r: Math.min(vw - 8, b.r + 24), b: Math.min(vh - 8, b.b + 24) });
 
 /** Leader lengths (px): T post, elbow run and rise, side lead. */
 export interface Metrics {
@@ -134,7 +139,7 @@ export function fitSlot(from: number, until: number, ok: (t: number) => boolean,
 }
 
 /** short: the pass is too brief for a tag; hidden: no anchor stays on screen long enough;
- *  blocked: one would, but nearer towers keep crossing the line of sight. */
+ *  blocked: unused; a tower in the way no longer stops a tag. */
 export type Skip = "short" | "hidden" | "blocked";
 export type Pick = { slot: Slot; anchor: Anchor } | { skip: Skip };
 
@@ -149,6 +154,23 @@ export function pickTag(from: number, until: number, cands: Anchor[], ok: (a: An
     if (!best || slot.hold > best.slot.hold + 1e-9) best = { slot, anchor };
   }
   return best ?? { skip: "hidden" };
+}
+
+/** Prefers anchors in a clear line of sight (`ok` true); else lets a tag sit over the tower in the way ("occ").
+ *  `early` is a fallback start, before the camera has settled, so every stop still gets a tag. */
+export function pickClear(from: number, until: number, cands: Anchor[], ok: (a: Anchor, t: number) => boolean | "occ", early = from): Pick {
+  const first = pickOnce(from, until, cands, ok);
+  if (!("skip" in first)) return first;
+  const second = early < from ? pickOnce(early, until, cands, ok) : first;
+  return "skip" in second ? pickOnce(Math.min(early, from), until, cands.map((a) => ({ ...a, wide: true })), ok) : second;
+}
+
+function pickOnce(from: number, until: number, cands: Anchor[], ok: (a: Anchor, t: number) => boolean | "occ"): Pick {
+  const clear = pickTag(from, until, cands, (a, t) => ok(a, t) === true);
+  if (!("skip" in clear) && clear.slot.hold >= BANNER.hold - 1e-9) return clear;
+  const any = pickTag(from, until, cands, (a, t) => ok(a, t) !== false);
+  if ("skip" in any) return "skip" in clear ? any : clear;
+  return "skip" in clear || any.slot.hold > clear.slot.hold + 1e-9 ? any : clear;
 }
 
 /** While the camera presents a stop: from just before it arrives until its pass ends and it turns for the next. */
