@@ -14,6 +14,7 @@ import { cumulative, gauss, mulberry, pick } from "../rand";
 import { fountainU } from "../modes/fountain";
 import type { FormationDef } from "../types";
 import { heliPose, type HeliLoop } from "../heli-path";
+import { HELI_SCALE, TAIL, TAIL_U } from "../heli-tail";
 import { MODE, Writer } from "../writer";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
 import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
@@ -219,7 +220,7 @@ export const HELI_LOOP: HeliLoop = {
   lap: 60,
 };
 /** Model enlargement; the points are baked nose north at the lap's start, and the shader moves them. */
-export const HELI = { scale: 5 };
+export const HELI = { scale: HELI_SCALE };
 // A fixed count, not a share: the craft is small, so every device can afford it at full detail.
 const HELI_N = 2400;
 /** Boats: share of points; spectator boats keep clear of the launch barges (plan metres). */
@@ -1058,9 +1059,12 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         if (r() < 0.7) hp(-7.2 - r() * 1.1, 0, 0.6 + r() * 2.1, 0.9);
         else hp(-7.6 - r() * 0.6, (r() * 2 - 1) * 1.3, 0.7, 0.85);
       } else if (q < 0.58) {
-        // Tail rotor disc.
+        // Tail rotor: two crossed blades and a faint rim, in the heli's vertical plane.
         const t = r() * Math.PI * 2;
-        hp(-8.1 + 1.1 * Math.cos(t), 0.4, 1.5 + 1.1 * Math.sin(t), 0.55);
+        if (r() < 0.7) {
+          const k = Math.floor(r() * 4), rho = 0.15 + r() * (TAIL.r - 0.15), a = (k * Math.PI) / 2;
+          hp(TAIL.f + rho * Math.cos(a), TAIL.l + (r() - 0.5) * 0.1, TAIL.v + rho * Math.sin(a), 0.7, TAIL_U.blade + r() * 0.08);
+        } else hp(TAIL.f + TAIL.r * Math.cos(t), TAIL.l, TAIL.v + TAIL.r * Math.sin(t), 0.4, TAIL_U.rim + r() * 0.08);
       } else if (q < 0.7) {
         const side = r() < 0.5 ? -1 : 1;
         if (r() < 0.65) hp((r() * 2 - 1) * 2.6, side * 1.5, -1.8, 0.9);
