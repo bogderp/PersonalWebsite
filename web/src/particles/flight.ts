@@ -15,6 +15,8 @@ export interface Landmark {
   reach: number;
   /** A front worth seeing (owner: the Art Institute's lions, never top-down): passes stay within `arc` degrees of `dir`. */
   face?: Face;
+  /** Name for the tour's roof banner, and the roof centre its post stands on. */
+  label?: { name: string; top: V3 };
 }
 
 export interface Face {

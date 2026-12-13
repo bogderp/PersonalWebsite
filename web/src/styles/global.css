@@ -842,3 +842,55 @@ html[data-flying] main .view-only {
 html[data-piloting="touch"] .site-header {
   visibility: hidden;
 }
+
+/* Fly-by roof banner (tour-banner.ts): a hairline post and name box, over the canvas and under the page. */
+.tour-banner {
+  --tb-ink: color-mix(in oklab, var(--c1) 78%, transparent);
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100lvh;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.tour-banner > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.tb-post {
+  width: 1px;
+  background: var(--tb-ink);
+  transform-origin: 50% 100%;
+}
+.tb-foot {
+  box-sizing: border-box;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--tb-ink);
+  border-radius: 50%;
+}
+.tb-box {
+  padding: 5px 9px 4px;
+  border: 1px solid var(--tb-ink);
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--bg) 70%, transparent);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: var(--fg);
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 600;
+  font-stretch: 125%;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .tb-box {
+    font-size: 11px;
+  }
+}

@@ -16,6 +16,7 @@ import { createPilot } from "./pilot";
 import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
+import { bannerAt, bannerPhase, mountBanner, occluded, placeBanner, projectView, type Bounds, type Placed } from "./tour-banner";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -235,6 +236,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.dataset.theme = theme;
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
+  const banner = mountBanner();
+  root.insertBefore(banner.el, document.body);
 
   let engine: EngineLike;
   let remote = true;
@@ -293,6 +296,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       /* already lost */
     }
     canvas.remove();
+    banner.el.remove();
     if (nameEl) nameEl.style.opacity = "";
     main.style.touchAction = "";
     stopReveal();
@@ -429,6 +433,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let dA = "", dB = "", dWant = 0, legKey = "", legT0 = 0;
   // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
   const flyBeat = beats.find((b) => b.camera === "fly");
+  const flyAct = flyBeat?.el.closest<HTMLElement>("section[data-act]");
+  for (const p of ["--c1-dark", "--c1-light"]) banner.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
+  const flyCopy = flyBeat?.el.querySelector<HTMLElement>(".beat-copy");
+  const header = document.querySelector<HTMLElement>(".site-header");
   // The route variant's key needs the city's flight spec; a plan made before it loaded never asked for it.
   defLoaded = (id) => {
     if (id === flyBeat?.id && active >= 0) plan();
@@ -947,6 +955,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!s || flyW < 0.002) {
       flyW = 0;
       heliNow = null;
+      banner.hide();
       pilot.park();
       if (flight) {
         flight = null;
@@ -1021,7 +1030,51 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fly.gain = 1 + w * (portrait ? 2.2 : 1);
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
+    tourBanner(s, !!want, time - flyT0, dt);
     return fly;
+  }
+
+  // ---- tour banner: the toured landmark's name on a post from its roof ----------------------
+  const footPx = new Float32Array(2);
+  const topW: V3 = [0, 0, 0];
+  let bannerKey = "";
+  let bannerVis = 0;
+  let bannerLast: Placed | null = null;
+  const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
+  /** Viewport minus the header and the fly beat's copy: beside it on desktop columns, below it when stacked. */
+  function bannerBounds(): Bounds {
+    const b = { l: 16, t: 16, r: cw - 16, b: ch - 64 };
+    const hd = header?.getBoundingClientRect();
+    if (hd && hd.bottom > 0) b.t = Math.max(b.t, hd.bottom + 8);
+    const c = flyCopy?.getBoundingClientRect();
+    if (c && c.width && c.bottom > b.t && c.top < b.b) {
+      if (c.right < cw * 0.62) b.l = Math.max(b.l, c.right + 24);
+      else b.t = Math.max(b.t, c.bottom + 12);
+    }
+    return b;
+  }
+  function tourBanner(s: Side, on: boolean, t: number, dt: number) {
+    const spec = activeDef.flight;
+    const named = (k: string) => !!spec?.landmarks.find((l) => l.key === k)?.label;
+    // Piloting frames the city by hand; the tour's names would label whatever the player isn't looking at.
+    const cur = on && flight && spec && flyW > 0.6 && !pilot.engaged() ? bannerAt(flight.stops, t, named) : null;
+    const label = cur && spec!.landmarks.find((l) => l.key === cur.key)!.label!;
+    if (!cur || !label) {
+      [bannerKey, bannerVis, bannerLast] = ["", 0, null];
+      banner.hide();
+      return;
+    }
+    if (cur.key !== bannerKey) [bannerKey, bannerVis, bannerLast] = [cur.key, 0, null];
+    toWorld(s, label.top, topW, s.scale);
+    const seen = projectView(fly.view, fly.lens, cw, ch, FOV, topW, footPx) && !occluded(eyeL, label.top, spec!.solids ?? []);
+    const foot = { x: footPx[0]!, y: footPx[1]! }, size = banner.size(label.name), post = mobile ? 34 : 46;
+    const at = seen ? placeBanner(foot, size, post, bannerBounds()) : null;
+    // A brief fade, so a roof slipping behind a tower or the copy edge doesn't blink; the post keeps to the roof meanwhile.
+    bannerVis += ((at ? 1 : 0) - bannerVis) * damp(at ? 12 : 30, dt);
+    bannerLast = at ?? (seen ? placeBanner(foot, size, post, NO_BOUNDS) : null) ?? bannerLast;
+    const ph = bannerPhase(cur.age, cur.hold, reduceMq.matches);
+    if (!bannerLast || !ph || bannerVis < 0.02) banner.hide();
+    else banner.show(label.name, ph, bannerLast, bannerVis);
   }
 
   /** The helicopter through the beat's preset camera (the overview), where the fly view is not in use. */
