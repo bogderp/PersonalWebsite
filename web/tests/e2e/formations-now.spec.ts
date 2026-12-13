@@ -38,7 +38,7 @@ test.describe("now and how I work formations @both", () => {
     const camera = await beat.getAttribute("data-camera");
     if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera);
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true");
-    await expectClickable(page, beat.locator(".ask-invite a"), /\/agents$/);
+    await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/);
   });
 
   test("the built beat's more-link to /agents is clickable over the canvas", async ({ page }) => {
@@ -46,7 +46,7 @@ test.describe("now and how I work formations @both", () => {
     await ready(page);
     const beat = page.locator('article.beat:has(a.more[href="/agents"])').first();
     await toBeat(beat);
-    await expectClickable(page, beat.locator('a.more[href="/agents"]'), /\/agents$/);
+    await expectClickable(page, beat.locator('a.more[href="/agents"]'), /\/agents(\?|$)/);
   });
 
   test("scrolling the stage beats builds each agent-paths key once", async ({ page }) => {
