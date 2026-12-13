@@ -258,13 +258,18 @@ answers, the WebSocket upgrade just fails and the client retries twice, then giv
 Self-hosted, cookie-free scroll-depth stats. The site code is done and off by default: with the
 two build vars unset the HTML carries no analytics reference. Nothing below is done by CI.
 
-Events (all honour Do Not Track; the tracker also sets `data-do-not-track`):
-`beat` `{act, index, id}` once per beat per page view, `egg` `{id: "pilot"}` when the fly egg
-starts, `contact` `{from: "nav" | "rail"}` on the Contact link or a rail/sheet jump to the form,
-and `env` `{gl: "webgl2" | "none", motion: "full" | "reduced", path: "story" | "fallback"}` once
-per page view on story pages (`path` is whether the particle director ran). Without WebGL or
-with reduced motion, `beat` still fires from an IntersectionObserver. No-WebGL share is `env`
-with `gl=none` over all `env`.
+Events (all honour Do Not Track; the tracker also sets `data-do-not-track`). Names read as a
+story in Events, Journeys and Funnels:
+
+- `Screen 03 · Side projects`: once per screen reached per page view. The number is the screen's
+  order (grouped duo/trio beats share one), the label is the timeline rail's tick text. Properties
+  `act`, `index`, `id`, `screen`; the first screen event of a view also carries `gl`, `motion`, `path`.
+- `Reached the end` (the contact screen), `Contact click · rail` / `Contact click · header`.
+- `Found the helicopter` (the fly egg starts), `Dragged the 3D model` (first drag per view),
+  `Outbound · github.com` (any off-site link), `Stayed 1 min` / `Stayed 3 min` (visible-tab time).
+- `No 3D (fallback)` / `Reduced motion (no 3D)`: only when the particle director did not run;
+  normal visits send no environment event. Without WebGL or with reduced motion the screen events
+  still fire from an IntersectionObserver.
 
 1. Create a Portainer stack named `umami` (Web editor, paste the compose below, set
    `UMAMI_DB_PASSWORD` and `UMAMI_APP_SECRET` as stack env vars). It runs Umami and its own
@@ -319,8 +324,8 @@ with `gl=none` over all `env`.
    Umami reads the client IP from `X-Forwarded-For`, which `site-proxy.conf` sets from
    `$remote_addr`. Keep the dashboard private: reach it over an SSH tunnel to port 3100, not
    through nginx.
-3. CSP: no change. `script-src 'self'` allows `/u/script.js` and `connect-src 'self'` allows
-   `/api/send`. If a script is ever served from another host, that host must not be added.
+3. CSP: no change. `script-src 'self'` allows `/u/script.js` and `/u/recorder.js`, and
+   `connect-src 'self'` allows `/api/send` and `/api/record`. If a script is ever served from another host, that host must not be added.
 4. Set the two repo variables in GitHub Settings > Variables; CI passes them as build args of
    the web image, and empty means analytics off:
 
@@ -328,12 +333,36 @@ with `gl=none` over all `env`.
    PUBLIC_UMAMI_SRC=/u/script.js
    PUBLIC_UMAMI_WEBSITE_ID=<production website id>          # used by master builds
    PUBLIC_UMAMI_WEBSITE_ID_STAGING=<staging website id>     # every other branch
+   PUBLIC_UMAMI_RECORDER=1                                  # optional: session replays and heatmaps
    ```
 
    A value that does not start with `/` is ignored, so the tracker can never point off-site.
 5. Verify: `curl -s https://<host>/u/script.js | head -c 80`, then load the site, scroll, and
-   check Realtime shows `env` and `beat` events. With DNT on in the browser, nothing should arrive.
+   check Realtime shows `Screen 01 · ...` and the following screen events. With DNT on in the browser, nothing should arrive.
 6. Rollback: clear the two build vars and redeploy; the nginx blocks can stay.
+
+### Replays, heatmaps, funnels and goals (owner clicks)
+
+Needs the three extra nginx blocks (`/u/recorder.js`, `/api/record`, and the recorder's config
+route `/api/websites/<id>/recorder`, all in `deploy/nginx/*.conf`) and the repo variable
+`PUBLIC_UMAMI_RECORDER=1`. The recorder ignores Do Not Track on its own, so the site only injects
+it for visitors who allow tracking. The recorder is DOM only: replays show the page text and
+layout but the WebGL city and particles appear as an empty canvas. The contact form carries
+`rr-block`, so it is never recorded; inputs are masked by the mask level as well.
+
+1. Website > Edit > Replays & Heatmaps (name may differ by version): turn on Replays and
+   Heatmaps. On staging use sample rate 1.0 (every visit), mask level Moderate, and set the block
+   selector to `.rr-block, #contact` as a belt-and-braces for the form. Save, then load the site;
+   the recorder fetches this config on every page view, so no redeploy is needed.
+2. Funnel (Funnels > Create): add steps of type Event in screen order, for example
+   `Screen 01 · ...` through `Reached the end`, then `Contact click · rail`. Use the exact names
+   from the Events list; copy them from there since the labels follow the content.
+3. Goals (Goals > Create): `Reached the end` and `Contact click · rail` / `Contact click · header`
+   as event goals; `Found the helicopter` as an engagement goal.
+4. Journeys: set the start step to `Screen 01 ...`, steps 5 to 7, and the end step to
+   `Reached the end`; the readable names make drop-off paths legible.
+5. Verify: open the site in a normal window, scroll to the end, wait a minute, then check
+   Realtime, Replays (a session appears within about a minute) and Heatmaps.
 
 ## Staging auto-deploy (owner steps)
 

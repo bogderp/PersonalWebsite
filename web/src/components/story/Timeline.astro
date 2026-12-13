@@ -24,7 +24,7 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
           <ol class="ticks">
             {byAct(act.id).map((b) => (
               <li>
-                <a href={`#${b.anchor}`}>
+                <a href={`#${b.anchor}`} data-screen={b.screen}>
                   <span class="label">{b.beat.heading}</span>
                 </a>
               </li>
@@ -44,7 +44,7 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
             <ol class="ticks">
               {byAct(act.id).map((b) => (
                 <li>
-                  <a href={`#${b.anchor}`}>{b.beat.heading}</a>
+                  <a href={`#${b.anchor}`} data-screen={b.screen}>{b.beat.heading}</a>
                 </li>
               ))}
             </ol>
