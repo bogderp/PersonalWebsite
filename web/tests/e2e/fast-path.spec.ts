@@ -73,7 +73,7 @@ test.describe("riddle spike @both", () => {
 
   test("shows one quiet line on the Chicago beat with ?riddle=1, without shifting layout", async ({ page }) => {
     await page.goto("/");
-    const beat = page.locator('article.beat[data-formation="chicago"][data-camera="overview"]');
+    const beat = page.locator('article.beat[data-formation="chicago"]').first();
     const heightOff = await beat.evaluate((b) => b.getBoundingClientRect().height);
     await page.goto("/?riddle=1");
     const riddle = page.locator(".egg-riddle");
