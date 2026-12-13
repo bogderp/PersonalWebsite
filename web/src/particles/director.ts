@@ -9,8 +9,8 @@ import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { CODA_AT, FW_SLOTS, FW_STRIDE, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
-import { bookWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type Stop, type V3 } from "./flight";
+import { CODA_AT, FW_SLOTS, FW_STRIDE, SHOW_LEAD_S, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
+import { bookWatch, cutToWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type Stop, type V3 } from "./flight";
 import { pickIntro, type IntroPick } from "./intro";
 import type { Studio } from "./studio";
 import { createMarker } from "./marks";
@@ -954,6 +954,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // ---- fireworks: shows on the wall clock; ?fireworks= forces one from when the tour starts ----
   const fwWall0 = Date.now() / 1000;
   let fwForce = boot.get("fireworks");
+  let fwInstant = false;
   let fwClock: ShowClock = { anchor: 0 };
   let fwShow: ShowState = showAt(fwWall0, fwClock);
   const fwBuf = new Float32Array(FW_SLOTS * FW_STRIDE);
@@ -967,12 +968,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return live ? fwBuf : undefined;
   }
   /** Sets the show clock from fwForce at frame time `time`: forced (fireworks.ts), off, or back on the wall clock. */
-  function fireworksForce(time: number) {
+  function fireworksForce(time: number, instant = false) {
     const now = fwWall0 + time;
     // Off: as if a show ended FW_OFF_S ago, so the next is most of a period away.
-    fwClock = fwForce === "off" ? { anchor: now - FW_OFF_S } : (forcedClock(fwForce, now) ?? { anchor: 0 });
+    fwClock = fwForce === "off" ? { anchor: now - FW_OFF_S } : (forcedClock(fwForce, now, instant ? 0 : SHOW_LEAD_S) ?? { anchor: 0 });
     fwShow = showAt(now, fwClock);
     fwBooked = NaN;
+    // Debug picks start at once, so the camera cuts to the vantage rather than flying there.
+    if (instant && flight && fwForce !== "off" && fwShow.phase !== "idle" && !pilot.engaged() && cutToWatch(flight, time - flyT0, time - flyT0 + fwShow.end - fwShow.t + 1)) fwBooked = fwShow.n;
   }
   /** Books the watch while a show is near or on, until its last stars are out; never under the pilot. */
   function fireworksBook(f: Flight, ft: number) {
@@ -1024,7 +1027,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flown = true;
       flyT0 = time;
       fwBooked = NaN;
-      if (fwForce && !fwClock.anchor) fireworksForce(time);
+      if (fwForce && !fwClock.anchor) fireworksForce(time, fwInstant);
     }
     hoverK += ((pilot.hovering() ? 0.12 : 1) - hoverK) * damp(8, dt);
     if (!pilot.engaged()) flyT0 += dt * (1 - hoverK);
@@ -1808,7 +1811,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       get: () => fwForce,
       set(v) {
         fwForce = v;
-        fireworksForce(clock);
+        fwInstant = true;
+        // Without a flight yet the show waits for one (flyFrame), then starts at once.
+        if (flight || v === "off" || v === null) fireworksForce(clock, true);
+        else fwClock = { anchor: 0 };
         if (v === "off" && flight) dropWatch(flight, clock - flyT0);
         if (v !== null && v !== "off") toCity();
       },

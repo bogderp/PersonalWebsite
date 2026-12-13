@@ -68,6 +68,14 @@ describe("show schedule", () => {
     expect(forcedClock(null, now)).toBeNull();
     expect(forcedClock("bogus", now)).toBeNull();
   });
+
+  it("a live (Studio) force anchors at now: first shell at t=0, finale straight in", () => {
+    const now = 1234.5;
+    expect(showAt(now, forcedClock("now", now, 0)!).t).toBeCloseTo(0, 6);
+    expect(showAt(now, forcedClock("peony", now, 0)!)).toMatchObject({ phase: "open" });
+    expect(showAt(now, forcedClock("finale", now, 0)!).phase).toBe("finale");
+    expect(forcedClock("peony", now, 0)!.solo).toBe("peony");
+  });
 });
 
 describe("show script", () => {
