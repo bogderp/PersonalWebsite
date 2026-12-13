@@ -62,7 +62,9 @@ function build(kind: Kind, cards: HTMLElement[]): Deck {
   stage.setAttribute("aria-hidden", "true");
   const row = Object.assign(document.createElement("div"), { className: "deck-row", tabIndex: 0 });
   row.setAttribute("role", "region");
-  row.setAttribute("aria-label", `${cards.length} cards, swipe or use the arrow keys`);
+  // Titles keep two decks on one page from sharing a landmark name (axe landmark-unique).
+  const titles = cards.map((c) => c.querySelector("h2")?.textContent ?? "").filter(Boolean).join(", ");
+  row.setAttribute("aria-label", `${titles ? `${titles}: ` : ""}${cards.length} cards, swipe or use the arrow keys`);
   // Lenis would cancel a sideways trackpad wheel otherwise.
   row.dataset.lenisPreventHorizontal = "";
   const dots = Object.assign(document.createElement("div"), { className: "deck-dots" });
