@@ -16,6 +16,7 @@ import type { FormationDef } from "../types";
 import { heliPose, type HeliLoop } from "../heli-path";
 import { HELI_SCALE, TAIL, TAIL_U } from "../heli-tail";
 import { MODE, Writer } from "../writer";
+import { FW_SLOTS, FW_TRAIL } from "../fireworks";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
 import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
 
@@ -194,12 +195,14 @@ const DETAIL_FAR_M = 900;
 const DETAIL_DONOR_CAP = 0.3;
 /** Point count the detail share is measured against (the 320² budget), so full-detail builds add the same per landmark. */
 const DETAIL_REF_N = 320 * 320;
-/** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
-const FW_SHARE = 0.035;
-const FW_ENLARGE = 2.4;
+/** Fireworks: share of points, and the reference star reach R (plan metres, enlarged to read from the tour). */
+const FW_SHARE = 0.045;
+const FW_R_M = 175 * 2.4;
+/** Burst height the watch aims at, in R (fireworks.ts heights run about 1.3 to 2.5). */
+const FW_AIM_R = 1.9;
 // Off the pier's south-east corner rather than dead east, so the overview's right edge doesn't crop them.
 export const FW_BARGE = [2560, 860] as const;
-// Launch spots; the shader re-rolls each burst's type, colours, size and exact spot every cycle.
+// Barges; the show's launch slots spread across them.
 export const FW_BURSTS = [
   { e: 2540, n: 900, h: 230 },
   { e: 2620, n: 1010, h: 290 },
@@ -970,23 +973,25 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   };
   while (w.i < pierEnd && !w.full && halls.length) pierPoint();
 
-  // ---- fireworks off a barge past the pier's east end, staggered so a burst is usually up ----
-  const fwEnd = w.i + Math.floor(n * FW_SHARE);
-  const shows = FW_BURSTS.map((b, k) => ({ ...b, u: (k + 0.3 * r()) / FW_BURSTS.length }));
-  while (w.i < fwEnd && !w.full) {
-    const b = shows[Math.floor(r() * shows.length)]!;
-    const [cx, cy, cz] = planToWorld(b.e, b.n, b.h);
-    if (r() < 0.1) {
-      const [lx, ly, lz] = planToWorld(b.e, b.n, 0);
-      w.put(cx, cy, cz, 0.8 / 5, 0.8, MODE.FIREWORK, b.u, lx - cx, ly - cy, lz - cz);
-      continue;
+  // ---- fireworks: per launch slot, stars of FW_TRAIL points (head + trail) on a Fibonacci sphere ----
+  {
+    const per = Math.floor((n * FW_SHARE) / FW_SLOTS);
+    const stars = Math.max(1, Math.ceil(per / FW_TRAIL));
+    const R = FW_R_M * WM;
+    const gold = Math.PI * (3 - Math.sqrt(5));
+    for (let k = 0; k < FW_SLOTS && !w.full; k++) {
+      const b = FW_BURSTS[k % FW_BURSTS.length]!;
+      const [cx, cy, cz] = planToWorld(b.e + (r() - 0.5) * 70, b.n + (r() - 0.5) * 70, 0);
+      const spin = r() * Math.PI * 2;
+      for (let i = 0; i < stars && !w.full; i++) {
+        const y = 1 - (2 * (i + 0.5)) / stars;
+        const ring = Math.sqrt(1 - y * y);
+        const a = i * gold + spin;
+        // hue carries the star's rank, u its slot and trail sample; the shader shapes each kind from them.
+        for (let j = 0; j < FW_TRAIL && i * FW_TRAIL + j < per; j++)
+          w.put(cx, cy, cz, (i + 0.5) / stars, 1, MODE.FIREWORK, (k * FW_TRAIL + j + 0.5) / (FW_SLOTS * FW_TRAIL), Math.cos(a) * ring * R, y * R, Math.sin(a) * ring * R);
+      }
     }
-    const th = Math.acos(1 - 2 * r());
-    const ph = r() * Math.PI * 2;
-    // Speed = reach x drag (the shader's), so the shell opens to about FW radius metres, enlarged.
-    const v = 115 * FW_ENLARGE * WM * 2.4 * (0.9 + 0.1 * r());
-    const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
-    w.put(cx, cy, cz, 0.15 / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
   }
 
   // ---- boats: a launch barge under each burst, plus spectators on the lake and in the harbour ----
@@ -2181,44 +2186,70 @@ export const SOLIDS: [number, number, number, number][] = [
   [TRIBUNE.c[0]!, TRIBUNE.c[1]!, 37, 156], [248, 852, 60, 149], [-637, 727, 125, 120],
 ];
 
+/** SOLIDS as drawn, without the flying clearance, for the banner's sightline: the padding hid roofs seen just past a tower. */
+const SCREENS: [number, number, number, number][] = [
+  ...TOWER_PLAN.map(([e, nn, rad], i) => [e, nn, rad * FOOT, TOWERS[i]!.roofM] as [number, number, number, number]),
+  [-111.4, 664, 20, 179], [-58, 691.5, 20, 179],
+  [-742.5, 645, 30, 207], [-867.5, 626.5, 32, 150],
+  [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.half * TRIBUNE.X, TRIBUNE.top], [WRIGLEY.clock[0]!, WRIGLEY.clock[1]!, WRIGLEY.side, WRIGLEY.top], [-637, 727, 117, 105],
+];
+
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
+// Tag anchors (plan e, n, h; a bare height stands over the roof point): the roof centre for the T, then points on the
+// building's mass, highest first, for elbow and side leaders. A test checks each sits on the landmark's own dots.
 const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1] } as const satisfies Record<string, [number, number]>;
-const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => ({
-  key,
-  at: planToWorld(e, nn, aimM),
-  eyeY: planToWorld(e, nn, eyeM)[1],
-  reach: reachM * WM,
-  ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
-});
+type PlanPt = [number, number, number];
+interface Tagged { name: string; roof: number | PlanPt; body: (number | PlanPt)[]; sub?: string }
+const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, tag: Tagged, face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => {
+  const roof: PlanPt = typeof tag.roof === "number" ? [e, nn, tag.roof] : tag.roof;
+  const at = (p: number | PlanPt) => (typeof p === "number" ? planToWorld(roof[0], roof[1], p) : planToWorld(...p));
+  return {
+    key,
+    at: planToWorld(e, nn, aimM),
+    label: { name: tag.name, top: at(roof), body: tag.body.map(at), ...(tag.sub ? { sub: tag.sub } : {}) },
+    eyeY: planToWorld(e, nn, eyeM)[1],
+    reach: reachM * WM,
+    ...(face ? { face: { dir: [...BEARING[face.from]] as [number, number], arc: face.arc, passes: face.passes } } : {}),
+  };
+};
+/** Soldier Field's turf centre, where the bowl sits along the colonnades' axis; the POI point fell beside it. */
+const SOLDIER_FIELD: PlanPt = [SOLDIER.c[0]! - SOLDIER.bowl.v * Math.sin(SOLDIER.lean), SOLDIER.c[1]! + SOLDIER.bowl.v * Math.cos(SOLDIER.lean), 0.3];
+const COLONNADES: PlanPt[] = [-1, 1].map((k) => [SOLDIER.c[0]! + k * SOLDIER.col.u * Math.cos(SOLDIER.lean), SOLDIER.c[1]! + k * SOLDIER.col.u * Math.sin(SOLDIER.lean), 25]);
+const tower = (i: number, name: string): Tagged => {
+  const r = TOWERS[i]!.roofM;
+  return { name, roof: r, body: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2].map((k) => Math.round(r * k)), sub: `${r} M` };
+};
+
 /** Front-only passes: no top-down, no side-on swing. */
 const FRONT: Pass[] = ["push", "truck", "orbit", "orbit"];
 const FACADE: Pass[] = [...FRONT, "crane"];
 
 export const FLIGHT: FlightSpec = {
   landmarks: [
-    flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500),
-    flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540),
-    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330),
-    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600),
-    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560),
-    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540),
-    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, { from: "n", arc: 60, passes: FACADE }),
-    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, { from: "w", arc: 60, passes: FACADE }),
-    flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360),
-    flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380),
-    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { from: "s", arc: 60, passes: FACADE }),
-    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
+    flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
+    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330, { name: "Centennial Wheel", roof: WHEEL.hub + WHEEL.r, body: [WHEEL.hub, 8] }),
+    flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
+    flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
+    flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),
+    flyBy("field", MUSEUM_PLAN.field[0], MUSEUM_PLAN.field[1], 24, 210, 480, { name: "Field Museum", roof: 48, body: [30, 15] }, { from: "n", arc: 60, passes: FACADE }),
+    flyBy("shedd", MUSEUM_PLAN.shedd[0], MUSEUM_PLAN.shedd[1], 22, 180, 400, { name: "Shedd Aquarium", roof: 37, body: [25, 15] }, { from: "w", arc: 60, passes: FACADE }),
+    flyBy("adler", MUSEUM_PLAN.adler[0], MUSEUM_PLAN.adler[1], 22, 160, 360, { name: "Adler Planetarium", roof: 47, body: [28, 12] }),
+    flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380, { name: "Marina City", roof: [-58, 691.5, MARINA.top], body: [[-58, 691.5, 140], [-111.4, 664, 140], [-58, 691.5, 100], [-111.4, 664, 90], [-58, 691.5, 60]] }),
+    // Wrigley and Mart anchors measured off their built footprints; the POI points fall in the street beside them.
+    flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { name: "Wrigley Building", roof: [236, 834, WRIGLEY.roof], body: [[283, 888, 50], [236, 834, 40]] }, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { name: "Merchandise Mart", roof: [-632, 727, MART.roof], body: [[-632, 682, 45], [-632, 690, 30]] }, { from: "s", arc: 60, passes: FACADE }),
     // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
-    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { from: "w", arc: 30, passes: FRONT }),
-    flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420),
+    flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { name: "Art Institute", roof: 20, body: [10] }, { from: "w", arc: 30, passes: FRONT }),
+    flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420, { name: "Soldier Field", roof: SOLDIER_FIELD, body: COLONNADES }),
   ],
-  // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
+  // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock; booked around a show.
   watch: {
     key: "fireworks",
     aim: planToWorld(
       FW_BURSTS.reduce((a, b) => a + b.e, 0) / FW_BURSTS.length,
       FW_BURSTS.reduce((a, b) => a + b.n, 0) / FW_BURSTS.length,
-      FW_BURSTS.reduce((a, b) => a + b.h, 0) / FW_BURSTS.length,
+      (FW_AIM_R * FW_R_M * WM) / VM,
     ),
     vantages: [
       planToWorld(FOUNTAIN.center[0]! + 110, FOUNTAIN.center[1]! + 110, 45),
@@ -2230,14 +2261,17 @@ export const FLIGHT: FlightSpec = {
     const [x, , z] = planToWorld(e, nn, 0);
     return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
   }),
+  screens: SCREENS.map(([e, nn, rad, top]) => {
+    const [x, , z] = planToWorld(e, nn, 0);
+    return { x, z, r: rad * WM, top: planToWorld(e, nn, top)[1] };
+  }),
   cruise: GROUND_Y + 520 * VM,
   metres: { across: 1 / WM, up: 1 / VM, ground: GROUND_Y, origin: [FOUNTAIN.center[0]!, FOUNTAIN.center[1]!] },
   heli: { loop: HELI_LOOP, r: 6.5 * HELI.scale },
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
-  openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],
-  // Owner: the fireworks from the fountain's rim should usually open the fly-by.
-  favourite: { key: "fireworks", from: 0, odds: 0.6 },
+  // The fireworks join only around a show (fireworks.ts), booked from the fountain's rim when they can.
+  openers: ["fountain", "wheel", "willis", "hancock", "trump"],
   near: 1000 * WM,
 };
 

@@ -125,7 +125,7 @@ test.describe("dev page", () => {
     });
 
   test("hover makes a ripple that never scatters", async ({ page }) => {
-    const url = "/dev/particles?f=placeholder&still=1&clock=fixed&theme=dark";
+    const url = "/dev/particles?f=placeholder&still=1&clock=fixed";
     await page.goto(url);
     await sim(page);
     const calm = await state(page);
@@ -175,7 +175,7 @@ test.describe("dev page", () => {
         return s;
       });
     };
-    const base = "/dev/particles?f=modes&still=1&clock=fixed&theme=dark";
+    const base = "/dev/particles?f=modes&still=1&clock=fixed";
     const full = await total(`${base}&camera=plain`);
     const dimmed = await total(`${base}&camera=dimmed`);
     expect(dimmed).toBeLessThan(full * 0.8);
@@ -214,7 +214,8 @@ test.describe("touch-action @both", () => {
     await openAct(page);
     await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(1);
     expect(await touchAction(page, "main")).toBe("pan-y pinch-zoom");
-    await page.evaluate(() => scrollTo(0, 0));
+    // The closing fly-by moves the camera, not a model: the one beat without drag.
+    await page.evaluate(() => [...document.querySelectorAll("article.beat")].at(-1)!.scrollIntoView({ behavior: "instant" }));
     await expect(page.locator('article.beat[data-draggable="1"]')).toHaveCount(0);
     expect(await touchAction(page, "main")).toBe("auto");
   });

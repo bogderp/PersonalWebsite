@@ -2,9 +2,7 @@ accent: now
 acts:
   - id: hello
     title: "Hello"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: name
         kicker: "Hello"
@@ -19,9 +17,7 @@ acts:
   - id: msu
     title: "University"
     years: "2014 to 2018"
-    colors:
-      dark: ["#2ee6a8", "#3aa8ff"]
-      light: ["#007e48", "#128ee4"]
+    colors: ["#2ee6a8", "#3aa8ff"]
     beats:
       - id: genome
         kicker: "University"
@@ -43,9 +39,7 @@ acts:
     via: helix
     title: "Recruiting software"
     years: "2017 to 2022"
-    colors:
-      dark: ["#ffb547", "#5d6bff"]
-      light: ["#a15c00", "#5d6bff"]
+    colors: ["#ffb547", "#5d6bff"]
     beats:
       - id: connecting
         kicker: "Recruiting"
@@ -66,9 +60,7 @@ acts:
   - id: creators
     title: "Creator advertising"
     years: "2023 to 2025"
-    colors:
-      dark: ["#ff4f9a", "#ffa04a"]
-      light: ["#d11975", "#cd7203"]
+    colors: ["#ff4f9a", "#ffa04a"]
     beats:
       - id: content
         kicker: "Creators"
@@ -88,9 +80,7 @@ acts:
           label: "Case study"
   - id: now
     title: "Now"
-    colors:
-      dark: ["#36e0ff", "#9c6bff"]
-      light: ["#007794", "#9c6bff"]
+    colors: ["#36e0ff", "#9c6bff"]
     beats:
       - id: agents
         kicker: "Now"
@@ -150,9 +140,7 @@ acts:
         action: ask
   - id: how-i-work
     title: "How I work"
-    colors:
-      dark: ["#ff8fb0", "#5ce1a6"]
-      light: ["#b24a6c", "#009d67"]
+    colors: ["#ff8fb0", "#5ce1a6"]
     beats:
       - id: agentic-ai
         kicker: "How I work"
@@ -174,9 +162,7 @@ acts:
         focus: 3
   - id: off-the-clock
     title: "Off the clock"
-    colors:
-      dark: ["#b8f35a", "#ff6bd6"]
-      light: ["#487a00", "#e14eba"]
+    colors: ["#b8f35a", "#ff6bd6"]
     beats:
       - id: games
         kicker: "Games"
@@ -195,9 +181,7 @@ acts:
         formation: music
   - id: chicago
     title: "Chicago"
-    colors:
-      dark: ["#ffc46b", "#4a6cff"]
-      light: ["#986200", "#4a6cff"]
+    colors: ["#ffc46b", "#4a6cff"]
     beats:
       - id: lake
         kicker: "Chicago"

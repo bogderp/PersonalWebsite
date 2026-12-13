@@ -99,12 +99,10 @@ test.describe("ask beat dim @both", () => {
     });
   }
 
-  for (const theme of ["dark", "light"] as const) {
-    test(`the ask camera quiets the field behind its copy in ${theme}`, async ({ page }) => {
-      const base = `/dev/particles?f=agents&still=1&clock=fixed&theme=${theme}`;
-      const plain = await ink(page, base);
-      const asked = await ink(page, `${base}&camera=ask`);
-      expect(asked, `ask ${asked} vs plain ${plain}`).toBeLessThan(plain * 0.75);
-    });
-  }
+  test("the ask camera quiets the field behind its copy", async ({ page }) => {
+    const base = `/dev/particles?f=agents&still=1&clock=fixed`;
+    const plain = await ink(page, base);
+    const asked = await ink(page, `${base}&camera=ask`);
+    expect(asked, `ask ${asked} vs plain ${plain}`).toBeLessThan(plain * 0.75);
+  });
 });

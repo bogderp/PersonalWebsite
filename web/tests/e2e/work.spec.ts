@@ -56,14 +56,11 @@ for (const w of works) {
   });
 }
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`axe finds no violations on a work page in ${colorScheme} mode`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto(`/work/${works[0]!.id}`);
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations).toEqual([]);
-  });
-}
+test("axe finds no violations on a work page", async ({ page }) => {
+  await page.goto(`/work/${works[0]!.id}`);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
 
 test("visuals are static palette SVGs", async ({ page }) => {
   for (const w of works) {

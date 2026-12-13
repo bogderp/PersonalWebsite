@@ -28,7 +28,7 @@ async function centreBox(page: Page) {
 const lum = (c: number[]) => c[0]! + c[1]! + c[2]!;
 
 test("draws the placeholder on GPU sim", async ({ page }) => {
-  await page.goto(`${URL}&theme=dark`);
+  await page.goto(`${URL}`);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
@@ -58,7 +58,7 @@ test("no float render targets falls back to the static renderer", async ({ page 
       return name === "EXT_color_buffer_float" ? null : (orig as (n: string) => unknown).call(this, name);
     } as typeof orig;
   });
-  await page.goto(`${URL}&theme=dark`);
+  await page.goto(`${URL}`);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-sim", "static", { timeout: 60_000 });
   await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
@@ -81,19 +81,17 @@ test("no WebGL2 reports the failure without throwing to the console", async ({ p
   expect(errors).toEqual([]);
 });
 
-test("light theme draws dark ink on the light ground", async ({ page }) => {
+test("a browser that prefers light still gets the dark ground", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto(URL);
-  const canvas = page.locator("#particles");
-  await expect(canvas).toHaveAttribute("data-theme", "light", { timeout: 60_000 });
-  await expect(canvas).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
+  await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const { px, ground } = await centreBox(page);
-  expect(ground).toEqual([245, 243, 238]);
-  expect(px.some((c) => lum(c) < lum(ground) - 60)).toBe(true);
+  expect(ground).toEqual([8, 8, 12]);
+  expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
 });
 
 test("every mode compiles and each dispersion stays bounded and returns", async ({ page }) => {
-  await page.goto("/dev/particles?f=modes&still=1&clock=fixed&theme=dark");
+  await page.goto("/dev/particles?f=modes&still=1&clock=fixed");
   await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
   const dev = (d: number, frames: number) =>

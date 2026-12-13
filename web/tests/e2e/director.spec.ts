@@ -190,22 +190,6 @@ test.describe("story director @both", () => {
     await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 8000 }).toBe(id);
   });
 
-  test("theme changes apply live without a new context", async ({ page }) => {
-    await page.addInitScript(() => {
-      (window as unknown as { __ready: number }).__ready = 0;
-      addEventListener("particles:ready", () => (window as unknown as { __ready: number }).__ready++);
-    });
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto("/");
-    await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-theme", "dark");
-    await page.emulateMedia({ colorScheme: "light" });
-    await expect(canvas(page)).toHaveAttribute("data-theme", "light");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await expect(canvas(page)).toHaveAttribute("data-theme", "dark");
-    expect(await page.evaluate(() => (window as unknown as { __ready: number }).__ready)).toBe(1);
-  });
-
   test("keyboard focus in a far beat stays visible", async ({ page }) => {
     await page.goto("/");
     await ready(page);

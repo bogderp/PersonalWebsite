@@ -7,7 +7,8 @@ import { L_TABLE } from "./modes/train";
 import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
-import type { Formation, Theme } from "./types";
+import { FW_SLOTS, FW_STRIDE } from "./fireworks";
+import type { Formation } from "./types";
 
 export interface Side {
   index: number;
@@ -20,6 +21,9 @@ export interface Side {
   c1: Float32Array;
   /** Two-up grid (2 or 3 models), each turning about its own cell; 0 or absent = one model. */
   group?: number;
+  /** Two-up only: each model's own rotation and frame delta, 3 mat3 back to back (shaders.ts cellOf order). */
+  cells?: Float32Array;
+  cellDelta?: Float32Array;
 }
 
 export interface FrameInput {
@@ -46,7 +50,7 @@ export interface FrameInput {
   yaw: number;
   pitch: number;
   hot: Float32Array;
-  /** Overrides the theme's ground, e.g. for a tint. */
+  /** Overrides the ground, e.g. for a tint. */
   clear?: Float32Array;
   beat: number; // 0..1 within the current beat
   dispersion: 0 | 1 | 2 | 3;
@@ -62,6 +66,8 @@ export interface FrameInput {
   heli?: { at: V3; yaw: number; bank: number; tilt: number; vis: number; boom?: number } | undefined;
   /** Other pilots, one per baked copy (index = copy); null or absent hides that copy. */
   peers?: readonly (PeerDraw | null)[] | undefined;
+  /** The fireworks show's live shells, packed per launch slot (fireworks.ts packSlots); absent = none. */
+  fireworks?: Float32Array | undefined;
 }
 
 /** Another pilot's helicopter, like `heli`: hub in formation space, angles in radians, vis 0..1. */
@@ -91,6 +97,7 @@ export interface FlyView {
 }
 
 type GL = WebGL2RenderingContext;
+const FW_NONE = new Float32Array(FW_SLOTS * FW_STRIDE);
 
 type TimerGL = Pick<GL, "createQuery" | "deleteQuery" | "beginQuery" | "endQuery" | "getQueryParameter" | "getParameter" | "getExtension" | "QUERY_RESULT" | "QUERY_RESULT_AVAILABLE">;
 const RING = 4;
@@ -174,6 +181,13 @@ const MAX_DT = 1 / 20;
 const NO_ROW = 1 << 30;
 const FADE_S = 0.4;
 const IDENTITY = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const IDENTITY_3X = /* @__PURE__ */ new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const tripled = new Float32Array(27);
+// A side without per-model matrices turns every cell as one.
+function triple(m: Float32Array): Float32Array {
+  for (let c = 0; c < 3; c++) tripled.set(m, c * 9);
+  return tripled;
+}
 
 export function substeps(dt: number): { steps: number; h: number } {
   const d = Math.min(dt, MAX_DT);
@@ -207,7 +221,6 @@ export class Engine {
   readonly camZ: number;
   private gl: GL;
   private rows: number;
-  private theme: Theme;
   private dead: "lost" | "destroyed" | null = null;
   private targets: { pos: WebGLTexture; aux: WebGLTexture }[] = [];
   private state: { pos: WebGLTexture; vel: WebGLTexture; fb: WebGLFramebuffer }[] = [];
@@ -243,7 +256,7 @@ export class Engine {
 
   constructor(
     private canvas: HTMLCanvasElement | OffscreenCanvas,
-    o: { size: number; simulate: boolean; theme: Theme; preserve?: boolean },
+    o: { size: number; simulate: boolean; preserve?: boolean },
   ) {
     const gl = canvas.getContext("webgl2", {
       antialias: false,
@@ -255,7 +268,6 @@ export class Engine {
     this.gl = gl;
     this.size = o.size;
     this.rows = o.size;
-    this.theme = o.theme;
     this.renderer = rendererString(gl);
     this.camZ = this.viewH / 2 / Math.tan(this.fov / 2);
     this.drawBufs = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
@@ -331,11 +343,6 @@ export class Engine {
     this.rows = rows;
   }
 
-  setTheme(t: Theme) {
-    this.live();
-    this.theme = t;
-  }
-
   setFormation(slot: number, f: Formation) {
     this.live();
     const gl = this.gl;
@@ -394,8 +401,7 @@ export class Engine {
     const gl = this.gl;
     const ta = this.targets[f.a.index];
     const tb = this.targets[f.b.index];
-    const light = this.theme === "light";
-    const ground = f.clear ?? GROUND[this.theme];
+    const ground = f.clear ?? GROUND;
     gl.bindVertexArray(this.vao);
     this.stepped = 0;
     if (ta && tb && this.simulated && this.simProg && f.dt > 0) this.simulate(f);
@@ -424,7 +430,6 @@ export class Engine {
     gl.uniform3fv(this.u(p, "uB0"), f.b.c0);
     gl.uniform3fv(this.u(p, "uB1"), f.b.c1);
     gl.uniform3fv(this.u(p, "uHot"), f.hot);
-    gl.uniform1f(this.u(p, "uLight"), light ? 1 : 0);
     gl.uniform1i(this.u(p, "uSize"), this.size);
     const fly = f.fly;
     if (fly) {
@@ -454,8 +459,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)) * (fly?.gain ?? 1));
     gl.uniform1f(this.u(p, "uNear"), fly?.near ?? 0.25);
     gl.enable(gl.BLEND);
-    if (light) gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    else gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.POINTS, 0, this.count);
   }
 
@@ -531,6 +535,7 @@ export class Engine {
     gl.uniform1f(this.u(p, isA ? "uScaleA" : "uScaleB"), side.scale);
     gl.uniform1f(this.u(p, isA ? "uDrawA" : "uDrawB"), side.draw);
     gl.uniform1f(this.u(p, isA ? "uGroupA" : "uGroupB"), side.group ?? 0);
+    gl.uniformMatrix3fv(this.u(p, isA ? "uCellA" : "uCellB"), false, side.cells ?? triple(side.rot));
   }
 
   private bindTargets(p: WebGLProgram, f: FrameInput, unit0: number) {
@@ -580,6 +585,7 @@ export class Engine {
     gl.uniform4fv(this.u(p, "uPeer"), pa);
     gl.uniform4fv(this.u(p, "uPeerB"), pb);
     gl.uniform4fv(this.u(p, "uPeerC"), pc);
+    gl.uniform4fv(this.u(p, "uFw"), f.fireworks ?? FW_NONE);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);
@@ -639,6 +645,8 @@ export class Engine {
     // rigid carry only once per frame
     gl.uniformMatrix3fv(this.u(p, "uDeltaA"), false, first ? f.a.delta : IDENTITY);
     gl.uniformMatrix3fv(this.u(p, "uDeltaB"), false, first ? f.b.delta : IDENTITY);
+    gl.uniformMatrix3fv(this.u(p, "uCellDA"), false, first ? (f.a.cellDelta ?? triple(f.a.delta)) : IDENTITY_3X);
+    gl.uniformMatrix3fv(this.u(p, "uCellDB"), false, first ? (f.b.cellDelta ?? triple(f.b.delta)) : IDENTITY_3X);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.cur = 1 - this.cur;
   }

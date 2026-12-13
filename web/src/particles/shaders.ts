@@ -25,6 +25,7 @@ uniform mat3 uRotA, uRotB;
 uniform vec3 uOffA, uOffB;
 uniform float uScaleA, uScaleB, uDrawA, uDrawB;
 uniform float uGroupA, uGroupB; // two-up: 2 checkerboard, 3 triptych, 0 one model
+uniform mat3 uCellA[3], uCellB[3]; // two-up: each model's own rotation, in cellOf order
 uniform float uMorph, uTime, uIntro, uBeat, uPulse, uJump, uPrint;
 // Page scroll at A's and B's rest (z = 1 when set): the printer lays the skyline where it will stay, not mid-glide.
 uniform vec3 uEnds;
@@ -39,7 +40,10 @@ uniform vec4 uPeerC[${SKY_COPIES}];
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
 vec4 gTint;
+// 0..1 share of the fly camera's dim a mode's own light escapes (fireworks glow over the darkened city).
+float gGlow;
 vec3 gPivA, gPivB;
+float gCellA, gCellB;
 float gVis, gDust, gMove, gLatch, gSnap, gPrint;
 // Off-screen (with a margin for the dot's size) under the fly-by camera.
 float hidden(vec3 p) {
@@ -86,6 +90,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
   bright = floor(t.w) / 15.0;
   vec3 p = t.xyz;
   gTint = vec4(0.0);
+  gGlow = 0.0;
   gFade = 1.0;
   gSnap = 0.0;
   if (mode == 1.0) {
@@ -302,6 +307,15 @@ vec3 pivotOf(vec3 p, float g, float id) {
   if (g < 2.5) return p.x >= 0.0 ? vec3(4.0, 2.25, 0.0) : vec3(-4.0, -2.25, 0.0);
   return vec3(clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) * (16.0 / 3.0), 2.25, 0.0);
 }
+// Which model a point belongs to (-1 for one model); same branches as pivotOf, order as cells.ts cellPivots.
+float cellOf(vec3 p, float g, float id) {
+  g = mod(g, 10.0);
+  if (g < 1.5) return -1.0;
+  if (g > 3.5) return mod(id, 3.0);
+  if (g < 2.5) return p.x >= 0.0 ? 0.0 : 1.0;
+  return clamp(floor(p.x / (16.0 / 3.0) + 0.5), -1.0, 1.0) + 1.0;
+}
+mat3 cellRot(mat3 one, mat3 c0, mat3 c1, mat3 c2, float c) { return c < -0.5 ? one : c < 0.5 ? c0 : c < 1.5 ? c1 : c2; }
 
 // Blended target for particle id at texel c; hues are positions within each chapter's colour pair.
 vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out vec4 tint) {
@@ -315,12 +329,14 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 cA = pivotOf(pA.xyz, uGroupA, id), cB = pivotOf(pB.xyz, uGroupB, id);
   gPivA = cA * uScaleA + uOffA;
   gPivB = cB * uScaleB + uOffB;
-  vec3 a = uRotA * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
+  gCellA = cellOf(pA.xyz, uGroupA, id);
+  gCellB = cellOf(pB.xyz, uGroupB, id);
+  vec3 a = cellRot(uRotA, uCellA[0], uCellA[1], uCellA[2], gCellA) * (shape(pA, xA, uDrawA, id, hA, bA) - cA) * uScaleA + gPivA;
   bA *= trioDim(uGroupA, id);
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
-  float fA = gFade, snA = gSnap;
-  vec3 b = uRotB * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
+  float fA = gFade, snA = gSnap, glA = gGlow;
+  vec3 b = cellRot(uRotB, uCellB[0], uCellB[1], uCellB[2], gCellB) * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
   bB *= trioDim(uGroupB, id);
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
   if (uEnds.z > 0.5 && (uPrint > 0.0 || uStyle == 1 || uStyle == 5)) {
@@ -328,7 +344,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     b.y += sB * (uEnds.y - uField.w) * 0.8;
   }
   vec4 tB = gTint;
-  float fB = gFade, snB = gSnap;
+  float fB = gFade, snB = gSnap, glB = gGlow;
   float h = hash1(id * 0.731 + 0.17);
   // Glyph order for the name; for skyline points, 1 + their building's draw order.
   float ordA = floor(xA.w + 0.0001) == 0.0 ? xA.x : sA > 0.5 ? 1.0 + xA.y : 0.0, ordB = floor(xB.w + 0.0001) == 0.0 ? xB.x : sB > 0.5 ? 1.0 + xB.y : 0.0;
@@ -346,6 +362,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     vec3 pr = printAt(a, b, id, h, uPrint, k, glow, vA);
     bright = mix(bA, bB, k) + glow;
     tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gGlow = mix(glA, glB, k);
     gDust = 0.0;
     gSnap = 0.0;
     gVis = k > 0.0 ? (1.0 - dB * step(fract(xB.w), keep)) * fB : vA * (1.0 - dA * step(fract(xA.w), keep)) * fA;
@@ -357,6 +374,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     gPrint = 2.0;
     bright = mix(bA, bB, k) + glow;
     tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gGlow = mix(glA, glB, k);
     gDust = mix(dA, dB, k);
     gSnap = 0.0;
     gVis = vis * mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
@@ -373,6 +391,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 p = mix(a, b, m);
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
+  gGlow = mix(glA, glB, m);
   gDust = mix(dA, dB, m);
   gSnap = m < 0.01 ? snA : (m > 0.99 ? snB : 0.0);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
@@ -401,7 +420,7 @@ uniform int uSize;
 uniform int uSnapRow;
 uniform float uDt, uTurb;
 uniform int uDispersion;
-uniform mat3 uDeltaA, uDeltaB;
+uniform mat3 uDeltaA, uDeltaB, uCellDA[3], uCellDB[3];
 uniform vec3 uMouse, uMouseVel;
 uniform float uMouseOn, uRadius;
 layout(location = 0) out vec4 oPos;
@@ -471,10 +490,12 @@ void main() {
   vec3 ctr = mix(uOffA, uOffB, T.w);
 
   // Carry particles rigidly with this frame's rotation so drags and spins don't lag behind the springs.
-  vec3 pa = gPivA + uDeltaA * (P.xyz - gPivA);
-  vec3 pb = gPivB + uDeltaB * (P.xyz - gPivB);
+  mat3 dA = cellRot(uDeltaA, uCellDA[0], uCellDA[1], uCellDA[2], gCellA);
+  mat3 dB = cellRot(uDeltaB, uCellDB[0], uCellDB[1], uCellDB[2], gCellB);
+  vec3 pa = gPivA + dA * (P.xyz - gPivA);
+  vec3 pb = gPivB + dB * (P.xyz - gPivB);
   P.xyz = mix(mix(pa, pb, T.w), P.xyz, gDust);
-  V.xyz = mix(mix(uDeltaA * V.xyz, uDeltaB * V.xyz, T.w), V.xyz, gDust);
+  V.xyz = mix(mix(dA * V.xyz, dB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   bool fresh = c.y >= uSnapRow;
   if (uJump * gMove > 0.5 || gSnap > 0.5 || fresh) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
@@ -538,13 +559,15 @@ uniform vec3 uA0, uA1, uB0, uB1, uHot;
 vec3 pairMix(vec3 a, vec3 b, float t) { vec3 x = mix(sqrt(a), sqrt(b), t); return x * x; }
 `;
 
-// Dark ground adds light (vCol carries the gain); light ground inks with the pair colour and vA as opacity.
+// The ground is dark, so points add light (vCol carries the gain).
 const renderTail = /* glsl */ `
   vec4 clip = uProj * uView * vec4(pos, 1.0);
   // A free camera can put points behind or right at the eye; drop them outside the clip volume.
   gl_Position = clip.w < 0.1 ? vec4(0.0, 0.0, 2.0, 1.0) : clip;
   float h = hash1(id * 2.11);
   float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / max(clip.w, 0.1));
+  // Light sources (gGlow) keep a visible size and their light at any distance, as a far burst does.
+  if (gGlow > 0.0) sz = max(sz, uPoint * (1.2 + 1.4 * bright));
   // A hard disc with the light of a Gaussian sprite of size sz (0.51 of its width) and a 1 px rim:
   // a falloff that scales with the sprite makes a 2x screen draw a bigger blur, not a sharper dot.
   vRad = max(0.51 * clamp(sz, 1.0, uMaxPoint), 1.0) * 0.5;
@@ -555,21 +578,15 @@ const renderTail = /* glsl */ `
   float far = clamp((clip.w - uCamZ) / (6.0 * uFog), 0.0, 1.0);
   base = mix(base, mix(uA1, uB1, m) * 0.8, far * 0.45);
   base = base * (1.0 - tint.a) + tint.rgb;
-  float depth = clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0) * smoothstep(0.1, uNear, clip.w);
-  if (uLight > 0.5) {
-    vCol = base;
-    vA = clamp((0.2 + 0.9 * bright) * depth * min(1.0, uGain * 1.5) + sp * 0.25, 0.0, 0.95);
-  } else {
-    vec3 col = base * (0.18 + 0.95 * bright);
-    // velocity tint: fast particles flare toward the shared hot accent
-    col = mix(col, uHot, sp * 0.6) * (1.0 + sp * 1.1);
-    vCol = col * depth * uGain;
-    vA = 1.0;
-  }
+  float depth = mix(clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0), 1.0, gGlow) * smoothstep(0.1, uNear, clip.w);
+  vec3 col = base * (0.18 + 0.95 * bright);
+  // velocity tint: fast particles flare toward the shared hot accent
+  col = mix(col, uHot, sp * 0.6) * (1.0 + sp * 1.1);
+  vCol = col * depth * uGain;
   // Page dust is laid out for the preset camera, so it would read as noise from a free one.
   float vis = gVis * (1.0 - gDust * uFly);
-  vCol *= (1.0 - uDim * float(uLight < 0.5)) * vis;
-  vA *= (1.0 - uDim * float(uLight > 0.5)) * vis;
+  float dim = uDim * (1.0 - gGlow);
+  vCol *= (1.0 - dim) * vis;
   // Fully faded points (an off peer copy at its baked hub) must not leave a 1px speck.
   if (vis <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 `;
@@ -585,7 +602,6 @@ uniform float uFade;
 uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
-out float vA;
 out float vRad;
 ${common}
 ${colour}
@@ -618,7 +634,6 @@ uniform int uSize;
 uniform mat4 uProj, uView;
 uniform float uPoint, uCamZ, uGain, uDim, uFog, uMaxPoint, uFly, uNear;
 out vec3 vCol;
-out float vA;
 out float vRad;
 ${common}
 ${colour}
@@ -638,14 +653,12 @@ void main() {
 
 export const pointFrag = /* glsl */ `#version 300 es
 precision highp float;
-uniform float uLight;
 in vec3 vCol;
-in float vA;
 in float vRad;
 out vec4 o;
 void main() {
   float r = length(gl_PointCoord - 0.5) * (2.0 * vRad + 1.0);
   float a = clamp(vRad + 0.5 - r, 0.0, 1.0);
   if (a <= 0.0) discard;
-  o = uLight > 0.5 ? vec4(vCol, a * vA) : vec4(vCol * a, 1.0);
+  o = vec4(vCol * a, 1.0);
 }`;

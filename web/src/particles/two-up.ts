@@ -1,6 +1,6 @@
 // Two-up layout: regroups story beats into one screen each, wide screens only; phones keep one column.
 // ?layout=one shows the one-beat-per-screen page for comparison.
-import { setTrioFocus } from "./formations/trio-layout";
+import { setTrioFocus, setTrioVariant } from "./formations/trio-layout";
 const CSS = `
 article.beat[data-group]{position:relative;display:grid;place-items:center;min-height:100svh;padding-block:64px}
 .two-grid{display:grid;grid-template-rows:1fr 1fr;width:min(100%,calc((100svh - 128px) * 16 / 9));aspect-ratio:16/9}
@@ -48,7 +48,10 @@ interface Group {
 const GROUPS: Group[] = [
   { kind: "duo", match: (el) => el.dataset.formation === "agent-paths" && ["3", "6"].includes(el.dataset.focus ?? ""), cells: [0, -1, -1, 1] },
   { kind: "trio", match: (el) => el.dataset.formation === "pillars", cells: [-1, -1, -1, 0, 1, 2] },
+  { kind: "trio", match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) <= 3, cells: [-1, -1, -1, 0, 1, 2] },
+  { kind: "duo", match: (el) => el.dataset.formation === "projects" && Number(el.dataset.focus) >= 4, cells: [0, -1, -1, 1] },
   { kind: "duo", match: (el) => el.dataset.formation === "factory", cells: [0, -1, -1, 1] },
+  { kind: "duo", match: (el) => el.dataset.formation === "career-pair", cells: [0, -1, -1, 1] },
 ];
 
 // Regrouping moves beats after the browser's anchor scroll, leaving it stale; redo it instantly.
@@ -58,13 +61,33 @@ function rescrollToHash() {
   (target?.closest<HTMLElement>("article[data-group]") ?? target)?.scrollIntoView({ behavior: "instant" });
 }
 
+const trioAlt = (tv: string | null) => (tv === "stage" || tv === "spot" ? tv : tv === "row" ? "" : "stairs");
+
+/** Re-arranges every trio grid in place (the Studio's trio control); returns the wraps whose build focus changed. */
+export function setTrio(tv: string | null): HTMLElement[] {
+  setTrioVariant(tv);
+  const alt = trioAlt(tv);
+  const out: HTMLElement[] = [];
+  for (const grid of document.querySelectorAll<HTMLElement>(".two-grid.trio")) {
+    grid.className = `two-grid trio${alt ? ` alt trio-${alt}` : ""}`;
+    const wrap = grid.parentElement!;
+    // Variant rides on focus (build ctx and key); 2..4 pick the layout, row keeps the beat's own.
+    const focus = alt ? String(2 + ["stage", "stairs", "spot"].indexOf(alt)) : wrap.dataset.rowFocus;
+    if (wrap.dataset.focus === focus) continue;
+    if (focus === undefined) delete wrap.dataset.focus;
+    else wrap.dataset.focus = focus;
+    out.push(wrap);
+  }
+  return out;
+}
+
 export function applyTwoUp() {
   if (new URLSearchParams(location.search).get("layout") === "one" || innerWidth < 1024) return;
   const style = document.createElement("style");
-  const tv = new URLSearchParams(location.search).get("trio");
-  const alt = tv === "stage" || tv === "spot" ? tv : tv === "row" ? "" : "stairs";
-  style.textContent = CSS + (alt ? TRIO_CSS : "");
+  // Scoped to .alt grids, so it is harmless for row and ready for a live switch.
+  style.textContent = CSS + TRIO_CSS;
   document.head.append(style);
+  const alt = trioAlt(new URLSearchParams(location.search).get("trio"));
   const all = [...document.querySelectorAll<HTMLElement>("article.beat")];
   for (const g of GROUPS) {
     const els = all.filter(g.match);
@@ -76,6 +99,7 @@ export function applyTwoUp() {
     Object.assign(wrap.dataset, { beat: first.dataset.beat, formation: first.dataset.formation, focus: first.dataset.focus, art: "full", group: g.kind });
     const grid = document.createElement("div");
     grid.className = `two-grid ${g.kind}${g.kind === "trio" && alt ? ` alt trio-${alt}` : ""}`;
+    if (g.kind === "trio" && first.dataset.focus !== undefined) wrap.dataset.rowFocus = first.dataset.focus;
     // Variant rides on focus (build ctx and key); 2..4 pick the layout.
     if (g.kind === "trio" && alt) wrap.dataset.focus = String(2 + ["stage", "stairs", "spot"].indexOf(alt));
     wrap.append(grid);
@@ -88,7 +112,7 @@ export function applyTwoUp() {
       const el = els[c]!;
       el.querySelector(".poster")?.remove();
       el.className = "two-cell";
-      if (g.kind === "trio" && alt) {
+      if (g.kind === "trio") {
         const i = c;
         const on = () => setTrioFocus(i), off = () => setTrioFocus(-1);
         el.addEventListener("pointerenter", on); el.addEventListener("pointerleave", off);

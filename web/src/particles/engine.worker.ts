@@ -1,12 +1,11 @@
 import { Engine, type FrameInput } from "./engine";
 import { fold } from "./fold";
-import type { Formation, Theme } from "./types";
+import type { Formation } from "./types";
 
 // Messages carry `op`, never `id`: e2e hooks read `id` off every Worker message as a build request.
 export type EngineCall =
-  | { op: "init"; canvas: OffscreenCanvas; size: number; simulate: boolean; theme: Theme }
+  | { op: "init"; canvas: OffscreenCanvas; size: number; simulate: boolean }
   | { op: "fraction"; frac: number }
-  | { op: "theme"; theme: Theme }
   | { op: "formation"; slot: number; f: Formation }
   | { op: "resize"; w: number; h: number; dpr: number }
   | { op: "frame"; f: FrameInput; seq: number }
@@ -74,7 +73,7 @@ scope.onmessage = ({ data: m }) => {
   try {
     switch (m.op) {
       case "init":
-        engine = new Engine(m.canvas, { size: m.size, simulate: m.simulate, theme: m.theme });
+        engine = new Engine(m.canvas, { size: m.size, simulate: m.simulate });
         canvas = m.canvas;
         reported = engine.uploads;
         m.canvas.addEventListener("webglcontextlost", () => {
@@ -89,8 +88,6 @@ scope.onmessage = ({ data: m }) => {
         return schedule();
       case "fraction":
         return engine?.setFraction(m.frac);
-      case "theme":
-        return engine?.setTheme(m.theme);
       case "formation":
         return engine?.setFormation(m.slot, m.f);
       case "resize":

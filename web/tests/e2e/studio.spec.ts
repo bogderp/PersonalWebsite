@@ -1,0 +1,181 @@
+import { expect, test, type Page } from "@playwright/test";
+import { stubStatus } from "./helpers/api";
+
+const FIRST = 60_000;
+const canvas = (page: Page) => page.locator("canvas#particles");
+
+async function open(page: Page, url: string) {
+  await stubStatus(page);
+  await page.goto(url);
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+  await page.getByRole("button", { name: "Studio", exact: true }).click();
+  await expect(page.locator("#studio-panel")).toBeVisible();
+}
+
+/** Counts document loads after this point; a live control must leave it at 0 and keep the marker. */
+async function watchLoads(page: Page) {
+  let loads = 0;
+  page.on("domcontentloaded", () => loads++);
+  await page.evaluate(() => ((window as unknown as { __same: number }).__same = 1));
+  return async () => {
+    expect(loads, "document loads").toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __same?: number }).__same)).toBe(1);
+    expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(1);
+  };
+}
+
+type Rect = { x: number; y: number; width: number; height: number; what: string };
+
+/** Visible page UI the closed Studio must stay clear of: every fixed element plus copy, cues and buttons. */
+const pageUi = (page: Page) =>
+  page.evaluate(() => {
+    const vw = innerWidth;
+    const vh = innerHeight;
+    const out: Rect[] = [];
+    const seen = new Set<Element>();
+    const add = (el: Element) => {
+      if (seen.has(el) || el.closest(".studio")) return;
+      seen.add(el);
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) return;
+      for (const r of el.getClientRects()) {
+        // Full-screen layers (canvas, veils, survey tags) sit under or behind everything by design.
+        if (r.width >= vw && r.height >= vh) continue;
+        if (r.width && r.height && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw)
+          out.push({ x: r.x, y: r.y, width: r.width, height: r.height, what: `${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}` });
+      }
+    };
+    for (const el of document.querySelectorAll("body *")) if (getComputedStyle(el).position === "fixed") add(el);
+    for (const el of document.querySelectorAll(".site-header, .acts a, .rail, .beat-copy > *, a.see, .cheat-btn, .cheat-panel, .debug-panel")) add(el);
+    return out;
+  });
+
+const hits = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test.describe("studio collision @both", () => {
+  // hello, the Chicago overview, and the fly-by contact beat ("See the view", the helicopter egg button).
+  for (const [name, beat] of [["hello", 0], ["chicago", 16], ["fly-by contact", 17]] as const)
+    test(`closed, only the tab shows and it touches nothing on the ${name} beat`, async ({ page }) => {
+      await stubStatus(page);
+      await page.addInitScript(() => localStorage.setItem("site-unlock", "1"));
+      await page.goto("/?debug");
+      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+      await page.evaluate((b) => document.querySelector(`article[data-beat="${b}"]`)!.scrollIntoView({ block: "start" }), beat);
+      await page.waitForTimeout(1500);
+      await expect(page.locator(".cheat-btn")).toBeVisible();
+      const tab = page.getByRole("button", { name: "Studio", exact: true });
+      await expect(tab).toBeVisible();
+      await expect.soft(page.locator(".debug-panel")).toHaveCount(0);
+      const shown = await page.locator(".studio > :not(.studio-tab)").evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility?.()).map((e) => e.className));
+      expect.soft(shown, "Studio parts visible while closed").toEqual([]);
+      const t = { ...(await tab.boundingBox())!, what: "tab" };
+      const vp = page.viewportSize()!;
+      expect(t.x >= 0 && t.y >= 0 && t.x + t.width <= vp.width && t.y + t.height <= vp.height, "tab inside the viewport").toBe(true);
+      const clash = (await pageUi(page)).filter((r) => hits(t, r)).map((r) => r.what);
+      expect(clash, "page UI under the closed tab").toEqual([]);
+    });
+
+  test("open, the sheet stays clear of the header and the rail, and Esc returns focus to the tab", async ({ page }) => {
+    await open(page, "/?debug");
+    const vp = page.viewportSize()!;
+    // Measured after the open transition settles.
+    await page.waitForTimeout(400);
+    const s = { ...(await page.locator("#studio-panel").boundingBox())!, what: "sheet" };
+    expect(s.x >= 0 && s.y >= 0 && s.x + s.width <= vp.width && s.y + s.height <= vp.height, "sheet inside the viewport").toBe(true);
+    if (vp.width >= 768) {
+      for (const sel of [".site-header", ".acts a"])
+        for (const r of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON())))
+          expect(hits(s, { ...r, what: sel }), `sheet covers ${sel}`).toBe(false);
+    }
+    await expect(page.locator("#studio-panel .studio-read dd").first()).not.toBeEmpty();
+    await expect(page.locator("details.studio-url")).not.toHaveAttribute("open");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#studio-panel")).toBeHidden();
+    const tab = page.getByRole("button", { name: "Studio", exact: true });
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+test.describe("studio menu @both", () => {
+
+  test("a fireworks kind change applies at once without a navigation", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, "/?debug");
+    const same = await watchLoads(page);
+    await page.locator('[data-param="fireworks"]').selectOption("willow");
+    await expect(page).toHaveURL(/[?&]fireworks=willow/);
+    // One lead away: the tour heads to the vantage and the clock says the show is coming.
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(soon|open)$/, { timeout: 10_000 });
+    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
+    await same();
+  });
+
+  test("a morph pin and an intro replay apply without a navigation", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, "/?debug&layout=one");
+    const same = await watchLoads(page);
+    await page.locator('[data-param="morph"]').selectOption("traces");
+    await expect(page).toHaveURL(/[?&]morph=traces/);
+    await expect(canvas(page)).toHaveAttribute("data-morph", "traces");
+    await page.evaluate(() => document.querySelectorAll("article.beat")[1]!.scrollIntoView({ block: "start" }));
+    await expect(canvas(page)).toHaveAttribute("data-beat", "1", { timeout: 30_000 });
+    await expect(canvas(page)).toHaveAttribute("data-style", "6", { timeout: 30_000 });
+    await page.locator('[data-param="intro"]').selectOption("rain");
+    await expect(canvas(page)).toHaveAttribute("data-intro", "rain");
+    await expect(page).toHaveURL(/[?&]intro=rain/);
+    await same();
+  });
+
+  test("quality level and trio arrangement apply without a navigation", async ({ page }) => {
+    await open(page, "/?debug");
+    const same = await watchLoads(page);
+    await page.locator(`[data-param="level"] [data-value="4"]`).click();
+    await expect(canvas(page)).toHaveAttribute("data-level", "4");
+    const trio = page.locator('[data-param="trio"]');
+    if (page.viewportSize()!.width >= 1024) {
+      await trio.locator(`[data-value="row"]`).click();
+      await expect(page.locator(".two-grid.trio").first()).not.toHaveClass(/\balt\b/);
+      await trio.locator(`[data-value="spot"]`).click();
+      await expect(page.locator(".two-grid.trio").first()).toHaveClass(/trio-spot/);
+    } else await expect(trio.locator("button").first()).toBeDisabled();
+    await expect(page).toHaveURL(/[?&]level=4/);
+    await same();
+  });
+
+  test("fly sends the tour to a landmark and pilot takes and hands back the camera, live", async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, "/?debug");
+    const same = await watchLoads(page);
+    const fly = page.locator('[data-param="fly"]');
+    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: FIRST });
+    const lm = await fly.locator("option").nth(2).getAttribute("value");
+    await fly.selectOption(lm!);
+    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`), { timeout: FIRST });
+    const pilot = page.locator('[data-param="pilot"]');
+    await pilot.click();
+    await expect(pilot).toHaveAttribute("aria-pressed", "true");
+    // Set only while a dev pilot flies, so it proves the camera is hand-flown now.
+    await expect(canvas(page)).toHaveAttribute("data-eye", /,/, { timeout: 10_000 });
+    await pilot.click();
+    await expect(pilot).toHaveAttribute("aria-pressed", "false", { timeout: 5_000 });
+    await same();
+  });
+
+  test("a boot-only URL param still reloads with it", async ({ page }) => {
+    await open(page, "/?debug&layout=one");
+    await page.locator("details.studio-url summary").click();
+    await page.locator('[data-param="dots"]').selectOption("512");
+    await page.waitForURL(/dots=512/);
+  });
+
+  test("wheel over the panel never moves the page", async ({ page }) => {
+    test.skip(page.viewportSize()!.width < 1440, "desktop only");
+    await open(page, "/?debug&layout=one");
+    const box = (await page.locator("#studio-panel").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+});

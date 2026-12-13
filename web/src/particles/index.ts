@@ -19,7 +19,6 @@ export type {
   ScreenMap,
   StoryApi,
   StoryOptions,
-  Theme,
   View,
 } from "./types";
 export { warmGl } from "./warm-gl";

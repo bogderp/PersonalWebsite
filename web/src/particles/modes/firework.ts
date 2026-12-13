@@ -1,80 +1,150 @@
-// A burst loops every 9 s from its phase u: the shell climbs a straight line from the barge (t.xz, deck height
-// t.y + x.y) to its apex, then each star flies out from x.xyz (a velocity) with drag and droop. hue's fraction
-// marks shells (> 0.6) from stars. Every cycle re-rolls type, colours, size and lean. gSnap pins points to
-// their target, because the springs would lag and curve a fast ascent.
+import { FW_SLOTS, FW_TRAIL, paletteGlsl } from "../fireworks";
+
+// Navy Pier show: each point is one sample of one star (rank in hue, slot and trail sample in u, direction x R
+// in x.xyz) of whatever shell fireworks.ts has live on its slot; uFw packs four vec4 per slot (see packSlots).
+// Positions are exact functions of the shell's age, so gSnap pins them instead of springing.
 export const firework = /* glsl */ `
-const vec3 FW_TONES[6] = vec3[6](vec3(1.0, 0.78, 0.35), vec3(1.0, 0.97, 0.9), vec3(1.0, 0.25, 0.18), vec3(0.6, 0.45, 1.0), vec3(0.35, 1.0, 0.5), vec3(0.3, 0.75, 1.0));
-const vec3 FW_GOLD = vec3(1.0, 0.72, 0.3);
-// Apex lean and height jitter, in formation units (a shell rises in a straight, constant-lean line).
-const float FW_LEAN = 0.07;
+uniform vec4 uFw[${FW_SLOTS * 4}];
+${paletteGlsl()}
 vec3 fwDir(float s) {
   float z = hash1(s) * 2.0 - 1.0;
   float a = hash1(s + 0.37) * TAU;
   return vec3(cos(a) * sqrt(1.0 - z * z), z, sin(a) * sqrt(1.0 - z * z));
 }
+// Drag k and gravity g together: stars slow, then sink at the terminal g / k (willows hang, peonies hold).
+vec3 fwPath(vec3 v, float k, float g, float s) {
+  float e = (1.0 - exp(-k * s)) / k;
+  return v * e - vec3(0.0, g / k * (s - e), 0.0);
+}
+vec3 fwVel(vec3 v, float k, float g, float s) {
+  float x = exp(-k * s);
+  return v * x - vec3(0.0, g / k * (1.0 - x), 0.0);
+}
+// A star's offset from the break at time s; crossettes split in four at ts.
+vec3 fwStar(int kind, vec3 v, vec3 side, float k, float g, float s, float ts) {
+  if (kind != 5 || s < ts) return fwPath(v, k, g, s);
+  return fwPath(v, k, g, ts) + fwPath(fwVel(v, k, g, ts) + side, k * 1.2, g, s - ts);
+}
 vec3 modeFirework(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
-  float period = 9.0;
-  float cyc = u + uTime / period;
-  float ph = fract(cyc) * period;
-  float c = floor(cyc) * 7.31 + floor(u * 6.0) * 1.73;
-  float type = hash1(c + 0.11);
-  float size = 0.6 + 0.7 * hash1(c + 0.53);
-  vec3 spot = t.xyz + vec3(hash1(c + 0.61) - 0.5, (hash1(c + 0.71) - 0.5) * 2.5, hash1(c + 0.83) - 0.5) * vec3(FW_LEAN * 2.0, 0.1, FW_LEAN * 2.0);
-  vec3 tone = FW_TONES[int(floor(hash1(c + 0.23) * 5.99))];
-  vec3 tone2 = FW_TONES[int(floor(hash1(c + 0.37) * 5.99))];
-  float rise = 2.3 + 1.0 * hash1(c + 0.91);
   gSnap = 1.0;
-  if (fract(hue * 5.0) > 0.6) {
-    // Each shell point trails the head by a little, giving the spark a short dim tail.
-    float tail = hash1(id * 1.3);
-    float r = clamp(ph / rise - 0.1 * tail, 0.0, 1.0);
-    vec3 launch = vec3(t.x, t.y + x.y, t.z);
-    gFade = step(ph, rise + 0.1) * (1.0 - r * 0.55) * (1.0 - 0.75 * tail) * smoothstep(0.0, 0.04, ph);
-    gTint = vec4(1.0, 0.85, 0.6, 1.0);
-    bright *= 0.7;
-    // Constant deceleration to a stop at the apex; spent shells wait unseen on the barge.
-    return ph > rise + 0.1 ? launch : mix(launch, spot, r * (2.0 - r));
+  gGlow = 0.8;
+  float su = u * ${FW_SLOTS}.0;
+  int slot = int(su);
+  float j = floor(fract(su) * ${FW_TRAIL}.0);
+  float rank = hue;
+  vec4 A = uFw[slot * 4], B = uFw[slot * 4 + 1], C = uFw[slot * 4 + 2], D = uFw[slot * 4 + 3];
+  gFade = 0.0;
+  if (A.y < 0.5) return t.xyz;
+  int kind = int(A.y + 0.5) - 1;
+  float R = length(x.xyz);
+  vec3 n = x.xyz / max(R, 1e-6);
+  float age = A.x, seed = A.z, rise = B.x, trail = B.w;
+  float k = C.y, g = C.z * R, life = C.w;
+  int flags = int(D.w + 0.5);
+  vec3 apex = t.xyz + vec3(B.y, A.w, B.z) * R;
+  float fl = hash1(id * 3.7 + floor(uTime * 24.0));
+  if (age < rise) {
+    // Comet: a tenth of the stars carry the rising head and its sparkling tail; the rest wait unseen.
+    if (rank > 0.1) return t.xyz;
+    float q = (rank * 10.0 + j) / ${FW_TRAIL}.0;
+    float lag = q * q * 0.8;
+    float tau = age - lag;
+    if (tau < 0.0) return t.xyz;
+    float r = 1.0 - tau / rise;
+    vec3 p = mix(t.xyz, apex, 1.0 - r * r);
+    vec3 jit = (vec3(hash1(id * 1.1), hash1(id * 2.3), hash1(id * 4.7)) - 0.5) * 0.04 * R * lag;
+    p += jit - vec3(0.0, 0.25 * R * lag * lag, 0.0);
+    gFade = 1.0;
+    gTint = vec4(mix(vec3(1.0, 0.92, 0.75), FW_PAL[0], q), 1.0);
+    bright = q < 0.04 ? 1.3 : 0.55 * (1.0 - q) * (0.5 + 0.5 * step(0.35, fl));
+    return p;
   }
-  float sp = length(x.xyz);
-  vec3 n = x.xyz / max(sp, 1e-5);
-  float hs = hash1(id * 2.9);
-  vec3 v = n * sp * size;
-  float life = 2.8, drag = 2.4, droop = 0.05, strobe = 0.0;
-  vec3 col = hash1(c + 0.43) > 0.5 && hs > 0.5 ? tone2 : tone;
-  if (type < 0.18) {
+  float s = age - rise;
+  // Rings, strobes and crackles spend every sample on its own star: dense points, no tails.
+  bool solo = kind == 6 || kind == 7 || kind == 8;
+  if (solo) {
+    n = normalize(n + (vec3(hash1(id * 1.37), hash1(id * 2.71), hash1(id * 3.91)) - 0.5) * 0.5);
+    j = 0.0;
+  }
+  float key = solo ? id * 0.0137 : rank;
+  float sh = hash1(key * 917.0 + seed * 31.0);
+  float sh2 = hash1(key * 413.0 + seed * 17.0);
+  vec3 head = FW_PAL[int(D.x + 0.5)], tail = FW_PAL[int(D.y + 0.5)];
+  float speed = C.x * R * (0.93 + 0.14 * sh);
+  vec3 v = n * speed;
+  vec3 side = vec3(0.0);
+  float ts = 99.0;
+  if (D.z > 0.5 && rank < 0.22 && (kind == 0 || kind == 1 || kind == 6)) {
+    // Pistil: a slow inner core in the contrasting colour.
+    v *= 0.42;
+    head = tail = FW_PAL[int(D.z - 0.5)];
+  } else if (kind == 6) {
     // Ring: every star in one tilted plane.
-    vec3 a = fwDir(c + 0.15);
-    v = normalize(n - a * dot(n, a) + 1e-4) * sp * size;
-  } else if (type < 0.36) {
-    // Palm: a few thick gold arms, stars strung out along each.
-    float arm = floor(hs * 7.0);
-    vec3 d = fwDir(c + arm * 0.29 + 0.5);
-    d.y = abs(d.y) * 0.8 + 0.2;
-    v = normalize(d + n * 0.08) * sp * size * (0.35 + 0.65 * hash1(id * 5.1));
-    life = 3.4; drag = 2.0; droop = 0.08;
-    col = FW_GOLD;
-  } else if (type < 0.54) {
-    // Willow: slow gold stars that hang and drip.
-    v *= 0.55;
-    life = 4.6; drag = 1.6; droop = 0.1;
-    col = FW_GOLD * 0.9;
-  } else if (type < 0.7) {
-    // Strobe: silver stars blinking on and off.
-    strobe = 1.0;
-    col = FW_TONES[1];
-  } else if (type < 0.84) {
-    // Double break: an inner core in the second colour inside the outer shell.
-    if (hs < 0.4) { v *= 0.5; col = tone2; } else col = tone;
+    vec3 a = fwDir(seed * 7.3);
+    v = normalize(n - a * dot(n, a) + 1e-4) * speed;
+  } else if (kind == 4) {
+    // Palm: a few thick arms, stars strung out along each, leaning upward.
+    float arms = 6.0 + floor(seed * 3.0);
+    float arm = floor(rank * arms);
+    vec3 d = fwDir(seed * 5.1 + arm * 1.37);
+    d = normalize(vec3(d.x, abs(d.y) * 0.6 + 0.35, d.z));
+    v = (d * (0.4 + 0.6 * fract(rank * arms)) + n * 0.05) * C.x * R;
+  } else if (kind == 5) {
+    // Crossette: twelve parents, each splitting in four along a cross square to its path.
+    float par = floor(rank * 12.0);
+    vec3 d = fwDir(seed * 3.3 + par * 2.71);
+    v = d * C.x * R;
+    vec3 e1 = normalize(cross(d, vec3(0.0, 1.0, 0.0)) + 1e-4);
+    vec3 e2 = cross(d, e1);
+    float ang = floor(fract(rank * 12.0) * 4.0) * 1.5708 + par;
+    side = (cos(ang) * e1 + sin(ang) * e2) * 0.55 * C.x * R + n * 0.04 * R;
+    ts = 0.5 + 0.15 * hash1(par + seed);
   }
-  float s = max(0.0, ph - rise);
-  vec3 p = spot + v * (1.0 - exp(-drag * s)) / drag - vec3(0.0, droop * s * s, 0.0);
-  float f = step(rise, ph) * (1.0 - smoothstep(life * 0.45, life, s));
-  float flick = hash1(id * 3.7 + floor(uTime * 18.0));
-  float blink = step(0.5, fract(uTime * 9.0 + hs));
-  float spark = s > life * 0.55 ? step(0.45, flick) : mix(0.6 + 0.4 * step(0.3, flick), blink, strobe);
+  // Stars burn out at their own time, so the shell dissolves to scattered points.
+  float die = life * (0.72 + 0.28 * sh2);
+  float lag = pow(j / ${FW_TRAIL - 1}.0, 1.4) * trail * (0.85 + 0.3 * hash1(id * 5.9));
+  float tau = s - lag;
+  if (tau < 0.0 || tau > die) return t.xyz;
+  vec3 p = apex + fwStar(kind, v, side, k, g, tau, ts);
+  // Trail sparks are shed where the star was, then sink and scatter as they cool.
+  p -= vec3(0.0, 0.18 * R * lag * lag, 0.0);
+  if ((flags & 8) != 0 && j > 0.5) p += (vec3(hash1(id * 1.3), hash1(id * 2.9), hash1(id * 6.1)) - 0.5) * 0.05 * R * lag;
+  float cool = smoothstep(die * 0.5, die, tau);
+  vec3 col = (flags & 4) != 0 && tau > life * 0.4 ? FW_PAL[(int(D.x + 0.5) + 3) % 8] : head;
+  col = j > 0.5 ? tail : mix(col, vec3(1.0), 0.3);
+  // White-hot at the break, the star's colour through its life, a dim ember at the end.
+  col = mix(col, vec3(1.0, 0.97, 0.9), exp(-tau * 9.0) * 0.8);
+  col = mix(col, vec3(1.0, 0.42, 0.14), cool * 0.6);
+  float b;
+  if (j < 0.5) {
+    b = (solo ? 0.95 : 1.25) * (1.0 + 0.9 * exp(-tau * 7.0)) * (1.0 - 0.6 * cool) * (0.8 + 0.4 * sh);
+    if (cool > 0.3 && (flags & 1) == 0) b *= 0.55 + 0.45 * step(0.3, fl);
+    if ((flags & 1) != 0 && s > 0.45) {
+      // Strobe: a hard flash then a long dark, each star on its own rate and phase, all from uTime (no frame noise).
+      float on = 0.035 + 0.03 * hash1(id * 7.1 + seed);
+      float per = on + 0.1 + 0.15 * hash1(id * 3.3 + seed * 5.0);
+      float lit = step(fract(uTime / per + hash1(id * 5.7 + seed * 2.0)), on / per);
+      b = 2.4 * lit * (1.0 - 0.6 * cool) * smoothstep(0.45, 0.6, s);
+      col = mix(col, vec3(1.0), 0.75);
+    }
+  } else {
+    float f = 1.0 - j / ${FW_TRAIL}.0;
+    b = 0.95 * f * (1.0 - 0.7 * cool) * ((flags & 8) != 0 ? step(0.45, fl) * 1.4 : 0.7 + 0.3 * fl);
+    if ((flags & 1) != 0) b *= 0.4;
+  }
+  if ((flags & 2) != 0) {
+    // Crackle: past its pop time a star bursts into a few flickering pips, then is gone.
+    float tp = die * (0.5 + 0.2 * sh);
+    if (s > tp) {
+      float e = s - tp;
+      if (e > 0.4) return t.xyz;
+      p = apex + fwStar(kind, v, side, k, g, tp, ts) + fwDir(id * 1.91) * 0.07 * R * sqrt(e / 0.4);
+      col = vec3(1.0, 0.95, 0.85);
+      b = 1.5 * step(0.45, fl);
+    }
+  }
   gTint = vec4(col, 1.0);
-  gFade = f * spark;
-  // The break flashes, then the stars settle.
-  bright = max(bright, 0.9 + 0.6 * exp(-s * 8.0));
+  gFade = 1.0;
+  bright = b;
   return p;
 }`;

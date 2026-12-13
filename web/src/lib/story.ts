@@ -15,7 +15,8 @@ export interface FlatBeat {
 // Mirrors the GROUPS in particles/two-up.ts and deck.ts; consecutive matches share a screen.
 function groupOf(b: Beat): string {
   if (b.formation === "agent-paths" && (b.focus === 3 || b.focus === 6)) return "agent-paths";
-  return b.formation === "pillars" || b.formation === "factory" ? b.formation : "";
+  if (b.formation === "projects") return (b.focus ?? 0) <= 3 ? "projects-trio" : "projects-duo";
+  return ["pillars", "factory", "career-pair"].includes(b.formation ?? "") ? (b.formation as string) : "";
 }
 
 // The first beat shares its act's id, so its article carries no DOM id of its own.
@@ -81,9 +82,7 @@ export function checkMoreLinks(
 }
 
 export function pairStyle(colors: Act["colors"]): string {
-  const [d1, d2] = colors.dark;
-  const [l1, l2] = colors.light;
-  return `--c1-dark:${d1};--c2-dark:${d2};--c1-light:${l1};--c2-light:${l2}`;
+  return `--c1:${colors[0]};--c2:${colors[1]}`;
 }
 
 function luminance(hex: string): number {

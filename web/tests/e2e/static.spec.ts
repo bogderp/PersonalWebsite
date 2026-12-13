@@ -102,12 +102,10 @@ test.describe("every route @both", () => {
     });
 
   for (const r of routes)
-    for (const colorScheme of ["light", "dark"] as const)
-      test(`${r} has no axe violations in ${colorScheme} mode`, async ({ page }) => {
-        await page.emulateMedia({ colorScheme });
-        await page.goto(r);
-        expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-      });
+    test(`${r} has no axe violations`, async ({ page }) => {
+      await page.goto(r);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
 
   for (const r of routes)
     test(`${r} does not overflow`, async ({ page }) => {

@@ -15,6 +15,8 @@ export interface Landmark {
   reach: number;
   /** A front worth seeing (owner: the Art Institute's lions, never top-down): passes stay within `arc` degrees of `dir`. */
   face?: Face;
+  /** The tour tag: name, roof centre for its T, points on the building's mass (highest first) for side leaders, cited height. */
+  label?: { name: string; top: V3; body: V3[]; sub?: string };
 }
 
 export interface Face {
@@ -45,6 +47,8 @@ export interface FlightSpec {
   landmarks: Landmark[];
   watch?: Watch;
   solids?: Solid[];
+  /** The same towers as seen, for the banner's sightline test. */
+  screens?: Solid[];
   /** Height for long transits, above the filler blocks. */
   cruise: number;
   /** Lowest eye height the spline may dip to. */
@@ -119,6 +123,8 @@ export interface Planned {
   at: V3;
   lm?: Landmark;
   from?: number;
+  /** A booked watch holds until this flight time (bookWatch). */
+  until?: number;
 }
 type Cand = Planned;
 type Picker = Pick<Flight, "spec" | "rand" | "recent" | "lastAt">;
@@ -136,13 +142,12 @@ export function planStops(spec: FlightSpec, rand: Rand, count: number): Planned[
   return out;
 }
 
-/** Next stop, weighted to ones near the last (each watch vantage counts as its own spot). */
+/** Next stop, weighted to ones near the last; the watch is never picked, only booked around a show (bookWatch). */
 function pickStop(f: Picker & { queue?: Planned[] }): Cand {
   const q = f.queue?.shift();
   if (q) return q;
   const { spec, rand } = f;
   const all: Cand[] = spec.landmarks.map((l) => ({ key: l.key, at: l.at, lm: l }));
-  if (spec.watch) spec.watch.vantages.forEach((v, i) => all.push({ key: spec.watch!.key, at: v, from: i }));
   const fav = !f.lastAt && spec.favourite && rand() < spec.favourite.odds ? all.find((c) => c.key === spec.favourite!.key && c.from === spec.favourite!.from) : undefined;
   if (fav) return fav;
   const open = !f.lastAt && spec.openers ? all.filter((c) => spec.openers!.includes(c.key)) : [];
@@ -151,8 +156,7 @@ function pickStop(f: Picker & { queue?: Planned[] }): Cand {
   const pool = open.length ? open : all.filter((c) => { const i = f.recent.indexOf(c.key); return i < 0 || i >= bar; });
   const cool = (k: string) => { const i = f.recent.indexOf(k); return i < 0 ? 1 : ((i + 1) / COOL) ** 2; };
   const from = f.lastAt;
-  // Each vantage counts half, so the fireworks come up about as often as one landmark.
-  const w = pool.map((c) => (c.lm ? 1 : 0.5) * cool(c.key) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));
+  const w = pool.map((c) => cool(c.key) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));
   let r = rand() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) if ((r -= w[i]!) <= 0) return pool[i]!;
   return pool[pool.length - 1]!;
@@ -290,6 +294,10 @@ function extend(f: Flight) {
       f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...aim], lm: c.key, pull: shot[0]!.pull === 0 ? 0.5 : 1 });
     }
     const t0 = prev.t + span;
+    if (c.until !== undefined && !c.lm) {
+      const k = Math.max(spec.watch!.hold[0], c.until - t0 + 0.05) / shot.at(-1)!.dt;
+      for (const s of shot) s.dt *= k;
+    }
     for (const { dt, aim: sa, ...s } of shot) f.keys.push({ ...s, t: t0 + dt, aim: [...sa], lm: c.key });
     f.route.push(c.key);
     f.stops.push({ key: c.key, pass, ...(c.from !== undefined ? { from: c.from } : {}), t0, t1: t0 + shot.at(-1)!.dt });
@@ -297,6 +305,68 @@ function extend(f: Flight) {
     f.recent = [c.key, ...f.recent].slice(0, COOL);
     f.lastAt = c.at;
   }
+}
+
+// ---- Fireworks: the watch stop is booked only around a show (fireworks.ts), never picked ----
+
+/**
+ * Cuts the route after the current leg and flies to a watch vantage, holding until flight time `until`.
+ * The cut keeps the key after the next one, so the spline under the camera now is unchanged.
+ */
+export function bookWatch(f: Flight, now: number, until: number): boolean {
+  const w = f.spec.watch;
+  if (!w) return false;
+  cutAfterLeg(f, now);
+  // Owner's favourite view is from the fountain's rim (vantage 0).
+  const from = w.vantages.length > 1 && f.rand() < 0.3 ? 1 : 0;
+  f.queue = [{ key: w.key, at: w.vantages[from]!, from, until }, ...f.queue.filter((q) => q.key !== w.key)];
+  extend(f);
+  return true;
+}
+
+/** Cuts the camera to the watch vantage at flight time `now` (no fly-in) and holds it until `until`. */
+export function cutToWatch(f: Flight, now: number, until: number): boolean {
+  const w = f.spec.watch;
+  if (!w) return false;
+  const v = w.vantages[0]!;
+  f.keys = [{ t: now, eye: [...v], aim: [...w.aim], pull: 0, still: true }];
+  f.stops = [];
+  f.route = [];
+  f.lastAt = v;
+  f.queue = [{ key: w.key, at: v, from: 0, until }, ...f.queue.filter((q) => q.key !== w.key)];
+  extend(f);
+  return true;
+}
+
+/** The Studio's fly control: `p` becomes the next stop, cut in the same way as a booked watch. */
+export function flyNext(f: Flight, now: number, p: Planned) {
+  cutAfterLeg(f, now);
+  f.queue = [p, ...f.queue.filter((q) => q.key !== p.key)];
+  extend(f);
+}
+
+/** Fireworks turned off: a booked watch still ahead is dropped and the route picks on. */
+export function dropWatch(f: Flight, now: number) {
+  const w = f.spec.watch;
+  if (!w) return;
+  cutAfterLeg(f, now);
+  f.queue = f.queue.filter((q) => q.key !== w.key);
+  extend(f);
+}
+
+function cutAfterLeg(f: Flight, now: number) {
+  const ks = f.keys;
+  let i = 0;
+  while (i + 1 < ks.length && ks[i + 1]!.t <= now) i++;
+  // Just into a segment, its end tangent can still change unnoticed; later, keep one more key.
+  const h = (ks[i + 1]?.t ?? now) - ks[i]!.t;
+  const cut = Math.min(ks.length - 1, now - ks[i]!.t < 0.03 * h ? i + 1 : i + 2);
+  const tc = ks[cut]!.t;
+  ks.length = cut + 1;
+  const gone = f.stops.filter((s) => s.t1 > tc).length;
+  f.stops.length -= gone;
+  f.route.length = Math.max(0, f.route.length - gone);
+  f.lastAt = ks[cut]!.eye;
 }
 
 type Ch = (k: Key) => number;
@@ -329,6 +399,19 @@ export function flightPose(f: Flight, t: number, eye: V3, aim: V3): number {
     ks.splice(0, i - 1);
     i = 1;
   }
+  return poseOn(f, i, t, eye, aim);
+}
+
+/** flightPose for a time at or after the live one, without dropping keys the live camera still needs. */
+export function flightPoseAhead(f: Flight, t: number, eye: V3, aim: V3): number {
+  while (f.keys[f.keys.length - 2]!.t <= t) extend(f);
+  let i = 0;
+  while (f.keys[i + 1]!.t <= t) i++;
+  return poseOn(f, i, t, eye, aim);
+}
+
+function poseOn(f: Flight, i: number, t: number, eye: V3, aim: V3): number {
+  const ks = f.keys;
   const k1 = ks[i]!;
   const k2 = ks[i + 1]!;
   const h = k2.t - k1.t;

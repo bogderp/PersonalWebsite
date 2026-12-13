@@ -2,9 +2,7 @@ accent: hobbies
 acts:
   - id: roots
     title: "Roots"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: roots
         kicker: "Roots"
@@ -13,9 +11,7 @@ acts:
         formation: roots
   - id: hobbies
     title: "Hobbies"
-    colors:
-      dark: ["#b8f35a", "#ff6bd6"]
-      light: ["#487a00", "#e14eba"]
+    colors: ["#b8f35a", "#ff6bd6"]
     beats:
       - id: games
         kicker: "Games"

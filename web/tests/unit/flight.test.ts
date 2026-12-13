@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flightPose, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
+import { bookWatch, cutToWatch, dropWatch, flightPose, flyNext, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type V3 } from "../../src/particles/flight";
 import { FLIGHT } from "../../src/particles/formations/chicago";
 import { mulberry } from "../../src/particles/rand";
 
@@ -81,30 +81,6 @@ describe("flight", () => {
     expect(toShedd).toBeGreaterThan(toHancock * 4);
   });
 
-  it("watches the fireworks for 5 to 8 s from the fountain or beside Hancock, aimed at the bursts", () => {
-    const watch = FLIGHT.watch!;
-    const from = new Set<number>();
-    for (let seed = 1; seed <= 40; seed++) {
-      const { f, stops } = tour(seed, 200);
-      for (const s of stops.filter((x) => x.key === "fireworks")) {
-        expect(s.pass).toBe("watch");
-        expect(s.t1 - s.t0).toBeGreaterThanOrEqual(5);
-        expect(s.t1 - s.t0).toBeLessThanOrEqual(8);
-        from.add(s.from!);
-        const v = watch.vantages[s.from!]!;
-        const g = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed));
-        for (let t = 0; t <= s.t1; t += 0.25) {
-          const { eye, aim } = pose(g, t);
-          if (t < s.t0) continue;
-          expect(Math.hypot(eye[0] - v[0], eye[2] - v[2])).toBeLessThan(0.3);
-          expect(Math.hypot(aim[0] - watch.aim[0], aim[1] - watch.aim[1], aim[2] - watch.aim[2])).toBeLessThan(0.05);
-        }
-        void f;
-      }
-    }
-    expect(from).toEqual(new Set([0, 1]));
-  });
-
   it("varies the pass type and keeps the view turning calmly", () => {
     const passes = new Set<string>();
     const rates: number[] = [];
@@ -156,7 +132,7 @@ describe("flight", () => {
 });
 
 describe("planned routes", () => {
-  it("open on a tall landmark, the wheel, the fountain or the fireworks, and the flight follows the plan", () => {
+  it("open on a tall landmark, the wheel or the fountain, and the flight follows the plan", () => {
     for (let seed = 1; seed <= 60; seed++) {
       const plan = planStops(FLIGHT, mulberry(seed), 3);
       expect(FLIGHT.openers).toContain(plan[0]!.key);
@@ -165,12 +141,10 @@ describe("planned routes", () => {
     }
   });
   it("opens on the favourite stop at about its odds", () => {
-    const fav = FLIGHT.favourite!;
+    const fav = { key: "a", odds: 0.6 };
+    const s2 = { ...spec, favourite: fav };
     let hits = 0;
-    for (let seed = 1; seed <= 400; seed++) {
-      const first = planStops(FLIGHT, mulberry(seed), 3)[0]!;
-      if (first.key === fav.key && first.from === fav.from) hits++;
-    }
+    for (let seed = 1; seed <= 400; seed++) if (planStops(s2, mulberry(seed), 3)[0]!.key === fav.key) hits++;
     expect(hits / 400).toBeGreaterThan(fav.odds - 0.08);
     expect(hits / 400).toBeLessThan(fav.odds + 0.15);
   });
@@ -205,5 +179,102 @@ describe("stop cooldown", () => {
     gaps.sort((a, b) => a - b);
     expect(gaps[0]).toBeGreaterThan(6);
     expect(gaps[Math.floor(gaps.length / 2)]).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe("fireworks booking", () => {
+  const watch = FLIGHT.watch!;
+  const near = (a: V3, b: V3, d: number) => Math.hypot(a[0] - b[0], a[2] - b[2]) < d;
+
+  it("never picks the fireworks in the rotation between shows", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(planStops(FLIGHT, mulberry(seed), 80).some((c) => c.key === "fireworks")).toBe(false);
+      const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed));
+      for (let t = 0; t < 300; t += 1) pose(f, t);
+      expect(f.route).not.toContain("fireworks");
+    }
+  });
+
+  it("cutToWatch puts the camera at the vantage at once and holds to the end", () => {
+    const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(4));
+    expect(cutToWatch(f, 20, 100)).toBe(true);
+    const e = pose(f, 20).eye;
+    const v = watch.vantages[0]!;
+    expect(Math.hypot(e[0] - v[0], e[1] - v[1], e[2] - v[2])).toBeLessThan(0.01);
+    expect(f.stops.find((s) => s.key === "fireworks")!.t1).toBeGreaterThanOrEqual(100);
+  });
+
+  it("cuts the current leg without a jump, reaches a vantage within the lead and holds until the show ends", () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed));
+      const now = 20 + seed * 3.7;
+      let before = pose(f, now - 0.02).eye;
+      const at = pose(f, now).eye;
+      const until = now + 12 + 80;
+      expect(bookWatch(f, now, until)).toBe(true);
+      const moved = pose(f, now).eye;
+      expect(Math.hypot(moved[0] - at[0], moved[1] - at[1], moved[2] - at[2])).toBeLessThan(0.01);
+      const st = f.stops.find((s) => s.key === "fireworks")!;
+      expect(st.pass).toBe("watch");
+      expect(st.t0).toBeLessThanOrEqual(now + 12);
+      expect(st.t1).toBeGreaterThanOrEqual(until);
+      expect(st.t1).toBeLessThan(until + 3);
+      const v = watch.vantages[st.from!]!;
+      for (let t = now; t < st.t1 + 30; t += 0.05) {
+        const { eye, aim } = pose(f, t);
+        expect(Math.hypot(eye[0] - before[0], eye[1] - before[1], eye[2] - before[2])).toBeLessThan(0.6);
+        before = eye;
+        if (t >= st.t0 && t <= st.t1) {
+          expect(near(eye, v, 0.3)).toBe(true);
+          expect(Math.hypot(aim[0] - watch.aim[0], aim[1] - watch.aim[1], aim[2] - watch.aim[2])).toBeLessThan(0.05);
+          expect(flightStop(f, t)!.key).toBe("fireworks");
+        }
+      }
+      // Then the tour resumes on landmarks.
+      const after = f.stops.filter((s) => s.t0 > st.t1);
+      expect(after.length).toBeGreaterThan(0);
+      for (const s of after) expect(s.key).not.toBe("fireworks");
+    }
+  });
+
+  it("books at the very start of a flight, and only once per call", () => {
+    const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(2));
+    pose(f, 0);
+    expect(bookWatch(f, 0, 60)).toBe(true);
+    expect(f.stops[0]!.key).toBe("fireworks");
+    expect(f.stops[0]!.t0).toBeLessThan(10);
+    expect(f.stops.filter((s) => s.key === "fireworks").length).toBe(1);
+  });
+
+  it("refuses without a watch in the spec", () => {
+    const f = fly(1);
+    expect(bookWatch(f, 1, 50)).toBe(false);
+  });
+});
+
+describe("studio fly-to", () => {
+  it("makes the picked landmark the next stop without a jump under the camera", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(seed));
+      const now = 15 + seed * 2.3;
+      pose(f, now);
+      const at = pose(f, now).eye;
+      const lm = FLIGHT.landmarks[seed % FLIGHT.landmarks.length]!;
+      flyNext(f, now, { key: lm.key, at: lm.at, lm });
+      const moved = pose(f, now).eye;
+      expect(Math.hypot(moved[0] - at[0], moved[1] - at[1], moved[2] - at[2])).toBeLessThan(0.01);
+      const next = f.stops.filter((s) => s.t1 > now);
+      // The leg under way may finish first; the pick comes straight after it.
+      expect(next.slice(0, 2).map((s) => s.key)).toContain(lm.key);
+    }
+  });
+
+  it("drops a booked watch that has not started yet", () => {
+    const f = startFlight(FLIGHT, [0, 3, 28], [0, 0, 0], mulberry(3));
+    pose(f, 10);
+    bookWatch(f, 10, 200);
+    dropWatch(f, 10.5);
+    for (let t = 10.5; t < 120; t += 1) pose(f, t);
+    expect(f.stops.filter((s) => s.t0 > 25).map((s) => s.key)).not.toContain("fireworks");
   });
 });

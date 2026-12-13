@@ -99,14 +99,11 @@ test("title tag names the site", async ({ page }) => {
   await expect(page).toHaveTitle(new RegExp(`^${agents.title}, `));
 });
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`axe finds no violations in ${colorScheme} mode`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/agents");
-    const { violations } = await new AxeBuilder({ page }).analyze();
-    expect(violations).toEqual([]);
-  });
-}
+test("axe finds no violations", async ({ page }) => {
+  await page.goto("/agents");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+});
 
 test("no horizontal overflow", async ({ page }) => {
   await page.goto("/agents");
@@ -158,21 +155,18 @@ test("question summaries show an expand cue that changes when open", async ({ pa
   expect(await cue()).not.toEqual(closed);
 });
 
-for (const colorScheme of ["light", "dark"] as const) {
-  test(`expand cue contrasts with the ground in ${colorScheme} mode`, async ({ page }) => {
-    test.skip(ask.length === 0, "no ask entries in this set");
-    await page.emulateMedia({ colorScheme });
-    await page.goto("/agents");
-    const { content, color, bg } = await page.locator("#ask-section summary").first().evaluate((el) => ({
-      content: getComputedStyle(el, "::after").content,
-      color: getComputedStyle(el, "::after").borderRightColor,
-      bg: getComputedStyle(document.body).backgroundColor,
-    }));
-    expect(content).not.toBe("none");
-    expect(color).not.toBe(bg);
-    expect(color).not.toBe("rgba(0, 0, 0, 0)");
-  });
-}
+test("expand cue contrasts with the ground", async ({ page }) => {
+  test.skip(ask.length === 0, "no ask entries in this set");
+  await page.goto("/agents");
+  const { content, color, bg } = await page.locator("#ask-section summary").first().evaluate((el) => ({
+    content: getComputedStyle(el, "::after").content,
+    color: getComputedStyle(el, "::after").borderRightColor,
+    bg: getComputedStyle(document.body).backgroundColor,
+  }));
+  expect(content).not.toBe("none");
+  expect(color).not.toBe(bg);
+  expect(color).not.toBe("rgba(0, 0, 0, 0)");
+});
 
 test("ends with a link to /making-of when the set has a build log", async ({ page }) => {
   const hasLog = existsSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/build-log.yaml`, import.meta.url)));

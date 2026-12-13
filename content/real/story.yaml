@@ -2,9 +2,7 @@ accent: now
 acts:
   - id: hello
     title: "Hello"
-    colors:
-      dark: ["#ff7a59", "#8a6bff"]
-      light: ["#c14221", "#8a6bff"]
+    colors: ["#ff7a59", "#8a6bff"]
     beats:
       - id: name
         kicker: "Hello"
@@ -13,9 +11,7 @@ acts:
         formation: name
   - id: now
     title: "Now"
-    colors:
-      dark: ["#36e0ff", "#9c6bff"]
-      light: ["#007794", "#9c6bff"]
+    colors: ["#36e0ff", "#9c6bff"]
     beats:
       - id: agents
         kicker: "Now · Amper, part of ECI Solutions"
@@ -30,6 +26,7 @@ acts:
           href: "/work/factory-briefing-agent"
           label: "AI agents for the factory floor"
       - id: lead-and-workers
+        tick: "Agent teams, checked"
         kicker: "How I run a task"
         heading: "One lead, many workers"
         body: |
@@ -53,11 +50,10 @@ acts:
   - id: how-i-work
     art: left
     title: "How I work"
-    colors:
-      dark: ["#ff8fb0", "#5ce1a6"]
-      light: ["#b24a6c", "#009d67"]
+    colors: ["#ff8fb0", "#5ce1a6"]
     beats:
       - id: agentic-ai
+        tick: "Agents, product, foundations"
         kicker: "How I work"
         heading: "Agents you can check"
         body: "Production LLM agents with tracing and evaluations, plus a multi-agent engineering workflow on Claude Code. Two of them tell a plant manager how yesterday went, why performance moved, and what to do about it."
@@ -85,11 +81,10 @@ acts:
     art: left
     title: "Manufacturing software"
     years: "2025 to now"
-    colors:
-      dark: ["#c6f24e", "#3fa7ff"]
-      light: ["#557000", "#1f6fd1"]
+    colors: ["#c6f24e", "#3fa7ff"]
     beats:
       - id: machines
+        tick: "Machines to ERP"
         kicker: "Manufacturing software · 2025 to now"
         heading: "Machines on the ERP"
         body: "I brought Amper's machine monitoring into ECI's next-generation ERP, from the Bluetooth gateway setup to live shop-floor dashboards."
@@ -107,59 +102,71 @@ acts:
         more:
           href: "/work/erp-integration"
           label: "ERP integration and entitlements"
-  - id: creators
-    title: "Creator advertising"
-    years: "2023 to 2025"
-    colors:
-      dark: ["#ff4f9a", "#ffa04a"]
-      light: ["#d11975", "#cd7203"]
-    beats:
-      - id: content
-        kicker: "Creator advertising · 2023 to 2025"
-        heading: "Popular Pays by Lightricks"
-        body: "I led architecture and performance work on the creator-brand platform and mentored engineers."
-        formation: mosaic
-        more:
-          href: "/about#experience"
-          label: "Experience"
-      - id: campaigns
-        kicker: "Product work"
-        heading: "Tests and subscriptions"
-        body: "I introduced A/B testing and redesigned the subscription and permission models."
-        formation: mosaic-streams
-        more:
-          href: "/about#experience"
-          label: "Experience"
-  - id: recruiting
+  - id: career
     via: helix
     art: above
-    title: "Recruiting software"
-    years: "2017 to 2022"
-    colors:
-      dark: ["#ffb547", "#5d6bff"]
-      light: ["#a15c00", "#5d6bff"]
+    title: "Before Amper"
+    years: "2017 to 2025"
+    colors: ["#ffb547", "#5d6bff"]
     beats:
-      - id: connecting
-        kicker: "Recruiting software · 2017 to 2022"
-        heading: "Four years at Yello"
-        body: "I joined Yello while finishing Computer Science & Engineering and Genomics at Michigan State. I built its enterprise recruiting software in Rails and React and designed its candidate data privacy architecture."
-        formation: network
+      - id: popular-pays
+        tick: "Matching people to work"
+        kicker: "Popular Pays by Lightricks · 2023 to 2025"
+        heading: "Creators and brands"
+        body: "I led architecture and performance work on the creator-brand platform, introduced A/B testing and redesigned subscriptions and permissions."
+        formation: career-pair
+        focus: 1
+      - id: hunt-club-yello
+        kicker: "Hunt Club · Yello · 2017 to 2022"
+        heading: "Referrals and recruiting"
+        body: "I scaled the relationship engine behind Hunt Club's referral network, and spent four years at Yello building enterprise recruiting software and its candidate data privacy architecture."
+        formation: career-pair
+        focus: 2
         more:
           href: "/about#experience"
           label: "Experience"
-      - id: scale
-        kicker: "Hunt Club"
-        heading: "Scaling a referral network"
-        body: "I optimized and scaled the relationship engine behind a referral network of thousands of experts."
-        formation: network-web
+  - id: projects
+    title: "Side projects"
+    colors: ["#b18cff", "#3fe0c5"]
+    beats:
+      - id: dmz-tracker
+        tick: "Gaming tools"
+        kicker: "Side project"
+        heading: "DMZ Tracker"
+        body: "A planner for Call of Duty DMZ upgrades that reads my stash from screenshots. An early Windows companion watches the game window for the raid phase and extraction loot, with plain image matching instead of a machine-learning model."
+        formation: projects
+        focus: 1
+      - id: homebridge-playstation
+        kicker: "Side project"
+        heading: "Homebridge PlayStation plugin"
+        body: "My fork of the Homebridge plugin that puts a PS5 in the Home app. It fixes rest mode from HomeKit, a listener leak and a crash when a Remote Play request fails."
+        formation: projects
+        focus: 2
+      - id: amiibo-sync
+        kicker: "Side project"
+        heading: "Amiibo Sync"
+        body: "A native macOS app in SwiftUI that keeps one amiibo library and exports it for AmiiBox on iPhone and a Flipper Zero. The library zooms from large tiles down to a table, with an inspector for each figure."
+        formation: projects
+        focus: 3
+      - id: tv-hdmi-profile
+        tick: "TV automation"
+        kicker: "Side project"
+        heading: "TV HDMI auto-profile"
+        body: "A small Android app with no screen that runs on my TV. It sets VRR and the HDMI signal format for whichever device is live behind my sync box, on for the consoles and off for the streaming box, through the TV's own local API."
+        formation: projects
+        focus: 4
+      - id: homebridge-tv
+        kicker: "Side project"
+        heading: "Homebridge TV plugin"
+        body: "Brought my previous TV into HomeKit through Homebridge on a Raspberry Pi, so it could take part in HomeKit automations."
+        formation: projects
+        focus: 5
         more:
-          href: "/about#experience"
-          label: "Experience"
+          href: "/about#projects"
+          label: "All projects"
   - id: say-hello
     title: "Say hello"
-    colors:
-      dark: ["#ffc46b", "#4a6cff"]
-      light: ["#986200", "#4a6cff"]
+    colors: ["#ffc46b", "#4a6cff"]
     beats:
       - id: chicago
         kicker: "Say hello"

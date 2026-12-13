@@ -9,18 +9,22 @@ import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightAhead, flightPose, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
-import { pickIntro } from "./intro";
+import { CODA_AT, FW_SLOTS, FW_STRIDE, SHOW_LEAD_S, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
+import { bookWatch, cutToWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type Stop, type V3 } from "./flight";
+import { pickIntro, type IntroPick } from "./intro";
+import type { Studio } from "./studio";
 import { createMarker } from "./marks";
 import { createPilot } from "./pilot";
 import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
+import { arrived, bannerPhase, book, candidates, collapsePhase, faded, fits, focusWindow, layTag, mountBanner, occluded, pickClear, projectView, widen, rebook, slotAt, type Anchor, type Booking, type Bounds, type Metrics, type Phase, type Pick, type Tag } from "./tour-banner";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
 import { createTilt } from "./tilt";
+import { GROUND } from "./ground";
 import { pairsFor, type ActColors } from "./palette";
 import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
 import { loadFormation, rememberDef, type Loaded } from "./registry";
@@ -38,11 +42,12 @@ import type {
   ScreenMap,
   StoryApi,
   StoryOptions,
-  Theme,
   View,
 } from "./types";
 import { GRID } from "./formations/composite";
-import { applyTwoUp } from "./two-up";
+import { applyTwoUp, setTrio } from "./two-up";
+import { cellAt, cellPivots, gridPoint, stepCells } from "./cells";
+import { groupFor, trioVariant } from "./formations/trio-layout";
 import { applyDeck, pairAt, screensOf } from "./deck";
 
 declare global {
@@ -52,15 +57,31 @@ declare global {
 }
 
 const INTRO_S = 2.6;
+const FW_OFF_S = 100;
 // Per intro (owner): santa at a sleigh's pace, then "a touch faster"; draw is twelve chunks then the letters; swarm, wipe and blinds fast.
 const INTRO_LEN: Partial<Record<string, number>> = { santa: 5.2, draw: 4.5, swarm: 2, wipe: 1.6, blinds: 1.6, resolve: 1.8, reels: 1.8 };
 const MOBILE_DIM = 0.55;
 const HEIGHT_ONLY_PX = 120;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+const REST: DragState = { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 };
+const restCells = () => [REST, REST, REST];
+
+// Shader group code (two-up.ts kind; trios carry the ?trio= variant as remapTrio sends it).
+function groupOf(el: HTMLElement): number {
+  if (el.dataset.group === "duo") return 2;
+  if (el.dataset.group !== "trio") return 0;
+  const v = trioVariant();
+  return v < 0 ? 3 : groupFor(v);
+}
+
+// d = rot * prev^T, column-major.
+function relRot(d: Float32Array, rot: Float32Array, pr: Float32Array) {
+  for (let col = 0; col < 3; col++)
+    for (let row = 0; row < 3; row++) d[col * 3 + row] = rot[row]! * pr[col]! + rot[3 + row]! * pr[3 + col]! + rot[6 + row]! * pr[6 + col]!;
+}
 const HOT = new Float32Array([1, 0.93, 0.88]);
 const DEFAULT_ALT = new Float32Array([1, 0.4, 0.3, 0.4, 1, 0.6, 0.4, 0.6, 1]);
 const DISPERSION: Record<DispersionId, 0 | 1 | 2 | 3> = { flow: 0, ripple: 1, scatter: 2, orbit: 3 };
-const GROUND_RGB: Record<Theme, number[]> = { dark: [8 / 255, 8 / 255, 12 / 255], light: [245 / 255, 243 / 255, 238 / 255] };
 const CAM_Z = VIEW_H / 2 / Math.tan(FOV / 2);
 /** Flight, in local units per unit of formation scale: nominal-size distance, fog scale, near fade. */
 const FLY_REF = 4;
@@ -120,7 +141,7 @@ const BACK_STYLE: Partial<Record<number, number>> = { 1: 5, 2: 9 };
 /** `?morph=<name>` pins one scroll transition (shader uStyle) for review; otherwise ROTATION plays in turn. */
 const MORPH_STYLE: Partial<Record<string, number>> = { print: 1, siphon: 2, scan: 3, traces: 6, lattice: 7, reels: 8 };
 const ROTATION = [1, 2, 3, 6, 7, 8];
-const MORPH_PIN = MORPH_STYLE[typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("morph") ?? "")] ?? 0;
+const levelOf = (v: string | null) => (v !== null && /^\d$/.test(v) && Number(v) < LEVELS.length ? Number(v) : null);
 
 const beatFocus = (el: HTMLElement) => Number(el.dataset.focus) || undefined;
 
@@ -151,13 +172,16 @@ function readBeats(): BeatInfo[] {
 function readActColors(): ActColors[] {
   return [...document.querySelectorAll<HTMLElement>("section.act")].map((s) => {
     const v = (n: string) => s.style.getPropertyValue(n).trim();
-    return { dark: [v("--c1-dark"), v("--c2-dark")], light: [v("--c1-light"), v("--c2-light")] };
+    return [v("--c1"), v("--c2")] as const;
   });
 }
 
 export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const { signal } = opts;
   const root = document.documentElement;
+  // Read once here; the Studio's live controls change these values afterwards, not the query.
+  const boot = new URLSearchParams(location.search);
+  let morphPin = MORPH_STYLE[boot.get("morph") ?? ""] ?? 0;
   applyTwoUp();
   const decks = applyDeck();
   const beats = readBeats();
@@ -182,7 +206,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       return undefined;
     }
   })();
-  const pin = (({ "1024": 1024, "512": 512, "320": 320, "192": 192 }) as const)[new URLSearchParams(location.search).get("dots") ?? ""];
+  const pin = (({ "1024": 1024, "512": 512, "320": 320, "192": 192 }) as const)[boot.get("dots") ?? ""];
   const quality = startQuality({
     software,
     saveData: !!conn?.saveData,
@@ -201,10 +225,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const on = <T extends EventTarget>(t: T, type: string, f: (e: never) => void, o: AddEventListenerOptions = {}) =>
     t.addEventListener(type, f as EventListener, { ...o, signal: listeners.signal });
 
-  const darkMq = matchMedia("(prefers-color-scheme: dark)");
   const reduceMq = matchMedia("(prefers-reduced-motion: reduce)");
   const mobileMq = matchMedia("(max-width: 767.98px)");
-  let theme: Theme = darkMq.matches ? "dark" : "light";
   let palette: PaletteId = "story";
   let dispersion: 0 | 1 | 2 | 3 = 0;
 
@@ -214,13 +236,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.cssText =
     "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
-  canvas.dataset.theme = theme;
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
+  const banner = mountBanner();
+  root.insertBefore(banner.el, document.body);
 
   let engine: EngineLike;
   let remote = true;
-  const engineOpts = { size: quality.size, simulate: true, theme } as const;
+  const engineOpts = { size: quality.size, simulate: true } as const;
   try {
     engine = await remoteEngine(canvas, engineOpts, {
       onFrame: (ms, gpu) => pushFrame(ms, gpu),
@@ -275,6 +298,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       /* already lost */
     }
     canvas.remove();
+    banner.el.remove();
     if (nameEl) nameEl.style.opacity = "";
     main.style.touchAction = "";
     stopReveal();
@@ -298,9 +322,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     heli: () => heliNow,
     hold: (v) => (holdTo = v),
     slow: (f) => (slow = f),
-    turnOf: (index) => {
+    turnOf: (index, cell) => {
       const b = beats[index];
-      return b ? turn(beatView(b, defs.get(b.id)?.def ?? placeholder, portrait), index) : 0;
+      return b ? turn(beatView(b, defs.get(b.id)?.def ?? placeholder, portrait), index) + (cellDrags[index]?.[cell ?? -1]?.yaw ?? 0) : 0;
     },
   };
   signal.addEventListener("abort", teardown);
@@ -400,7 +424,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     byKey.set(b.key, b);
     return b;
   };
-  if (!MORPH_PIN) for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
+  // Registered even under a morph pin: the Studio can lift it, and plan() then asks for these keys.
+  for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
   builds = new BuildCache((key) => {
     const d = /^(.*)--d([\d.]+)$/.exec(key);
     return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
@@ -411,6 +436,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let dA = "", dB = "", dWant = 0, legKey = "", legT0 = 0;
   // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
   const flyBeat = beats.find((b) => b.camera === "fly");
+  const flyAct = flyBeat?.el.closest<HTMLElement>("section[data-act]");
+  for (const p of ["--c1", "--c2"]) banner.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
+  const flyCopy = flyBeat?.el.querySelector<HTMLElement>(".beat-copy");
+  const header = document.querySelector<HTMLElement>(".site-header");
   // The route variant's key needs the city's flight spec; a plan made before it loaded never asked for it.
   defLoaded = (id) => {
     if (id === flyBeat?.id && active >= 0) plan();
@@ -418,8 +447,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let planned: Planned[] | null = null;
   let flown = false;
   // ?fly=<landmark> opens the route there, for reviewing one landmark's shots.
+  let flyPin = boot.get("fly");
   const pinStop = (spec: FlightSpec, ps: Planned[]): Planned[] => {
-    const lm = spec.landmarks.find((l) => l.key === new URLSearchParams(location.search).get("fly"));
+    const lm = spec.landmarks.find((l) => l.key === flyPin);
     return lm ? [{ key: lm.key, at: lm.at, lm }, ...ps.filter((p) => p.key !== lm.key).slice(0, ps.length - 1)] : ps;
   };
   const routeKey = (): string => {
@@ -452,7 +482,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // A waypoint is wanted from the act before its target, so it is built by the time the pair is on screen.
     for (const b of beats) {
       const f = actVia[b.act];
-      if (f && !MORPH_PIN && b.index && beats[b.index - 1]!.act !== b.act && Math.abs(b.act - act) <= 1 && !keys.includes(viaKey(f))) keys.push(viaKey(f));
+      if (f && !morphPin && b.index && beats[b.index - 1]!.act !== b.act && Math.abs(b.act - act) <= 1 && !keys.includes(viaKey(f))) keys.push(viaKey(f));
     }
     for (const [k, tries] of retry) {
       if (tries >= 2 || !builds!.cpu.has(k) || builds!.isBuilding(k)) continue;
@@ -465,6 +495,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const slots = new GpuSlots((slot, f) => engine.setFormation(slot, f));
   const prevRot = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   const deltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
+  const prevCells = Array.from({ length: GPU_SLOTS }, () => new Float32Array(27));
+  const cellDeltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(27));
   let frameNo = 0;
   let shown: [number, number] | null = null;
 
@@ -497,6 +529,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const dragRegion = new Float32Array(4);
   // On a deck only its stage turns the model; the card row below takes sideways swipes.
   const stageRegion = decks.map(() => new Float32Array(4));
+  // A two-up grid takes drags over its whole box, so a model left of the copy column can be turned too.
+  const gridRegion: (Float32Array | undefined)[] = beats.map(() => undefined);
   const regionNdc = new Float32Array(2);
 
   function nameRect(): { x: number; y: number; w: number; h: number } | null {
@@ -578,6 +612,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // A deck's stage, measured as it sits when the deck rests at the top of the screen.
       const sy = st ? st.y - deck!.el.getBoundingClientRect().y : 0;
       if (st) stageRegion[deckOf[b.index]!]!.set([st.x, sy, st.right, sy + st.height]);
+      gridRegion[b.index] = grid ? new Float32Array([grid.x, (vh - grid.height) / 2, grid.right, (vh + grid.height) / 2]) : undefined;
       const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height }
         : st ? { x: st.x + st.width / 2, y: sy + st.height / 2, w: st.width - 24, h: st.height - 16 }
         : regions[(b.el.dataset.art as keyof typeof regions) ?? "right"] ?? region;
@@ -596,13 +631,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let pairsFull: Float32Array[][] = [];
   let pairsDim: Float32Array[][] = [];
   function refreshPairs() {
-    pairsFull = pairsFor(theme, palette, actColors);
-    const g = GROUND_RGB[theme];
-    pairsDim = pairsFull.map((pair) =>
-      pair.map((c) =>
-        c.map((v, i) => (theme === "dark" ? v * MOBILE_DIM : g[i]! + (v - g[i]!) * MOBILE_DIM)),
-      ),
-    );
+    pairsFull = pairsFor(palette, actColors);
+    pairsDim = pairsFull.map((pair) => pair.map((c) => c.map((v) => v * MOBILE_DIM)));
     altCache = null;
   }
 
@@ -636,8 +666,25 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   canvas.dataset.sim = engine.simulated ? "gpu" : "static";
   canvas.dataset.renderer = software ? "software" : "hardware";
   canvas.dataset.engine = remote ? "worker" : "main";
+  let levelPin = levelOf(boot.get("level"));
+  /** Puts the engine at a ladder level now: its share of dots and resolution. */
+  function applyLevel(l: number) {
+    level = l;
+    frameMs.length = 0;
+    gpuMs.length = 0;
+    const L = LEVELS[level]!;
+    engine.setFraction(L.frac);
+    const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
+    if (dpr !== dprCap) {
+      dprCap = dpr;
+      sizeDirty = true;
+    }
+    showQuality();
+  }
+  if (levelPin !== null) applyLevel(levelPin);
   function adapt(now: number) {
-    if (now - lastCheck < 500) return;
+    // A held level is a review choice, so it is neither stepped nor remembered.
+    if (levelPin !== null || now - lastCheck < 500) return;
     lastCheck = now;
     if (frameMs.length >= 60) {
       const p10 = [...frameMs].sort((a, b) => a - b)[Math.floor(frameMs.length * 0.1)]!;
@@ -655,18 +702,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (size > 192) remember(sizeDown(size), LEVELS.length - 1, sizeDown(size));
       return;
     }
-    level = ladder.level;
-    frameMs.length = 0;
-    gpuMs.length = 0;
-    remember(size, level, quality.maxSize);
-    const L = LEVELS[level]!;
-    engine.setFraction(L.frac);
-    const dpr = Math.min(devicePixelRatio, quality.maxDpr, L.dpr);
-    if (dpr !== dprCap) {
-      dprCap = dpr;
-      sizeDirty = true;
-    }
-    showQuality();
+    remember(size, ladder.level, quality.maxSize);
+    applyLevel(ladder.level);
   }
 
   // ---- timeline ----------------------------------------------------------------------------
@@ -674,7 +711,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const timeline = createMarker(
     document.querySelector<HTMLElement>("nav.timeline"),
     sections.map((a) => a.id),
-    beats.map((b) => ({ act: b.act, anchor: b.el.id || sections[b.act]!.id })),
+    beats.map((b) => ({ act: b.act, anchor: b.el.id || sections[b.act]!.id, el: b.el })),
   );
   const { mark } = timeline;
 
@@ -697,6 +734,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const target = a && a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
     if (!a || !target) return;
     e.preventDefault();
+    if (a.hash !== location.hash) history.pushState(null, "", a.hash);
+    goTo(target, !!a.closest("nav.timeline"));
+  });
+  /** Scrolls to a beat as a link to it would: neighbours scroll, far ones cut under a fade while the dots morph. */
+  function goTo(target: HTMLElement, seq: boolean) {
     let y = target.getBoundingClientRect().top + scrollY;
     const card = beats.findIndex((b) => b.el === target && deckOf[b.index]! >= 0);
     if (card >= 0) {
@@ -707,7 +749,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (!target.hasAttribute("tabindex") && !target.matches("a, button, input, textarea, select, summary")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
     };
-    if (a.hash !== location.hash) history.pushState(null, "", a.hash);
     const to = nearAt(y);
     // The landing rests at the page top like the pager's first stop; its anchor sits a nav-height lower.
     if (to === 0) y = 0;
@@ -721,7 +762,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
     jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY,
-      seq: !!a.closest("nav.timeline"),
+      seq,
       // What is on screen now; leaving the city drops its variants from the plan before the morph starts.
       fromKey: from === beats[active] && shown ? slots.keys[shown[frame.morph > 0.5 ? 1 : 0]] ?? null : null,
     };
@@ -733,7 +774,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       land();
       if (!jump?.seq) main.style.opacity = "1";
     }, JUMP_FADE_S * 1000);
-  });
+  }
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
   on(main, "focusin", () => {
     if (lenis!.isScrolling) lenis!.scrollTo(scrollY, { immediate: true, force: true });
@@ -744,12 +785,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   });
   ro = new ResizeObserver(() => (layoutDirty = true));
   ro.observe(main);
-  on(darkMq, "change", () => {
-    theme = darkMq.matches ? "dark" : "light";
-    canvas.dataset.theme = theme;
-    engine.setTheme(theme);
-    refreshPairs();
-  });
   on(document, "visibilitychange", () => {
     last = performance.now();
   });
@@ -764,6 +799,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const mouse = new Float32Array([99, 99, 0]);
   const mouseVel = new Float32Array(3);
   const drags: DragState[] = beats.map(() => ({ yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }));
+  // Two-up beats: each model's own drag on top of the shared spin; `grab` is the model the gesture started on.
+  const cellDrags: DragState[][] = beats.map(() => restCells());
+  let grab = -1;
   const stepped = beats.map(() => 0);
   // Yaw taken back from the idle spin while phone tilt steers, so the spin resumes where it paused.
   const spinHeld = beats.map(() => 0);
@@ -780,8 +818,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     canDrag: () => dragOn(active),
     onUse: () => dragSignal && ((dragSignal = false), document.dispatchEvent(new Event("story:drag"))),
     inRegion: (x, y) => {
-      const r = stageRegion[deckOf[active] ?? -1] ?? dragRegion;
+      const r = stageRegion[deckOf[active] ?? -1] ?? gridRegion[active] ?? dragRegion;
       return x >= r[0]! && x <= r[2]! && y >= r[1]! && y <= r[3]!;
+    },
+    onStart: (x, y) => {
+      const b = beats[active], p = place[active];
+      if (!b || !p) return;
+      const [gx, gy] = gridPoint(x, y, cw, ch, k, p.off[0]! + cam.panX, p.off[1]! + cam.panY, p.scale * cam.zoom);
+      grab = cellAt(gx, gy, cellPivots(groupOf(b.el)));
     },
   });
   const phone = createTilt({ allowed: () => matchMedia("(pointer: coarse)").matches && !reduceMq.matches });
@@ -803,15 +847,18 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const offA = new Float32Array(3);
   const offB = new Float32Array(3);
   const mkSide = (off: Float32Array): Side => ({
-    index: 0, rot: new Float32Array(9), delta: IDENTITY3, off, scale: 1, draw: 0,
+    index: 0, rot: new Float32Array(9), delta: IDENTITY3, off, scale: 1, draw: 0, cells: new Float32Array(27),
     c0: new Float32Array(3), c1: new Float32Array(3),
   });
   const draw = beats.map(() => 0);
   const sideA = mkSide(offA);
   const sideB = mkSide(offB);
-  const introPick = pickIntro({ pin: new URLSearchParams(location.search).get("intro"), month: new Date().getMonth(), rand: Math.random });
+  let introPin = boot.get("intro");
+  let introPick: IntroPick = pickIntro({ pin: introPin, month: new Date().getMonth(), rand: Math.random });
   // Draw lays 85 buildings a few at a time, so it needs Santa's length.
-  const introS = INTRO_LEN[introPick.name] ?? INTRO_S;
+  let introS = INTRO_LEN[introPick.name] ?? INTRO_S;
+  // Frame time the intro started; the Studio replays it by moving this.
+  let introT0 = 0;
   canvas.dataset.intro = introPick.name;
   const frame: FrameInput = {
     a: sideA, b: sideB, morph: 0, time: 0, dt: 0, intro: 0, introKind: introPick.kind, introSide: introPick.side, mouse, mouseVel, mouseOn: 0,
@@ -890,6 +937,39 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const peersOut: (PeerDraw | null)[] = Array.from({ length: SKY_COPIES }, () => null);
   let skyTag = "";
   let peersTag = "";
+
+  // ---- fireworks: shows on the wall clock; ?fireworks= forces one from when the tour starts ----
+  const fwWall0 = Date.now() / 1000;
+  let fwForce = boot.get("fireworks");
+  let fwInstant = false;
+  let fwClock: ShowClock = { anchor: 0 };
+  let fwShow: ShowState = showAt(fwWall0, fwClock);
+  const fwBuf = new Float32Array(FW_SLOTS * FW_STRIDE);
+  // Show number booked on this flight, so a show is booked once (and again after the pilot hands back).
+  let fwBooked = NaN;
+  function fireworksFrame(time: number) {
+    fwShow = showAt(fwWall0 + time, fwClock);
+    const live = fwShow.phase !== "idle" && fwShow.phase !== "soon";
+    if (live) packSlots(fwShow.script, fwShow.t, fwBuf);
+    if (canvas.dataset.fireworks !== fwShow.phase) canvas.dataset.fireworks = fwShow.phase;
+    return live ? fwBuf : undefined;
+  }
+  /** Sets the show clock from fwForce at frame time `time`: forced (fireworks.ts), off, or back on the wall clock. */
+  function fireworksForce(time: number, instant = false) {
+    const now = fwWall0 + time;
+    // Off: as if a show ended FW_OFF_S ago, so the next is most of a period away.
+    fwClock = fwForce === "off" ? { anchor: now - FW_OFF_S } : (forcedClock(fwForce, now, instant ? 0 : SHOW_LEAD_S) ?? { anchor: 0 });
+    fwShow = showAt(now, fwClock);
+    fwBooked = NaN;
+    // Debug picks start at once, so the camera cuts to the vantage rather than flying there.
+    if (instant && flight && fwForce !== "off" && fwShow.phase !== "idle" && !pilot.engaged() && cutToWatch(flight, time - flyT0, time - flyT0 + fwShow.end - fwShow.t + 1)) fwBooked = fwShow.n;
+  }
+  /** Books the watch while a show is near or on, until its last stars are out; never under the pilot. */
+  function fireworksBook(f: Flight, ft: number) {
+    if (pilot.engaged() || fwShow.n === fwBooked || fwShow.phase === "idle" || fwShow.t >= CODA_AT) return;
+    fwBooked = fwShow.n;
+    bookWatch(f, ft, ft + fwShow.end - fwShow.t + 1);
+  }
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -917,6 +997,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!s || flyW < 0.002) {
       flyW = 0;
       heliNow = null;
+      banner.hide();
       pilot.park();
       if (flight) {
         flight = null;
@@ -932,9 +1013,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random, planned ?? []);
       flown = true;
       flyT0 = time;
+      fwBooked = NaN;
+      if (fwForce && !fwClock.anchor) fireworksForce(time, fwInstant);
     }
     hoverK += ((pilot.hovering() ? 0.12 : 1) - hoverK) * damp(8, dt);
     if (!pilot.engaged()) flyT0 += dt * (1 - hoverK);
+    fireworksBook(flight, time - flyT0);
     let pull = flightPose(flight, time - flyT0, eyeL, aimL);
     if (pilot.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
@@ -991,7 +1075,154 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fly.gain = 1 + w * (portrait ? 2.2 : 1);
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
+    tourBanner(s, !!want, time - flyT0, 1 - smooth(free));
     return fly;
+  }
+
+  // ---- tour tag: the toured landmark's name on a dashed leader from its roof or body ----------
+  // Each stop is booked ahead along the scripted route, inside its focus window, on the first anchor whose tag stays in view.
+  const footPx = new Float32Array(2);
+  const ptW: V3 = [0, 0, 0];
+  const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
+  /** Planning margin (px) inside the live bounds, for drift between look-ahead samples. */
+  const PLAN_INSET = 8;
+  const DESK: Metrics = { post: 46, run: 44, rise: 40, lead: 36 };
+  const PHONE: Metrics = { post: 34, run: 30, rise: 30, lead: 26 };
+  let bookings: Booking[] = [];
+  let bookedFor: Flight | null = null;
+  let bookSig = "";
+  let bookAt = -Infinity;
+  let bounds: Bounds = NO_BOUNDS;
+  let tagLast: Tag | null = null;
+  let abort: { start: number; at: number; from: Phase } | null = null;
+  const peek = { eye: [0, 0, 0] as V3, aim: [0, 0, 0] as V3, eyeW: [0, 0, 0] as V3, aimW: [0, 0, 0] as V3, up: [0, 0, 0] as V3, view: new Float32Array(16), lens: new Float32Array(2) };
+  type Label = NonNullable<FlightSpec["landmarks"][number]["label"]>;
+  /** Viewport minus the header and the fly beat's copy: beside it on desktop columns, below it when stacked. */
+  function bannerBounds(): Bounds {
+    const b = { l: 16, t: 16, r: cw - 16, b: ch - 64 };
+    const hd = header?.getBoundingClientRect();
+    if (hd && hd.bottom > 0) b.t = Math.max(b.t, hd.bottom + 8);
+    const c = flyCopy?.getBoundingClientRect();
+    if (c && c.width && c.bottom > b.t && c.top < b.b) {
+      if (c.right < cw * 0.62) b.l = Math.max(b.l, c.right + 24);
+      else b.t = Math.max(b.t, c.bottom + 12);
+    }
+    return b;
+  }
+  /** The camera the route will have at flight time t: portrait pull-back, side, formation up (lens set per booking). */
+  function peekAt(s: Side, t: number) {
+    const pull = flightPoseAhead(flight!, t, peek.eye, peek.aim);
+    const eb = 1 + ((portrait ? FLY_BACK_PORTRAIT : 1) - 1) * pull;
+    for (let c = 0; c < 3; c++) {
+      peek.eye[c] = peek.aim[c]! + (peek.eye[c]! - peek.aim[c]!) * eb;
+      peek.up[c] = s.rot[3 + c]!;
+    }
+    toWorld(s, peek.eye, peek.eyeW, s.scale);
+    toWorld(s, peek.aim, peek.aimW, s.scale);
+    lookAt(peek.view, peek.eyeW, peek.aimW, peek.up);
+  }
+  /** Anchor a's tag through `view` from local eye `eye`; null off `b` or near-faded, "occ" behind another tower. */
+  function tagAt(s: Side, spec: FlightSpec, label: Label, a: Anchor, eye: V3, view: Float32Array, lens: ArrayLike<number>, b: Bounds, near: number, seeThrough = false): Tag | "occ" | null {
+    const p = a.at < 0 ? label.top : label.body[a.at]!;
+    toWorld(s, p, ptW, s.scale);
+    if (!projectView(view, lens, cw, ch, FOV, ptW, footPx)) return null;
+    const bb = a.wide ? widen(b, cw, ch) : b;
+    const tag = layTag(a, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, bb);
+    if (!fits(tag, bb)) return null;
+    if (faded(Math.hypot(eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]) * s.scale, near)) return null;
+    return !seeThrough && occluded(eye, p, spec.screens ?? spec.solids ?? []) ? "occ" : tag;
+  }
+  /** Books one stop: one look-ahead camera per sample, shared by every candidate anchor. */
+  function choose(s: Side, spec: FlightSpec, st: Stop, from0: number, until: number): Pick {
+    const lm = spec.landmarks.find((l) => l.key === st.key), label = lm?.label;
+    if (!lm || !label) return { skip: "hidden" };
+    const inset = { l: bounds.l + PLAN_INSET, t: bounds.t + PLAN_INSET, r: bounds.r - PLAN_INSET, b: bounds.b - PLAN_INSET };
+    const cams = new Map<number, { eye: V3; view: Float32Array }>();
+    const cam = (t: number) => {
+      let c = cams.get(t);
+      if (!c) {
+        peekAt(s, t);
+        cams.set(t, (c = { eye: [...peek.eye], view: peek.view.slice() }));
+      }
+      return c;
+    };
+    const from = arrived(from0, st.t0, (t) => {
+      const e = cam(t).eye;
+      return Math.hypot(e[0] - lm.at[0], e[1] - lm.at[1], e[2] - lm.at[2]);
+    });
+    // The box goes away from the copy: right of a desktop column; on phones toward the roomier side mid-pass.
+    let away: 1 | -1 = 1;
+    if (bounds.l < cw * 0.25) {
+      peekAt(s, (from + until) / 2);
+      toWorld(s, label.top, ptW, s.scale);
+      if (projectView(peek.view, peek.lens, cw, ch, FOV, ptW, footPx) && footPx[0]! > cw / 2) away = -1;
+    }
+    const near = FLY_NEAR * s.scale;
+    const memo = new Map<string, Tag | "occ" | null>();
+    const at = (a: Anchor, t: number) => {
+      const k = `${a.kind}${a.at}${a.dir}${a.wide ? "w" : ""}@${t}`;
+      if (!memo.has(k)) {
+        const c = cam(t);
+        memo.set(k, tagAt(s, spec, label, a, c.eye, c.view, peek.lens, inset, near));
+      }
+      return memo.get(k)!;
+    };
+    const cands = candidates(label.body.length, away);
+    // A nearer tower in the line of sight doesn't cancel the tag: it may sit over the tower.
+    return pickClear(from, until, cands, (a, t) => { const r = at(a, t); return r === "occ" ? "occ" : !!r; }, Math.max(from0, flight!.stops[flight!.stops.indexOf(st) - 1]?.t1 ?? -Infinity));
+  }
+  function tourBanner(s: Side, on: boolean, t: number, lensAim: number) {
+    const spec = activeDef.flight;
+    if (!flight || !spec) return;
+    if (flight !== bookedFor) [bookings, bookedFor, bookSig, abort] = [[], flight, "", null];
+    // Bounds and bookings refresh a few times a second; a new layout or lens rebooks what hasn't started.
+    if (t - bookAt > 0.25 || t < bookAt) {
+      bookAt = t;
+      bounds = bannerBounds();
+      peek.lens[0] = regionNdc[0]! * lensAim;
+      peek.lens[1] = regionNdc[1]! * lensAim;
+      const r8 = (v: number) => Math.round(v / 8);
+      const sig = [cw, ch, portrait, s.scale, r8(bounds.l), r8(bounds.t), r8(bounds.r), r8(bounds.b), Math.round(lensAim * 50)].join();
+      if (sig !== bookSig) [bookings, bookSig] = [rebook(bookings, t), sig];
+      const named = (k: string) => !!spec.landmarks.find((l) => l.key === k)?.label;
+      bookings = book(bookings, flight.stops, named, (st, from, until) => choose(s, spec, st, from, until), t);
+      // For the e2e probe and frame captures: every booking with its focus window, anchor or skip reason.
+      const booked = bookings
+        .map((b) => {
+          const st = flight!.stops.find((x) => x.key === b.key && x.t0 === b.t0);
+          const w = st ? focusWindow(st).map((v) => v.toFixed(2)).join("-") : "";
+          const a = b.anchor;
+          return `${b.key}@${w}:${b.slot && a ? `${a.kind}${a.at}${a.dir > 0 ? "+" : "-"}:${b.slot.start.toFixed(2)}+${b.slot.hold.toFixed(2)}` : `skip-${b.skip}`}`;
+        })
+        .join(" ");
+      if (banner.el.dataset.booked !== booked) banner.el.dataset.booked = booked;
+    }
+    if (banner.el.dataset.t !== t.toFixed(1)) banner.el.dataset.t = t.toFixed(1);
+    // Piloting frames the city by hand; the tour's names would label whatever the player isn't looking at.
+    const cur = on && flyW > 0.6 && !pilot.engaged() ? slotAt(bookings, t) : null;
+    const label = cur && spec.landmarks.find((l) => l.key === cur.key)?.label;
+    if (!cur || !label) {
+      [tagLast, abort] = [null, null];
+      banner.hide();
+      return;
+    }
+    const start = t - cur.age;
+    if (abort && abort.start !== start) abort = null;
+    const lb = bannerBounds();
+    const r = tagAt(s, spec, label, cur.anchor, eyeL, fly.view, fly.lens, lb, fly.near, true);
+    const live = r === "occ" ? null : r;
+    const p = cur.anchor.at < 0 ? label.top : label.body[cur.anchor.at]!;
+    toWorld(s, p, ptW, s.scale);
+    const front = projectView(fly.view, fly.lens, cw, ch, FOV, ptW, footPx);
+    let ph = abort ? collapsePhase(abort.from, cur.age - abort.at) : bannerPhase(cur.age, cur.hold, reduceMq.matches);
+    // Off plan (a scroll or resize moved the anchor out): collapse as usual from here, still tracking the anchor.
+    if (!live && !abort && ph) {
+      abort = { start, at: cur.age, from: ph };
+      ph = collapsePhase(ph, 0);
+    }
+    tagLast = live ?? (front ? layTag(cur.anchor, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, lb) : null) ?? tagLast;
+    if (!front || !tagLast || !ph) banner.hide();
+    else banner.show(cur.key, label.name, label.sub, ph, tagLast);
   }
 
   /** The helicopter through the beat's preset camera (the overview), where the fly view is not in use. */
@@ -1021,25 +1252,37 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     return { x: ((nx + 1) / 2) * cw, y: ((1 - ny) / 2) * ch, r, e: hp.e, n: hp.n, h: hp.h, hdg: hp.hdg };
   }
 
+  const cellTmp = new Float32Array(9);
   function fillSide(s: Side, b: BeatInfo, slot: number, off: Float32Array) {
     const def = defs.get(b.id)?.def ?? placeholder;
     const v = beatView(b, def, portrait);
     const p = place[b.index]!;
     const user = drags[b.index]!;
     s.index = slot;
-    writeMat3(s.rot, turn(v, b.index), v.tilt, v.pitch, v.drag || v.phoneTilt ? user.pitch : 0);
-    const d = deltas[slot]!;
+    const base = turn(v, b.index), pitched = v.drag || v.phoneTilt;
+    writeMat3(s.rot, base, v.tilt, v.pitch, pitched ? user.pitch : 0);
+    s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
+    const cells = s.cells!, own = cellDrags[b.index]!;
+    for (let c = 0; c < 3; c++) {
+      if (s.group) writeMat3(cellTmp, base + own[c]!.yaw, v.tilt, v.pitch, pitched ? user.pitch + own[c]!.pitch : 0);
+      cells.set(s.group ? cellTmp : s.rot, c * 9);
+    }
+    const d = deltas[slot]!, cd = cellDeltas[slot]!;
     if (slots.seen[slot] !== frameNo) {
-      const pr = prevRot[slot]!;
+      const pr = prevRot[slot]!, pc = prevCells[slot]!;
       if (slots.seen[slot] === frameNo - 1) {
-        for (let col = 0; col < 3; col++)
-          for (let row = 0; row < 3; row++)
-            d[col * 3 + row] = s.rot[row]! * pr[col]! + s.rot[3 + row]! * pr[3 + col]! + s.rot[6 + row]! * pr[6 + col]!;
-      } else d.set(IDENTITY3);
+        relRot(d, s.rot, pr);
+        for (let c = 0; c < 27; c += 9) relRot(cd.subarray(c, c + 9), cells.subarray(c, c + 9), pc.subarray(c, c + 9));
+      } else {
+        d.set(IDENTITY3);
+        for (let c = 0; c < 27; c += 9) cd.set(IDENTITY3, c);
+      }
       pr.set(s.rot);
+      pc.set(cells);
       slots.seen[slot] = frameNo;
     }
     s.delta = d;
+    s.cellDelta = cd;
     off[0] = p.off[0]! + cam.panX;
     // A jump's departing beat stays where it was on screen while the page has already cut away under it.
     const sy = jump && b === jump.from ? jump.fromY : styled?.a === b ? styled.ya : styled?.b === b || (b.via && styled?.b.index === b.index) ? styled!.yb : scrollY;
@@ -1058,7 +1301,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const [qx, qy, qz] = cam.pivot;
     for (let i = 0; i < 3; i++) off[i] = off[i]! - (s.rot[i]! * qx + s.rot[3 + i]! * qy + s.rot[6 + i]! * qz) * s.scale;
     s.draw = draw[b.index]!;
-    s.group = b.el.dataset.group === "duo" ? 2 : b.el.dataset.group === "trio" ? 3 : 0;
     const pair = (mobile && p.trackY === null && deckOf[b.index]! < 0 ? pairsDim : pairsFull)[b.act]!;
     s.c0 = pair[0]!;
     s.c1 = pair[1]!;
@@ -1105,17 +1347,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     // Owner: with motion on, only the phone should turn the shape.
     if (v.phoneTilt && idx === active && phone.live(now)) spinHeld[idx]! -= v.spin * dt;
     const rest = !live && Math.abs(s.yawVel) + Math.abs(s.pitchVel) + Math.abs(s.pitch) < 1e-5 && (!v.swing || Math.abs(s.yaw) < 1e-5);
+    const idle = v.swing ? 0 : v.spin;
     if (tilted) drags[idx] = { ...s, yaw: tilted.yaw, pitch: tilted.pitch };
-    else if (!rest) {
+    else if (b.el.dataset.group) {
+      cellDrags[idx] = stepCells(cellDrags[idx]!, live ? grab : -1, { dx: m.dx, dy: m.dy, held: m.held, idle, swing: v.swing > 0 }, dt);
+    } else if (!rest) {
       drags[idx] = dragStep(
         s,
-        { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle: v.swing ? 0 : v.spin, swing: v.swing > 0 },
+        { dx: live ? m.dx : 0, dy: live ? m.dy : 0, held: live && m.held, idle, swing: v.swing > 0 },
         dt,
       );
     }
     if (idx === active && now - yawShownAt > 250) {
       yawShownAt = now;
-      const y = String(Math.round(drags[idx]!.yaw * 100) / 100);
+      const y = String(Math.round((drags[idx]!.yaw + (cellDrags[idx]![grab]?.yaw ?? 0)) * 100) / 100);
       if (canvas.dataset.yaw !== y) canvas.dataset.yaw = y;
     }
   }
@@ -1149,8 +1394,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       aux: f.aux,
       c0: pair[0]!,
       c1: pair[1]!,
-      ground: GROUND_RGB[theme] as [number, number, number],
-      dark: theme === "dark",
+      ground: GROUND,
     };
   }
 
@@ -1244,6 +1488,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       if (styled) draw[styled.a.index] = draw[styled.b.index] = 1;
 
       clock = time;
+      if (pilotWant && flyW > 0.5) {
+        pilotWant = false;
+        pilot.take();
+      }
       if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) {
         if (jump.seq) void revealCopy(jump.to);
         jump = null;
@@ -1262,7 +1510,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       stepDrag(j, dt, m, now);
       for (let k = 0; k < beats.length; k++) {
         if (k === active || k === i || k === j || onSides.includes(k)) spinT[k]! += dt;
-        else if (spinT[k]) [spinT[k], spinHeld[k], drags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }];
+        else if (spinT[k]) [spinT[k], spinHeld[k], drags[k], cellDrags[k]] = [0, 0, { yaw: 0, yawVel: 0, pitch: 0, pitchVel: 0 }, restCells()];
       }
       // Settled on the fly-by, the city morphs to a variant that packs the next landmark denser.
       const settled = ba === bb && !!flight && ba.key === flightKey && flyW > 0.5;
@@ -1298,7 +1546,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         plan();
       }
       // Into an act that sets `via`, the dots pass through that formation; only on a plain scroll once it is built.
-      const vf = !jump && !settled && !MORPH_PIN ? viaOf(ba, bb, actVia) : null;
+      const vf = !jump && !settled && !morphPin ? viaOf(ba, bb, actVia) : null;
       const vReady = !!vf && ba.index < bb.index && builds!.cpu.has(viaKey(vf));
       if (vReady) {
         const vp = `${ba.index}-${bb.index}`;
@@ -1342,14 +1590,14 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (pair !== stylePair) {
           if (ua !== ub && !vs) {
             styleK = (styleK + 1) % ROTATION.length;
-            styleN = MORPH_PIN || ROTATION[styleK]!;
+            styleN = morphPin || ROTATION[styleK]!;
           }
           [stylePair, styleM] = [pair, Math.round(pt)];
         }
         // Art changing sides always scans (owner), sweeping the way the art moves (4 = right to left).
         const side = (b: BeatInfo) => b.el.dataset.art ?? "right";
         const [sa0, sb0] = [side(ka), side(kb)];
-        const across = !MORPH_PIN && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
+        const across = !morphPin && sa0 !== sb0 && sa0 !== "above" && sb0 !== "above";
         if (Math.abs(styleM - Math.round(styleM)) < 1e-3) styleFrom = Math.round(styleM);
         frame.style = jump || settled || vs ? 0 : across ? (sa0 === "left" ? 3 : 4) : styleFrom === 1 ? (BACK_STYLE[styleN] ?? styleN) : styleN;
         // The pager crosses a section in half a second; a style plays on its own clock so it can be seen.
@@ -1429,6 +1677,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (tag !== skyTag) canvas.dataset.sky = skyTag = tag;
         if (ids !== peersTag) canvas.dataset.skyPeers = peersTag = ids;
       } else frame.peers = undefined;
+      frame.fireworks = fireworksFrame(time);
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
       if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
@@ -1458,12 +1707,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         mouseVel[1] = mouseVel[1]! + (vy - mouseVel[1]!) * bl;
       }
 
-      altCache ??= activeDef.alt?.(theme) ?? DEFAULT_ALT;
+      altCache ??= activeDef.alt?.() ?? DEFAULT_ALT;
       const top = tops[i]!;
       frame.beat = j !== i && tops[j]! > top ? clamp01((y - top) / (tops[j]! - top)) : p.t;
       frame.time = time;
       frame.dt = dt;
-      frame.intro = Math.min(1, time / introS);
+      frame.intro = Math.min(1, (time - introT0) / introS);
       frame.mouseOn = mouseOn * (1 - flyW);
       // Read by the cheat menu (pulse + hint); written only on change to keep DOM work off the frame.
       const egg = (flyW > 0.5 || heliBeat) && !pilot.engaged() ? "pilot" : "";
@@ -1532,7 +1781,120 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   const pilot = createPilot(listeners.signal, () => flyW > 0.5, () => heliNow, () => heliP);
   const debug = createDebug(pilot.dev);
-  if (debug) void import("./debug-menu").then((m) => m.mountParamsMenu());
+  // ---- Studio (?debug): one live control per live registry param (STUDIO.md) ----
+  let pilotWant = false;
+  let trioSet = boot.get("trio");
+  canvas.dataset.morph = Object.keys(MORPH_STYLE).find((k) => MORPH_STYLE[k] === morphPin) ?? "";
+  // Fireworks, fly and pilot are watched on the city, so they head there from elsewhere.
+  const toCity = () => {
+    if (flyBeat && !flight) goTo(flyBeat.el, false);
+  };
+  const flySpec = () => (flyBeat ? defs.get(flyBeat.id)?.def.flight : undefined);
+  const studio: Studio = {
+    fireworks: {
+      get: () => fwForce,
+      set(v) {
+        fwForce = v;
+        fwInstant = true;
+        // Without a flight yet the show waits for one (flyFrame), then starts at once.
+        if (flight || v === "off" || v === null) fireworksForce(clock, true);
+        else fwClock = { anchor: 0 };
+        if (v === "off" && flight) dropWatch(flight, clock - flyT0);
+        if (v !== null && v !== "off") toCity();
+      },
+      again: () => studio.fireworks.set(fwForce && fwForce !== "off" ? fwForce : "now"),
+      note: () => (fwForce && fwForce !== "off" && !fwClock.anchor ? "starts when the tour does" : fwShow.phase === "soon" ? `soon: ${(-fwShow.t).toFixed(0)} s` : fwShow.phase === "idle" ? "idle" : `${fwShow.phase} ${fwShow.t.toFixed(0)} s`),
+    },
+    fly: {
+      get: () => flyPin,
+      set(v) {
+        flyPin = v;
+        const lm = flySpec()?.landmarks.find((l) => l.key === v);
+        if (flight && lm) {
+          if (pilot.engaged()) pilot.handBack();
+          flyNext(flight, clock - flyT0, { key: lm.key, at: lm.at, lm });
+        } else if (!flight) {
+          // Re-planned around the pin; its route variant is built for it.
+          [planned, flown] = [null, false];
+          plan();
+          if (v) toCity();
+        }
+      },
+      again: () => studio.fly.set(flyPin),
+      options() {
+        // The city's chunk may not be loaded yet; the panel's poll picks the landmarks up once it is.
+        if (flyBeat && !flySpec()) void ensureDef(flyBeat.id);
+        return flySpec()?.landmarks.map((l) => l.key) ?? [];
+      },
+      note: () => (flight ? `route ${flight.route.slice(-3).join(" > ")}` : ""),
+    },
+    pilot: {
+      get: () => (pilot.engaged() || pilotWant ? "" : null),
+      set(v) {
+        if (v === null) {
+          pilotWant = false;
+          pilot.handBack();
+        } else if (flyW > 0.5) pilot.take();
+        else {
+          pilotWant = true;
+          toCity();
+        }
+      },
+      note: () => (pilotWant ? "flying to the city first" : pilot.engaged() ? "WASD and mouse; C copies a ?cam link" : ""),
+    },
+    morph: {
+      get: () => canvas.dataset.morph || null,
+      set(v) {
+        morphPin = MORPH_STYLE[v ?? ""] ?? 0;
+        canvas.dataset.morph = morphPin ? v! : "";
+        // The pair on screen plays the pin from its next transition.
+        if (morphPin) styleN = morphPin;
+        plan();
+      },
+    },
+    intro: {
+      get: () => introPin,
+      set(v) {
+        introPin = v;
+        studio.intro.again!();
+      },
+      // From the top, where the landing shows it.
+      again() {
+        introPick = pickIntro({ pin: introPin, month: new Date().getMonth(), rand: Math.random });
+        introS = INTRO_LEN[introPick.name] ?? INTRO_S;
+        [frame.introKind, frame.introSide] = [introPick.kind, introPick.side];
+        canvas.dataset.intro = introPick.name;
+        lenis!.scrollTo(0, { immediate: true, force: true });
+        introT0 = clock;
+      },
+      note: () => `playing ${introPick.name}`,
+    },
+    trio: {
+      get: () => trioSet,
+      set(v) {
+        trioSet = v;
+        // A new variant is a new build (focus rides in the key), planned like any other.
+        for (const wrap of setTrio(v)) {
+          const b = beats.find((x) => x.el === wrap);
+          if (!b) continue;
+          b.key = `${buildKey(b.id, beatFocus(b.el))}--g${b.el.dataset.group}`;
+          byKey.set(b.key, b);
+        }
+        layoutDirty = true;
+        plan();
+      },
+      off: () => (document.querySelector(".two-grid.trio") ? "" : "Two-up layout only: 1024 px and up, without ?layout=one"),
+    },
+    level: {
+      get: () => (levelPin === null ? null : String(levelPin)),
+      set(v) {
+        levelPin = levelOf(v);
+        applyLevel(levelPin ?? ladder.level);
+      },
+      note: () => `level ${level}${levelPin === null ? ", adapting" : ", held"}; ${quality.size}² allocated`,
+    },
+  };
+  if (debug) void import("./studio-menu").then((m) => m.mountStudio(studio));
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
     if (!m) return null;
