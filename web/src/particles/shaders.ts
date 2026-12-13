@@ -39,7 +39,10 @@ uniform vec4 uPeerB[${SKY_COPIES}];
 uniform vec4 uPeerC[${SKY_COPIES}];
 uniform vec3 uAlt[3];
 uniform vec4 uField; // half width and height at z=0, camera z, scroll in world units
+uniform float uLight;
 vec4 gTint;
+// 0..1 share of the fly camera's dim a mode's own light escapes (fireworks glow over the darkened city).
+float gGlow;
 vec3 gPivA, gPivB;
 float gCellA, gCellB;
 float gVis, gDust, gMove, gLatch, gSnap, gPrint;
@@ -88,6 +91,7 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
   bright = floor(t.w) / 15.0;
   vec3 p = t.xyz;
   gTint = vec4(0.0);
+  gGlow = 0.0;
   gFade = 1.0;
   gSnap = 0.0;
   if (mode == 1.0) {
@@ -332,7 +336,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   bA *= trioDim(uGroupA, id);
   a = mix(mix(a, field, dA), skyPos(pA, xA), sA);
   vec4 tA = gTint;
-  float fA = gFade, snA = gSnap;
+  float fA = gFade, snA = gSnap, glA = gGlow;
   vec3 b = cellRot(uRotB, uCellB[0], uCellB[1], uCellB[2], gCellB) * (shape(pB, xB, uDrawB, id, hB, bB) - cB) * uScaleB + gPivB;
   bB *= trioDim(uGroupB, id);
   b = mix(mix(b, field, dB), skyPos(pB, xB), sB);
@@ -341,7 +345,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     b.y += sB * (uEnds.y - uField.w) * 0.8;
   }
   vec4 tB = gTint;
-  float fB = gFade, snB = gSnap;
+  float fB = gFade, snB = gSnap, glB = gGlow;
   float h = hash1(id * 0.731 + 0.17);
   // Glyph order for the name; for skyline points, 1 + their building's draw order.
   float ordA = floor(xA.w + 0.0001) == 0.0 ? xA.x : sA > 0.5 ? 1.0 + xA.y : 0.0, ordB = floor(xB.w + 0.0001) == 0.0 ? xB.x : sB > 0.5 ? 1.0 + xB.y : 0.0;
@@ -359,6 +363,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     vec3 pr = printAt(a, b, id, h, uPrint, k, glow, vA);
     bright = mix(bA, bB, k) + glow;
     tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gGlow = mix(glA, glB, k);
     gDust = 0.0;
     gSnap = 0.0;
     gVis = k > 0.0 ? (1.0 - dB * step(fract(xB.w), keep)) * fB : vA * (1.0 - dA * step(fract(xA.w), keep)) * fA;
@@ -370,6 +375,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
     gPrint = 2.0;
     bright = mix(bA, bB, k) + glow;
     tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, k), mix(tA.a, tB.a, k));
+    gGlow = mix(glA, glB, k);
     gDust = mix(dA, dB, k);
     gSnap = 0.0;
     gVis = vis * mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, k);
@@ -386,6 +392,7 @@ vec4 target(ivec2 c, float id, out float hA, out float hB, out float bright, out
   vec3 p = mix(a, b, m);
   bright = mix(bA, bB, m);
   tint = vec4(mix(tA.rgb * tA.a, tB.rgb * tB.a, m), mix(tA.a, tB.a, m));
+  gGlow = mix(glA, glB, m);
   gDust = mix(dA, dB, m);
   gSnap = m < 0.01 ? snA : (m > 0.99 ? snB : 0.0);
   gVis = mix((1.0 - dA * step(fract(xA.w), keep)) * fA, (1.0 - dB * step(fract(xB.w), keep)) * fB, m);
@@ -560,6 +567,8 @@ const renderTail = /* glsl */ `
   gl_Position = clip.w < 0.1 ? vec4(0.0, 0.0, 2.0, 1.0) : clip;
   float h = hash1(id * 2.11);
   float sz = uPoint * (0.55 + 0.9 * bright + 0.5 * h) * (uCamZ / max(clip.w, 0.1));
+  // Light sources (gGlow) keep a visible size and their light at any distance, as a far burst does.
+  if (gGlow > 0.0) sz = max(sz, uPoint * (1.2 + 1.4 * bright));
   // A hard disc with the light of a Gaussian sprite of size sz (0.51 of its width) and a 1 px rim:
   // a falloff that scales with the sprite makes a 2x screen draw a bigger blur, not a sharper dot.
   vRad = max(0.51 * clamp(sz, 1.0, uMaxPoint), 1.0) * 0.5;
@@ -570,7 +579,7 @@ const renderTail = /* glsl */ `
   float far = clamp((clip.w - uCamZ) / (6.0 * uFog), 0.0, 1.0);
   base = mix(base, mix(uA1, uB1, m) * 0.8, far * 0.45);
   base = base * (1.0 - tint.a) + tint.rgb;
-  float depth = clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0) * smoothstep(0.1, uNear, clip.w);
+  float depth = mix(clamp(1.0 - (clip.w - uCamZ) / (14.0 * uFog), 0.25, 1.0), 1.0, gGlow) * smoothstep(0.1, uNear, clip.w);
   if (uLight > 0.5) {
     vCol = base;
     vA = clamp((0.2 + 0.9 * bright) * depth * min(1.0, uGain * 1.5) + sp * 0.25, 0.0, 0.95);
@@ -583,8 +592,9 @@ const renderTail = /* glsl */ `
   }
   // Page dust is laid out for the preset camera, so it would read as noise from a free one.
   float vis = gVis * (1.0 - gDust * uFly);
-  vCol *= (1.0 - uDim * float(uLight < 0.5)) * vis;
-  vA *= (1.0 - uDim * float(uLight > 0.5)) * vis;
+  float dim = uDim * (1.0 - gGlow);
+  vCol *= (1.0 - dim * float(uLight < 0.5)) * vis;
+  vA *= (1.0 - dim * float(uLight > 0.5)) * vis;
   // Fully faded points (an off peer copy at its baked hub) must not leave a 1px speck.
   if (vis <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 `;

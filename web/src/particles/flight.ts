@@ -123,6 +123,8 @@ export interface Planned {
   at: V3;
   lm?: Landmark;
   from?: number;
+  /** A booked watch holds until this flight time (bookWatch). */
+  until?: number;
 }
 type Cand = Planned;
 type Picker = Pick<Flight, "spec" | "rand" | "recent" | "lastAt">;
@@ -140,13 +142,12 @@ export function planStops(spec: FlightSpec, rand: Rand, count: number): Planned[
   return out;
 }
 
-/** Next stop, weighted to ones near the last (each watch vantage counts as its own spot). */
+/** Next stop, weighted to ones near the last; the watch is never picked, only booked around a show (bookWatch). */
 function pickStop(f: Picker & { queue?: Planned[] }): Cand {
   const q = f.queue?.shift();
   if (q) return q;
   const { spec, rand } = f;
   const all: Cand[] = spec.landmarks.map((l) => ({ key: l.key, at: l.at, lm: l }));
-  if (spec.watch) spec.watch.vantages.forEach((v, i) => all.push({ key: spec.watch!.key, at: v, from: i }));
   const fav = !f.lastAt && spec.favourite && rand() < spec.favourite.odds ? all.find((c) => c.key === spec.favourite!.key && c.from === spec.favourite!.from) : undefined;
   if (fav) return fav;
   const open = !f.lastAt && spec.openers ? all.filter((c) => spec.openers!.includes(c.key)) : [];
@@ -155,8 +156,7 @@ function pickStop(f: Picker & { queue?: Planned[] }): Cand {
   const pool = open.length ? open : all.filter((c) => { const i = f.recent.indexOf(c.key); return i < 0 || i >= bar; });
   const cool = (k: string) => { const i = f.recent.indexOf(k); return i < 0 ? 1 : ((i + 1) / COOL) ** 2; };
   const from = f.lastAt;
-  // Each vantage counts half, so the fireworks come up about as often as one landmark.
-  const w = pool.map((c) => (c.lm ? 1 : 0.5) * cool(c.key) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));
+  const w = pool.map((c) => cool(c.key) * (from ? 1 / (1 + (Math.hypot(c.at[0] - from[0], c.at[2] - from[2]) / spec.near) ** 3) : 1));
   let r = rand() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) if ((r -= w[i]!) <= 0) return pool[i]!;
   return pool[pool.length - 1]!;
@@ -294,6 +294,10 @@ function extend(f: Flight) {
       f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...aim], lm: c.key, pull: shot[0]!.pull === 0 ? 0.5 : 1 });
     }
     const t0 = prev.t + span;
+    if (c.until !== undefined && !c.lm) {
+      const k = Math.max(spec.watch!.hold[0], c.until - t0 + 0.05) / shot.at(-1)!.dt;
+      for (const s of shot) s.dt *= k;
+    }
     for (const { dt, aim: sa, ...s } of shot) f.keys.push({ ...s, t: t0 + dt, aim: [...sa], lm: c.key });
     f.route.push(c.key);
     f.stops.push({ key: c.key, pass, ...(c.from !== undefined ? { from: c.from } : {}), t0, t1: t0 + shot.at(-1)!.dt });
@@ -301,6 +305,34 @@ function extend(f: Flight) {
     f.recent = [c.key, ...f.recent].slice(0, COOL);
     f.lastAt = c.at;
   }
+}
+
+// ---- Fireworks: the watch stop is booked only around a show (fireworks.ts), never picked ----
+
+/**
+ * Cuts the route after the current leg and flies to a watch vantage, holding until flight time `until`.
+ * The cut keeps the key after the next one, so the spline under the camera now is unchanged.
+ */
+export function bookWatch(f: Flight, now: number, until: number): boolean {
+  const w = f.spec.watch;
+  if (!w) return false;
+  const ks = f.keys;
+  let i = 0;
+  while (i + 1 < ks.length && ks[i + 1]!.t <= now) i++;
+  // Just into a segment, its end tangent can still change unnoticed; later, keep one more key.
+  const h = (ks[i + 1]?.t ?? now) - ks[i]!.t;
+  const cut = Math.min(ks.length - 1, now - ks[i]!.t < 0.03 * h ? i + 1 : i + 2);
+  const tc = ks[cut]!.t;
+  ks.length = cut + 1;
+  const gone = f.stops.filter((s) => s.t1 > tc).length;
+  f.stops.length -= gone;
+  f.route.length = Math.max(0, f.route.length - gone);
+  f.lastAt = ks[cut]!.eye;
+  // Owner's favourite view is from the fountain's rim (vantage 0).
+  const from = w.vantages.length > 1 && f.rand() < 0.3 ? 1 : 0;
+  f.queue = [{ key: w.key, at: w.vantages[from]!, from, until }, ...f.queue.filter((q) => q.key !== w.key)];
+  extend(f);
+  return true;
 }
 
 type Ch = (k: Key) => number;

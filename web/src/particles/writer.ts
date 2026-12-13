@@ -84,7 +84,8 @@ export class Writer {
     const r = mulberry(7);
     for (let tries = 0; have < want && tries < this.i * 4; tries++) {
       const i = Math.floor(r() * this.i);
-      if (isField(i)) continue;
+      // A recruited firework point would leave a star short of a trail sample.
+      if (isField(i) || Math.floor(this.aux[i * 4 + 3]! + 1e-4) === MODE.FIREWORK) continue;
       const o = i * 4;
       this.pos[o + 3] = Math.round((0.12 + r() * r() * 0.4) * 15) + Math.min(0.999, r());
       this.pos.fill(0, o, o + 3);

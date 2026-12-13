@@ -3,7 +3,6 @@
 export const intro = /* glsl */ `
 uniform int uIntroKind;
 uniform float uIntroSide;
-uniform float uLight;
 float gIntroVis, gIntroStill;
 // 1 once this point has landed: it leaves its exact path for the springs, so it flows while the rest arrive.
 float gIntroDone;

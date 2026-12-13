@@ -16,6 +16,7 @@ import type { FormationDef } from "../types";
 import { heliPose, type HeliLoop } from "../heli-path";
 import { HELI_SCALE, TAIL, TAIL_U } from "../heli-tail";
 import { MODE, Writer } from "../writer";
+import { FW_SLOTS, FW_TRAIL } from "../fireworks";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
 import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
 
@@ -194,12 +195,14 @@ const DETAIL_FAR_M = 900;
 const DETAIL_DONOR_CAP = 0.3;
 /** Point count the detail share is measured against (the 320² budget), so full-detail builds add the same per landmark. */
 const DETAIL_REF_N = 320 * 320;
-/** Fireworks: share of points, shell enlargement, and the launch spots (plan metres). */
-const FW_SHARE = 0.035;
-const FW_ENLARGE = 2.4;
+/** Fireworks: share of points, and the reference star reach R (plan metres, enlarged to read from the tour). */
+const FW_SHARE = 0.045;
+const FW_R_M = 175 * 2.4;
+/** Burst height the watch aims at, in R (fireworks.ts heights run about 1.3 to 2.5). */
+const FW_AIM_R = 1.9;
 // Off the pier's south-east corner rather than dead east, so the overview's right edge doesn't crop them.
 export const FW_BARGE = [2560, 860] as const;
-// Launch spots; the shader re-rolls each burst's type, colours, size and exact spot every cycle.
+// Barges; the show's launch slots spread across them.
 export const FW_BURSTS = [
   { e: 2540, n: 900, h: 230 },
   { e: 2620, n: 1010, h: 290 },
@@ -970,23 +973,25 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   };
   while (w.i < pierEnd && !w.full && halls.length) pierPoint();
 
-  // ---- fireworks off a barge past the pier's east end, staggered so a burst is usually up ----
-  const fwEnd = w.i + Math.floor(n * FW_SHARE);
-  const shows = FW_BURSTS.map((b, k) => ({ ...b, u: (k + 0.3 * r()) / FW_BURSTS.length }));
-  while (w.i < fwEnd && !w.full) {
-    const b = shows[Math.floor(r() * shows.length)]!;
-    const [cx, cy, cz] = planToWorld(b.e, b.n, b.h);
-    if (r() < 0.1) {
-      const [lx, ly, lz] = planToWorld(b.e, b.n, 0);
-      w.put(cx, cy, cz, 0.8 / 5, 0.8, MODE.FIREWORK, b.u, lx - cx, ly - cy, lz - cz);
-      continue;
+  // ---- fireworks: per launch slot, stars of FW_TRAIL points (head + trail) on a Fibonacci sphere ----
+  {
+    const per = Math.floor((n * FW_SHARE) / FW_SLOTS);
+    const stars = Math.max(1, Math.ceil(per / FW_TRAIL));
+    const R = FW_R_M * WM;
+    const gold = Math.PI * (3 - Math.sqrt(5));
+    for (let k = 0; k < FW_SLOTS && !w.full; k++) {
+      const b = FW_BURSTS[k % FW_BURSTS.length]!;
+      const [cx, cy, cz] = planToWorld(b.e + (r() - 0.5) * 70, b.n + (r() - 0.5) * 70, 0);
+      const spin = r() * Math.PI * 2;
+      for (let i = 0; i < stars && !w.full; i++) {
+        const y = 1 - (2 * (i + 0.5)) / stars;
+        const ring = Math.sqrt(1 - y * y);
+        const a = i * gold + spin;
+        // hue carries the star's rank, u its slot and trail sample; the shader shapes each kind from them.
+        for (let j = 0; j < FW_TRAIL && i * FW_TRAIL + j < per; j++)
+          w.put(cx, cy, cz, (i + 0.5) / stars, 1, MODE.FIREWORK, (k * FW_TRAIL + j + 0.5) / (FW_SLOTS * FW_TRAIL), Math.cos(a) * ring * R, y * R, Math.sin(a) * ring * R);
+      }
     }
-    const th = Math.acos(1 - 2 * r());
-    const ph = r() * Math.PI * 2;
-    // Speed = reach x drag (the shader's), so the shell opens to about FW radius metres, enlarged.
-    const v = 115 * FW_ENLARGE * WM * 2.4 * (0.9 + 0.1 * r());
-    const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
-    w.put(cx, cy, cz, 0.15 / 5, 1, MODE.FIREWORK, b.u, d[0]! * v, d[1]! * v, d[2]! * v);
   }
 
   // ---- boats: a launch barge under each burst, plus spectators on the lake and in the harbour ----
@@ -2222,13 +2227,13 @@ export const FLIGHT: FlightSpec = {
     flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, ["Art Institute", 20], { from: "w", arc: 30, passes: FRONT }),
     flyBy("soldier", POI_PLAN.soldier[0]!, POI_PLAN.soldier[1]!, 30, 200, 420, ["Soldier Field", 0]),
   ],
-  // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock.
+  // Fireworks from low at the fountain's north-east rim (Navy Pier across the harbour) or high beside Hancock; booked around a show.
   watch: {
     key: "fireworks",
     aim: planToWorld(
       FW_BURSTS.reduce((a, b) => a + b.e, 0) / FW_BURSTS.length,
       FW_BURSTS.reduce((a, b) => a + b.n, 0) / FW_BURSTS.length,
-      FW_BURSTS.reduce((a, b) => a + b.h, 0) / FW_BURSTS.length,
+      (FW_AIM_R * FW_R_M * WM) / VM,
     ),
     vantages: [
       planToWorld(FOUNTAIN.center[0]! + 110, FOUNTAIN.center[1]! + 110, 45),
@@ -2249,9 +2254,8 @@ export const FLIGHT: FlightSpec = {
   heli: { loop: HELI_LOOP, r: 6.5 * HELI.scale },
   floor: GROUND_Y + 25 * VM,
   perRoute: 3,
-  openers: ["fountain", "wheel", "willis", "hancock", "trump", "fireworks"],
-  // Owner: the fireworks from the fountain's rim should usually open the fly-by.
-  favourite: { key: "fireworks", from: 0, odds: 0.6 },
+  // The fireworks join only around a show (fireworks.ts), booked from the fountain's rim when they can.
+  openers: ["fountain", "wheel", "willis", "hancock", "trump"],
   near: 1000 * WM,
 };
 

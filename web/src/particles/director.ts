@@ -9,7 +9,8 @@ import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
-import { flightAhead, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
+import { CODA_AT, FW_SLOTS, FW_STRIDE, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
+import { bookWatch, flightAhead, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { pickIntro } from "./intro";
 import { createMarker } from "./marks";
 import { createPilot } from "./pilot";
@@ -928,6 +929,28 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const peersOut: (PeerDraw | null)[] = Array.from({ length: SKY_COPIES }, () => null);
   let skyTag = "";
   let peersTag = "";
+
+  // ---- fireworks: shows on the wall clock; ?fireworks= forces one from when the tour starts ----
+  const fwWall0 = Date.now() / 1000;
+  const fwForce = new URLSearchParams(location.search).get("fireworks");
+  let fwClock: ShowClock = { anchor: 0 };
+  let fwShow: ShowState = showAt(fwWall0, fwClock);
+  const fwBuf = new Float32Array(FW_SLOTS * FW_STRIDE);
+  // Show number booked on this flight, so a show is booked once (and again after the pilot hands back).
+  let fwBooked = NaN;
+  function fireworksFrame(time: number) {
+    fwShow = showAt(fwWall0 + time, fwClock);
+    const live = fwShow.phase !== "idle" && fwShow.phase !== "soon";
+    if (live) packSlots(fwShow.script, fwShow.t, fwBuf);
+    if (canvas.dataset.fireworks !== fwShow.phase) canvas.dataset.fireworks = fwShow.phase;
+    return live ? fwBuf : undefined;
+  }
+  /** Books the watch while a show is near or on, until its last stars are out; never under the pilot. */
+  function fireworksBook(f: Flight, ft: number) {
+    if (pilot.engaged() || fwShow.n === fwBooked || fwShow.phase === "idle" || fwShow.t >= CODA_AT) return;
+    fwBooked = fwShow.n;
+    bookWatch(f, ft, ft + fwShow.end - fwShow.t + 1);
+  }
   const fly: FlyView = { view: new Float32Array(16), lens: new Float32Array(2), ref: CAM_Z, fog: 1, near: 0.25, gain: 1, maxPoint: 64, w: 0 };
   const eyeL: V3 = [0, 0, 0];
   const aimL: V3 = [0, 0, 0];
@@ -971,9 +994,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random, planned ?? []);
       flown = true;
       flyT0 = time;
+      fwBooked = NaN;
+      const forced = forcedClock(fwForce, fwWall0 + time);
+      if (forced && !fwClock.anchor) [fwClock, fwShow] = [forced, showAt(fwWall0 + time, forced)];
     }
     hoverK += ((pilot.hovering() ? 0.12 : 1) - hoverK) * damp(8, dt);
     if (!pilot.engaged()) flyT0 += dt * (1 - hoverK);
+    fireworksBook(flight, time - flyT0);
     let pull = flightPose(flight, time - flyT0, eyeL, aimL);
     if (pilot.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
     const back = portrait ? FLY_BACK_PORTRAIT : 1;
@@ -1575,6 +1602,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (tag !== skyTag) canvas.dataset.sky = skyTag = tag;
         if (ids !== peersTag) canvas.dataset.skyPeers = peersTag = ids;
       } else frame.peers = undefined;
+      frame.fireworks = fireworksFrame(time);
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
       if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
