@@ -107,54 +107,50 @@ acts:
         more:
           href: "/work/erp-integration"
           label: "ERP integration and entitlements"
-  - id: creators
-    title: "Creator advertising"
-    years: "2023 to 2025"
-    colors:
-      dark: ["#ff4f9a", "#ffa04a"]
-      light: ["#d11975", "#cd7203"]
-    beats:
-      - id: content
-        kicker: "Creator advertising · 2023 to 2025"
-        heading: "Popular Pays by Lightricks"
-        body: "I led architecture and performance work on the creator-brand platform and mentored engineers."
-        formation: mosaic
-        more:
-          href: "/about#experience"
-          label: "Experience"
-      - id: campaigns
-        kicker: "Product work"
-        heading: "Tests and subscriptions"
-        body: "I introduced A/B testing and redesigned the subscription and permission models."
-        formation: mosaic-streams
-        more:
-          href: "/about#experience"
-          label: "Experience"
-  - id: recruiting
+  - id: career
     via: helix
     art: above
-    title: "Recruiting software"
-    years: "2017 to 2022"
+    title: "Before Amper"
+    years: "2017 to 2025"
     colors:
       dark: ["#ffb547", "#5d6bff"]
       light: ["#a15c00", "#5d6bff"]
     beats:
-      - id: connecting
-        kicker: "Recruiting software · 2017 to 2022"
-        heading: "Four years at Yello"
-        body: "I joined Yello while finishing Computer Science & Engineering and Genomics at Michigan State. I built its enterprise recruiting software in Rails and React and designed its candidate data privacy architecture."
+      - id: before-amper
+        kicker: "Before Amper · 2017 to 2025"
+        heading: "Creators, referrals, recruiting"
+        body: "At Popular Pays by Lightricks I led architecture and performance work on the creator-brand platform, introduced A/B testing and redesigned subscriptions and permissions. Before that I scaled the relationship engine behind Hunt Club's referral network, and spent four years at Yello building enterprise recruiting software and its candidate data privacy architecture."
         formation: network
         more:
           href: "/about#experience"
           label: "Experience"
-      - id: scale
-        kicker: "Hunt Club"
-        heading: "Scaling a referral network"
-        body: "I optimized and scaled the relationship engine behind a referral network of thousands of experts."
-        formation: network-web
+  - id: projects
+    title: "Side projects"
+    colors:
+      dark: ["#b18cff", "#3fe0c5"]
+      light: ["#6a3fd1", "#00806a"]
+    beats:
+      - id: dmz-tracker
+        kicker: "Side project"
+        heading: "DMZ Tracker"
+        body: "A planner for Call of Duty DMZ upgrades that reads my stash from screenshots. An early Windows companion watches the game window for the raid phase and extraction loot, with plain image matching instead of a machine-learning model."
+        formation: projects
+        focus: 1
+      - id: homebridge-playstation
+        kicker: "Side project"
+        heading: "Homebridge PlayStation plugin"
+        body: "My fork of the Homebridge plugin that puts a PS5 in the Home app. It fixes rest mode from HomeKit, a listener leak and a crash when a Remote Play request fails."
+        formation: projects
+        focus: 2
+      - id: amiibo-sync
+        kicker: "Side project"
+        heading: "Amiibo Sync"
+        body: "A native macOS app in SwiftUI that keeps one amiibo library and exports it for AmiiBox on iPhone and a Flipper Zero. The library zooms from large tiles down to a table, with an inspector for each figure."
+        formation: projects
+        focus: 3
         more:
-          href: "/about#experience"
-          label: "Experience"
+          href: "/about#projects"
+          label: "All projects"
   - id: say-hello
     title: "Say hello"
     colors:

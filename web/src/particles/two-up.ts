@@ -48,6 +48,7 @@ interface Group {
 const GROUPS: Group[] = [
   { kind: "duo", match: (el) => el.dataset.formation === "agent-paths" && ["3", "6"].includes(el.dataset.focus ?? ""), cells: [0, -1, -1, 1] },
   { kind: "trio", match: (el) => el.dataset.formation === "pillars", cells: [-1, -1, -1, 0, 1, 2] },
+  { kind: "trio", match: (el) => el.dataset.formation === "projects", cells: [-1, -1, -1, 0, 1, 2] },
   { kind: "duo", match: (el) => el.dataset.formation === "factory", cells: [0, -1, -1, 1] },
 ];
 

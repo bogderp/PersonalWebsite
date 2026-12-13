@@ -37,6 +37,14 @@ describe("applyTwoUp anchor", () => {
     expect(group!.contains(document.getElementById("mid"))).toBe(true);
   });
 
+  it("groups the pillars and the projects into two separate trios", () => {
+    document.body.innerHTML = [1, 2, 3].map(() => beat("pillars")).join("") + [1, 2, 3].map(() => beat("projects")).join("");
+    applyTwoUp();
+    const groups = [...document.querySelectorAll<HTMLElement>("article[data-group='trio']")];
+    expect(groups.map((g) => g.dataset.formation)).toEqual(["pillars", "projects"]);
+    for (const g of groups) expect(g.querySelectorAll(".two-cell")).toHaveLength(3);
+  });
+
   it("does nothing without a hash", () => {
     document.body.innerHTML = beat("pillars") + beat("pillars") + beat("pillars");
     applyTwoUp();
