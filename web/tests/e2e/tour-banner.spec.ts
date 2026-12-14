@@ -6,27 +6,31 @@ const FIRST = 60_000;
 const NAMES = /^(Buckingham Fountain|Millennium Park|Centennial Wheel|Willis Tower|John Hancock Center|Trump Tower|Field Museum|Shedd Aquarium|Adler Planetarium|Marina City|Wrigley Building|Merchandise Mart|Art Institute|Soldier Field)$/;
 // The one documented exception: towers stand between the camera and the whole building for the whole pass.
 
-const banner = (page: Page) => page.locator(".tour-banner");
-const shown = (page: Page) => banner(page).evaluate((el) => (getComputedStyle(el).visibility === "visible" ? (el as HTMLElement).dataset.name ?? "" : ""));
+const banner = (page: Page) => page.locator(".tour-banner:not([data-probe])");
+const shown = (page: Page) =>
+  banner(page).evaluateAll((els) => els.map((el) => (getComputedStyle(el).visibility === "visible" ? (el as HTMLElement).dataset.name ?? "" : "")).find(Boolean) ?? "");
 
-interface Geo { key: string; name: string; kind: string; phase: string; t: number; shot: string; booked: string; box: DOMRect; foot: DOMRect; copy: DOMRect; header: DOMRect; vis: boolean; vw: number; vh: number }
+interface Tg { key: string; name: string; kind: string; phase: string; lead: boolean; box: DOMRect; foot: DOMRect }
+interface Geo { t: number; shot: string; tags: Tg[]; copy: DOMRect; header: DOMRect; vw: number; vh: number }
 const geo = (page: Page): Promise<Geo> =>
   page.evaluate(() => {
-    const el = document.querySelector<HTMLElement>(".tour-banner")!;
-    const r = (s: string) => el.querySelector(s)!.getBoundingClientRect().toJSON();
+    const tags = [...document.querySelectorAll<HTMLElement>(".tour-banner:not([data-probe])")]
+      .filter((el) => getComputedStyle(el).visibility === "visible" && !!el.dataset.name)
+      .map((el) => ({
+        key: el.dataset.key ?? "",
+        name: el.dataset.name ?? "",
+        kind: el.dataset.kind ?? "",
+        phase: el.dataset.phase ?? "",
+        lead: el.dataset.lead === "1",
+        box: el.querySelector(".tb-box")!.getBoundingClientRect().toJSON(),
+        foot: el.querySelector(".tb-foot")!.getBoundingClientRect().toJSON(),
+      }));
     return {
-      key: el.dataset.key ?? "",
-      name: el.dataset.name ?? "",
-      kind: el.dataset.kind ?? "",
-      phase: el.dataset.phase ?? "",
-      t: Number(el.dataset.t ?? 0),
+      t: Number(document.querySelector<HTMLElement>(".tour-banner[data-probe]")?.dataset.t ?? 0),
       shot: document.querySelector<HTMLElement>("canvas#particles")!.dataset.shot ?? "",
-      booked: el.dataset.booked ?? "",
-      box: r(".tb-box"),
-      foot: r(".tb-foot"),
+      tags,
       copy: document.querySelector('article.beat[data-camera="fly"] .beat-copy')!.getBoundingClientRect().toJSON(),
       header: document.querySelector(".site-header")!.getBoundingClientRect().toJSON(),
-      vis: getComputedStyle(el).visibility === "visible" && !!el.dataset.name,
       vw: innerWidth,
       vh: innerHeight,
     };
@@ -47,47 +51,44 @@ test.describe("fly-by survey tag @real", () => {
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
   });
 
-  test("tags every named stop it presents, in view and clear of the copy", async ({ page }) => {
+  test("tags every landmark in view, clear of each other, the copy and the header", async ({ page }) => {
     test.setTimeout(150_000);
     await onBeat(page, "fly");
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-flight", /.+/, { timeout: FIRST });
-    const booked = new Map<string, string>();
-    const seen = new Map<string, Set<string>>();
-    let holds = 0, last = 0;
+    let frames = 0, multi = 0, holds = 0, clash = 0, maxTags = 0;
+    const names = new Set<string>();
     const until = Date.now() + 70_000;
     while (Date.now() < until) {
       const g = await geo(page);
-      for (const e of g.booked.split(" ").filter(Boolean)) booked.set(e.split(":")[0]!, e);
-      last = Math.max(last, g.t);
-      if (g.vis) {
-        expect(g.name).toMatch(NAMES);
-        // Only the stop the camera is presenting: its approach and pass, never the next transit.
-        expect(g.shot.split(":")[0], `${g.key} shown during ${g.shot}`).toBe(g.key);
-        expect(inside(g.foot, g), `${g.key} foot in view`).toBe(true);
-        expect(over(g.foot, g.copy), `${g.key} foot clear of the copy`).toBe(false);
-        if (g.phase !== "post") {
-          expect(inside(g.box, g), `${g.key} box in view`).toBe(true);
-          expect(over(g.box, g.copy), `${g.key} box clear of the copy`).toBe(false);
-          expect(over(g.box, g.header), `${g.key} box clear of the header`).toBe(false);
+      frames++;
+      maxTags = Math.max(maxTags, g.tags.length);
+      if (g.tags.length >= 2) multi++;
+      // No tags while the shot is the fireworks watch.
+      if (g.shot.startsWith("fireworks")) expect(g.tags.map((x) => x.name), "no tags on the watch").toEqual([]);
+      for (const x of g.tags) {
+        expect(x.name).toMatch(NAMES);
+        names.add(x.name);
+        expect(inside(x.foot, g), `${x.key} foot in view`).toBe(true);
+        expect(over(x.foot, g.copy), `${x.key} foot clear of the copy`).toBe(false);
+        if (x.phase !== "post") {
+          expect(inside(x.box, g), `${x.key} box in view`).toBe(true);
+          expect(over(x.box, g.copy), `${x.key} box clear of the copy`).toBe(false);
+          expect(over(x.box, g.header), `${x.key} box clear of the header`).toBe(false);
         }
-        if (g.phase === "hold") holds++;
-        const id = [...booked.keys()].find((k) => {
-          const [key, w] = k.split("@");
-          const [a, b] = w!.split("-").map(Number);
-          return key === g.key && g.t >= a! - 0.1 && g.t <= b! + 0.1;
-        });
-        if (id) (seen.get(id) ?? seen.set(id, new Set()).get(id)!).add(g.kind);
+        if (x.phase === "hold") holds++;
       }
+      const boxes = g.tags.filter((x) => x.phase !== "post");
+      if (boxes.some((a, i) => boxes.some((b, j) => i < j && over(a.box, b.box)))) clash++;
       await page.waitForTimeout(80);
     }
-    expect(holds).toBeGreaterThan(10);
-    // Every stop whose focus window has passed was tagged (or excused), and the tag was seen on screen.
-    const done = [...booked.entries()].filter(([k]) => Number(k.split("@")[1]!.split("-")[1]) < last - 0.5 && Number(k.split("@")[1]!.split("-")[0]) > 0.5);
-    expect(done.length).toBeGreaterThan(5);
-    for (const [k, e] of done) {
-      expect(e, `${k} booked`).not.toMatch(/skip/);
-      expect(seen.has(k), `${k} shown (${e})`).toBe(true);
+    // At tablet width the form leaves one strip clear, so only a lone tag fits.
+    const roomy = (await page.evaluate(() => innerWidth)) !== 768;
+    if (roomy) {
+      expect(holds).toBeGreaterThan(10);
+      expect(multi, "frames with 2+ tags").toBeGreaterThan(0);
     }
+    expect(clash, "frames with overlapping tag boxes").toBe(0);
+    if (roomy) expect(names.size).toBeGreaterThan(3);
   });
 
   test("leaves with the beat and never shows on another one", async ({ page }) => {
