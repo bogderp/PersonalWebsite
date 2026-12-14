@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { formations, planToWorld } from "../../src/particles/formations/chicago";
-import { GRANT } from "../../src/particles/formations/chicago-green";
+import { ORIGIN, WM } from "../../src/particles/formations/chicago-frame";
+import { GRANT, roadClear, roadSpan } from "../../src/particles/formations/chicago-green";
 import { BIKES_LEVELS } from "../../src/particles/modes/bike";
 import { MODE } from "../../src/particles/writer";
 
@@ -35,5 +36,28 @@ describe("chicago park cover and Lakefront Trail", () => {
 
   it("offers off, light and busy as shares of the built riders", () => {
     expect(BIKES_LEVELS).toEqual({ off: 0, light: 0.3, busy: 1 });
+  });
+
+  it("keeps tree canopies and lawns off every drawn road", () => {
+    // The enlarged fountain's lawn ring (chicago.ts) is its own landmark.
+    const park = (e: number, nn: number) => e > 300 && e < 880 && nn > -1500 && nn < -140 && Math.hypot(e - ORIGIN[0], nn - ORIGIN[1]) > 150;
+    let trees = 0;
+    for (let i = 0; i < N; i++) {
+      if (mode(i) !== MODE.TINT || built.aux[i * 4 + 1]! < built.aux[i * 4]! * 2) continue;
+      const [e, nn] = [built.pos[i * 4 + 2]! / WM + ORIGIN[0], built.pos[i * 4]! / WM + ORIGIN[1]];
+      if (!park(e, nn)) continue;
+      trees++;
+      expect(roadClear(e, nn), `${e.toFixed(0)},${nn.toFixed(0)}`).toBeGreaterThan(-0.5);
+    }
+    expect(trees).toBeGreaterThan(100);
+  });
+
+  it("puts Michigan, Columbus and the drive at their OSM positions", () => {
+    expect(roadSpan("michigan", -700)![0]).toBeGreaterThan(280);
+    expect(roadSpan("michigan", -700)![0]).toBeLessThan(300);
+    expect(roadSpan("columbus", -700)![1]).toBeGreaterThan(595);
+    expect(roadSpan("lsd", -700)![0]).toBeGreaterThan(850);
+    expect(roadSpan("lsd", -700)![1]).toBeLessThan(900);
+    expect(roadClear(450, -985)).toBeLessThan(0);
   });
 });

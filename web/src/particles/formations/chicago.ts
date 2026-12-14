@@ -393,7 +393,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const onWater = (e: number, nn: number) =>
     e > shoreE(nn) - 4 || plan.river.some((p) => polyDist(p, e, nn) < 40) || inside(plan.pier, e, nn) || inHarbor(e, nn);
   // Grant Park, then the Museum Campus and Burnham Park east of Lake Shore Drive: no grid there.
-  const parkland = (e: number, nn: number) => (e > 220 && nn < 400 && nn > -1640) || (e > 740 && nn <= -1640);
+  const parkland = (e: number, nn: number) => (e >= 220 && nn < 400 && nn > -1640) || (e > 740 && nn <= -1640);
   const westOk = (e: number, nn: number) => e > -850 || (e > WEST_LOOP.e && nn > WEST_LOOP.n[0] && nn < WEST_LOOP.n[1]);
 
   const tower = (poly: Pt[], t: Pick<Tower, "roofM" | "tiers" | "xbrace" | "lit" | "white">, importance: number, seedKey: number) => {
