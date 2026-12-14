@@ -16,7 +16,7 @@ const ART: Record<string, FormationId[]> = {
 const I3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const FORM_S = 2.6;
 const MORPH_S = 1.1;
-// Springs still travel after the clock ends; labels wait for them.
+// Springs still travel after the clock ends; "settled" waits for them.
 const SETTLE_S = 0.5;
 // A section must hold the line this long before it retargets, so a fling skips what it passes.
 const DWELL_S = 0.15;
@@ -33,21 +33,22 @@ export interface Section {
   want: string | null;
 }
 
+/** The diagram key for a `data-formation` value, which may name the key or one of its formations. */
+export const artOf = (v: string | undefined): string | null =>
+  !v ? null : v in ART ? v : (Object.keys(ART).find((key) => ART[key]!.includes(v as FormationId)) ?? null);
+
 /**
- * Reading-order sections and the diagram each wants. `data-mk-want` on any element wins; without it a
- * diagram block wants its own `data-mk-art`, records inherit the last one above them, other sections none.
+ * Reading-order sections and the diagram each wants, from `data-formation`. A chapter in `data-records`
+ * without one keeps the diagram above it; any other untagged section lets the dots go back to the field.
  */
 export function sectionsIn(root: ParentNode): Section[] {
-  const tagged = [...root.querySelectorAll<HTMLElement>("[data-mk-want]")];
-  if (tagged.length) return tagged.map((el) => ({ el, want: el.dataset.mkWant || null }));
-  const els = [...root.querySelectorAll<HTMLElement>("[data-cold-open],[data-layer],[data-record],main > section")];
+  const els = [...root.querySelectorAll<HTMLElement>("[data-cold-open],[data-formation],[data-records] > *,main > section")];
   const leaves = els.filter((el) => !els.some((o) => o !== el && el.contains(o)));
   let last: string | null = null;
   return leaves.map((el) => {
-    const art = (el.matches("[data-mk-art]") ? el : el.querySelector<HTMLElement>("[data-mk-art]"))?.dataset.mkArt;
-    if (art) last = art;
-    else if (!el.matches("[data-record]")) last = null;
-    return { el, want: art ?? last };
+    const art = artOf(el.dataset.formation);
+    last = art ?? (el.parentElement?.matches("[data-records]") ? last : null);
+    return { el, want: last };
   });
 }
 
@@ -69,7 +70,7 @@ export interface Region {
   y: number;
   w: number;
   h: number;
-  /** Phone pattern: the model sits low behind the copy, dimmed, without labels. */
+  /** Phone pattern: the model sits low behind the copy, dimmed. */
   low: boolean;
 }
 
@@ -142,21 +143,6 @@ async function start(reduce: MediaQueryList): Promise<void> {
   while (!dust.full) dust.put((r() - 0.5) * 26, (r() - 0.5) * 12, (r() - 0.5) * 4, r(), 0.03 + r() * r() * 0.16, P.MODE.STATIC);
   engine.setFormation(DUST, dust.finish());
 
-  // In-flow boxes keep their space (the free column on desktop) but hand their labels to the fixed stage.
-  const boxes = new Map<string, HTMLElement>();
-  for (const el of document.querySelectorAll<HTMLElement>("[data-mk-art]")) {
-    const key = el.dataset.mkArt!;
-    if (!ART[key] || boxes.has(key)) continue;
-    boxes.set(key, el);
-    el.style.visibility = "hidden";
-  }
-  const overlay = document.createElement("div");
-  overlay.dataset.mkStage = "";
-  overlay.setAttribute("aria-hidden", "true");
-  overlay.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .45s;z-index:1";
-  document.body.append(overlay);
-  let overlayKey: string | null = null;
-
   // One slot per formation, built on demand: what the reader is on first, then the rest in page order.
   const defs: FormationDef[] = [];
   const slots = new Map<FormationId, number>();
@@ -196,7 +182,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   let k = 1;
   const copyEls = () => {
     const tagged = document.querySelectorAll<HTMLElement>("[data-mk-copy]");
-    return tagged.length ? tagged : document.querySelectorAll<HTMLElement>("[data-cold-open] > :not([data-mk-art]),[data-layer] > :not([data-mk-art]),[data-record]");
+    return tagged.length ? tagged : document.querySelectorAll<HTMLElement>("[data-cold-open] > :not([data-mk-art]),[data-records],main [data-formation]:not([data-cold-open])");
   };
   const layout = () => {
     engine.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, q.maxDpr, 2));
@@ -204,19 +190,19 @@ async function start(reduce: MediaQueryList): Promise<void> {
     docBottoms = sections.map((s) => s.el.getBoundingClientRect().bottom + scrollY);
     let copyRight = 0;
     for (const el of copyEls()) copyRight = Math.max(copyRight, el.getBoundingClientRect().right);
+    // The page grid's right edge, so the model lines up with the header.
     let colRight = 0;
-    for (const el of boxes.values()) colRight = Math.max(colRight, el.getBoundingClientRect().right);
+    for (const el of document.querySelectorAll<HTMLElement>("[data-cold-open],main > section")) colRight = Math.max(colRight, el.getBoundingClientRect().right);
     region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48);
     a.c0 = b.c0 = (region.low ? dim : pair)[0];
     a.c1 = b.c1 = (region.low ? dim : pair)[1];
-    overlayKey = null;
   };
   layout();
   addEventListener("resize", layout);
   const reflow = new ResizeObserver(layout);
   reflow.observe(document.body);
 
-  // Fits a slot's shape into the fixed stage; returns its box in CSS px for the labels.
+  // Fits a slot's shape into the fixed stage; returns its size in CSS px.
   const place = (s: Side, slot: number) => {
     s.index = slot;
     s.off.fill(0);
@@ -267,10 +253,8 @@ async function start(reduce: MediaQueryList): Promise<void> {
     live = false;
     engine.destroy();
     canvas.remove();
-    overlay.remove();
     reflow.disconnect();
     removeEventListener("resize", layout);
-    for (const el of boxes.values()) el.style.visibility = "";
   };
   reduce.addEventListener("change", () => {
     if (!reduce.matches || !live) return;
@@ -307,18 +291,8 @@ async function start(reduce: MediaQueryList): Promise<void> {
     const settled = p >= 1 && since >= SETTLE_S;
     place(a, from.slot);
     const box = place(b, to.slot);
-    if (to.key !== overlayKey) {
-      overlayKey = to.key;
-      overlay.replaceChildren();
-      const ul = to.key && !region.low ? boxes.get(to.key)?.querySelector("ul") : null;
-      if (ul) overlay.append(ul.cloneNode(true));
-    }
-    if (box) {
-      overlay.style.width = `${box.w}px`;
-      overlay.style.height = `${box.h}px`;
-      overlay.style.transform = `translate(${region.x - box.w / 2}px,${region.y - box.h / 2}px)`;
-    }
-    overlay.style.opacity = settled && box && overlay.childElementCount ? "1" : "0";
+    // e2e reads where the model is drawn.
+    if (box) root.dataset.mkStage = `${Math.round(region.x - box.w / 2)},${Math.round(region.y - box.h / 2)},${Math.round(box.w)},${Math.round(box.h)}`;
     root.dataset.mkActive = to.key ?? "none";
     root.dataset.mkMorph = settled ? "settled" : "forming";
     frame.morph = ease(p);

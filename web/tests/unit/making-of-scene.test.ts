@@ -37,16 +37,16 @@ describe("sectionsIn", () => {
     return sectionsIn(document).map((s) => [s.el.id, s.want]);
   };
 
-  it("uses data-mk-want when the markup sets it", () => {
-    expect(html(`<main><p id="a" data-mk-want="ship"></p><p id="b" data-mk-want=""></p></main>`)).toEqual([["a", "ship"], ["b", null]]);
+  it("reads data-formation in page order, whatever the order, and maps formation ids to their diagram", () => {
+    const got = html(`<main><header id="c" data-cold-open data-formation="fork"></header>
+      <section><div data-records><div id="a" data-formation="ship"></div><div id="b" data-formation="dot-budget"></div>
+        <div id="c2"></div></div></section>
+      <section><div id="p" data-formation="fleet"></div></section><section id="l"></section></main>`);
+    expect(got).toEqual([["c", "fork"], ["a", "ship"], ["b", "budget"], ["c2", "budget"], ["p", "fleet"], ["l", null]]);
   });
 
-  it("derives wants from diagram blocks, records inherit, other sections want none, whatever the order", () => {
-    const got = html(`<header id="c" data-cold-open><div data-mk-art="fork"></div></header><main>
-      <section id="r"><article id="r1" data-record></article>
-        <div id="l" data-layer><div data-mk-art="ship"></div></div><article id="r2" data-record></article></section>
-      <section id="p"></section></main>`);
-    expect(got).toEqual([["c", "fork"], ["r1", "fork"], ["l", "ship"], ["r2", "ship"], ["p", null]]);
+  it("lets an unknown formation fall back to the field", () => {
+    expect(html(`<main><section id="x" data-formation="nope"></section></main>`)).toEqual([["x", null]]);
   });
 });
 
