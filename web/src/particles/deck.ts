@@ -1,6 +1,7 @@
 // Swipe deck: on narrow screens each two-up group (see two-up.ts) becomes one screen, the model on
 // top and the beats below as a native scroll-snap row. Swiping a card morphs to that card's own beat.
 import { beatProgress } from "./scroll";
+import { rescrollToHash } from "./two-up";
 
 const CSS = `
 section.deck{position:relative;display:grid;grid-template-rows:minmax(34svh,1fr) auto auto;min-height:100svh;padding-block:calc(var(--header-h) + 4px) 20px}
@@ -54,6 +55,7 @@ export function applyDeck(): Deck[] {
     if (!out.length) document.head.append(Object.assign(document.createElement("style"), { textContent: CSS }));
     out.push(build(g.kind, cards));
   }
+  if (out.length) rescrollToHash();
   return out;
 }
 

@@ -55,10 +55,11 @@ const GROUPS: Group[] = [
 ];
 
 // Regrouping moves beats after the browser's anchor scroll, leaving it stale; redo it instantly.
-function rescrollToHash() {
+// Scroll anchoring can't be trusted to: it keeps a beat peeking in by a subpixel, and Safari has none.
+export function rescrollToHash() {
   const id = location.hash.length > 1 ? decodeURIComponent(location.hash.slice(1)) : "";
   const target = id ? document.getElementById(id) : null;
-  (target?.closest<HTMLElement>("article[data-group]") ?? target)?.scrollIntoView({ behavior: "instant" });
+  (target?.closest<HTMLElement>("article[data-group], section.deck") ?? target)?.scrollIntoView({ behavior: "instant" });
 }
 
 const trioAlt = (tv: string | null) => (tv === "stage" || tv === "spot" ? tv : tv === "row" ? "" : "stairs");
