@@ -114,6 +114,8 @@ test.describe("fly-by survey tag @real", () => {
       await page.keyboard.type("fly", { delay: 60 });
       await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
     }).toPass({ timeout: 30_000 });
+    // The tag hides on the next frame, which software GL (CI) can hold past the first read.
+    await expect.poll(() => shown(page), { timeout: 2000, intervals: [50] }).toBe("");
     for (let i = 0; i < 40; i++) {
       expect(await shown(page)).toBe("");
       await page.waitForTimeout(250);
