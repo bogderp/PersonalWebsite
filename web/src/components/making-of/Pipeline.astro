@@ -3,77 +3,80 @@ import type { BuildLog } from "../../content/schemas";
 
 interface Props {
   stages: BuildLog["stages"];
-  pivots: number;
 }
-const { stages, pivots } = Astro.props;
+const { stages } = Astro.props;
 const n = stages.length;
 
 // The fix loop runs from review back to the stage before it.
 const review = stages.findIndex((s) => s.id === "review");
 const loop = review > 0 ? { from: review, to: review - 1 } : undefined;
-const free = stages.map((_, i) => i).filter((i) => i !== loop?.from && i !== loop?.to && i !== n - 1);
-const retired = Array.from({ length: pivots }, (_, k) =>
-  free.length === 0 ? 0 : pivots <= free.length ? free[Math.floor(((k + 0.5) * free.length) / pivots)]! : free[k % free.length]!,
-);
+// The last stage is where the process grew to: the earlier ones fold into it.
+const last = n - 1;
 
 const HW = 1200;
-const HY = 150;
+const HY = 120;
 const hx = (i: number) => 60 + (i * (HW - 120)) / Math.max(1, n - 1);
 const stagger = (HW - 120) / Math.max(1, n - 1) < 115;
+const BY = HY + 96;
+const bx = (hx(0) + hx(last - 1)) / 2;
 const VX = 50;
 const vy = (i: number) => 40 + i * 70;
-const VH = vy(n - 1) + 60;
+const VH = vy(last) + 60;
+const VB = 250;
+const vmid = (vy(0) + vy(last - 1)) / 2;
 ---
 
 <div class="diagram">
-  <svg class="h" viewBox={`0 0 ${HW} 270`} focusable="false" aria-hidden="true">
-    <path d={`M ${hx(0)} ${HY} H ${hx(n - 1)}`} class="trunk" stroke="var(--muted)"></path>
-    <path d={`M ${hx(0)} ${HY} H ${hx(n - 1)}`} class="dash" stroke="var(--c2)"></path>
+  <svg class="h" viewBox={`0 0 ${HW} 290`} focusable="false" aria-hidden="true">
+    <path d={`M ${hx(0)} ${HY} H ${hx(last)}`} class="trunk" stroke="var(--muted)"></path>
+    <path d={`M ${hx(0)} ${HY} H ${hx(last)}`} class="dash" stroke="var(--c2)"></path>
     {loop && (
       <path
         class="loop"
         stroke="var(--c2)"
-        d={`M ${hx(loop.from)} ${HY + 12} C ${hx(loop.from) - 30} ${HY + 85} ${hx(loop.to) + 30} ${HY + 85} ${hx(loop.to)} ${HY + 12}`}
+        d={`M ${hx(loop.from)} ${HY + 12} C ${hx(loop.from) - 30} ${HY + 70} ${hx(loop.to) + 30} ${HY + 70} ${hx(loop.to)} ${HY + 12}`}
       ></path>
     )}
-    {retired.map((i) => (
-      <g data-retired>
-        <path d={`M ${hx(i)} ${HY} V ${HY + 72}`} class="branch" stroke="var(--c2)"></path>
-        <circle cx={hx(i)} cy={HY + 80} r="8" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
-        <text x={hx(i)} y={HY + 112} text-anchor="middle" class="note">retired</text>
-      </g>
-    ))}
+    <g data-fold>
+      <path class="brace" stroke="var(--c2)" d={`M ${hx(0)} ${BY - 12} V ${BY} H ${hx(last - 1)} V ${BY - 12}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${hx(last - 1)} ${BY} C ${hx(last) - 20} ${BY} ${hx(last)} ${BY - 20} ${hx(last)} ${HY + 22}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${hx(last) - 7} ${HY + 32} L ${hx(last)} ${HY + 22} L ${hx(last) + 7} ${HY + 32}`}></path>
+      <text x={bx} y={BY + 24} text-anchor="middle" class="note">streamlined into the design cycle</text>
+    </g>
     {stages.map((s, i) => (
       <g data-stage={s.id}>
+        {i === last && <circle cx={hx(i)} cy={HY} r="16" fill="none" stroke="var(--c1)" stroke-width="2"></circle>}
         <circle cx={hx(i)} cy={HY} r="9" fill="var(--c1)" stroke="var(--c1)" stroke-width="2"></circle>
-        <text x={hx(i)} y={HY - (stagger && i % 2 ? 50 : 26)} text-anchor="middle" class="name">{s.title}</text>
+        <text x={hx(i)} y={HY - (stagger && i % 2 ? 50 : 28)} text-anchor="middle" class:list={["name", { lead: i === last }]}>{s.title}</text>
       </g>
     ))}
   </svg>
   <svg class="v" viewBox={`0 0 360 ${VH}`} focusable="false" aria-hidden="true">
-    <path d={`M ${VX} ${vy(0)} V ${vy(n - 1)}`} class="trunk" stroke="var(--muted)"></path>
-    <path d={`M ${VX} ${vy(0)} V ${vy(n - 1)}`} class="dash" stroke="var(--c2)"></path>
+    <path d={`M ${VX} ${vy(0)} V ${vy(last)}`} class="trunk" stroke="var(--muted)"></path>
+    <path d={`M ${VX} ${vy(0)} V ${vy(last)}`} class="dash" stroke="var(--c2)"></path>
     {loop && (
       <path class="loop" stroke="var(--c2)" d={`M ${VX} ${vy(loop.from)} C 0 ${vy(loop.from)} 0 ${vy(loop.to)} ${VX} ${vy(loop.to)}`}></path>
     )}
-    {retired.map((i) => (
-      <g data-retired>
-        <path d={`M ${VX} ${vy(i) + 35} H 200`} class="branch" stroke="var(--c2)"></path>
-        <circle cx="210" cy={vy(i) + 35} r="8" fill="var(--bg)" stroke="var(--c2)" stroke-width="2"></circle>
-        <text x="226" y={vy(i) + 40} class="note">retired</text>
-      </g>
-    ))}
+    <g data-fold>
+      <path class="brace" stroke="var(--c2)" d={`M ${VB - 12} ${vy(0)} H ${VB} V ${vy(last - 1)} H ${VB - 12}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${VB} ${vy(last - 1)} C ${VB} ${vy(last)} ${VB - 40} ${vy(last)} ${VX + 24} ${vy(last)}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${VX + 34} ${vy(last) - 7} L ${VX + 24} ${vy(last)} L ${VX + 34} ${vy(last) + 7}`}></path>
+      <text x={VB + 12} y={vmid - 10} class="note">streamlined</text>
+      <text x={VB + 12} y={vmid + 10} class="note">into the</text>
+      <text x={VB + 12} y={vmid + 30} class="note">design cycle</text>
+    </g>
     {stages.map((s, i) => (
       <g data-stage={s.id}>
+        {i === last && <circle cx={VX} cy={vy(i)} r="16" fill="none" stroke="var(--c1)" stroke-width="2"></circle>}
         <circle cx={VX} cy={vy(i)} r="9" fill="var(--c1)" stroke="var(--c1)" stroke-width="2"></circle>
-        <text x={VX + 22} y={vy(i) + 5} class="name">{s.title}</text>
+        <text x={VX + 26} y={vy(i) + 5} class:list={["name", { lead: i === last }]}>{s.title}</text>
       </g>
     ))}
   </svg>
 </div>
 <ol class="col-text list" data-stage-list>
-  {stages.map((s) => (
-    <li>
+  {stages.map((s, i) => (
+    <li class:list={{ lead: i === last }}>
       <h3 class="t-subhead">{s.title}</h3>
       <p>{s.body}</p>
     </li>
@@ -100,18 +103,22 @@ const VH = vy(n - 1) + 60;
     fill: none;
     stroke-width: 2;
     stroke-linecap: round;
+    stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
   }
   .dash {
     stroke-dasharray: 2 18;
   }
-  .branch,
-  .loop {
-    stroke-dasharray: none;
+  .brace {
+    opacity: 0.6;
   }
   text {
     fill: var(--fg);
     font-size: 15px;
+  }
+  text.lead {
+    fill: var(--c1);
+    font-weight: 700;
   }
   .note {
     fill: var(--muted);
@@ -137,6 +144,10 @@ const VH = vy(n - 1) + 60;
     font-weight: 700;
     font-stretch: 125%;
     font-variant-numeric: tabular-nums;
+  }
+  .list li.lead {
+    border-left: 2px solid var(--c1);
+    padding-left: 14px;
   }
   .list p {
     margin: 4px 0 0;

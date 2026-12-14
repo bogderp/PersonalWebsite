@@ -6,33 +6,59 @@ import { parse } from "yaml";
 
 const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
 const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
-const eggs = (existsSync(logFile) ? (parse(readFileSync(logFile, "utf8")) as { eggs?: { id: string; teaser: string; body: string }[] }).eggs : undefined) ?? [];
+const eggs =
+  (existsSync(logFile) ? (parse(readFileSync(logFile, "utf8")) as { eggs?: { id: string; teaser: string; feat?: string; body: string }[] }).eggs : undefined) ?? [];
 
 test.skip(eggs.length < 2, "this content set has fewer than two eggs");
 
 const [a, b] = eggs as [(typeof eggs)[number], (typeof eggs)[number]];
-// A distinctive phrase from the body, which must never reach the page until the egg opens.
-const secret = (e: (typeof eggs)[number]) => e.body.trim().split(/\s+/).slice(0, 6).join(" ");
+const phrase = (s: string) => s.trim().split(/\s+/).slice(0, 6).join(" ");
+// A distinctive phrase from the how-to, which must never reach the page until the egg opens.
+const secret = (e: (typeof eggs)[number]) => phrase(e.body);
+// The same for the write-up of what was built, which opens with the how-to, feat first.
+const secrets = (e: (typeof eggs)[number]) => [phrase(e.body), ...(e.feat ? [phrase(e.feat)] : [])];
 const entry = (page: import("@playwright/test").Page, id: string) => page.locator(`[data-egg="${id}"]`);
 const blur = (page: import("@playwright/test").Page, id: string) =>
   entry(page, id).locator("[data-egg-body]").evaluate((el) => getComputedStyle(el).filter);
 
 test.beforeEach(async ({ context }) => context.clearCookies());
 
-test("locked eggs show the teaser, hide the body from the page, the tree and the clipboard text @both", async ({ page, request }) => {
+test("locked eggs show only the teaser; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
   const html = await (await request.get("/making-of")).text();
-  for (const e of eggs) expect(html).not.toContain(secret(e));
+  for (const e of eggs) for (const s of secrets(e)) expect(html).not.toContain(s);
   await page.goto("/making-of");
+  await page.waitForLoadState("networkidle");
+  for (const src of await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.endsWith(".js")))) {
+    const js = await (await request.get(src)).text();
+    for (const e of eggs) for (const s of secrets(e)) expect(js, src).not.toContain(s);
+  }
   for (const e of eggs) {
-    await expect(entry(page, e.id).getByRole("heading", { name: e.teaser })).toBeVisible();
-    const body = entry(page, e.id).locator("[data-egg-body]");
+    const li = entry(page, e.id);
+    await expect(li.getByRole("heading", { name: e.teaser })).toBeVisible();
+    const body = li.locator("[data-egg-body]");
     await expect(body).toHaveAttribute("aria-hidden", "true");
     await expect(body).toHaveAttribute("inert", "");
-    expect(await blur(page, e.id)).toContain("blur");
     expect(await body.evaluate((el) => getComputedStyle(el).userSelect)).toBe("none");
-    expect(await body.innerText()).not.toContain(secret(e));
+    for (const s of secrets(e)) expect(await li.innerText()).not.toContain(s);
   }
-  expect(await page.locator("main").innerText()).not.toContain(secret(a));
+});
+
+test("a locked body is drawn as dots in the shape of its filler lines, with the blur only as fallback @both", async ({ page, browser }) => {
+  await page.goto("/making-of");
+  const li = entry(page, a.id);
+  await expect(li.locator("canvas[data-egg-dots]")).toHaveCount(1);
+  await expect(li.locator("[data-egg-body]")).toHaveAttribute("data-dots", "");
+  await expect.poll(() => blur(page, a.id)).toBe("none");
+  expect(await li.locator("[data-egg-body]").evaluate((el) => getComputedStyle(el).color)).toBe("rgba(0, 0, 0, 0)");
+  // Lit pixels sit on the filler's text rows, so the canvas is not blank.
+  expect(await li.locator("canvas[data-egg-dots]").evaluate((c: HTMLCanvasElement) => c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0))).toBe(true);
+
+  const off = await browser.newContext({ javaScriptEnabled: false });
+  const p = await off.newPage();
+  await p.goto("/making-of");
+  await expect(p.locator("canvas[data-egg-dots]")).toHaveCount(0);
+  expect(await blur(p, a.id)).toContain("blur");
+  await off.close();
 });
 
 test("confirming reveals only that egg and remembers it as revealed, not found @both", async ({ page }) => {
@@ -43,16 +69,22 @@ test("confirming reveals only that egg and remembers it as revealed, not found @
   await expect(dialog).toContainText(`This spoils the egg “${a.teaser}”`);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  expect(await blur(page, a.id)).toContain("blur");
+  await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");
 
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
   await dialog.getByRole("button", { name: "Keep hidden" }).click();
-  expect(await blur(page, a.id)).toContain("blur");
+  await expect(entry(page, a.id).locator("canvas[data-egg-dots]")).toHaveCount(1);
 
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
   await dialog.getByRole("button", { name: "Show", exact: true }).click();
   await expect(entry(page, a.id)).toHaveAttribute("data-state", "open");
   await expect(entry(page, a.id).locator("[data-egg-body]")).toContainText(secret(a));
+  if (a.feat) {
+    const text = await entry(page, a.id).locator("[data-egg-body]").innerText();
+    expect(text.indexOf(phrase(a.feat))).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf(phrase(a.feat))).toBeLessThan(text.indexOf(secret(a)));
+  }
+  await expect(entry(page, a.id).locator("canvas[data-egg-dots]")).toHaveCount(0);
   await expect.poll(() => blur(page, a.id)).toBe("none");
   await expect(entry(page, b.id)).toHaveAttribute("data-state", "locked");
   expect(await entry(page, b.id).locator("[data-egg-body]").innerText()).not.toContain(secret(b));
@@ -73,9 +105,11 @@ test("an egg the visitor found renders unblurred and the others stay locked @bot
   await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");
 });
 
-test("reduced motion drops the blur transition @both", async ({ page }) => {
+test("reduced motion keeps the plain blur, without dots or its transition @both", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/making-of");
+  await expect(page.locator("canvas[data-egg-dots]")).toHaveCount(0);
+  expect(await blur(page, a.id)).toContain("blur");
   const t = await entry(page, a.id).locator("[data-egg-body]").evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(t).toBe("0s");
 });

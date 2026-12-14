@@ -1,11 +1,29 @@
-// /making-of's light particle profile: one main-thread engine, three shapes, morphs driven by scroll.
+// /making-of's light particle profile: one main-thread engine, one diagram per layer; scroll picks it, the clock morphs.
 // No director, no worker, no quality ladder; every word stays in the HTML beside the canvas.
-import type { Engine as EngineT, FormationDef, FrameInput, Side } from "../particles";
+import type { Engine as EngineT, FormationDef, FormationId, FrameInput, Side } from "../particles";
 import { whenIdle } from "./boot";
+
+// A page box (`data-mk-art`) and the shapes it shows; the dot budget's two tiers morph on its toggle.
+const ART: Record<string, FormationId[]> = {
+  fork: ["fork"],
+  budget: ["dot-budget", "dot-budget-full"],
+  city: ["city"],
+  sky: ["sky"],
+  ship: ["ship"],
+  fleet: ["fleet"],
+};
+interface Station {
+  el: HTMLElement;
+  ids: FormationId[];
+  slots: number[];
+}
 
 const I3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const FORM_S = 2.6;
-const TIER_S = 1.4;
+// Scroll picks the target; the morph to it then plays on the clock, so a model never rests half-formed.
+const MORPH_S = 1;
+const LINE = 0.4;
+const BAND = 0.08;
 // The page needs far fewer dots than the city; 320² keeps a phone's build under a frame budget.
 const MAX_SIZE = 320;
 
@@ -13,8 +31,19 @@ const rgb = (hex: string) => {
   const v = parseInt(hex.trim().slice(1), 16) || 0;
   return new Float32Array([((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]);
 };
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const ease = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Which section owns the viewport: the last one whose top has crossed `line`. A change needs the boundary
+ * `band` px past the line, so small scrolls near it never flip the diagram; a fast scroll jumps straight on.
+ */
+export function pickActive(tops: number[], cur: number, line: number, band: number): number {
+  let raw = 0;
+  tops.forEach((t, i) => t <= line && (raw = i));
+  if (raw > cur) return tops[raw]! <= line - band ? raw : cur;
+  if (raw < cur) return tops[cur]! >= line + band ? raw : cur;
+  return cur;
+}
 
 export function bootMakingOf(): void {
   const arts = document.querySelectorAll("[data-mk-art]");
@@ -30,8 +59,6 @@ export function bootMakingOf(): void {
 async function start(reduce: MediaQueryList): Promise<void> {
   const P = await import("../particles");
   const root = document.documentElement;
-  const fork = document.querySelector<HTMLElement>('[data-mk-art="fork"]');
-  const stage = document.querySelector<HTMLElement>('[data-mk-art="budget"]');
   const renderer = P.probeRenderer();
   if (renderer === null) throw new Error("no WebGL2");
   const q = P.startQuality({
@@ -63,19 +90,35 @@ async function start(reduce: MediaQueryList): Promise<void> {
     throw e;
   }
 
-  const ids = ["fork", "dot-budget", "dot-budget-full"] as const;
-  const defs: FormationDef[] = [];
-  for (const [slot, id] of ids.entries()) {
-    const { def } = await P.loadFormation(id);
-    defs[slot] = def;
-    engine.setFormation(slot, def.build(n, {}));
-  }
-  // Slot 3: the scatter between shapes, a wide faint field the records read over.
+  let live = true;
+  // Slot 0: the scatter between shapes, a wide faint field the records read over.
+  const DUST = 0;
   const dust = new P.Writer(n);
   const r = P.mulberry(7);
   while (!dust.full) dust.put((r() - 0.5) * 26, (r() - 0.5) * 12, (r() - 0.5) * 4, r(), 0.03 + r() * r() * 0.16, P.MODE.STATIC);
-  engine.setFormation(3, dust.finish());
-  const DUST = 3;
+  engine.setFormation(DUST, dust.finish());
+
+  // Every diagram on the page in reading order; the first one is built before the canvas shows.
+  const defs: FormationDef[] = [];
+  const stations: Station[] = [...document.querySelectorAll<HTMLElement>("[data-mk-art]")]
+    .filter((el) => ART[el.dataset.mkArt!])
+    .map((el) => ({ el, ids: ART[el.dataset.mkArt!]!, slots: [] }));
+  const build = async (st: Station) => {
+    for (const id of st.ids) {
+      const { def } = await P.loadFormation(id);
+      const slot = Math.max(DUST + 1, defs.length);
+      defs[slot] = def;
+      engine.setFormation(slot, def.build(n, {}));
+      st.slots.push(slot);
+    }
+  };
+  if (stations[0]) await build(stations[0]);
+  void (async () => {
+    for (const st of stations.slice(1)) {
+      await new Promise((go) => setTimeout(go, 0));
+      if (live) await build(st);
+    }
+  })();
 
   const css = getComputedStyle(root);
   const pair = [rgb(css.getPropertyValue("--c1") || "#36e0ff"), rgb(css.getPropertyValue("--c2") || "#9c6bff")] as const;
@@ -113,15 +156,21 @@ async function start(reduce: MediaQueryList): Promise<void> {
   };
 
   let tier = 0;
-  let tierT = 0;
   document.querySelectorAll<HTMLInputElement>('input[name="mk-tier"]').forEach((el) => {
     el.addEventListener("change", () => (tier = el.value === "full" ? 1 : 0));
-    if (el.checked) tier = tierT = el.value === "full" ? 1 : 0;
+    if (el.checked) tier = el.value === "full" ? 1 : 0;
   });
+  // A section runs from its own block's top; the cold open's from the page header.
+  const sectionOf = (st: Station) => st.el.closest<HTMLElement>("[data-layer],[data-cold-open]") ?? st.el;
+  const slotOf = (st: Station) => st.slots[st.slots.length > 1 ? tier : 0]!;
+  let cur = 0;
+  let from = { slot: DUST, el: null as HTMLElement | null };
+  let to = from;
+  let p = 1;
+  if (stations[0]) from = to = { slot: slotOf(stations[0]), el: stations[0].el };
 
   let t = 0;
   let last = performance.now();
-  let live = true;
   reduce.addEventListener("change", () => {
     if (!reduce.matches) return;
     live = false;
@@ -135,27 +184,25 @@ async function start(reduce: MediaQueryList): Promise<void> {
     const dt = Math.min((now - last) / 1000, 1 / 20);
     last = now;
     t += dt;
-    tierT += Math.sign(tier - tierT) * Math.min(Math.abs(tier - tierT), dt / TIER_S);
-    const vh = innerHeight;
-    const hero = fork?.getBoundingClientRect();
-    // Scatter as the fork's box leaves the top; form the diagram as its stage nears the middle.
-    const out = hero ? clamp01(-hero.top / Math.max(1, hero.height * 0.9)) : 1;
-    const st = stage?.getBoundingClientRect();
-    const near = st ? ease(clamp01((1 - Math.abs(st.top + st.height / 2 - vh / 2) / (vh * 0.75)) * 1.35)) : 0;
-    const budget = tierT < 0.5 ? 1 : 2;
-    if (out < 1) {
-      place(a, 0, fork);
-      place(b, DUST, null);
-      frame.morph = ease(out);
-    } else if (near >= 0.999) {
-      place(a, 1, stage);
-      place(b, 2, stage);
-      frame.morph = ease(tierT);
-    } else {
-      place(a, DUST, null);
-      place(b, budget, stage);
-      frame.morph = near;
+    // Built stations are a prefix: they load in reading order.
+    const ready = stations.filter((st) => st.slots.length === st.ids.length);
+    if (ready.length) {
+      const vh = innerHeight;
+      cur = pickActive(ready.map((st) => sectionOf(st).getBoundingClientRect().top), Math.min(cur, ready.length - 1), vh * LINE, vh * BAND);
+      const st = ready[cur]!;
+      const slot = slotOf(st);
+      if (slot !== to.slot) {
+        // A new target while one is still forming retargets in flight rather than queueing every section passed.
+        if (p >= 1) [from, p] = [to, 0];
+        to = { slot, el: st.el };
+      }
+      p = Math.min(1, p + dt / MORPH_S);
+      root.dataset.mkActive = st.el.dataset.mkArt;
+      root.dataset.mkMorph = p >= 1 ? "settled" : "forming";
     }
+    place(a, from.slot, from.el);
+    place(b, to.slot, to.el);
+    frame.morph = ease(p);
     frame.time = t;
     frame.dt = dt;
     frame.intro = Math.min(1, t / FORM_S);

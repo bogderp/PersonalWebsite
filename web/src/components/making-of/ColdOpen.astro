@@ -1,14 +1,16 @@
 ---
 import Prose from "../ui/Prose.astro";
 import { renderMarkdown } from "../../lib/markdown";
+import { FORK } from "../../particles/formations/fork";
+import { svgPath } from "../../particles/formations/plot";
 
 interface Props {
   intro: string;
 }
 const { intro } = Astro.props;
-// The fork in formation space (y up); the SVG flips y. Mirrors formations/fork.ts.
-const YS = [1.8, 0.6, -0.6, -1.8];
-const TAKEN = 1;
+// Drawn from the formation's own geometry, so the fallback and the dots agree.
+const d = (...paths: (typeof FORK.taken)[]) => svgPath({ paths, step: 0, share: 0, bright: 0, tone: "on" });
+const { node } = FORK;
 ---
 
 <header class="grid-page cold" data-cold-open>
@@ -20,21 +22,10 @@ const TAKEN = 1;
   <div class="art" data-mk-art="fork">
     <svg viewBox="-5.2 -2.6 10.4 5.2" aria-hidden="true" focusable="false">
       <g fill="none" stroke-linecap="round" stroke-width="0.07" stroke-dasharray="0 0.13">
-        <path d="M-4.8 0 H-1.4" class="on" />
-        {YS.map((y, k) => (
-          <g class={k === TAKEN ? "on" : "off"}>
-            <path d={`M-1.4 0 Q0.1 ${-y} 1.9 ${-y}`} />
-            {k === TAKEN ? (
-              <>
-                <path d={`M1.9 ${-y} H4.1`} />
-                <circle cx="4.5" cy={-y} r="0.36" />
-                <circle cx="4.5" cy={-y} r="0.14" />
-              </>
-            ) : (
-              <path d={`M2.13 ${-y - 0.17} L2.47 ${-y + 0.17} M2.13 ${-y + 0.17} L2.47 ${-y - 0.17}`} />
-            )}
-          </g>
-        ))}
+        {FORK.others.map((arm) => <path class="merge" d={d(arm)} />)}
+        <path class="on" d={d([...FORK.stem, ...FORK.taken])} />
+        <circle class="on" cx={node.x} cy={-node.y} r="0.36" />
+        <circle class="on" cx={node.x} cy={-node.y} r="0.14" />
       </g>
     </svg>
   </div>
@@ -75,9 +66,9 @@ const TAKEN = 1;
   .on {
     stroke: var(--c1);
   }
-  .off {
-    stroke: var(--c2);
-    opacity: 0.55;
+  .merge {
+    stroke: color-mix(in srgb, var(--c2) 65%, var(--c1));
+    opacity: 0.6;
   }
   /* The dots draw the same fork once the canvas is live. */
   :global(html[data-gl="on"]) svg {
