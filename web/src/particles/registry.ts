@@ -24,6 +24,8 @@ const games = () => import("./formations/games");
 const snowboard = () => import("./formations/snowboard");
 const music = () => import("./formations/music");
 const chicago = () => import("./formations/chicago");
+const fork = () => import("./formations/fork");
+const dotBudget = () => import("./formations/dot-budget");
 
 // Paired ids share a module (and its seed), so a morph between them moves the same particles.
 export const LOADERS: Loaders = {
@@ -46,6 +48,9 @@ export const LOADERS: Loaders = {
   snowboard,
   music,
   chicago,
+  fork,
+  "dot-budget": dotBudget,
+  "dot-budget-full": dotBudget,
 };
 
 /** A failed import is dropped so the next call retries it. */
