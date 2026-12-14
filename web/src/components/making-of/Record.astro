@@ -14,20 +14,20 @@ const { record: r } = Astro.props;
     <div><dt>Context</dt><dd>{r.context}</dd></div>
     {r.options.length > 0 && (
       <div>
-        <dt>Options on the table</dt>
+        <dt>Considered</dt>
         <dd>
           <ul class="options">
             {r.options.map((o) => o.taken ? (
-              <li class="taken"><span class="sr-only">Taken: </span>{o.text}</li>
+              <li class="taken"><span class="sr-only">Chosen: </span>{o.text}</li>
             ) : (
-              <li class="turned"><s><span class="sr-only">Turned down: </span>{o.text}</s></li>
+              <li class="other">{o.text}</li>
             ))}
           </ul>
         </dd>
       </div>
     )}
     <div class="call"><dt>My call</dt><dd>{r.call}</dd></div>
-    <div><dt>What it bought</dt><dd>{r.bought}</dd></div>
+    <div><dt>What it built</dt><dd>{r.bought}</dd></div>
   </dl>
   {r.receipts.length > 0 && (
     <p class="t-small receipts">
@@ -80,26 +80,29 @@ const { record: r } = Astro.props;
     padding-left: 22px;
     position: relative;
   }
+  /* A small disc per option: hollow and quiet for the others, filled for the one chosen. */
   .options li::before {
+    content: "";
     position: absolute;
-    left: 0;
+    left: 4px;
+    top: 0.55em;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    box-sizing: border-box;
   }
-  .turned {
+  .other {
     color: var(--muted);
-  }
-  .turned::before {
-    content: "×" / "";
-  }
-  .turned s {
-    text-decoration-thickness: 1px;
   }
   .taken {
     color: var(--text);
     font-weight: 600;
   }
   .taken::before {
-    content: "→" / "";
-    color: var(--c1);
+    background: var(--c1);
+    border-color: var(--c1);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 25%, transparent);
   }
   .receipts {
     margin: 16px 0 0;
