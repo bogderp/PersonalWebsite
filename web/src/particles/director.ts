@@ -1602,7 +1602,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
           [jump.real, jump.to] = [jump.to, standIn(jump.to)];
         } else if (jump.real && ready(jump.real) && (jump.t0 === null || time - jump.t0 >= jumpS())) {
           // Waiting: nothing shown yet, aim at the real target. Stand-in morph done: morph on from it.
-          if (jump.t0 === null) [jump.to, jump.real] = [jump.real, undefined];
+          if (jump.t0 === null) {
+            jump.to = jump.real;
+            delete jump.real;
+          }
           else jump = { from: jump.to, to: jump.real, t0: null, asked: time, fromY: scrollY, seq: false, fromKey: STAND_KEY };
         }
       }
