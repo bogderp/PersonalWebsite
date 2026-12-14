@@ -1,5 +1,5 @@
 // Grant and Maggie Daley park cover, the Lakefront Trail and its cyclists, in the same plan metres as chicago.ts.
-import { gauss, type Rand } from "../rand";
+import type { Rand } from "../rand";
 import { MODE, type Writer } from "../writer";
 import { ORIGIN, planToWorld } from "./chicago-frame";
 
@@ -10,10 +10,12 @@ export const MILLENNIUM = { e0: 225, e1: 640, n0: -70, n1: 270 };
 /** The trail's metres inland from the shore, and its south and north ends (plan n). */
 export const TRAIL = { inland: 32, s: -1640, n: 2100 };
 /** Shares of all points. */
-export const GREEN_SHARE = { lawn: 0.09, trees: 0.07, paths: 0.008, trail: 0.025 };
-const TREE_PTS = 22;
-/** A cyclist as [part, metres along the heading, height]: rider, wheels, sparks (modes/bike.ts reads the part). */
-const BIKE_PTS: [number, number, number][] = [[0, 0, 2.3], [0, 0, 2.9], [0, 0, 3.5], [1, 1.5, 0.9], [1, -1.5, 0.9], [2, 0, 1.8], [3, 0, 1.8], [4, 0, 1.8]];
+export const GREEN_SHARE = { lawn: 0.07, trees: 0.07, paths: 0.008, trail: 0.025 };
+const TREE_PTS = 28;
+/** Bearing of the first diagonal path out of the fountain, radians. */
+const RAY0 = Math.PI / 8;
+/** A cyclist as [part, metres along the heading, height]: rider, wheels, front and rear lights, sparks (modes/bike.ts reads the part). */
+const BIKE_PTS: [number, number, number][] = [[0, -1.2, 2.6], [0, 0, 3], [0, 1.2, 2.6], [1, -2.6, 1], [1, 2.6, 1], [5, 4.4, 1.8], [6, -4.4, 1.8], [2, 0, 1.8], [3, 0, 1.8], [4, 0, 1.8]];
 
 export interface GreenCtx {
   n: number;
@@ -79,55 +81,58 @@ export function buildGreen(c: GreenCtx): { riders: number } {
     return [NaN, NaN];
   };
 
-  // Lawns: two greens a noise field apart, so the cover has patches rather than one flat wash.
+  // Lawns: a fainter, even tint so the clumps and paths stand out against it.
   const lawnEnd = w.i + Math.floor(n * GREEN_SHARE.lawn);
   while (w.i < lawnEnd && !w.full) {
     const [e, nn] = spot();
     if (Number.isNaN(e)) continue;
-    const k = noise(e * 1.7, nn * 1.7);
-    put(e, nn, 0, 0, 0.5 + 0.25 * r(), MODE.TINT, 0, 0.16 + 0.1 * k, 0.62 + 0.2 * (1 - k), 0.24 + 0.08 * r());
+    put(e, nn, 0, 0, 0.3 + 0.08 * r(), MODE.TINT, 0, 0.16, 0.6, 0.26);
   }
 
-  // Trees: clustered by a coarse noise field, with rows down the park's west edge, Lake Shore Drive and the trail.
+  // Trees: dense round clumps lining the paths and the park's edges, then groves where a noise field is high; the rest stays open lawn.
   const treeEnd = w.i + Math.floor(n * GREEN_SHARE.trees);
   const trees: [number, number, number][] = [];
   const free = (e: number, nn: number, gap: number) => !trees.some(([te, tn]) => Math.hypot(te - e, tn - nn) < gap);
   const maxTrees = Math.floor((treeEnd - w.i) / TREE_PTS);
-  const row = (e0: (nn: number) => number, s0: number, s1: number, step: number) => {
-    for (let nn = s0; nn < s1 && trees.length < maxTrees * 0.35; nn += step) {
-      const e = e0(nn) + gauss(r) * 2;
-      if (greenAt(c, e, nn) && free(e, nn, 10)) trees.push([e, nn, 0.8 + r() * 0.5]);
-    }
+  const add = (e: number, nn: number, gap: number, cap: number) => {
+    if (trees.length < maxTrees * cap && greenAt(c, e, nn) && free(e, nn, gap)) trees.push([e, nn, 0.85 + r() * 0.5]);
   };
-  row(() => GRANT.w + 14, GRANT.s, GRANT.n, 20);
-  row((nn) => c.shoreE(nn) - GRANT.drive - 6, GRANT.s, GRANT.n, 22);
-  row((nn) => c.shoreE(nn) - TRAIL.inland - 11, TRAIL.s, TRAIL.n, 24);
-  for (let k = 0; k < maxTrees * 60 && trees.length < maxTrees; k++) {
+  for (let a = 0; a < 8; a++) {
+    const ang = RAY0 + (a * Math.PI) / 4;
+    for (let d = 240; d < 1100; d += 26) {
+      for (const side of [-1, 1]) add(ORIGIN[0] + Math.cos(ang) * d - Math.sin(ang) * side * 15, ORIGIN[1] + Math.sin(ang) * d + Math.cos(ang) * side * 15, 14, 0.5);
+    }
+  }
+  for (let nn = GRANT.s; nn < GRANT.n; nn += 24) {
+    add(GRANT.w + 14, nn, 14, 0.62);
+    add(c.shoreE(nn) - GRANT.drive - 6, nn, 14, 0.62);
+  }
+  for (let nn = TRAIL.s; nn < TRAIL.n; nn += 28) add(c.shoreE(nn) - TRAIL.inland - 12, nn, 14, 0.7);
+  for (let k = 0; k < maxTrees * 80 && trees.length < maxTrees; k++) {
     const [e, nn] = spot();
-    if (Number.isNaN(e) || r() > 0.12 + 0.88 * Math.max(0, noise(e, nn) * 2.6 - 1.15) || !free(e, nn, 22)) continue;
-    trees.push([e, nn, 0.8 + r() * 0.7]);
+    if (Number.isNaN(e) || noise(e, nn) < 0.68 || r() > 0.5) continue;
+    add(e, nn, 26, 1);
   }
   for (const [te, tn, sz] of trees) {
-    const crown = 11 * sz;
-    const base = 6 * sz;
-    const tone = r();
+    const crown = 10 * sz;
     for (let k = 0; k < TREE_PTS && w.i < treeEnd && !w.full; k++) {
       const up = r();
-      const rad = crown * Math.sqrt(Math.max(0, 1 - (2 * up - 1) ** 2));
-      const [de, dn] = [gauss(r) * rad * 0.55, gauss(r) * rad * 0.55];
-      put(te + de, tn + dn, base + crown * 1.5 * up, 0, 0.62 + 0.38 * up, MODE.TINT, 0, 0.06 + 0.14 * tone, 0.5 + 0.35 * up - 0.1 * tone, 0.1 + 0.1 * r());
+      const rad = crown * Math.sqrt(Math.max(0, 1 - (2 * up - 1) ** 2)) * 0.62;
+      const ang = r() * Math.PI * 2;
+      const d = rad * Math.sqrt(r());
+      put(te + Math.cos(ang) * d, tn + Math.sin(ang) * d, 4 * sz + crown * 0.75 * up, 0, 0.7 + 0.3 * up, MODE.TINT, 0, 0.08, 0.55 + 0.35 * up, 0.12);
     }
   }
   while (w.i < treeEnd && !w.full) {
     const [e, nn] = spot();
-    if (!Number.isNaN(e)) put(e, nn, 6, 0, 0.6, MODE.TINT, 0, 0.1, 0.6, 0.15);
+    if (!Number.isNaN(e)) put(e, nn, 0, 0, 0.3, MODE.TINT, 0, 0.16, 0.6, 0.26);
   }
 
   // Paths: the diagonals out of the fountain's plaza, pale and thin.
   const pathEnd = w.i + Math.floor(n * GREEN_SHARE.paths);
   const gap = Math.max(7, 7 * Math.sqrt(200000 / n));
   for (let a = 0; a < 8 && !w.full; a++) {
-    const ang = (a * Math.PI) / 4 + Math.PI / 8;
+    const ang = RAY0 + (a * Math.PI) / 4;
     for (let d = 215; d < 1100 && w.i < pathEnd; d += gap) {
       const [e, nn] = [ORIGIN[0] + Math.cos(ang) * d, ORIGIN[1] + Math.sin(ang) * d];
       if (greenAt(c, e, nn)) put(e, nn, 0.2, 0, 0.6, MODE.TINT, 0, 0.9, 0.82, 0.58);
