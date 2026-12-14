@@ -10,6 +10,7 @@ import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { CODA_AT, FW_SLOTS, FW_STRIDE, SHOW_LEAD_S, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
+import { countFrame, seededRandom } from "./testhooks";
 import { bookWatch, cutToWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { pickIntro, type IntroPick } from "./intro";
 import type { Studio } from "./studio";
@@ -188,6 +189,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const root = document.documentElement;
   // Read once here; the Studio's live controls change these values afterwards, not the query.
   const boot = new URLSearchParams(location.search);
+  const rand = seededRandom(boot.get("seed"));
+  const seeded = boot.has("seed");
   let morphPin = MORPH_STYLE[boot.get("morph") ?? ""] ?? 0;
   applyTwoUp();
   const decks = applyDeck();
@@ -486,7 +489,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const routeKey = (): string => {
     const spec = flyBeat && defs.get(flyBeat.id)?.def.flight;
     if (!spec) return "";
-    planned ??= pinStop(spec, planStops(spec, Math.random, spec.perRoute));
+    planned ??= pinStop(spec, planStops(spec, rand, spec.perRoute));
     // Full detail: the stops still plan ahead (the flight uses them), but no variant is needed.
     if (allDetail) return "";
     const idx = planned.map((c) => spec.landmarks.findIndex((l) => l.key === c.key) + 1).filter((i) => i > 0);
@@ -888,7 +891,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const sideA = mkSide(offA);
   const sideB = mkSide(offB);
   let introPin = boot.get("intro");
-  let introPick: IntroPick = pickIntro({ pin: introPin, month: new Date().getMonth(), rand: Math.random });
+  let introPick: IntroPick = pickIntro({ pin: introPin, month: seeded ? 5 : new Date().getMonth(), rand });
   // Draw lays 85 buildings a few at a time, so it needs Santa's length.
   let introS = INTRO_LEN[introPick.name] ?? INTRO_S;
   // Frame time the intro started; the Studio replays it by moving this.
@@ -908,7 +911,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let jumpMode: "fast" | "calm" | "cut" = "fast";
   const jumpS = () => (jumpMode === "calm" ? JUMP_S : jumpMode === "cut" ? JUMP_CUT_S : JUMP_FAST_S);
   let stylePair = "";
-  let styleK = Math.floor(Math.random() * ROTATION.length);
+  let styleK = Math.floor(rand() * ROTATION.length);
   let styleN = 0;
   let styleM = 0;
   // A via pair plays on its own clock too: viaM chases the pager's progress, viaPair is the pair it belongs to.
@@ -965,7 +968,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let hoverK = 1;
   // The player is the helicopter while hand-flown: it fades out, its clock stops, and it fades back in on the loop.
   // A random point on the lap per load; heliPose is periodic, so any t is valid.
-  let heliT = Math.random() * 600;
+  let heliT = rand() * 600;
   let heliP: HeliPose = heliPose({ e: 0, n: 0, a: 1, b: 1, h: 0, lap: 1 }, 0);
   const heliF = { at: [0, 0, 0] as V3, yaw: 0, bank: 0, tilt: 0, vis: 1, boom: 0 };
   // Other pilots: sky-net is a lazy chunk, fetched the first time a heli beat shows.
@@ -1047,7 +1050,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!flight) {
       // Enter from wherever the preset camera is, aimed at the formation's centre so the lens shift lines up.
       routeKey();
-      flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], Math.random, planned ?? []);
+      flight = startFlight(activeDef.flight!, toLocal(s, eP), [0, 0, 0], rand, planned ?? []);
       flown = true;
       flyT0 = time;
       fwBooked = NaN;
@@ -1856,6 +1859,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * smooth(je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
       frame.ends = jump ? [jump.fromY * k, y * k] : styled ? [styled.ya * k, styled.yb * k] : undefined;
       engine.frame(frame);
+      countFrame();
 
       if (ua >= 0 && !ready) {
         ready = true;
@@ -1983,7 +1987,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       },
       // From the top, where the landing shows it.
       again() {
-        introPick = pickIntro({ pin: introPin, month: new Date().getMonth(), rand: Math.random });
+        introPick = pickIntro({ pin: introPin, month: seeded ? 5 : new Date().getMonth(), rand });
         introS = INTRO_LEN[introPick.name] ?? INTRO_S;
         [frame.introKind, frame.introSide] = [introPick.kind, introPick.side];
         canvas.dataset.intro = introPick.name;
