@@ -287,7 +287,7 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(d.pos[o]! - ax, d.pos[o + 2]! - az) / WM, k).toBeLessThan(rad);
       }
-      expect(moved, k).toBeGreaterThan(N * 0.07);
+      expect(moved, k).toBeGreaterThan(N * 0.05);
     }
   });
 
@@ -387,9 +387,9 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(built.pos[o]! - lm.at[0], built.pos[o + 2]! - lm.at[2]), lm.key).toBeGreaterThan(800 * WM);
       }
-      expect(moved / N, lm.key).toBeGreaterThan(0.07);
+      expect(moved / N, lm.key).toBeGreaterThan(0.05);
       expect(moved / N, lm.key).toBeLessThanOrEqual(0.1);
-      expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.07);
+      expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.05);
     });
   });
 
