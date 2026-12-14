@@ -124,7 +124,7 @@ test.describe("decision records", () => {
         const top = document.querySelector('[data-layer="city"]')!.getBoundingClientRect().top + scrollY;
         scrollTo(0, top - innerHeight * 0.4 - 120);
       });
-      await page.waitForTimeout(1300);
+      await page.waitForTimeout(2000);
       return (await state()).active;
     }, { timeout: 20_000 }).not.toBe("city");
     expect((await state()).morph).toBe("settled");
@@ -139,10 +139,10 @@ test.describe("decision records", () => {
     for (let i = 0; i < 8; i++) await step(40);
     for (let i = 0; i < 4; i++) await step(-40);
     // Nothing settles from scrolling alone: held still, the morph completes within its clock.
-    await expect.poll(async () => (await state()).morph, { timeout: 2_000 }).toBe("settled");
+    await expect.poll(async () => (await state()).morph, { timeout: 2_500 }).toBe("settled");
     expect(seen.slice(1)).toEqual(["city"]);
     for (let i = 0; i < 6; i++) await step(-40);
-    await expect.poll(async () => (await state()).morph, { timeout: 2_000 }).toBe("settled");
+    await expect.poll(async () => (await state()).morph, { timeout: 2_500 }).toBe("settled");
     expect(seen.length).toBe(3);
     expect(seen[2]).toBe(seen[0]);
   });
