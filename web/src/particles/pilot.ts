@@ -2,7 +2,7 @@
 import type { V3 } from "./flight";
 import { localDeltaM, localToPlan, planToLocal, type Metres } from "./frame";
 import { DEG, approach } from "./math";
-import { mountNamesButton, readNames, writeNames, type NamesButton } from "./pilot-names";
+import { readNames, writeNames } from "./pilot-names";
 import { heliHit, mountTouchPad, type HeliHit, type TouchPad } from "./pilot-touch";
 
 export interface Pilot {
@@ -64,11 +64,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   // The egg starts from the route's current pose, captured at the first pose() call.
   let seed = false;
   let namesOn = readNames();
-  let namesBtn: NamesButton | null = null;
   const toggleNames = () => {
     namesOn = !namesOn;
     writeNames(namesOn);
-    namesBtn?.sync();
     pad?.syncNames();
   };
   let back = 0;
@@ -309,7 +307,6 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       document.documentElement.dataset.piloting = "touch";
       pad.focusLand();
     }
-    if (!pad && !namesBtn) namesBtn = mountNamesButton(() => namesOn, toggleNames);
     flying(true);
     hover = false;
     document.documentElement.removeAttribute("data-heli-hover");
@@ -341,8 +338,6 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     for (const el of document.querySelectorAll<HTMLElement>("main .beat-copy, main .view-only")) el.inert = on;
   }
   function unpad() {
-    namesBtn?.destroy();
-    namesBtn = null;
     pad?.destroy();
     pad = null;
     delete document.documentElement.dataset.piloting;

@@ -120,6 +120,9 @@ test.describe("fly-by survey tag @real", () => {
       await page.keyboard.type("fly", { delay: 60 });
       await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
     }).toPass({ timeout: 30_000 });
+    // Typed fly keeps touring (tags and all) until the first input.
+    await page.keyboard.press("w");
+    await expect.poll(() => shown(page), { timeout: 3000, intervals: [50] }).toBe("");
     for (let i = 0; i < 40; i++) {
       expect(await shown(page)).toBe("");
       await page.waitForTimeout(250);
@@ -134,12 +137,11 @@ test.describe("fly-by survey tag @real", () => {
       await page.keyboard.type("fly", { delay: 60 });
       await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
     }).toPass({ timeout: 30_000 });
-    const names = page.locator("button.pilot-names");
-    await expect(names).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("button.pilot-names")).toHaveCount(0);
+    await page.keyboard.press("w");
     await page.waitForTimeout(1000);
     expect((await geo(page)).tags, "off by default").toEqual([]);
-    await names.click();
-    await expect(names).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("n");
     expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("1");
     await expect.poll(async () => (await geo(page)).tags.length, { timeout: 20_000, intervals: [100] }).toBeGreaterThan(0);
     let most = 0, clash = 0;
@@ -156,7 +158,6 @@ test.describe("fly-by survey tag @real", () => {
     }
     expect(clash, "overlapping name boxes").toBe(0);
     await page.keyboard.press("n");
-    await expect(names).toHaveAttribute("aria-pressed", "false");
     await expect.poll(async () => (await geo(page)).tags.length, { timeout: 3000, intervals: [100] }).toBe(0);
     expect(most).toBeGreaterThan(0);
   });
