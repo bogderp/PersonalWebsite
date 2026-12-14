@@ -3,6 +3,7 @@ import { trioPivotGlsl } from "./formations/trio-layout";
 import { fall } from "./modes/fall";
 import { heli } from "./modes/heli";
 import { firework } from "./modes/firework";
+import { bike } from "./modes/bike";
 import { car } from "./modes/car";
 import { fountain } from "./modes/fountain";
 import { intro } from "./modes/intro";
@@ -66,6 +67,7 @@ ${fountain}
 ${spray}
 ${firework}
 ${car}
+${bike}
 ${skate}
 ${signal}
 ${rotate}
@@ -143,6 +145,8 @@ vec3 shape(vec4 t, vec4 x, float draw, float id, out float hue, out float bright
     p = modeFirework(t, x, id, u, hue, bright);
   } else if (mode == 15.0) {
     p = modeCar(t, x, id, u, hue, bright);
+  } else if (mode == 31.0) {
+    p = modeBike(t, x, id, u, hue, bright);
   } else if (mode == 17.0) {
     p = modeSkate(t, x, id, u, hue, bright);
   } else if (mode == 18.0) {

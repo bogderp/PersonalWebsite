@@ -25,6 +25,7 @@ import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
 import { createTilt } from "./tilt";
+import { BIKES_LEVELS } from "./modes/bike";
 import { GROUND } from "./ground";
 import { pairsFor, type ActColors } from "./palette";
 import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
@@ -1755,6 +1756,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (ids !== peersTag) canvas.dataset.skyPeers = peersTag = ids;
       } else frame.peers = undefined;
       frame.fireworks = fireworksFrame(time);
+      frame.bikes = bikesPin ? BIKES_LEVELS[bikesPin] : undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
       if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
@@ -1860,6 +1862,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const debug = createDebug(pilot.dev);
   // ---- Studio (?debug): one live control per live registry param (STUDIO.md) ----
   let pilotWant = false;
+  let bikesPin = boot.get("bikes");
   let trioSet = boot.get("trio");
   canvas.dataset.morph = Object.keys(MORPH_STYLE).find((k) => MORPH_STYLE[k] === morphPin) ?? "";
   // Fireworks, fly and pilot are watched on the city, so they head there from elsewhere.
@@ -1961,6 +1964,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         plan();
       },
       off: () => (document.querySelector(".two-grid.trio") ? "" : "Two-up layout only: 1024 px and up, without ?layout=one"),
+    },
+    bikes: {
+      get: () => bikesPin,
+      set(v) {
+        bikesPin = v && v in BIKES_LEVELS ? v : null;
+      },
     },
     level: {
       get: () => (levelPin === null ? null : String(levelPin)),

@@ -32,6 +32,8 @@ export const MODE = {
   HELI_PEER: 22,
   /** A status light, amber or red turning green in a cycle; see modes/signal. Past the peer copies. */
   SIGNAL: 30,
+  /** A Lakefront Trail cyclist: rider, bike or spark; see modes/bike. */
+  BIKE: 31,
 } as const;
 
 export class Writer {
