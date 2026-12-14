@@ -11,6 +11,8 @@ const { story, beats } = Astro.props;
 // The last act is the contact destination; a larger dot lets skimmers spot the way to it.
 const last = story.acts.length - 1;
 const byAct = (id: string) => beats.filter((b) => b.act.id === id);
+// Beats sharing a screen keep only the lead's tick, so the rail has its final height before JS runs.
+const shared = (b: FlatBeat) => beats[b.index - 1]?.screen === b.screen;
 ---
 
 <nav class="timeline" aria-label="Story">
@@ -23,8 +25,8 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
           </a>
           <ol class="ticks">
             {byAct(act.id).map((b) => (
-              <li>
-                <a href={`#${b.anchor}`}>
+              <li hidden={shared(b)}>
+                <a href={`#${b.anchor}`} data-screen={b.screen}>
                   <span class="label">{b.beat.tick ?? b.beat.heading}</span>
                 </a>
               </li>
@@ -43,8 +45,8 @@ const byAct = (id: string) => beats.filter((b) => b.act.id === id);
             <a class="act-link" href={`#${act.id}`} data-end={i === last ? "" : undefined}>{act.title}</a>
             <ol class="ticks">
               {byAct(act.id).map((b) => (
-                <li>
-                  <a href={`#${b.anchor}`}>{b.beat.tick ?? b.beat.heading}</a>
+                <li hidden={shared(b)}>
+                  <a href={`#${b.anchor}`} data-screen={b.screen}>{b.beat.tick ?? b.beat.heading}</a>
                 </li>
               ))}
             </ol>

@@ -8,6 +8,15 @@ export interface FlatBeat {
   index: number;
   anchor: string;
   number: string;
+  /** 1-based screen; beats that share one (two-up / swipe deck) share the number. */
+  screen: number;
+}
+
+// Mirrors the GROUPS in particles/two-up.ts and deck.ts; consecutive matches share a screen.
+function groupOf(b: Beat): string {
+  if (b.formation === "agent-paths" && (b.focus === 3 || b.focus === 6)) return "agent-paths";
+  if (b.formation === "projects") return (b.focus ?? 0) <= 3 ? "projects-trio" : "projects-duo";
+  return ["pillars", "factory", "career-pair"].includes(b.formation ?? "") ? (b.formation as string) : "";
 }
 
 // The first beat shares its act's id, so its article carries no DOM id of its own.
@@ -27,8 +36,15 @@ export function flattenStory(story: Story): FlatBeat[] {
         index: out.length,
         anchor: beatAnchor(act, beat),
         number: String(actIndex).padStart(2, "0"),
+        screen: 0,
       });
     });
+  });
+  let screen = 0;
+  out.forEach((f, i) => {
+    const g = groupOf(f.beat);
+    if (!g || g !== groupOf(out[i - 1]?.beat ?? ({} as Beat))) screen++;
+    f.screen = screen;
   });
   return out;
 }
