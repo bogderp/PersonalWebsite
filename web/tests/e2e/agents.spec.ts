@@ -20,7 +20,7 @@ const flat = (s: string) => s.trim().replace(/\s+/g, " ");
 const askFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask.yaml`, import.meta.url));
 const ask = (parse(readFileSync(askFile, "utf8")) ?? []) as { question: string; answer: string }[];
 
-test("keeps the intro, guardrail, stages, graph and ask in order", async ({ page }) => {
+test("keeps the intro, guardrail, stages, graph and ask in order @both", async ({ page }) => {
   await page.goto("/agents");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(agents.title);
   await expect(page.getByText(flat(agents.intro))).toBeVisible();
@@ -36,7 +36,7 @@ test("keeps the intro, guardrail, stages, graph and ask in order", async ({ page
   await expect(page.locator("[data-guardrail]")).toHaveText(flat(agents.guardrail));
 });
 
-test("graph is a static SVG in the accent colours", async ({ page }) => {
+test("graph is a static SVG in the accent colours @both", async ({ page }) => {
   await page.goto("/agents");
   const graph = page.locator("[data-agent-graph]");
   await expect(graph).toHaveAttribute("aria-hidden", "true");
@@ -47,7 +47,7 @@ test("graph is a static SVG in the accent colours", async ({ page }) => {
   expect(src).toMatch(/var\(--c2\)/);
 });
 
-test("lists every stage title and body", async ({ page }) => {
+test("lists every stage title and body @both", async ({ page }) => {
   await page.goto("/agents");
   const items = page.locator("[data-stages] > li");
   await expect(items).toHaveCount(agents.stages.length);
@@ -57,7 +57,7 @@ test("lists every stage title and body", async ({ page }) => {
   }
 });
 
-test("every practice is listed", async ({ page }) => {
+test("every practice is listed @both", async ({ page }) => {
   await page.goto("/agents");
   const dts = page.locator("main dl dt");
   await expect(dts).toHaveCount(agents.practices.length);
@@ -67,7 +67,7 @@ test("every practice is listed", async ({ page }) => {
   }
 });
 
-test("shows the suggested questions when the set has any", async ({ page }) => {
+test("shows the suggested questions when the set has any @both", async ({ page }) => {
   await page.goto("/agents");
   const items = page.locator("#ask-section details");
   await expect(items).toHaveCount(ask.length);
@@ -77,14 +77,14 @@ test("shows the suggested questions when the set has any", async ({ page }) => {
   }
 });
 
-test("loads no JavaScript", async ({ page }) => {
+test("loads no JavaScript @both", async ({ page }) => {
   await page.goto("/agents");
   await page.waitForLoadState("networkidle");
   expect(await jsResources(page)).toEqual([]);
   expect(await page.locator("main script").count()).toBe(0);
 });
 
-test("result shows only when the content has one", async ({ page }) => {
+test("result shows only when the content has one @both", async ({ page }) => {
   await page.goto("/agents");
   const result = page.locator("[data-result]");
   if (agents.result) {
@@ -94,23 +94,23 @@ test("result shows only when the content has one", async ({ page }) => {
   }
 });
 
-test("title tag names the site", async ({ page }) => {
+test("title tag names the site @both", async ({ page }) => {
   await page.goto("/agents");
   await expect(page).toHaveTitle(new RegExp(`^${agents.title}, `));
 });
 
-test("axe finds no violations", async ({ page }) => {
+test("axe finds no violations @both", async ({ page }) => {
   await page.goto("/agents");
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 });
 
-test("no horizontal overflow", async ({ page }) => {
+test("no horizontal overflow @both", async ({ page }) => {
   await page.goto("/agents");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("question summaries are 44px tall targets", async ({ page }) => {
+test("question summaries are 44px tall targets @both", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/agents");
   for (const box of await page.locator("#ask-section summary").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) {
@@ -118,7 +118,7 @@ test("question summaries are 44px tall targets", async ({ page }) => {
   }
 });
 
-test("graph fits and stays readable at 375", async ({ page }) => {
+test("graph fits and stays readable at 375 @both", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/agents");
   const box = await page.locator("[data-agent-graph]").boundingBox();
@@ -126,7 +126,7 @@ test("graph fits and stays readable at 375", async ({ page }) => {
   expect(box!.x + box!.width).toBeLessThanOrEqual(375);
 });
 
-test("no duplicate ids", async ({ page }) => {
+test("no duplicate ids @both", async ({ page }) => {
   await page.goto("/agents");
   const dupes = await page.evaluate(() => {
     const seen = new Map<string, number>();
@@ -136,7 +136,7 @@ test("no duplicate ids", async ({ page }) => {
   expect(dupes).toEqual([]);
 });
 
-test("question summaries show an expand cue that changes when open", async ({ page }) => {
+test("question summaries show an expand cue that changes when open @both", async ({ page }) => {
   test.skip(ask.length === 0, "no ask entries in this set");
   await page.goto("/agents");
   const summary = page.locator("#ask-section summary").first();
@@ -155,7 +155,7 @@ test("question summaries show an expand cue that changes when open", async ({ pa
   expect(await cue()).not.toEqual(closed);
 });
 
-test("expand cue contrasts with the ground", async ({ page }) => {
+test("expand cue contrasts with the ground @both", async ({ page }) => {
   test.skip(ask.length === 0, "no ask entries in this set");
   await page.goto("/agents");
   const { content, color, bg } = await page.locator("#ask-section summary").first().evaluate((el) => ({
@@ -168,7 +168,7 @@ test("expand cue contrasts with the ground", async ({ page }) => {
   expect(color).not.toBe("rgba(0, 0, 0, 0)");
 });
 
-test("ends with a link to /making-of when the set has a build log", async ({ page }) => {
+test("ends with a link to /making-of when the set has a build log @both", async ({ page }) => {
   const hasLog = existsSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/build-log.yaml`, import.meta.url)));
   await page.goto("/agents");
   const line = page.locator("[data-making-of]");

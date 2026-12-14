@@ -12,7 +12,7 @@ interface Probe {
   send?(m: { lose?: boolean; stallMs?: number }): void;
 }
 
-test.describe("story engine paths", () => {
+test.describe("story engine paths @both", () => {
   test.beforeEach(async ({ page }) => {
     await stubStatus(page);
   });

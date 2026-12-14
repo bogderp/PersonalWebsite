@@ -24,7 +24,7 @@ async function names(page: Page): Promise<string[]> {
   );
 }
 
-test("transition names are unique on every route", async ({ page }) => {
+test("transition names are unique on every route @both", async ({ page }) => {
   for (const route of ["/", ...slugs.map((s) => `/work/${s}`)]) {
     await page.goto(route);
     const all = await names(page);
@@ -76,7 +76,7 @@ async function navigate(page: Page, base: string): Promise<Record> {
 }
 
 // Served from a cache-friendly server: see helpers/cdn.ts for why `astro preview` is unfit here.
-test.describe("runtime", () => {
+test.describe("runtime @both", () => {
   let cdn: Awaited<ReturnType<typeof serveDist>>;
   test.beforeAll(async () => {
     cdn = await serveDist();
@@ -106,7 +106,7 @@ test.describe("runtime", () => {
   });
 });
 
-test("a feature title on /about and its page heading share a transition name", async ({ page }) => {
+test("a feature title on /about and its page heading share a transition name @both", async ({ page }) => {
   await page.goto("/about");
   const title = page.locator('section[data-section="work"] h3 a').first();
   test.skip((await title.count()) === 0, "no featured work in this set");
@@ -119,7 +119,7 @@ test("a feature title on /about and its page heading share a transition name", a
   expect(heading).toBe(name);
 });
 
-test("prose headings match the heading roles", async ({ page }) => {
+test("prose headings match the heading roles @both", async ({ page }) => {
   await page.goto("/");
   const read = (e: Element) => {
     const s = getComputedStyle(e);

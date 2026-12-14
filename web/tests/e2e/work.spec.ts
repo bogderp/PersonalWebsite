@@ -20,7 +20,7 @@ const works = readdirSync(root)
   .sort((a, b) => a.order - b.order);
 
 for (const w of works.slice(0, 1)) {
-  test(`${w.id} body headings keep space above the paragraph that follows`, async ({ page }) => {
+  test(`${w.id} body headings keep space above the paragraph that follows @both`, async ({ page }) => {
     await page.goto(`/work/${w.id}`);
     const gaps = await page.locator(".prose h2").evaluateAll((hs) =>
       hs.map((h) => (h.nextElementSibling!.getBoundingClientRect().top - h.getBoundingClientRect().bottom)),
@@ -31,7 +31,7 @@ for (const w of works.slice(0, 1)) {
 }
 
 for (const w of works) {
-  test(`${w.id} page shows title, visual, stack and body headings`, async ({ page }) => {
+  test(`${w.id} page shows title, visual, stack and body headings @both`, async ({ page }) => {
     await page.goto(`/work/${w.id}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(w.title);
     await expect(page.getByRole("img", { name: w.visual_alt })).toBeVisible();
@@ -42,7 +42,7 @@ for (const w of works) {
   });
 }
 
-test("next case study wraps from the last entry to the first", async ({ page }) => {
+test("next case study wraps from the last entry to the first @both", async ({ page }) => {
   const last = works.at(-1)!;
   await page.goto(`/work/${last.id}`);
   await page.getByRole("link", { name: "Next case study" }).click();
@@ -50,19 +50,19 @@ test("next case study wraps from the last entry to the first", async ({ page }) 
 });
 
 for (const w of works) {
-  test(`${w.id} does not overflow horizontally`, async ({ page }) => {
+  test(`${w.id} does not overflow horizontally @both`, async ({ page }) => {
     await page.goto(`/work/${w.id}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
 
-test("axe finds no violations on a work page", async ({ page }) => {
+test("axe finds no violations on a work page @both", async ({ page }) => {
   await page.goto(`/work/${works[0]!.id}`);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 });
 
-test("visuals are static palette SVGs", async ({ page }) => {
+test("visuals are static palette SVGs @both", async ({ page }) => {
   for (const w of works) {
     await page.goto(`/work/${w.id}`);
     await expect(page.locator("[data-scene], [data-animate], canvas")).toHaveCount(0);
@@ -87,13 +87,13 @@ test("visuals are static palette SVGs", async ({ page }) => {
   }
 });
 
-test("loads no JavaScript", async ({ page }) => {
+test("loads no JavaScript @both", async ({ page }) => {
   await page.goto(`/work/${works[0]!.id}`);
   await page.waitForLoadState("networkidle");
   expect(await jsResources(page)).toEqual([]);
 });
 
-test("keeps the view-transition names", async ({ page }) => {
+test("keeps the view-transition names @both", async ({ page }) => {
   const w = works[0]!;
   await page.goto(`/work/${w.id}`);
   const names = await page.evaluate(() => ({
