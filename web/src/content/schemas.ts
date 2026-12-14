@@ -162,7 +162,7 @@ const unique = <T extends { id: string }>(label: string) => (list: T[], ctx: z.R
 
 const hrefSchema = z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"');
 
-/** A decision record; `taken: false` options render struck through as the ones turned down. */
+/** A decision record; the `taken` option is highlighted among the ones considered. */
 const recordSchema = z.object({
   id,
   layer: text.optional(),
@@ -193,8 +193,11 @@ export const buildLogSchema = z.object({
   records: z.array(recordSchema).max(16).superRefine(unique("record")).default([]),
   /** Visible write-ups of what the scene contains. */
   features: z.array(z.object({ id, title: text, body: text })).max(6).superRefine(unique("feature")).default([]),
-  /** `teaser` is a spoiler-free riddle; `body` stays out of the page until the visitor reveals it. */
-  eggs: z.array(z.object({ id, teaser: text, body: text })).max(12).superRefine(unique("egg")).default([]),
+  /**
+   * `teaser` is the only visible text, a riddle with no trigger. `feat` (what was built) and `body` (how to
+   * find it) stay out of the page and its scripts until the visitor reveals them, feat first.
+   */
+  eggs: z.array(z.object({ id, teaser: text, feat: text.optional(), body: text })).max(12).superRefine(unique("egg")).default([]),
   human: text,
   links: z.array(z.object({ label: text, href: hrefSchema })),
 });
