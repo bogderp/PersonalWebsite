@@ -162,6 +162,25 @@ test.describe("story home @both", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
+  test("the desktop rail keeps its server geometry after boot", async ({ page, browser, baseURL }) => {
+    test.skip(isPhone(page), "desktop timeline");
+    const size = { width: 1440, height: 900 };
+    const rects = (p: Page) =>
+      p.locator("nav.timeline ol.acts").evaluate((o) => [
+        o.getBoundingClientRect().top,
+        ...[...o.querySelectorAll("li.pair")].map((l) => l.getBoundingClientRect().height),
+      ]);
+    const bare = await browser.newContext({ javaScriptEnabled: false, viewport: size });
+    const raw = await bare.newPage();
+    await raw.goto(baseURL! + "/");
+    const before = await rects(raw);
+    await bare.close();
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await page.waitForTimeout(3000);
+    expect(await rects(page)).toEqual(before);
+  });
+
   for (const how of ["hover", "focus"] as const)
     test(`a dot's label is visible and hit-testable on ${how}`, async ({ page }) => {
       test.skip(isPhone(page), "desktop timeline");
