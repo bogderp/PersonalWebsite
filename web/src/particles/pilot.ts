@@ -50,6 +50,8 @@ import { CRASH, createCrash, createOverlay, respawnPose, type Crash, type CrashO
 import type { SkyEdge } from "./sky-protocol";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy  N building names";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
+// Only these take the craft off a typed-fly ride; view and utility keys leave it touring.
+const FLIGHT = new Set([...MOVE, "Shift", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
 const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back\nN        building names";
 const EGG_HEAD_MS = 4500;
@@ -156,16 +158,16 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       }
       // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
       if (ev.ctrlKey && !MOVE.has(k)) return;
-      grab();
-      if (k === "3") chaseView();
-      else if (k === "1") third = false;
+      if (FLIGHT.has(k)) grab();
+      if (k === "3") auto || chaseView();
+      else if (k === "1") auto || (third = false);
       else if (k === "n") toggleNames();
       else if (k === "c") void copy();
       else if (k === "h") {
         const main = document.querySelector<HTMLElement>("main");
         if (main) main.style.visibility = main.style.visibility ? "" : "hidden";
       }
-      else keys.add(k);
+      else if (!auto) keys.add(k);
       ev.preventDefault();
       ev.stopImmediatePropagation();
     },

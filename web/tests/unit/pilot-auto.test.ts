@@ -47,7 +47,7 @@ describe("typed fly rides the route", () => {
     const { p, eye, frame } = rig();
     frame(1);
     const before = eye[2]!;
-    key("n");
+    key("w");
     expect(p.engaged()).toBe(true);
     const e0: V3 = [0, 0, 0], a0: V3 = [0, 0, 0];
     p.pose(0.016, M, e0, a0);
@@ -55,6 +55,20 @@ describe("typed fly rides the route", () => {
     const z = e0[2]!;
     p.pose(0.016, M, e0, a0);
     expect(Math.abs((e0[2]! - z) / 0.016)).toBeGreaterThan(SPEED * 0.7);
+  });
+
+  it("n toggles names without taking control; flight keys do", () => {
+    const { p, frame } = rig();
+    frame(0.5);
+    key("n");
+    key("h");
+    key("3");
+    expect(p.engaged()).toBe(false);
+    expect(p.names()).toBe(true);
+    frame(0.5);
+    expect(p.engaged()).toBe(false);
+    key("ArrowLeft");
+    expect(p.engaged()).toBe(true);
   });
 
   it("Escape drops out without easing back", () => {

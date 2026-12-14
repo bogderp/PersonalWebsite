@@ -1228,7 +1228,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     const piloted = pilot.engaged();
     // The visitor's "Building names" switch: every landmark in view, always; the tour's presented-stop logic is off.
-    const all = piloted && pilot.names();
+    const all = pilot.names();
     const presented = all ? undefined : flightStop(flight, t)?.key;
     const arrived = arrivedAtFirst(flight.stops[0]?.t0, t);
     if (probe.el.dataset.t !== t.toFixed(1)) probe.el.dataset.t = t.toFixed(1);
