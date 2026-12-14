@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.E2E_PORT ?? 4321);
+// Headless Chromium falls back to SwiftShader (CPU); on a Mac, Metal ANGLE draws on the real GPU. CI (Linux) keeps SwiftShader.
+const gpu = process.platform === "darwin" ? { launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] } } : {};
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -13,7 +15,7 @@ export default defineConfig({
   use: { baseURL: `http://127.0.0.1:${port}` },
   projects: [375, 768, 1440].map((width) => ({
     name: `w${width}`,
-    use: { ...devices["Desktop Chrome"], viewport: { width, height: 900 } },
+    use: { ...devices["Desktop Chrome"], ...gpu, viewport: { width, height: 900 } },
   })),
   webServer: {
     // $PPID is the Playwright runner under sh -c; the wrapper stops the preview when it dies.
