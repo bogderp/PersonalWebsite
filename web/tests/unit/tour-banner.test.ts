@@ -360,6 +360,9 @@ describe("every named stop gets a tag along real tours", () => {
   const label = (k: string) => FLIGHT.landmarks.find((l) => l.key === k)?.label;
   const widths = [
     { cw: 1440, ch: 900, lens: [0.48, 0], back: 1, bounds: { l: 740, t: 80, r: 1424, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
+    { cw: 1024, ch: 768, lens: [0.48, 0], back: 1.5, bounds: { l: 552, t: 76, r: 1008, b: 704 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
+    // Tablet portrait: the stacked copy leaves a strip under it, so the camera aims there and pulls back (director stripLens).
+    { cw: 768, ch: 900, lens: [0, -0.77], back: 5, bounds: { l: 16, t: 758, r: 752, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
     { cw: 375, ch: 812, lens: [0, -0.36], back: 1.8, bounds: { l: 16, t: 390, r: 359, b: 748 }, m: { post: 34, run: 30, rise: 30, lead: 26 }, cw8: 7.2, h: 30, away: 1 as const, min: 1 },
   ];
 
