@@ -1,6 +1,6 @@
 // The `?debug` Studio's live API: one control per live registry param, applied without a reload (STUDIO.md).
 
-export const LIVE_KEYS = ["fireworks", "morph", "intro", "fly", "pilot", "trio", "level"] as const;
+export const LIVE_KEYS = ["fireworks", "morph", "intro", "fly", "pilot", "trio", "level", "bikes"] as const;
 export type LiveKey = (typeof LIVE_KEYS)[number];
 
 /** Values are the registry's strings; null is the default (a flag is "" when on). */
