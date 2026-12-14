@@ -10,6 +10,8 @@ import {
   HELI,
   HELI_ALT_M,
   HELI_LOOP,
+  LOOP_EW,
+  LOOP_NS,
   FW_BURSTS,
   POI_PLAN,
   SOLIDS,
@@ -289,6 +291,20 @@ describe("chicago formation", () => {
         expect(Math.hypot(d.pos[o]! - ax, d.pos[o + 2]! - az) / WM, k).toBeLessThan(rad);
       }
       expect(moved, k).toBeGreaterThan(N * 0.05);
+    }
+  });
+
+  it("keeps the street grid on the real Loop lines and out of the cited towers", () => {
+    const gaps = (v: number[]) => v.slice(1).map((x, i) => Math.abs(x - v[i]!));
+    // Real Loop blocks run about 100 to 150 m; the old uniform grid was 201 m.
+    for (const g of gaps(LOOP_EW.filter((n) => n < 140 && n > -600))) expect(g).toBeLessThan(160);
+    for (const g of gaps(LOOP_NS.filter((e) => e > -760 && e < 300))) expect(g).toBeLessThan(160);
+    // Trump's outline takes in its Wabash and Kinzie podium, so it is left out.
+    for (const t of plan.towers.filter((_, i) => i !== 2)) {
+      const es = t.map((p) => p[0]!);
+      const ns = t.map((p) => p[1]!);
+      for (const e of LOOP_NS) expect(e > Math.min(...es) + 3 && e < Math.max(...es) - 3, `street e=${e} through a tower`).toBe(false);
+      for (const n of LOOP_EW) expect(n > Math.min(...ns) + 3 && n < Math.max(...ns) - 3, `street n=${n} through a tower`).toBe(false);
     }
   });
 
