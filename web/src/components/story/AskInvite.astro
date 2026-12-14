@@ -5,7 +5,7 @@ import Button from "../ui/Button.astro";
 <div class="ask-invite">
   <p>Ask the agent about my work.</p>
   <Button href="/agents">Ask me anything</Button>
-  <p class="api-status t-small" hidden></p>
+  <p class="api-status t-small" data-pending>Agent status: checking</p>
 </div>
 
 <style>
@@ -14,5 +14,9 @@ import Button from "../ui/Button.astro";
   }
   .ask-invite p:first-child {
     margin: 0 0 12px;
+  }
+  /* Holds its line until the check lands: a reveal that grew the beat re-measured the page mid-scroll. */
+  .api-status[data-pending] {
+    visibility: hidden;
   }
 </style>

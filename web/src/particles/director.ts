@@ -1544,7 +1544,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       b.actionAsk.dataset.checked = "1";
       const show = (t: string) => {
         b.actionAsk!.textContent = `Agent status: ${t}`;
-        b.actionAsk!.hidden = false;
+        delete b.actionAsk!.dataset.pending;
       };
       opts.status().then(() => show("available"), () => show("offline"));
     }

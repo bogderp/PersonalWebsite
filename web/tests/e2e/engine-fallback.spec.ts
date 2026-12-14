@@ -54,7 +54,8 @@ test.describe("story engine paths @both", () => {
     await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: FIRST });
     await expect(canvas(page)).toHaveAttribute("data-engine", "worker");
     await page.evaluate(() => (window as unknown as { __particlesProbe: Probe }).__particlesProbe.send!({ lose: true }));
-    await expect(gl(page)).toHaveAttribute("data-gl", "off");
+    // loseContext() waits on queued GPU work; on SwiftShader the first draw's pipeline compile queues ~5.5 s of it.
+    await expect(gl(page)).toHaveAttribute("data-gl", "off", { timeout: FIRST });
     await expect(canvas(page)).toHaveCount(0);
   });
 });
