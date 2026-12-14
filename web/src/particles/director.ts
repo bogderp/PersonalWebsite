@@ -135,6 +135,9 @@ const detailKey = (key: string, landmarks: number[]) => `${key}--d${landmarks.jo
 const DETAIL_HOLD_S = 2.5;
 /** Timeline jump: morph length, copy fade each way, and how long to wait for the target's build before scrolling normally. */
 const JUMP_S = 2.6;
+// `fast` is the default: owner reported a 2-3 s lag before the copy after a timeline pick.
+const JUMP_FAST_S = 1.1;
+const JUMP_CUT_S = 0.05;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
 // After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
@@ -768,7 +771,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo, onComplete: land });
       return;
     }
-    const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
+    const from = jump && jump.t0 !== null && clock - jump.t0 > jumpS() / 2 ? jump.to : jump?.from ?? beats[active]!;
     jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY,
       seq,
       // What is on screen now; leaving the city drops its variants from the plan before the morph starts.
@@ -781,6 +784,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       lenis!.scrollTo(y, { immediate: true, force: true });
       land();
       if (!jump?.seq) main.style.opacity = "1";
+      // The reveal overlaps the morph unless `calm` asks for it after.
+      else if (jumpMode !== "calm") void revealCopy(jump!.to);
     }, JUMP_FADE_S * 1000);
   }
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
@@ -878,6 +883,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
   let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
   let jumpTimer = 0;
+  let jumpMode: "fast" | "calm" | "cut" = "fast";
+  const jumpS = () => (jumpMode === "calm" ? JUMP_S : jumpMode === "cut" ? JUMP_CUT_S : JUMP_FAST_S);
   let stylePair = "";
   let styleK = Math.floor(Math.random() * ROTATION.length);
   let styleN = 0;
@@ -1583,8 +1590,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         pilotWant = false;
         pilot.take();
       }
-      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) {
-        if (jump.seq) void revealCopy(jump.to);
+      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
+        if (jump.seq && jumpMode === "calm") void revealCopy(jump.to);
         jump = null;
       }
       // Landing on the arriving beat starts a new pair; a style still playing into it would be cut mid-sweep.
@@ -1702,7 +1709,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         fillSide(sideB, kb, ub, offB);
         onSides = [ka.index, kb.index, ba.index, bb.index];
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
-        const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
+        const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / jumpS()) : 0;
         frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : pt;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         if (styled) frame.morph = styled.e;
@@ -1822,7 +1829,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;
       // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
-      const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
+      const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / jumpS())) : 1;
       frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * smooth(je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
       frame.ends = jump ? [jump.fromY * k, y * k] : styled ? [styled.ya * k, styled.yb * k] : undefined;
       engine.frame(frame);
@@ -1978,6 +1985,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       },
       off: () => (document.querySelector(".two-grid.trio") ? "" : "Two-up layout only: 1024 px and up, without ?layout=one"),
     },
+    jump: {
+      get: () => (jumpMode === "fast" ? null : jumpMode),
+      set(v) {
+        jumpMode = v === "calm" || v === "cut" ? v : "fast";
+      },
+    },
     bikes: {
       get: () => bikesPin,
       set(v) {
@@ -1993,6 +2006,23 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       note: () => `level ${level}${levelPin === null ? ", adapting" : ", held"}; ${quality.size}² allocated`,
     },
   };
+  // Timeline targets build queued once idle after load, so the first far jump never waits (owner: 2-3 s lag).
+  const idleOnce = (fn: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : window.setTimeout(fn, 200));
+  void (async () => {
+    const stops = new Set<string>();
+    for (const a of document.querySelectorAll<HTMLAnchorElement>("nav.timeline a[href^='#']")) {
+      const t = a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
+      const b = t && beats.find((x) => x.el === t || x.el.contains(t) || t.contains(x.el));
+      if (b && !b.via) stops.add(b.key);
+    }
+    await new Promise<void>((r) => idleOnce(r));
+    const t0 = performance.now();
+    // The worker builds them; the main thread only receives each one, so queueing all at once is safe.
+    await Promise.all([...stops].map((key) => builds!.prebuild(key).then(() => {
+      canvas.dataset.prebuilt = String((Number(canvas.dataset.prebuilt) || 0) + 1);
+      canvas.dataset.prebuildMs = String(Math.round(performance.now() - t0));
+    })));
+  })();
   if (debug) void import("./studio-menu").then((m) => m.mountStudio(studio));
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;

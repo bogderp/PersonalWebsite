@@ -61,6 +61,8 @@ export class BuildCache {
   readonly cpu = new Map<string, Formation>();
   private inflight = new Set<string>();
   private wanted: string[] = [];
+  // Background prebuilds: kept across plans, built after the plan's own keys.
+  private extra: string[] = [];
   private stopped = false;
 
   constructor(
@@ -72,9 +74,19 @@ export class BuildCache {
   /** Keys in priority order; anything cached but not listed is dropped. */
   plan(keys: string[]): void {
     this.wanted = keys;
-    const keep = new Set(keys);
+    const keep = new Set([...keys, ...this.extra]);
     for (const k of this.cpu.keys()) if (!keep.has(k)) this.cpu.delete(k);
     this.pump();
+  }
+
+  /** Adds one key to the prebuilt set; resolves when it is cached (or dropped by a failed build). */
+  prebuild(key: string): Promise<void> {
+    if (!this.extra.includes(key)) this.extra.push(key);
+    this.plan(this.wanted);
+    return new Promise((done) => {
+      const poll = () => (this.cpu.has(key) || this.stopped ? done() : setTimeout(poll, 50));
+      poll();
+    });
   }
 
   isBuilding(key: string): boolean {
@@ -92,7 +104,7 @@ export class BuildCache {
 
   private pump(): void {
     if (this.stopped) return;
-    for (const key of this.wanted) {
+    for (const key of [...this.wanted, ...this.extra]) {
       if (this.inflight.size >= this.max) return;
       if (this.cpu.has(key) || this.inflight.has(key)) continue;
       this.inflight.add(key);
@@ -100,7 +112,7 @@ export class BuildCache {
         .catch(() => this.fallback())
         .then((f) => {
           this.inflight.delete(key);
-          if (this.wanted.includes(key)) this.cpu.set(key, f);
+          if (this.wanted.includes(key) || this.extra.includes(key)) this.cpu.set(key, f);
           this.pump();
         });
     }
