@@ -188,9 +188,16 @@ const SOLDIER = {
   col: { u: 99, depth: 6, half: 121, wall: 14, cap: 27, top: 31, bay: 6.2, end: 10 },
   bowl: { v: -63, field: [33, 70], rim: [90, 124], over: { e: 15, w: 9 }, h: { e: 68, w: 60, s: 50, n: 28 } },
 };
-/** Street grid: north-south pitch and the southernmost east-west line (past 18th Street), on the Loop's lines. */
-const GRID_N = 201;
-const GRID_S = -1500 - 7 * GRID_N;
+/** Street centrelines (plan m): Lake to Roosevelt and Halsted to Michigan, medians of OSM way geometry (Overpass,
+ *  2026-12-14); Halsted from its address, 800 W. Beyond the Loop the old 1/8-mile pitch carries on. */
+export const LOOP_EW = [889, 799, 417, 275, 138, -6, -148, -289, -430, -572, -705, -838, -987, -1092, -1272, -1416, -1629];
+export const LOOP_NS = [-1609, -1230, -1107, -986, -749, -624, -499, -378, -252, -129, 3, 137, 285, 453, 590];
+const GRID_S = -2907;
+const GRID_EW = [
+  ...Array.from({ length: 6 }, (_, k) => -1629 - (6 - k) * 201),
+  ...[...LOOP_EW].reverse(),
+  ...Array.from({ length: 12 }, (_, k) => 889 + (k + 1) * 201),
+];
 const MAP_S = -2950;
 /** West Loop strip west of the river (Lake St to Van Buren, out to Halsted). */
 const WEST_LOOP = { e: -1700, n: [-760, 420] as [number, number] };
@@ -618,13 +625,12 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     weight: 4200,
     sample: () => {
       const along = r();
-      const line = Math.floor(r() * 31);
       if (r() < 0.5) {
-        const nn = GRID_S + line * GRID_N;
+        const nn = GRID_EW[Math.floor(r() * GRID_EW.length)]!;
         const e = WEST_LOOP.e - 20 + along * 2900;
         if (!onWater(e, nn) && westOk(e, nn) && !(e > 740 && nn < -1640) && !inPoi(e, nn)) put(e, nn, 0, 0.95, 0.1);
       } else {
-        const e = WEST_LOOP.e + 20 + line * 100;
+        const e = LOOP_NS[Math.floor(r() * LOOP_NS.length)]!;
         const nn = GRID_S + along * (2000 - GRID_S);
         if (e < 1300 && !onWater(e, nn) && westOk(e, nn) && !parkland(e, nn) && !inPoi(e, nn)) put(e, nn, 0, 0.95, 0.1);
       }
@@ -2162,10 +2168,10 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     }
   };
   // Bright enough to count as structure, so traffic stops at the framed north edge, unlike the faint grid.
-  for (let line = 0; line < 31; line++) {
-    const nn = GRID_S + line * GRID_N;
+  for (const nn of GRID_EW) {
     if (nn <= CAR_MAX_N) street(WEST_LOOP.e - 20, nn, 1, 0, 2900, (e, n2) => !onWater(e, n2) && westOk(e, n2) && !(e > 740 && n2 < -1640) && !inPoi(e, n2));
-    const e = WEST_LOOP.e + 20 + line * 100;
+  }
+  for (const e of LOOP_NS) {
     if (e <= 920) street(e, GRID_S, 0, 1, 2000 - GRID_S, (ee, n2) => n2 <= CAR_MAX_N && !onWater(ee, n2) && westOk(ee, n2) && !parkland(ee, n2) && !inPoi(ee, n2));
   }
   const carEnd = w.i + Math.floor(n * CAR_SHARE);
