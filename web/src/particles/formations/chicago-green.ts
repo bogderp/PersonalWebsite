@@ -13,7 +13,7 @@ export const PLAZA: Rect = [616, 860, -890, -490];
 /** The trail's metres inland from the shore, and its south and north ends (plan n). */
 export const TRAIL = { inland: 32, s: -1640, n: 2100 };
 /** Shares of all points. */
-export const GREEN_SHARE = { lawn: 0.025, trees: 0.05, plaza: 0.008, lines: 0.012, cars: 0.008, trail: 0.01 };
+export const GREEN_SHARE = { lawn: 0.025, trees: 0.05, plaza: 0.008, lines: 0.008, cars: 0.004, trail: 0.01 };
 
 type Seg = [number, number, number, number, number];
 const SEGS: Seg[] = [];
@@ -204,7 +204,7 @@ export function buildGreen(c: GreenCtx): { riders: number } {
   };
   const wayLen = WAYS.map((wy) => wy.arc.at(-1)!);
   const sumLen = wayLen.reduce((a, b) => a + b, 0);
-  const lineStep = Math.max(1.6, Math.min(7, (sumLen * 2.4) / Math.max(1, n * GREEN_SHARE.lines)));
+  const lineStep = Math.max(1.6, Math.min(40, (sumLen * 2.4) / Math.max(1, n * GREEN_SHARE.lines)));
   for (const [k, wy] of WAYS.entries()) {
     for (let d = 0; d < wayLen[k]!; d += lineStep * (0.8 + 0.4 * r())) {
       const [pe, pn, ue, un] = at2(wy, d);
@@ -225,12 +225,12 @@ export function buildGreen(c: GreenCtx): { riders: number } {
     const wk = Math.max(0, cum.findIndex((x) => x >= pick));
     const wy = WAYS[wk]!;
     const s0 = r() * wayLen[wk]!;
-    const s1 = Math.min(wayLen[wk]!, s0 + 110);
+    const s1 = Math.min(wayLen[wk]!, s0 + 110 + 130 * r());
     const sgn = wy.one || r() < 0.5 ? 1 : -1;
     const [ae, an] = at2(wy, sgn > 0 ? s0 : s1);
     const [be, bn] = at2(wy, sgn > 0 ? s1 : s0);
     const l = Math.hypot(be - ae, bn - an);
-    if (l < 20) continue;
+    if (l < 82) continue;
     const [ue, un] = [(be - ae) / l, (bn - an) / l];
     const off = wy.half * (wy.one ? (r() - 0.5) * 0.9 : 0.5);
     const [e0, n0] = [ae + un * off, an - ue * off];
