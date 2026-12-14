@@ -22,6 +22,10 @@ export const FORMATIONS = {
   fork: {},
   "dot-budget": {},
   "dot-budget-full": {},
+  city: {},
+  sky: {},
+  ship: {},
+  fleet: {},
 } as const satisfies Record<string, { cameras?: readonly string[]; focus?: number }>;
 
 export type FormationId = keyof typeof FORMATIONS;
