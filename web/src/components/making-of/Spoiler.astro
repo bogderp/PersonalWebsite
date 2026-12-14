@@ -1,0 +1,95 @@
+---
+interface Props {
+  id: string;
+  teaser: string;
+  /** Length of the passage it hides, so the blur has the shape of the real text. */
+  length: number;
+}
+const { id, teaser, length } = Astro.props;
+
+// Same-length stand-in, so the blur has the shape of the passage and none of its words.
+const FILL = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ";
+const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n).trim();
+---
+
+<div class="secret" data-egg={id} data-teaser={teaser} data-state="locked">
+  <p class="riddle">{teaser}</p>
+  <div class="spoiler">
+    <div class="body" data-egg-body tabindex="-1" aria-hidden="true" inert>{filler(Math.min(length, 1400))}</div>
+    <button type="button" class="reveal" data-egg-reveal hidden aria-label={`Spoiler. Tap to reveal: ${teaser}`}>
+      <span aria-hidden="true">Spoiler. Tap to reveal</span>
+    </button>
+  </div>
+</div>
+
+<style>
+  .secret {
+    margin-top: 20px;
+  }
+  .riddle {
+    margin: 0;
+    color: var(--c1);
+    font-style: italic;
+  }
+  .spoiler {
+    position: relative;
+    margin-top: 8px;
+    max-width: 68ch;
+  }
+  .body {
+    filter: blur(7px);
+    user-select: none;
+    transition: filter 0.35s ease;
+    outline: 0;
+  }
+  /* With JS, the filler's word boxes are redrawn as dots (lib/egg-spoilers.ts); the blur stays the fallback. */
+  .body[data-dots] {
+    filter: none;
+    color: transparent;
+  }
+  .spoiler :global(canvas[data-egg-dots]) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  [data-state="open"] .body {
+    filter: none;
+    user-select: text;
+  }
+  .body :global(p) {
+    margin: 0 0 0.8em;
+  }
+  .reveal {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .reveal span {
+    padding: 0.4em 1em;
+    border-radius: 1.2em;
+    background: rgb(8 8 12 / 0.78);
+  }
+  .reveal[hidden] {
+    display: none;
+  }
+  .reveal:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .body {
+      transition: none;
+    }
+  }
+</style>

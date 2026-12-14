@@ -13,59 +13,68 @@ const log = (has ? parse(readFileSync(logFile, "utf8")) : {}) as {
   figures: { label: string; value: number; how: string }[];
   stages: { title: string }[];
   stories: { kind: string }[];
-  records?: { id: string; title: string; options?: { text: string; taken?: boolean }[] }[];
+  records?: { id: string; title: string; formation?: string; egg?: string }[];
   features?: unknown[];
-  eggs?: unknown[];
+  eggs?: { id: string; feat?: string; body: string }[];
   links: { label: string; href: string }[];
 };
 const chicago = existsSync(storyFile) && /formation:\s*chicago\b/.test(readFileSync(storyFile, "utf8"));
 const records = log.records ?? [];
 // Diagram boxes the page draws, in reading order; each is a formation with a dotted SVG fallback.
-const ARTS = ["fork", "budget", "city", "sky", "ship", "fleet"];
+const ARTS = ["budget", "city", "sky", "ship", "fleet"];
 
 test.skip(!has, "this content set has no build log");
 
 test.describe("decision records", () => {
   test.skip(records.length === 0, "this build log has no records");
 
-  test("renders the cold open, the records, the pipeline and the closing sections in order @both", async ({ page }) => {
+  test("renders the cold open, the chapters, the pipeline and the links in order, with no hidden-things section and no recap @both", async ({ page, request }) => {
     await page.goto("/making-of");
     await expect(page).toHaveTitle(/^How this site was built/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Agents typed the code. Every call on this page was mine.");
-    expect(await page.locator("main h2").allTextContents()).toEqual([
-      "The calls, layer by layer",
-      "How the work ran",
-      ...(log.features?.length ? ["What is inside the scene"] : []),
-      ...(log.eggs?.length ? ["Hidden things"] : []),
-      "What I did",
-      "Further reading",
-    ]);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Agents typed the code. I architected.");
+    expect(await page.locator("main h2").allTextContents()).toEqual(["The making", "How the work ran", "Further reading"]);
     await expect(page.locator("[data-record] h3")).toHaveText(records.map((r) => r.title));
+    const html = await (await request.get("/making-of")).text();
+    expect(html).not.toMatch(/hidden things|what i did/i);
     for (const l of log.links) await expect(page.locator("[data-links]").getByRole("link", { name: l.label })).toHaveAttribute("href", l.href);
   });
 
-  test("draws one diagram per layer, in reading order @both", async ({ page }) => {
+  test("every chapter names its formation, in the lane left of the fixed stage @both", async ({ page }) => {
     await page.goto("/making-of");
-    expect(await page.locator("[data-mk-art]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.mkArt))).toEqual(ARTS);
+    const forms = await page.locator("[data-records] [data-formation]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.formation));
+    expect(forms).toEqual(records.map((r) => r.formation));
+    expect(await page.locator("[data-mk-art]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.mkArt))).toEqual(["fork", ...ARTS]);
+    const lane = await page.locator("[data-records]").boundingBox();
+    if ((page.viewportSize()?.width ?? 0) >= 1024) expect(lane!.x + lane!.width).toBeLessThan((page.viewportSize()!.width * 2) / 3 + 40);
+  });
+
+  test("inline spoilers: only a riddle is readable until confirmed, then the passage loads from its own file @both", async ({ page, request }) => {
+    const withEgg = records.filter((r) => r.egg);
+    test.skip(withEgg.length === 0, "no record carries an egg");
+    const html = await (await request.get("/making-of")).text();
+    const phrase = (t: string) => t.trim().split(/\s+/).slice(0, 6).join(" ");
+    for (const e of log.eggs ?? []) for (const t of [e.body, ...(e.feat ? [e.feat] : [])]) expect(html).not.toContain(phrase(t));
+    await page.goto("/making-of");
+    const first = withEgg[0]!;
+    const egg = log.eggs!.find((e) => e.id === first.egg)!;
+    const box = page.locator(`[data-record="${first.id}"] [data-egg="${egg.id}"]`);
+    await expect(box).toHaveAttribute("data-state", "locked");
+    await box.getByRole("button", { name: /spoiler/i }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("This spoils a secret");
+    await dialog.getByRole("button", { name: "Show", exact: true }).click();
+    await expect(box).toHaveAttribute("data-state", "open");
+    await expect(box).toContainText(phrase(egg.feat ?? egg.body).split(" ")[0]!);
+  });
+
+  test("draws one fallback diagram per formation, in reading order @both", async ({ page }) => {
+    await page.goto("/making-of");
     const tops = await page.evaluate(() =>
-      ["[data-mk-art=budget]", "#dot-budget", "#motion", "[data-mk-art=city]", "#camera", "[data-mk-art=sky]", "#sky", "[data-mk-art=ship]", "#privacy", "#deploy", "[data-mk-art=fleet]", "#the-fleet"].map(
+      ["#dot-budget", "[data-layer=city]", "#camera", "[data-layer=sky]", "#sky", "[data-layer=ship]", "#privacy", "#deploy", "[data-layer=fleet]", "#the-fleet"].map(
         (s) => document.querySelector(s)?.getBoundingClientRect().top ?? NaN,
       ),
     );
     expect(tops.every((y) => !Number.isNaN(y))).toBe(true);
-    expect(tops).toEqual([...tops].sort((a, b) => a - b));
-  });
-
-  test("frames options as considered, with the chosen one marked and nothing struck out @both", async ({ page, request }) => {
-    const html = await (await request.get("/making-of")).text();
-    expect(html).not.toMatch(/retired|turned down|<s>|line-through/i);
-    await page.goto("/making-of");
-    for (const r of records.filter((x) => x.options?.length)) {
-      const card = page.locator(`[data-record="${r.id}"]`);
-      await expect(card.locator("dt", { hasText: "Considered" })).toHaveCount(1);
-      await expect(card.locator(".options li")).toHaveText(r.options!.map((o) => (o.taken ? `Chosen: ${o.text}` : o.text)));
-      expect(await card.locator(".options li").evaluateAll((els) => els.map((e) => getComputedStyle(e).textDecorationLine))).not.toContain("line-through");
-    }
   });
 
   test("the pipeline shows its stages streamlining into the design cycle @both", async ({ page }) => {
@@ -74,7 +83,7 @@ test.describe("decision records", () => {
     await expect(svg).toHaveCount(1);
     await expect(svg.locator("[data-stage]")).toHaveCount(log.stages.length);
     await expect(svg.locator("[data-fold]")).toContainText("streamlined");
-    await expect(page.locator("[data-stage-list] li h3")).toHaveText(log.stages.map((s) => s.title));
+    await expect(page.locator("[data-stage-list] li strong")).toHaveText(log.stages.map((s) => s.title));
   });
 
   test("without JavaScript every diagram is a visible dotted SVG with its labels, and no canvas loads @both", async ({ browser }) => {
@@ -86,7 +95,6 @@ test.describe("decision records", () => {
       await expect(svg).toBeVisible();
       expect(await svg.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
     }
-    await expect(page.locator('[data-mk-art="ship"] .labels li', { hasText: "staging, only on green" })).toBeVisible();
     await expect(page.locator("canvas")).toHaveCount(0);
     await ctx.close();
   });

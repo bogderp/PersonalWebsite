@@ -79,7 +79,7 @@ describe("per-egg reveal", () => {
     initEggs(document, load);
     document.querySelector<HTMLButtonElement>("[data-egg=konami] [data-egg-reveal]")!.click();
     expect(dialog.showModal).toHaveBeenCalled();
-    expect(dialog.querySelector("[data-egg-ask]")!.textContent).toContain("t-konami");
+    expect(dialog.querySelector("[data-egg-ask]")!.textContent).toContain("spoils a secret");
     expect(load).not.toHaveBeenCalled();
     dialog.returnValue = "show";
     dialog.dispatchEvent(new Event("close"));

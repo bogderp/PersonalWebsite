@@ -1,30 +1,6 @@
 ---
 import Diagram from "./Diagram.astro";
-import { COMMIT, E2E_X, E2E_Y, GATE_Y, IMAGES, PROD, SHIP, SHIP_VIEW, STAGING, TOWER } from "../../particles/formations/ship";
+import { SHIP, SHIP_VIEW } from "../../particles/formations/ship";
 ---
 
-<Diagram
-  art="ship"
-  kicker="Layer 7, ship it"
-  heading="A deploy waits for every gate"
-  view={SHIP_VIEW}
-  groups={SHIP}
-  labels={[
-    { at: [COMMIT[0], COMMIT[1] - 0.62], text: "push" },
-    { at: [E2E_X[1]!, E2E_Y[0]! + 0.55], text: "e2e: 3 widths × 2 shards" },
-    { at: [E2E_X[1]!, GATE_Y - 0.52], text: "unit · Lighthouse · API" },
-    { at: [IMAGES[0], IMAGES[1] - 0.62], text: "images", wide: true },
-    { at: [STAGING[0], STAGING[1] + 0.68], text: "staging, only on green" },
-    { at: [TOWER[0], TOWER[1] - 0.6], text: "Watchtower pulls" },
-    { at: [PROD[0] + 0.55, PROD[1] - 0.68], text: "production, my step", align: "end" },
-  ]}
->
-  <p>
-    A push fans out to every gate at once: unit tests, end-to-end tests across three widths in two shards each,
-    Lighthouse and the API tests. Only when all of them pass does CI publish images and ask Watchtower to pull
-    them onto staging. Production is a step I take myself.
-  </p>
-  <p class="t-small muted">
-    In the diagram: the push on the left, the gates in the middle, then images, staging and production.
-  </p>
-</Diagram>
+<Diagram art="ship" view={SHIP_VIEW} groups={SHIP} />

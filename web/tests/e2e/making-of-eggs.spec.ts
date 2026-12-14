@@ -6,10 +6,15 @@ import { parse } from "yaml";
 
 const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
 const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
-const eggs =
-  (existsSync(logFile) ? (parse(readFileSync(logFile, "utf8")) as { eggs?: { id: string; teaser: string; feat?: string; body: string }[] }).eggs : undefined) ?? [];
+const doc = (existsSync(logFile) ? parse(readFileSync(logFile, "utf8")) : {}) as {
+  eggs?: { id: string; teaser: string; feat?: string; body: string }[];
+  records?: { egg?: string }[];
+};
+// Only eggs a chapter carries are on the page.
+const placed = new Set((doc.records ?? []).map((r) => r.egg));
+const eggs = (doc.eggs ?? []).filter((e) => placed.has(e.id));
 
-test.skip(eggs.length < 2, "this content set has fewer than two eggs");
+test.skip(eggs.length < 2, "this content set places fewer than two eggs in chapters");
 
 const [a, b] = eggs as [(typeof eggs)[number], (typeof eggs)[number]];
 const phrase = (s: string) => s.trim().split(/\s+/).slice(0, 6).join(" ");
@@ -23,7 +28,7 @@ const blur = (page: import("@playwright/test").Page, id: string) =>
 
 test.beforeEach(async ({ context }) => context.clearCookies());
 
-test("locked eggs show only the teaser; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
+test("locked passages show only the riddle; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
   const html = await (await request.get("/making-of")).text();
   for (const e of eggs) for (const s of secrets(e)) expect(html).not.toContain(s);
   await page.goto("/making-of");
@@ -34,7 +39,7 @@ test("locked eggs show only the teaser; neither the feat nor the how-to is in th
   }
   for (const e of eggs) {
     const li = entry(page, e.id);
-    await expect(li.getByRole("heading", { name: e.teaser })).toBeVisible();
+    await expect(li.getByText(e.teaser)).toBeVisible();
     const body = li.locator("[data-egg-body]");
     await expect(body).toHaveAttribute("aria-hidden", "true");
     await expect(body).toHaveAttribute("inert", "");
@@ -66,7 +71,7 @@ test("confirming reveals only that egg and remembers it as revealed, not found @
   const dialog = page.getByRole("dialog");
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(`This spoils the egg “${a.teaser}”`);
+  await expect(dialog).toContainText("This spoils a secret");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");

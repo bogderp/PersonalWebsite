@@ -162,16 +162,13 @@ const unique = <T extends { id: string }>(label: string) => (list: T[], ctx: z.R
 
 const hrefSchema = z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"');
 
-/** A decision record; the `taken` option is highlighted among the ones considered. */
+/** One chapter: a short title and body. `formation` names the diagram it wants; `egg` appends that egg's blurred passage. */
 const recordSchema = z.object({
   id,
-  layer: text.optional(),
-  signal: text,
   title: text,
-  context: text,
-  options: z.array(z.object({ text, taken: z.boolean().default(false) })).default([]),
-  call: text,
-  bought: text,
+  body: text,
+  formation: id.optional(),
+  egg: id.optional(),
   receipts: z.array(z.object({ label: text, href: hrefSchema })).default([]),
 });
 
@@ -182,15 +179,17 @@ export const buildLogSchema = z.object({
     .array(z.object({ id, label: text, value: z.number().int().min(0), unit: text.optional(), how: text }))
     .min(4)
     .max(10)
-    .superRefine(unique("figure")),
+    .superRefine(unique("figure"))
+    .default([]),
   stages: z.array(stepSchema).min(5).max(12).superRefine(unique("stage")),
   stories: z
     .array(z.object({ id, kind: z.enum(["pivot", "caught"]), title: text, before: text, after: text, outcome: text }))
     .min(1)
     .max(12)
-    .superRefine(unique("story")),
+    .superRefine(unique("story"))
+    .default([]),
   /** The page shows these in place of `stories` once any exist. */
-  records: z.array(recordSchema).max(16).superRefine(unique("record")).default([]),
+  records: z.array(recordSchema).max(20).superRefine(unique("record")).default([]),
   /** Visible write-ups of what the scene contains. */
   features: z.array(z.object({ id, title: text, body: text })).max(6).superRefine(unique("feature")).default([]),
   /**
@@ -198,7 +197,8 @@ export const buildLogSchema = z.object({
    * find it) stay out of the page and its scripts until the visitor reveals them, feat first.
    */
   eggs: z.array(z.object({ id, teaser: text, feat: text.optional(), body: text })).max(12).superRefine(unique("egg")).default([]),
-  human: text,
+  /** Only the older layout shows it. */
+  human: text.optional(),
   links: z.array(z.object({ label: text, href: hrefSchema })),
 });
 

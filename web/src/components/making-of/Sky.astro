@@ -1,29 +1,6 @@
 ---
 import Diagram from "./Diagram.astro";
-import { SKY, SKY_VIEW, WATCHER } from "../../particles/formations/sky";
+import { SKY, SKY_VIEW } from "../../particles/formations/sky";
 ---
 
-<Diagram
-  art="sky"
-  kicker="Layer 6, the sky"
-  heading="One room, every pilot in it"
-  view={SKY_VIEW}
-  groups={SKY}
-  labels={[
-    { at: [0, -1.62], text: "one room on my API" },
-    { at: [0, -1.97], text: "up to 4 pilots a group" },
-    { at: [-1.95, -0.05], text: "10 poses a second", align: "end" },
-    { at: [WATCHER[0], WATCHER[1] - 0.55], text: "watchers see every pilot" },
-    { at: [-4.7, -1.62], text: "200 sockets a server, 6 an address", align: "start", wide: true },
-    { at: [-4.7, -1.97], text: "its code loads with the helicopter", align: "start", wide: true },
-  ]}
->
-  <p>
-    Everyone who boards gets their own helicopter. Poses go up to one room on my existing API ten times a
-    second and come back as snapshots, and other pilots are drawn 150 ms behind with interpolation, so they glide
-    instead of jumping. Visitors who are only watching see them too.
-  </p>
-  <p class="t-small muted">
-    In the diagram: three pilots and one watcher around the shared room, with a light running down each link.
-  </p>
-</Diagram>
+<Diagram art="sky" view={SKY_VIEW} groups={SKY} />

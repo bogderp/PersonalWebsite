@@ -13,10 +13,10 @@ const d = (...paths: (typeof FORK.taken)[]) => svgPath({ paths, step: 0, share: 
 const { node } = FORK;
 ---
 
-<header class="grid-page cold" data-cold-open>
+<header class="grid-page cold" data-cold-open data-formation="fork">
   <div class="copy">
     <p class="t-label kicker">How this site was built</p>
-    <h1 class="t-title line">Agents typed the code. Every call on this page was mine.</h1>
+    <h1 class="t-title line">Agents typed the code. I architected.</h1>
     <div class="intro" data-intro><Prose html={renderMarkdown(intro)} /></div>
   </div>
   <div class="art" data-mk-art="fork">
@@ -79,7 +79,7 @@ const { node } = FORK;
       align-items: center;
     }
     .copy {
-      grid-column: 2 / 7;
+      grid-column: 2 / 8;
     }
     .art {
       grid-column: 7 / 13;

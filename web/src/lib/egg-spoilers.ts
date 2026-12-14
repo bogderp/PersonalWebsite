@@ -98,7 +98,7 @@ export function initEggs(root: ParentNode = document, load: Loader = loadBody): 
     btn.hidden = false;
     btn.addEventListener("click", () => {
       asking = li;
-      dialog.querySelector("[data-egg-ask]")!.textContent = `This spoils the egg “${li.dataset.teaser}”. Show it?`;
+      dialog.querySelector("[data-egg-ask]")!.textContent = "This spoils a secret. Show it?";
       dialog.showModal();
     });
   }
