@@ -978,8 +978,8 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   };
   const pierPoint = () => {
     const sc = r();
-    if (sc < 0.035) return anchorPoint();
-    if (sc < 0.065) return flagPoint();
+    if (sc < 0.07) return anchorPoint();
+    if (sc < 0.12) return flagPoint();
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
