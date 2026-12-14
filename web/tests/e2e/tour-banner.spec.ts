@@ -132,6 +132,8 @@ test.describe("fly-by survey tag @real", () => {
     test.setTimeout(120_000);
     await onBeat(page, "fly");
     await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: FIRST });
+    // Take the controls while the tour shows a tag: that pose has a landmark in clear view, which a bare tour pose may not.
+    await expect.poll(() => shown(page), { timeout: 80_000, intervals: [100] }).toMatch(NAMES);
     await expect(async () => {
       await page.keyboard.type("fly", { delay: 60 });
       await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
@@ -143,15 +145,6 @@ test.describe("fly-by survey tag @real", () => {
     await names.click();
     await expect(names).toHaveAttribute("aria-pressed", "true");
     expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("1");
-    // The pilot starts where the tour is, which can face a wall or no landmark at all: climb and back off so the whole city is in view.
-    await page.keyboard.down("Shift");
-    await page.keyboard.down(" ");
-    await page.waitForTimeout(3000);
-    await page.keyboard.up(" ");
-    await page.keyboard.down("s");
-    await page.waitForTimeout(2000);
-    await page.keyboard.up("s");
-    await page.keyboard.up("Shift");
     await expect.poll(async () => (await geo(page)).tags.length, { timeout: 20_000, intervals: [100] }).toBeGreaterThan(0);
     let most = 0, clash = 0;
     for (let i = 0; i < 40; i++) {
