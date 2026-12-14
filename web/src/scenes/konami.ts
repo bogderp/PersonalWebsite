@@ -1,5 +1,6 @@
 // Konami detector plus the persistent unlock. Stays in the main bundle, so it imports nothing heavy.
 import { loadChunk } from "../lib/chunk";
+import { markFound } from "../lib/eggs";
 export type Step = "up" | "down" | "left" | "right" | "b" | "a" | "tap";
 export const CODE: readonly Step[] = ["up", "up", "down", "down", "left", "right", "left", "right", "b", "a"];
 /** Touch: the eight arrows are swipes, then two taps stand in for B and A. */
@@ -120,7 +121,10 @@ export function initKonami(): void {
     if (s) feed(s);
     else if (det.at >= 8 && window.__particles?.screen?.()?.id === "games") feed("tap");
   }, { passive: true });
-  if (isUnlocked()) void mountCheats();
+  if (isUnlocked()) {
+    markFound("konami");
+    void mountCheats();
+  }
 }
 
 /** Waits out any pager glide the first arrows started, then snaps back to where the code began. */
@@ -143,6 +147,7 @@ function settleAt(y: number): Promise<void> {
 
 async function unlock(y: number) {
   setUnlocked(true);
+  markFound("konami");
   await settleAt(y);
   if (reduced() || !window.__particles?.screen) {
     const m = await loadChunk(() => import("./konami-ui"));

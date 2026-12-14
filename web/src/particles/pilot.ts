@@ -1,4 +1,5 @@
 // `?pilot`: the owner flies the fly-by camera by hand and copies a `?cam=` link that reproduces the shot headless.
+import { markFound } from "../lib/eggs";
 import type { V3 } from "./flight";
 import { localDeltaM, localToPlan, planToLocal, type Metres } from "./frame";
 import { DEG, approach } from "./math";
@@ -291,6 +292,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     typed = "";
     mode = "on";
     document.dispatchEvent(new Event("story:egg"));
+    markFound("pilot");
     seed = true;
     keys.clear();
     board = from ?? null;
