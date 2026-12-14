@@ -19,6 +19,8 @@ function rig() {
     for (let t = 0; t < ms; t += 16) p.pose(0.016, M, eye, aim);
   };
   for (const k of "fly") key(k);
+  // Typed fly rides the route until the first input; "n" adds no flight key.
+  key("n");
   frame(100);
   return { p, frame };
 }
