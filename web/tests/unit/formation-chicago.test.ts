@@ -224,7 +224,7 @@ describe("chicago formation", () => {
       expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
     });
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(
-      ["adler", "anchor", "art", "field", "fountain", "hancock", "lakepoint", "marina", "mart", "park", "shedd", "soldier", "tribune", "trump", "wheel", "willis", "wrigley"],
+      ["adler", "art", "field", "fountain", "hancock", "lakepoint", "marina", "mart", "park", "shedd", "soldier", "tribune", "trump", "wheel", "willis", "wrigley"],
     );
   });
 

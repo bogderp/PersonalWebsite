@@ -2228,7 +2228,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         if (lm.key === "fountain") fountainPoint(w.i);
         else if (lm.key === "park") parkPoint();
         else if (lm.key === "wheel") pierPoint();
-        else if (lm.key === "anchor") anchorPoint();
         else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
         else if (lm.key in POI_SHARE) poiPoint(lm.key);
         else if (tp) tp[pick(tw, r)]!.sample();
@@ -2266,7 +2265,6 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         if (lm.key === "fountain") fountainPoint(w.i);
         else if (lm.key === "park") parkPoint();
         else if (lm.key === "wheel") pierPoint();
-        else if (lm.key === "anchor") anchorPoint();
         else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
         else if (lm.key in POI_SHARE) poiPoint(lm.key);
         else if (tp) tp[pick(tw, r)]!.sample();
@@ -2346,7 +2344,6 @@ export const FLIGHT: FlightSpec = {
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
     // Tagged on the headhouse, framed from the south with the wheel in view; the free passes swung through the thin wheel.
     flyBy("wheel", 1610, WHEEL_PLAN[1], 28, 150, 330, { name: "Navy Pier", roof: [1543, 1118, 18], body: [[1572, 1048, 12]] }, { from: "s", arc: 45, passes: FRONT }),
-    flyBy("anchor", ANCHOR.c[0]!, ANCHOR.c[1]!, 6, 45, 95, { name: "Pier Anchor", roof: ANCHOR.H, body: [ANCHOR.H * 0.5] }, { from: "s", arc: 45, passes: FRONT }),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),

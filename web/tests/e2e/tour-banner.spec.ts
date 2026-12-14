@@ -3,7 +3,7 @@ import { stubStatus } from "./helpers/api";
 
 const FIRST = 60_000;
 // Mirrors the fly-by landmarks' labels in formations/chicago.ts.
-const NAMES = /^(Buckingham Fountain|Millennium Park|Navy Pier|Pier Anchor|Willis Tower|John Hancock Center|Trump Tower|Field Museum|Shedd Aquarium|Adler Planetarium|Marina City|Wrigley Building|Tribune Tower|Lake Point Tower|Merchandise Mart|Art Institute|Soldier Field)$/;
+const NAMES = /^(Buckingham Fountain|Millennium Park|Navy Pier|Willis Tower|John Hancock Center|Trump Tower|Field Museum|Shedd Aquarium|Adler Planetarium|Marina City|Wrigley Building|Tribune Tower|Lake Point Tower|Merchandise Mart|Art Institute|Soldier Field)$/;
 // The one documented exception: towers stand between the camera and the whole building for the whole pass.
 
 const banner = (page: Page) => page.locator(".tour-banner:not([data-probe])");
