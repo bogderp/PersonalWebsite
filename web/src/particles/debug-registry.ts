@@ -45,6 +45,7 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "cam", values: "text", description: "Pilot start pose from load: e,n,h,heading,pitch", section: "Tour & camera", bootOnly: "A start pose for ?pilot at load; live, the Pilot control takes over from the tour's pose and C copies a ?cam link" },
   { name: "morph", values: ["print", "siphon", "scan", "traces", "lattice", "reels"], description: "Pin one scroll transition; default rotates", section: "Story & transitions", live: true },
   { name: "intro", values: INTROS, description: "Landing animation, replayed in place; default random (Santa in December)", section: "Story & transitions", live: true, again: "Replay" },
+  { name: "jump", values: ["fast", "calm", "cut"], description: "Timeline jump: fast morph with the copy overlapping (default), the old calm 2.6 s morph then copy, or a cut with no morph", section: "Story & transitions", live: true },
   { name: "bikes", values: ["off", "light", "busy"], description: "Lakefront Trail cyclists in the fly-by: how many of the built riders show; default in between", section: "Tour & camera", live: true },
   { name: "trio", values: ["stage", "stairs", "spot", "row"], description: "Spike: arrangement of the three-model slots (default stairs)", section: "Layout", live: true },
   { name: "layout", values: ["one"], description: "One beat per screen instead of the two-up desktop layout", section: "Layout", bootOnly: "Regroups the beat articles before the director reads them; every per-beat cache is sized from that list" },
