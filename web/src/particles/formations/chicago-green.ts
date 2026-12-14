@@ -1,19 +1,37 @@
-// Grant and Maggie Daley park cover, the Lakefront Trail and its cyclists, in the same plan metres as chicago.ts.
+// Grant and Maggie Daley park cover, Lake Shore Drive, Monroe Harbor boats, the Lakefront Trail and its cyclists, in the
+// plan metres of chicago.ts. Layout follows aerial references: street-aligned lawn rooms framed by dense tree blocks.
 import type { Rand } from "../rand";
 import { MODE, type Writer } from "../writer";
 import { ORIGIN, planToWorld } from "./chicago-frame";
 
-/** Grant Park: west edge on Michigan Avenue, south and north limits (Roosevelt side, Randolph); east edge is Lake Shore Drive. */
-export const GRANT = { w: 236, s: -1340, n: 250, drive: 85 };
-/** Millennium Park's modelled block, which carries its own lawn and trellis. */
-export const MILLENNIUM = { e0: 225, e1: 640, n0: -70, n1: 270 };
+type Rect = [number, number, number, number];
+/** Grant Park: west edge on Michigan Avenue, south and north limits (Roosevelt side, Randolph). */
+export const GRANT = { w: 236, s: -1340, n: 250 };
+/** Lake Shore Drive's west and east kerbs (plan e). The trail runs east of it, along the seawall. */
+export const DRIVE = { w: 878, e: 920 };
+/** Buckingham Fountain's pink granite plaza, as a rounded rectangle facing east to the drive. */
+export const PLAZA: Rect = [560, 872, -890, -490];
 /** The trail's metres inland from the shore, and its south and north ends (plan n). */
 export const TRAIL = { inland: 32, s: -1640, n: 2100 };
 /** Shares of all points. */
-export const GREEN_SHARE = { lawn: 0.04, trees: 0.045, paths: 0.005, trail: 0.014 };
-const TREE_PTS = 28;
-/** Bearing of the first diagonal path out of the fountain, radians. */
-const RAY0 = Math.PI / 8;
+export const GREEN_SHARE = { lawn: 0.035, trees: 0.075, plaza: 0.012, lines: 0.01, trail: 0.014 };
+
+/** Dense tree blocks along Michigan, Columbus and the drive, beside the plaza and the field; rows are thin blocks. */
+export const BOSQUES: Rect[] = [
+  [236, 276, -1340, -130], [236, 276, -70, 270],
+  [496, 530, -1340, -130], [560, 594, -1340, -890], [560, 594, -490, -130], [646, 666, -70, 270],
+  [836, 878, -1070, -890], [836, 878, -490, -70],
+  [575, 850, -480, -385], [575, 850, -1005, -905], [560, 856, -1080, -1056],
+  [270, 500, -1130, -1106], [270, 500, -690, -666], [270, 500, -420, -396],
+];
+/** Lawn rooms, lighter and even, each edged by a faint line. */
+export const ROOMS: Rect[] = [
+  [575, 856, -1335, -1085], [575, 715, -375, -135], [735, 850, -375, -135],
+  [270, 500, -1335, -1135], [270, 500, -1100, -905], [270, 500, -880, -695], [270, 500, -660, -425], [270, 500, -390, -135],
+];
+/** Maggie Daley Park's rounded lawns: [centre e, centre n, half e, half n]. */
+const ROUNDS: Rect[] = [[750, 50, 80, 45], [820, 160, 50, 75], [700, 190, 45, 35], [790, -10, 60, 30]];
+
 /** A cyclist as [part, metres along the heading, height]: rider, wheels, front and rear lights, sparks (modes/bike.ts reads the part). */
 const BIKE_PTS: [number, number, number][] = [[0, -1.2, 2.6], [0, 0, 3], [0, 1.2, 2.6], [1, -2.6, 1], [1, 2.6, 1], [5, 4.4, 1.8], [6, -4.4, 1.8], [2, 0, 1.8], [3, 0, 1.8], [4, 0, 1.8]];
 
@@ -47,96 +65,102 @@ function at(line: ReturnType<typeof trailLine>, s: number): [number, number, num
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / len, (b[1] - a[1]) / len];
 }
 
-/** True where park cover may grow: Grant Park less Millennium's block and the fountain's plaza, or the strip along the trail. */
-export function greenAt(c: GreenCtx, e: number, nn: number): boolean {
-  if (c.blocked(e, nn)) return false;
-  const east = c.shoreE(nn) - GRANT.drive;
-  const inGrant = e > GRANT.w && e < east && nn > GRANT.s && nn < GRANT.n && !(e < MILLENNIUM.e1 && nn > MILLENNIUM.n0 && nn < MILLENNIUM.n1);
-  const inStrip = nn > TRAIL.s && nn < TRAIL.n && e > east && e < c.shoreE(nn) - 8 && Math.abs(e - (c.shoreE(nn) - TRAIL.inland)) > 5;
-  return (inGrant && Math.hypot(e - ORIGIN[0], nn - ORIGIN[1]) > 215) || inStrip;
-}
+const area = (rs: Rect[]) => rs.reduce((a, [e0, e1, n0, n1]) => a + (e1 - e0) * (n1 - n0), 0);
 
-/** Lawns, tree canopies, park paths, the trail's ribbon and its cyclists, each from its own share of the points. */
+/** Lawns, tree blocks, plaza, drive, boats, the trail's ribbon and its cyclists, each from its own share of the points. */
 export function buildGreen(c: GreenCtx): { riders: number } {
   const { n, r, w, put } = c;
-  const noise = (e: number, nn: number) => {
-    const [x, y] = [e / 120, nn / 120];
-    const [ix, iy] = [Math.floor(x), Math.floor(y)];
-    const [fx, fy] = [x - ix, y - iy];
-    const [sx, sy] = [fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)];
-    const v = (a: number, b: number) => c.hash(a, b, 5);
-    return (v(ix, iy) * (1 - sx) + v(ix + 1, iy) * sx) * (1 - sy) + (v(ix, iy + 1) * (1 - sx) + v(ix + 1, iy + 1) * sx) * sy;
-  };
   const line = trailLine(c.shoreE);
   const total = line.arc.at(-1)!;
-  const spot = (): [number, number] => {
-    // Area-weighted between Grant Park and the strip; rejected points retry.
-    for (let k = 0; k < 60; k++) {
-      const grant = r() < 0.78;
-      const nn = grant ? GRANT.s + r() * (GRANT.n - GRANT.s) : TRAIL.s + r() * (TRAIL.n - TRAIL.s);
-      const east = c.shoreE(nn);
-      const e = grant ? GRANT.w + r() * (east - GRANT.drive - GRANT.w) : east - GRANT.drive + r() * (GRANT.drive - 8);
-      if (greenAt(c, e, nn)) return [e, nn];
+  // Points laid on a jittered grid over each rect, the step set so the share is spent.
+  const fill = (rs: Rect[], share: number, lo: number, jit: number, f: (e: number, nn: number, step: number) => void, per = 1) => {
+    const budget = Math.max(1, Math.floor(n * share));
+    const step = Math.max(lo, Math.sqrt(area(rs) / budget));
+    const end = w.i + budget * per;
+    for (const [e0, e1, n0, n1] of rs) {
+      for (let e = e0 + step / 2; e < e1 && w.i < end; e += step) {
+        for (let nn = n0 + step / 2; nn < n1 && w.i < end; nn += step) {
+          const [pe, pn] = [e + (r() - 0.5) * step * jit, nn + (r() - 0.5) * step * jit];
+          if (!c.blocked(pe, pn)) f(pe, pn, step);
+        }
+      }
     }
-    return [NaN, NaN];
   };
 
-  // Lawns: a fainter, even tint so the clumps and paths stand out against it.
-  const lawnEnd = w.i + Math.floor(n * GREEN_SHARE.lawn);
-  while (w.i < lawnEnd && !w.full) {
-    const [e, nn] = spot();
-    if (Number.isNaN(e)) continue;
-    put(e, nn, 0, 0, 0.3 + 0.08 * r(), MODE.TINT, 0, 0.16, 0.6, 0.26);
+  fill(ROOMS, GREEN_SHARE.lawn, 7, 0.95, (e, nn) => put(e, nn, 0, 0, 0.8 + 0.1 * r(), MODE.TINT, 0, 0.5, 0.95, 0.42));
+  // Each room's edge: a faint line, so the rectangles read cleanly.
+  for (const [e0, e1, n0, n1] of ROOMS) {
+    for (let d = 0; d < e1 - e0; d += 9) for (const nn of [n0, n1]) put(e0 + d, nn, 0, 0, 0.6, MODE.TINT, 0, 0.55, 0.9, 0.5);
+    for (let d = 0; d < n1 - n0; d += 9) for (const e of [e0, e1]) put(e, n0 + d, 0, 0, 0.6, MODE.TINT, 0, 0.55, 0.9, 0.5);
+  }
+  const rounds: Rect[] = ROUNDS.map(([ce, cn, a, b]) => [ce - a, ce + a, cn - b, cn + b]);
+  fill(rounds, GREEN_SHARE.lawn * 0.3, 7, 0.95, (e, nn) => {
+    if (ROUNDS.some(([ce, cn, a, b]) => ((e - ce) / a) ** 2 + ((nn - cn) / b) ** 2 < 1)) put(e, nn, 0, 0, 0.8 + 0.1 * r(), MODE.TINT, 0, 0.5, 0.95, 0.42);
+  });
+
+  // Tree blocks: tight blobs on a grid, deep green, so each block reads as one dark canopy.
+  const treePts = Math.max(3, Math.min(14, Math.round((14 * n) / 262144)));
+  fill(BOSQUES, GREEN_SHARE.trees / treePts, 11, 0.3, (e, nn, step) => {
+    const rr = step * 0.62;
+    const tone = r();
+    for (let k = 0; k < treePts; k++) {
+      const [d, a] = [rr * Math.sqrt(r()), r() * Math.PI * 2];
+      const dome = Math.sqrt(Math.max(0, 1 - (d / rr) ** 2));
+      put(e + Math.cos(a) * d, nn + Math.sin(a) * d, 4 + 6 * dome * (0.5 + 0.5 * r()), 0, 0.8 + 0.2 * dome, MODE.TINT, 0, 0.04, 0.52 + 0.14 * tone + 0.1 * dome, 0.14);
+    }
+  }, treePts);
+
+  // The plaza: pale pink granite, a rounded rectangle clear of the pool.
+  const [pe0, pe1, pn0, pn1] = PLAZA;
+  fill([PLAZA], GREEN_SHARE.plaza, 6, 0.95, (e, nn) => {
+    const [dx, dn] = [Math.max(pe0 + 40 - e, e - (pe1 - 40), 0), Math.max(pn0 + 40 - nn, nn - (pn1 - 40), 0)];
+    if (Math.hypot(dx, dn) > 40 || Math.hypot(e - ORIGIN[0], nn - ORIGIN[1]) < 134) return;
+    put(e, nn, 0.1, 0, 0.8 + 0.15 * r(), MODE.TINT, 0, 1, 0.68, 0.64);
+  });
+
+  // Walks: the formal gardens' diagonals, and Maggie Daley's winding paths.
+  const walk = (e: number, nn: number) => put(e, nn, 0.2, 0, 0.7, MODE.TINT, 0, 0.95, 0.86, 0.68);
+  for (const [e0, e1, n0, n1] of [[270, 500, -1100, -905], [270, 500, -880, -695]] as Rect[]) {
+    for (let t = 0; t < 1; t += 7 / Math.hypot(e1 - e0, n1 - n0)) {
+      walk(e0 + (e1 - e0) * t, n0 + (n1 - n0) * t);
+      walk(e0 + (e1 - e0) * t, n1 - (n1 - n0) * t);
+    }
+  }
+  for (let t = 0; t < 1; t += 0.004) {
+    walk(760 + 55 * Math.sin(t * 9), -60 + 310 * t);
+    walk(705 + 40 * Math.cos(t * 7 + 1), -60 + 310 * t);
   }
 
-  // Trees: dense round clumps lining the paths and the park's edges, then groves where a noise field is high; the rest stays open lawn.
-  const treeEnd = w.i + Math.floor(n * GREEN_SHARE.trees);
-  const trees: [number, number, number][] = [];
-  const free = (e: number, nn: number, gap: number) => !trees.some(([te, tn]) => Math.hypot(te - e, tn - nn) < gap);
-  const maxTrees = Math.floor((treeEnd - w.i) / TREE_PTS);
-  const add = (e: number, nn: number, gap: number, cap: number) => {
-    if (trees.length < maxTrees * cap && greenAt(c, e, nn) && free(e, nn, gap)) trees.push([e, nn, 0.85 + r() * 0.5]);
-  };
-  for (let a = 0; a < 8; a++) {
-    const ang = RAY0 + (a * Math.PI) / 4;
-    for (let d = 240; d < 1100; d += 26) {
-      for (const side of [-1, 1]) add(ORIGIN[0] + Math.cos(ang) * d - Math.sin(ang) * side * 15, ORIGIN[1] + Math.sin(ang) * d + Math.cos(ang) * side * 15, 14, 0.5);
-    }
+  // Lake Shore Drive: kerb lines and a dashed centre, with cars on it.
+  const road = Math.floor(n * GREEN_SHARE.lines);
+  for (let k = 0; k < road && !w.full; k++) {
+    const nn = -1336 + ((k + r()) / road) * 1586;
+    const lane = k % 5;
+    if (lane < 2) put(lane ? DRIVE.e : DRIVE.w, nn, 0, 0, 0.5, MODE.TINT, 0, 0.55, 0.6, 0.72);
+    else if (Math.floor(nn / 14) % 2) put((DRIVE.w + DRIVE.e) / 2, nn, 0, 0, 0.5, MODE.TINT, 0, 0.85, 0.7, 0.3);
   }
-  for (let nn = GRANT.s; nn < GRANT.n; nn += 24) {
-    add(GRANT.w + 14, nn, 14, 0.62);
-    add(c.shoreE(nn) - GRANT.drive - 6, nn, 14, 0.62);
-  }
-  for (let nn = TRAIL.s; nn < TRAIL.n; nn += 28) add(c.shoreE(nn) - TRAIL.inland - 12, nn, 14, 0.7);
-  for (let k = 0; k < maxTrees * 80 && trees.length < maxTrees; k++) {
-    const [e, nn] = spot();
-    if (Number.isNaN(e) || noise(e, nn) < 0.68 || r() > 0.5) continue;
-    add(e, nn, 26, 1);
-  }
-  for (const [te, tn, sz] of trees) {
-    const crown = 10 * sz;
-    for (let k = 0; k < TREE_PTS && w.i < treeEnd && !w.full; k++) {
-      const up = r();
-      const rad = crown * Math.sqrt(Math.max(0, 1 - (2 * up - 1) ** 2)) * 0.62;
-      const ang = r() * Math.PI * 2;
-      const d = rad * Math.sqrt(r());
-      put(te + Math.cos(ang) * d, tn + Math.sin(ang) * d, 4 * sz + crown * 0.75 * up, 0, 0.7 + 0.3 * up, MODE.TINT, 0, 0.08, 0.55 + 0.35 * up, 0.12);
-    }
-  }
-  while (w.i < treeEnd && !w.full) {
-    const [e, nn] = spot();
-    if (!Number.isNaN(e)) put(e, nn, 0, 0, 0.3, MODE.TINT, 0, 0.16, 0.6, 0.26);
+  const cars = Math.floor(n * 0.004);
+  for (let k = 0; k < cars && !w.full; k++) {
+    const north = r() < 0.5;
+    const start = -1336 + r() * 1300;
+    const lane = (north ? 905 : 893) + (r() < 0.5 ? 7 : 0);
+    const [x0, y0, z0] = planToWorld(lane, north ? start : start + 240, 1.5);
+    const [x1, , z1] = planToWorld(lane, north ? start + 240 : start, 1.5);
+    w.put(x0, y0, z0, north ? 0.2 : 0.8, 0.55 + r() * 0.35, MODE.CAR, r(), x1 - x0, 0, z1 - z0);
   }
 
-  // Paths: the diagonals out of the fountain's plaza, pale and thin.
-  const pathEnd = w.i + Math.floor(n * GREEN_SHARE.paths);
-  const gap = Math.max(7, 7 * Math.sqrt(200000 / n));
-  for (let a = 0; a < 8 && !w.full; a++) {
-    const ang = RAY0 + (a * Math.PI) / 4;
-    for (let d = 215; d < 1100 && w.i < pathEnd; d += gap) {
-      const [e, nn] = [ORIGIN[0] + Math.cos(ang) * d, ORIGIN[1] + Math.sin(ang) * d];
-      if (greenAt(c, e, nn)) put(e, nn, 0.2, 0, 0.6, MODE.TINT, 0, 0.9, 0.82, 0.58);
-    }
+  // Monroe Harbor: sailboats, a hull and two sail dots, spaced apart on the water east of the trail.
+  const boats: [number, number][] = [];
+  const want = Math.max(20, Math.min(90, Math.round(n * 0.00025)));
+  for (let guard = 0; boats.length < want && guard < want * 40; guard++) {
+    const nn = -1100 + r() * 950;
+    const e = c.shoreE(nn) + 90 + r() * 420;
+    if (boats.every(([be, bn]) => Math.hypot(be - e, bn - nn) > 38)) boats.push([e, nn]);
+  }
+  for (const [e, nn] of boats) {
+    put(e, nn, 0.8, 0, 0.8, MODE.TINT, 0, 0.9, 0.95, 1);
+    put(e, nn, 3, 0, 1, MODE.TINT, 0, 1, 1, 1);
+    put(e, nn, 5.2, 0, 0.9, MODE.TINT, 0, 1, 1, 1);
   }
 
   // The trail: a ribbon of warm dots, stratified along its length.
