@@ -12,9 +12,9 @@ import {
   storySchema,
   workSchema,
 } from "./content/schemas";
-import { contentSetDir } from "./lib/content-dir";
+import { contentSetBase } from "./lib/content-dir";
 
-const dir = contentSetDir();
+const dir = contentSetBase();
 // eggs.yaml sits beside the sets.
 const root = dir.replace(/\/[^/]+$/, "");
 
