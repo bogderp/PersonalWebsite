@@ -165,7 +165,7 @@ const MARINA = { top: 179, parkTop: 58, aptBase: 62, floors: 40, petals: 16, X: 
 const WRIGLEY = { roof: 80, clock: [248, 829] as Pt, side: 15, top: 134, X: 1.2 };
 const TRIBUNE = { c: [342, 933] as Pt, half: 16, shaft: 102, top: 141, annex: 24, X: 1.25 };
 /** Lake Point Tower (197 m, 70 floors): a trefoil, radius r0 + r1 at the lobe tips; no outline in the data, so placed by its address. */
-const LAKE = { c: [1360, 1175] as Pt, top: 197, podium: 9, pod: 58, r0: 17, r1: 21, floors: 70, lobe: Math.PI / 2, X: 1.3 };
+const LAKE = { c: [1360, 1175] as Pt, top: 197, podium: 9, pod: 58, r0: 13, r1: 25, floors: 70, lobe: Math.PI / 2, X: 1.3 };
 const MART = { roof: 75, tower: [-637, 692] as Pt, half: [24, 15], top: 105 };
 const WOLF_H = [207, 150];
 /** Art Institute: the Michigan Avenue block's roof and attic, its entrance, and the lions on the steps, enlarged LX about their spots. */
@@ -1735,18 +1735,19 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const FL = (LAKE.top - LAKE.podium) / LAKE.floors;
     const q = r();
     let th = r() * Math.PI * 2;
-    if (q < 0.1) th = LAKE.lobe + Math.floor(r() * 3) * ((Math.PI * 2) / 3) + (r() - 0.5) * 0.14;
+    // Vertical creases down each lobe tip and each notch, so the three wings read from the side.
+    if (q < 0.18) th = LAKE.lobe + (q < 0.1 ? 0 : Math.PI / 3) + Math.floor(r() * 3) * ((Math.PI * 2) / 3) + (r() - 0.5) * 0.1;
     const R = lakeR(th);
     const at = (rad: number, h: number, hue: number, bright: number) => put(ce + Math.cos(th) * rad, cn + Math.sin(th) * rad, h, hue, bright);
-    if (q < 0.1) return at(R, LAKE.podium + r() * (LAKE.top - LAKE.podium), 0.04, 0.55);
-    if (q < 0.6) {
+    if (q < 0.18) return at(R, LAKE.podium + r() * (LAKE.top - LAKE.podium), 0.04, q < 0.1 ? 0.7 : 0.5);
+    if (q < 0.66) {
       const fl = Math.floor(r() * LAKE.floors);
       const l = hash(fl, Math.floor((th * R) / 4.5), 91);
       if (r() < 0.2) return at(R, LAKE.podium + fl * FL, 0.04, 0.4 + 0.2 * r());
       if (l > 0.8) return at(R, LAKE.podium + (fl + 0.5) * FL, 0.05 + 0.06 * r(), 0.5 + 0.4 * l);
-      return at(R, LAKE.podium + (fl + r()) * FL, 0.85, 0.1 + 0.08 * r());
+      return at(R, LAKE.podium + (fl + r()) * FL, 0.85, 0.16 + 0.1 * r());
     }
-    if (q < 0.68) return r() < 0.5 ? at(R, LAKE.top, 0.04, 0.9) : at(R * Math.sqrt(r()), LAKE.top, 0.04, 0.55);
+    if (q < 0.72) return r() < 0.5 ? at(R, LAKE.top, 0.04, 0.9) : at(R * Math.sqrt(r()), LAKE.top, 0.04, 0.55);
     if (q < 0.8) return at(LAKE.pod, r() * LAKE.podium, 0.04, r() < 0.3 ? 0.65 : 0.3);
     const rad = R + 4 + r() * (LAKE.pod - R - 4);
     if (rad > LAKE.pod) return;
@@ -2344,7 +2345,7 @@ export const FLIGHT: FlightSpec = {
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
     // Tagged on the headhouse, framed from the south with the wheel in view; the free passes swung through the thin wheel.
-    flyBy("wheel", 1610, WHEEL_PLAN[1], 28, 150, 330, { name: "Navy Pier", roof: [1535, 1078, 18], body: [[1535, 1078, 10]] }, { from: "s", arc: 45, passes: FRONT }),
+    flyBy("wheel", 1610, WHEEL_PLAN[1], 28, 150, 330, { name: "Navy Pier", roof: [1543, 1118, 18], body: [[1572, 1048, 12]] }, { from: "s", arc: 45, passes: FRONT }),
     flyBy("anchor", ANCHOR.c[0]!, ANCHOR.c[1]!, 6, 45, 95, { name: "Pier Anchor", roof: ANCHOR.H, body: [ANCHOR.H * 0.5] }, { from: "s", arc: 45, passes: FRONT }),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
@@ -2355,8 +2356,8 @@ export const FLIGHT: FlightSpec = {
     flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380, { name: "Marina City", roof: [-58, 691.5, MARINA.top], body: [[-58, 691.5, 140], [-111.4, 664, 140], [-58, 691.5, 100], [-111.4, 664, 90], [-58, 691.5, 60]] }),
     // Wrigley and Mart anchors measured off their built footprints; the POI points fall in the street beside them.
     flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { name: "Wrigley Building", roof: [236, 834, WRIGLEY.roof], body: [[283, 888, 50], [236, 834, 40]] }, { from: "s", arc: 60, passes: FACADE }),
-    flyBy("tribune", POI_PLAN.tribune[0]!, POI_PLAN.tribune[1]!, 105, 230, 360, { name: "Tribune Tower", roof: [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.top], body: [[TRIBUNE.c[0]!, TRIBUNE.c[1]! - 17, 130], [TRIBUNE.c[0]! + 17, TRIBUNE.c[1]!, 120], [TRIBUNE.c[0]!, TRIBUNE.c[1]! - 20, 90]], sub: "141 M" }, { from: "e", arc: 60, passes: FACADE }),
-    flyBy("lakepoint", POI_PLAN.lakepoint[0]!, POI_PLAN.lakepoint[1]!, 100, 300, 420, { name: "Lake Point Tower", roof: [LAKE.c[0]!, LAKE.c[1]!, LAKE.top], body: LAKE_BODY, sub: `${LAKE.top} M` }, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("tribune", POI_PLAN.tribune[0]!, POI_PLAN.tribune[1]!, 105, 230, 360, { name: "Tribune Tower", roof: [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.top], body: [[TRIBUNE.c[0]!, TRIBUNE.c[1]! - 17, 112], [TRIBUNE.c[0]! + 17, TRIBUNE.c[1]!, 100], [TRIBUNE.c[0]!, TRIBUNE.c[1]! - 20, 80]], sub: "141 M" }, { from: "e", arc: 60, passes: FACADE }),
+    flyBy("lakepoint", POI_PLAN.lakepoint[0]!, POI_PLAN.lakepoint[1]!, 100, 340, 520, { name: "Lake Point Tower", roof: [LAKE.c[0]!, LAKE.c[1]!, LAKE.top], body: LAKE_BODY, sub: `${LAKE.top} M` }, { from: "s", arc: 60, passes: FACADE }),
     flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { name: "Merchandise Mart", roof: [-632, 727, MART.roof], body: [[-632, 682, 45], [-632, 690, 30]] }, { from: "s", arc: 60, passes: FACADE }),
     // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
     flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { name: "Art Institute", roof: 20, body: [10] }, { from: "w", arc: 30, passes: FRONT }),

@@ -180,7 +180,7 @@ describe("projection", () => {
 const bin = readFileSync(new URL("../../src/particles/data/chicago.bin", import.meta.url));
 const data = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer;
 function landmarkDots(): Map<string, Float32Array> {
-  const n = 512 * 512, per = Math.floor(320 * 320 * 0.1);
+  const n = 640 * 640, per = Math.floor(320 * 320 * 0.1);
   const shuf = formations.chicago!.build(n, { seed: 7, data, full: true } as never).pos as Float32Array;
   const idx = Int32Array.from({ length: n }, (_, i) => i);
   const r = mulberry(99);
