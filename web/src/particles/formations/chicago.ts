@@ -143,6 +143,8 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 ];
 /** Centennial Wheel hub in plan metres (centre of its OSM outline); rim radius, hub height, axle half-depth, leg spread in metres. */
 export const WHEEL_PLAN = [1684.5, 1080] as const;
+/** The ship's anchor at the pier's east end; H is the seen height, enlarged from about 4 m so it reads from the fly-by. */
+const ANCHOR = { c: [2405, 1086] as Pt, H: 9 };
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
 /** Museum anchors (plan m): the Field's main block between its porticos; Shedd rotunda and Adler dome from OSM
@@ -914,7 +916,30 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   // Rim, spokes, hub and gondolas turn (MODE.ROTATE about the hub); the legs stand still.
   const [hubX, hubY] = planToWorld(we, wn, WHEEL.hub);
   const spin = (e: number, nn: number, h: number, hue: number, bright: number, u = 0, pivot = 0) => put(e, nn, h, hue, bright, MODE.ROTATE, u, hubX, hubY, pivot);
+  const anchorPoint = () => {
+    const [ae, an] = ANCHOR.c as [number, number];
+    const wd = ANCHOR.H * (VM / WM) * 0.9;
+    const at = (x: number, y: number, bright = 1, hue = 0.02) => put(ae + x * wd, an + (r() - 0.5) * 1.2, y * ANCHOR.H, hue, bright);
+    const q = r();
+    if (q < 0.3) return at((r() - 0.5) * 0.03, 0.08 + r() * 0.84);
+    if (q < 0.42) return at((r() * 2 - 1) * 0.3, 0.82 + (r() - 0.5) * 0.03);
+    if (q < 0.55) {
+      const a = r() * Math.PI * 2;
+      return at(Math.cos(a) * 0.06, 0.96 + Math.sin(a) * 0.06);
+    }
+    if (q < 0.85) {
+      const t = r() * 2 - 1;
+      return at(t * 0.45, 0.06 + 0.24 * t * t);
+    }
+    if (q < 0.95) {
+      const s = r() < 0.5 ? -1 : 1;
+      const x = 0.36 + 0.16 * r();
+      return at(s * x, 0.27 + 0.07 * r() * (1 - (x - 0.36) / 0.16));
+    }
+    return at((r() * 2 - 1) * 0.2, 0, 0.5, 0.08);
+  };
   const pierPoint = () => {
+    if (r() < 0.06) return anchorPoint();
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
@@ -2202,6 +2227,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         if (lm.key === "fountain") fountainPoint(w.i);
         else if (lm.key === "park") parkPoint();
         else if (lm.key === "wheel") pierPoint();
+        else if (lm.key === "anchor") anchorPoint();
         else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
         else if (lm.key in POI_SHARE) poiPoint(lm.key);
         else if (tp) tp[pick(tw, r)]!.sample();
@@ -2239,6 +2265,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
         if (lm.key === "fountain") fountainPoint(w.i);
         else if (lm.key === "park") parkPoint();
         else if (lm.key === "wheel") pierPoint();
+        else if (lm.key === "anchor") anchorPoint();
         else if (lm.key in MUSEUM_PLAN) museumPoint(lm.key);
         else if (lm.key in POI_SHARE) poiPoint(lm.key);
         else if (tp) tp[pick(tw, r)]!.sample();
@@ -2316,7 +2343,9 @@ export const FLIGHT: FlightSpec = {
   landmarks: [
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
-    flyBy("wheel", WHEEL_PLAN[0], WHEEL_PLAN[1], WHEEL.hub, 150, 330, { name: "Centennial Wheel", roof: WHEEL.hub + WHEEL.r, body: [WHEEL.hub, 8] }),
+    // Tagged on the headhouse, framed from the south with the wheel in view; the free passes swung through the thin wheel.
+    flyBy("wheel", 1610, WHEEL_PLAN[1], 28, 150, 330, { name: "Navy Pier", roof: [1535, 1078, 18], body: [[1535, 1078, 10]] }, { from: "s", arc: 45, passes: FRONT }),
+    flyBy("anchor", ANCHOR.c[0]!, ANCHOR.c[1]!, 6, 45, 95, { name: "Pier Anchor", roof: ANCHOR.H, body: [ANCHOR.H * 0.5] }, { from: "s", arc: 45, passes: FRONT }),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),

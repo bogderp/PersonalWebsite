@@ -290,6 +290,11 @@ function extend(f: Flight) {
         entry ? Math.max(spec.cruise, prev.eye[1] * 0.25) : run > 2.5 ? Math.max(spec.cruise, prev.eye[1], p1[1]) : (prev.eye[1] + p1[1]) / 2,
         prev.eye[2] + (p1[2] - prev.eye[2]) * k + dx * bow,
       ];
+      // A faced stop reached from behind: swing out in front of it, or the eye crosses the target and the heading whips.
+      if (c.lm?.face && (mid[0] - c.at[0]) * -dx + (mid[2] - c.at[2]) * -dz < 0) {
+        mid[0] = p1[0] - dx * run * 0.5;
+        mid[2] = p1[2] - dz * run * 0.5;
+      }
       clear(spec, [prev.eye, mid, p1], [mid]);
       f.keys.push({ t: prev.t + span * k, eye: mid, aim: [...aim], lm: c.key, pull: shot[0]!.pull === 0 ? 0.5 : 1 });
     }

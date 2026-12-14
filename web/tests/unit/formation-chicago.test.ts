@@ -224,7 +224,7 @@ describe("chicago formation", () => {
       expect(Math.abs(r - Math.max(...plan.towers[i]!.map((p) => dist(p, c))))).toBeLessThan(1);
     });
     expect(FLIGHT.landmarks.map((l) => l.key).sort()).toEqual(
-      ["adler", "art", "field", "fountain", "hancock", "marina", "mart", "park", "shedd", "soldier", "trump", "wheel", "willis", "wrigley"],
+      ["adler", "anchor", "art", "field", "fountain", "hancock", "lakepoint", "marina", "mart", "park", "shedd", "soldier", "tribune", "trump", "wheel", "willis", "wrigley"],
     );
   });
 
@@ -249,6 +249,7 @@ describe("chicago formation", () => {
     const real = {
       marina: at(41.888, -87.6288), wrigley: at(41.89, -87.6241), mart: at(41.8885, -87.6355),
       art: at(41.8796, -87.6237), soldier: at(41.8623, -87.6167),
+      tribune: at(41.8904, -87.6233), lakepoint: at(41.8923, -87.6117),
     };
     const lm = Object.fromEntries(FLIGHT.landmarks.map((l) => [l.key, l.at]));
     for (const [k, [e, n]] of Object.entries(real)) {
@@ -275,7 +276,7 @@ describe("chicago formation", () => {
 
   it("keeps each new landmark's detail points about its anchor", () => {
     // Plan metres: the Mart's variant also lights the river's three arms at the fork.
-    const reach = { marina: 80, wrigley: 200, mart: 460, art: 270, soldier: 220 };
+    const reach = { marina: 80, wrigley: 200, tribune: 120, lakepoint: 120, mart: 460, art: 270, soldier: 220 };
     for (const [k, rad] of Object.entries(reach)) {
       const li = FLIGHT.landmarks.findIndex((l) => l.key === k);
       const d = chicagoDef.build(N, { seed: 7, detail: [li + 1] });

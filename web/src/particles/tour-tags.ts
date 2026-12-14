@@ -7,7 +7,7 @@ import { BANNER, bannerPhase, collapsePhase, fits, layTag, type Anchor, type Bou
 export const TAGS = { enter: 0.35, gap: 0.15, grace: 0.4, minShow: BANNER.minHold, stack: 30, steps: 4, pad: 4 };
 
 /** Every labelled landmark at once: the pilot's "Building names" switch. */
-export const NAMES_CAP = 16;
+export const NAMES_CAP = 17;
 
 /** The intro zoom is not labelled: tags start once the camera reaches the first stop (owner). */
 export const arrivedAtFirst = (firstT0: number | undefined, t: number) => firstT0 === undefined || t >= firstT0;
