@@ -1,0 +1,68 @@
+---
+// One confirm dialog for every inline spoiler on the page.
+---
+
+<p class="visually-hidden" role="status" data-egg-status></p>
+<dialog class="egg-dialog" data-egg-dialog aria-labelledby="egg-ask">
+  <form method="dialog">
+    <p id="egg-ask" data-egg-ask>This spoils a secret. Show it?</p>
+    <div class="actions">
+      <button value="show" autofocus>Show</button>
+      <button value="keep">Keep hidden</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import { initEggs } from "../../lib/egg-spoilers";
+  initEggs();
+</script>
+
+<style>
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .egg-dialog {
+    margin: auto;
+    max-width: min(92vw, 28rem);
+    padding: 24px;
+    border: 1px solid var(--muted);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .egg-dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+  }
+  .egg-dialog p {
+    margin: 0 0 20px;
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .actions button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--muted);
+    border-radius: 22px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+  .actions button[value="show"] {
+    border-color: var(--c1);
+  }
+  .actions button:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
+  }
+</style>

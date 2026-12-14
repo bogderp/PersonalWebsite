@@ -6,7 +6,7 @@ import Section from "../components/ui/Section.astro";
 import Figures from "../components/making-of/Figures.astro";
 import Pipeline from "../components/making-of/Pipeline.astro";
 import Features from "../components/making-of/Features.astro";
-import Eggs from "../components/making-of/Eggs.astro";
+import SpoilerHost from "../components/making-of/SpoilerHost.astro";
 import Stories from "../components/making-of/Stories.astro";
 import ColdOpen from "../components/making-of/ColdOpen.astro";
 import RecordCard from "../components/making-of/Record.astro";
@@ -31,29 +31,38 @@ const credit = usesFormation(story, "chicago");
 const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
 // Decision records replace the figures and stories; a log without them keeps the older layout.
 const records = log.records.length > 0;
-// A layer's diagram sits before the first record of that layer, keyed by the record's id.
-const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget, camera: City, sky: Sky, privacy: Ship, "the-fleet": Fleet };
+// The static fallback for a formation sits after the first chapter that asks for it; art ids are the data-mk-art hooks.
+const FIGURE: Record<string, [string, typeof DotBudget]> = {
+  "dot-budget": ["budget", DotBudget],
+  city: ["city", City],
+  sky: ["sky", Sky],
+  ship: ["ship", Ship],
+  fleet: ["fleet", Fleet],
+};
+const shown = new Set<string>();
+const chapters = log.records.map((r) => {
+  const fig = r.formation && !shown.has(r.formation) ? FIGURE[r.formation] : undefined;
+  if (r.formation) shown.add(r.formation);
+  return { r, fig };
+});
 ---
 
 <Base title={`How this site was built, ${site.name}`} description={description}>
   {records ? (
     <>
       <ColdOpen intro={log.intro} />
-      <Section id="records" heading="The calls, layer by layer">
-        <div class="col-wide records" data-records>
-          {log.records.map((r) => {
-            const Fig = FIGURE[r.id];
-            return (
-              <>
-                {Fig && <Fig />}
-                <RecordCard record={r} />
-              </>
-            );
-          })}
+      <Section id="records" heading="The making">
+        <div class="lane records" data-records>
+          {chapters.map(({ r, fig }) => (
+            <div class="chapter" data-formation={r.formation} data-layer={fig?.[0]}>
+              <RecordCard record={r} eggs={log.eggs} />
+              {fig && (() => { const Fig = fig[1]; return <Fig />; })()}
+            </div>
+          ))}
         </div>
       </Section>
       <Section id="pipeline" heading="How the work ran">
-        <div class="col-wide"><Pipeline stages={log.stages} /></div>
+        <div class="lane" data-formation="fleet"><Pipeline stages={log.stages} /></div>
       </Section>
     </>
   ) : (
@@ -74,26 +83,18 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget, came
     </Section>
     </>
   )}
-  {log.features.length > 0 && (
+  {!records && log.features.length > 0 && (
     <Section id="inside" heading="What is inside the scene">
       <Features features={log.features} />
     </Section>
   )}
-  {log.eggs.length > 0 && (
-    <Section id="eggs" heading="Hidden things">
-      <p class="col-text muted lede">Each one stays hidden until you find it, or choose to read it. Revealing one never reveals another.</p>
-      <Eggs eggs={log.eggs} />
-    </Section>
-  )}
-  <Section id="human" heading="What I did">
-    <div class="col-text"><Prose html={renderMarkdown(log.human)} /></div>
-  </Section>
   <Section id="links" heading="Further reading">
     <ul class="col-text links" data-links>
       {log.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
     </ul>
     {credit && <p class="col-text muted t-small credit"><OsmCredit /></p>}
   </Section>
+  <SpoilerHost />
 </Base>
 
 <script>
@@ -106,10 +107,12 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget, came
     padding-top: var(--section-top);
     row-gap: 32px;
   }
+  .lane {
+    margin-top: 32px;
+  }
   .records {
     display: grid;
-    gap: 56px;
-    margin-top: 32px;
+    gap: 48px;
   }
   .lede {
     margin: 16px 0 0;
@@ -138,6 +141,9 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget, came
     min-height: 44px;
   }
   @media (min-width: 1024px) {
+    .lane {
+      grid-column: 2 / 8;
+    }
     .title {
       grid-column: 2 / 10;
     }

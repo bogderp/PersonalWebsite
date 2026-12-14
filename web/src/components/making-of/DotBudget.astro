@@ -24,20 +24,7 @@ const fillT = (k: number) => {
 const rect = (k: number) => `M${TOWERS[k]!.x} ${-G} v${-TOWERS[k]!.h} h${TW} v${TOWERS[k]!.h} z`;
 ---
 
-<div class="col-wide budget" data-layer="dot-budget">
-  <div class="text">
-    <p class="t-label kicker">Layer 3, the dot budget</p>
-    <h3 class="t-heading">One pool, re-spent where the camera looks</h3>
-    <p>
-      Every shape on the site, this page included, is drawn from one fixed pool of dots on the GPU, sized per
-      machine. Over Chicago, the landmark in front of the camera borrows dots from distant blocks so it looks
-      detailed up close.
-    </p>
-    <p class="t-small muted legend">
-      In the diagram: the square on the left is the pool, the towers are landmarks along the fly-by, and the
-      small triangle is the camera.
-    </p>
-  </div>
+<div class="budget">
   <div class="controls">
     <fieldset class="tiers">
       <legend class="t-label">Pick a machine</legend>
@@ -77,24 +64,7 @@ const rect = (k: number) => `M${TOWERS[k]!.x} ${-G} v${-TOWERS[k]!.h} h${TW} v${
   .budget {
     display: grid;
     gap: 24px;
-    margin: 48px 0 64px;
-    grid-template-areas: "text" "stage" "controls";
-  }
-  .text {
-    grid-area: text;
-  }
-  .controls {
-    grid-area: controls;
-  }
-  .stage {
-    grid-area: stage;
-  }
-  .kicker {
-    color: var(--c1);
-    margin-bottom: 8px;
-  }
-  .text p {
-    max-width: 60ch;
+    margin: 20px 0 0;
   }
   .tiers {
     border: 0;
@@ -157,8 +127,8 @@ const rect = (k: number) => `M${TOWERS[k]!.x} ${-G} v${-TOWERS[k]!.h} h${TW} v${
     display: block;
     transition: opacity 0.6s;
   }
-  :global(html[data-gl="on"]) svg {
-    opacity: 0;
+  :global(html[data-gl="on"]) .stage {
+    display: none;
   }
   .dot {
     fill: var(--c1);
@@ -181,13 +151,5 @@ const rect = (k: number) => `M${TOWERS[k]!.x} ${-G} v${-TOWERS[k]!.h} h${TW} v${
   }
   .cam {
     stroke: var(--text);
-  }
-  @media (min-width: 1024px) {
-    .budget {
-      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-      grid-template-areas: "text stage" "controls stage";
-      align-content: center;
-      gap: 24px 48px;
-    }
   }
 </style>

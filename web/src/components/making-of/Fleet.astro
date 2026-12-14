@@ -1,31 +1,6 @@
 ---
 import Diagram from "./Diagram.astro";
-import { FLEET, FLEET_VIEW, LEADS, NOTES, REVIEWER } from "../../particles/formations/fleet";
+import { FLEET, FLEET_VIEW } from "../../particles/formations/fleet";
 ---
 
-<Diagram
-  art="fleet"
-  kicker="Layer 8, the fleet"
-  heading="A lead, its workers, and a note that carries the thread"
-  view={FLEET_VIEW}
-  groups={FLEET}
-  labels={[
-    { at: [LEADS[1]![0], LEADS[1]![1] + 0.62], text: "lead" },
-    { at: [LEADS[0]![0], LEADS[0]![1] + 0.62], text: "earlier lead", wide: true },
-    { at: [LEADS[2]![0], LEADS[2]![1] + 0.62], text: "next lead", wide: true },
-    { at: [NOTES[0]![0], NOTES[0]![1] + 0.62], text: "hand-off note" },
-    { at: [0, -1.72], text: "workers, one worktree each" },
-    { at: [REVIEWER[0], REVIEWER[1] - 0.62], text: "reviewer" },
-    { at: [2.45, 0.8], text: "merge, one task at a time", align: "start", wide: true },
-  ]}
->
-  <p>
-    A lead agent plans and merges. Workers build in parallel, each in its own git worktree on files no one else
-    owns, and a fresh reviewer checks each task against the spec. When a lead's context fills up, it writes a
-    hand-off note and a fresh lead picks up the thread.
-  </p>
-  <p class="t-small muted">
-    In the diagram: lead sessions along the top, the note passing between them, worker lanes below and the
-    reviewer on the right.
-  </p>
-</Diagram>
+<Diagram art="fleet" view={FLEET_VIEW} groups={FLEET} />

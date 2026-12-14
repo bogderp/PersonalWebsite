@@ -1,37 +1,23 @@
 ---
+import Prose from "../ui/Prose.astro";
+import Spoiler from "./Spoiler.astro";
+import { renderMarkdown } from "../../lib/markdown";
 import type { BuildLog } from "../../content/schemas";
 
 interface Props {
   record: BuildLog["records"][number];
+  eggs: BuildLog["eggs"];
 }
-const { record: r } = Astro.props;
+const { record: r, eggs } = Astro.props;
+const egg = r.egg ? eggs.find((e) => e.id === r.egg) : undefined;
 ---
 
 <article class="record" id={r.id} data-record={r.id} aria-labelledby={`${r.id}-title`}>
-  <p class="t-label meta">{r.layer && <span>{r.layer}</span>}<span class="signal">{r.signal}</span></p>
   <h3 class="t-subhead" id={`${r.id}-title`}>{r.title}</h3>
-  <dl>
-    <div><dt>Context</dt><dd>{r.context}</dd></div>
-    {r.options.length > 0 && (
-      <div>
-        <dt>Considered</dt>
-        <dd>
-          <ul class="options">
-            {r.options.map((o) => o.taken ? (
-              <li class="taken"><span class="sr-only">Chosen: </span>{o.text}</li>
-            ) : (
-              <li class="other">{o.text}</li>
-            ))}
-          </ul>
-        </dd>
-      </div>
-    )}
-    <div class="call"><dt>My call</dt><dd>{r.call}</dd></div>
-    <div><dt>What it built</dt><dd>{r.bought}</dd></div>
-  </dl>
+  <Prose html={renderMarkdown(r.body)} />
+  {egg && <Spoiler id={egg.id} teaser={egg.teaser} length={(egg.feat ?? "").length + egg.body.length} />}
   {r.receipts.length > 0 && (
     <p class="t-small receipts">
-      <span class="muted">Receipts:</span>
       {r.receipts.map((x) => <a href={x.href}>{x.label}</a>)}
     </p>
   )}
@@ -39,77 +25,18 @@ const { record: r } = Astro.props;
 
 <style>
   .record {
-    padding: 28px 0 0;
+    padding-top: 28px;
     border-top: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
-    max-width: 72ch;
+    max-width: 62ch;
   }
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    color: var(--muted);
-    margin-bottom: 8px;
-  }
-  .signal {
-    color: var(--c1);
-  }
-  dl {
-    margin: 16px 0 0;
-    display: grid;
-    gap: 14px;
-  }
-  dt {
-    font-size: 14px;
-    color: var(--muted);
-  }
-  dd {
-    margin: 2px 0 0;
-  }
-  .call dd {
-    border-left: 2px solid var(--c1);
-    padding-left: 14px;
-  }
-  .options {
-    list-style: none;
-    margin: 6px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
-  }
-  .options li {
-    padding-left: 22px;
-    position: relative;
-  }
-  /* A small disc per option: hollow and quiet for the others, filled for the one chosen. */
-  .options li::before {
-    content: "";
-    position: absolute;
-    left: 4px;
-    top: 0.55em;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    border: 1.5px solid currentColor;
-    box-sizing: border-box;
-  }
-  .other {
-    color: var(--muted);
-  }
-  .taken {
-    color: var(--text);
-    font-weight: 600;
-  }
-  .taken::before {
-    background: var(--c1);
-    border-color: var(--c1);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c1) 25%, transparent);
+  .record :global(p) {
+    margin: 12px 0 0;
   }
   .receipts {
-    margin: 16px 0 0;
+    margin: 12px 0 0;
     display: flex;
     flex-wrap: wrap;
     gap: 0 16px;
-    align-items: center;
   }
   .receipts a {
     display: inline-flex;

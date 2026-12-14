@@ -74,11 +74,10 @@ const vmid = (vy(0) + vy(last - 1)) / 2;
     ))}
   </svg>
 </div>
-<ol class="col-text list" data-stage-list>
+<ol class="list" data-stage-list>
   {stages.map((s, i) => (
     <li class:list={{ lead: i === last }}>
-      <h3 class="t-subhead">{s.title}</h3>
-      <p>{s.body}</p>
+      <strong>{s.title}</strong> {s.body}
     </li>
   ))}
 </ol>
@@ -129,29 +128,21 @@ const vmid = (vy(0) + vy(last - 1)) / 2;
     padding: 0;
     list-style: none;
     display: grid;
-    gap: 24px;
+    gap: 8px;
     counter-reset: stage;
   }
   .list li {
     counter-increment: stage;
   }
   .list li::before {
-    content: counter(stage);
-    display: block;
+    content: counter(stage) ". ";
     color: var(--c1);
-    font-size: 27px;
-    line-height: 1.1;
     font-weight: 700;
-    font-stretch: 125%;
     font-variant-numeric: tabular-nums;
   }
   .list li.lead {
     border-left: 2px solid var(--c1);
     padding-left: 14px;
-  }
-  .list p {
-    margin: 4px 0 0;
-    max-width: 68ch;
   }
   @keyframes flow {
     to {
@@ -161,17 +152,6 @@ const vmid = (vy(0) + vy(last - 1)) / 2;
   @media (prefers-reduced-motion: no-preference) {
     .dash {
       animation: flow 1.2s linear infinite;
-    }
-  }
-  @media (min-width: 1024px) {
-    .h {
-      display: block;
-    }
-    .v {
-      display: none;
-    }
-    text {
-      font-size: 14px;
     }
   }
 </style>

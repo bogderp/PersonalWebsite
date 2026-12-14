@@ -1,29 +1,6 @@
 ---
 import Diagram from "./Diagram.astro";
-import { CITY, CITY_VIEW, ORBIT_AT } from "../../particles/formations/city";
+import { CITY, CITY_VIEW } from "../../particles/formations/city";
 ---
 
-<Diagram
-  art="city"
-  kicker="Layer 5, the city"
-  heading="Shot like a drone pilot, held to one rule"
-  view={CITY_VIEW}
-  groups={CITY}
-  labels={[
-    { at: [-3.9, 0.75], text: "crane rise", align: "start", wide: true },
-    { at: ORBIT_AT, text: "orbit" },
-    { at: [-0.7, 2.62], text: "truck", wide: true },
-    { at: [1.47, 0.8], text: "push-in" },
-    { at: [3.1, 1.12], text: "a tag on every stop", align: "start", wide: true },
-  ]}
->
-  <p>
-    The fly-by over Chicago follows a shot list instead of a straight line: crane rises, orbits, lateral trucks
-    and push-ins between landmarks. Every stop the camera presents wears a survey tag with its name, at every
-    screen width.
-  </p>
-  <p class="t-small muted">
-    In the diagram: the towers are landmarks, the bright route is the tour, and the small triangle is the camera
-    running it.
-  </p>
-</Diagram>
+<Diagram art="city" view={CITY_VIEW} groups={CITY} />
