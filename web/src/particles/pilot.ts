@@ -13,6 +13,8 @@ export interface Pilot {
   hud(): string;
   /** True while the camera is hand-flown or easing back to the route; the lens shift stays off. */
   engaged(): boolean;
+  /** Typed `fly` before any input: the route keeps flying; call after the route's final eye and aim are set. */
+  follow(dt: number, m: Metres | undefined, eye: V3, aim: V3): void;
   /** True for `?pilot` or the Studio's Pilot control (dev HUD, copy link); false for the type-`fly` egg. */
   readonly dev: boolean;
   /** The Studio's Pilot control: a dev session from the route's current pose. */
@@ -80,6 +82,10 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let swoop: { t: number; dur: number; door: number; chase: boolean; from: number[]; to: number[] } | null = null;
   let ride = false;
   let rideV = 0;
+  // Typed `fly` rides the tour untouched until the first input; vE/vN/vH is the route's velocity (m/s) for the handover.
+  let auto = false;
+  let tracked = false;
+  let [vE, vN, vH] = [0, 0, 0];
   // Chase view: the camera sits behind and above the craft, which is drawn at the player's pose.
   let third = false;
   let tp = 0;
@@ -107,6 +113,17 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     hdgT = hdg;
     vF = rideV;
   };
+  const grab = () => {
+    if (!auto) return;
+    auto = false;
+    h = Math.max(2, h);
+    hdgT = hdg;
+    const a = hdg * DEG;
+    const [fe, fn] = [Math.sin(a), Math.cos(a)];
+    vF = vE * fe + vN * fn;
+    vS = vE * fn - vN * fe;
+    vR = vH;
+  };
   let cx: Crash | null = null;
   let veil: CrashOverlay | null = null;
   const endCrash = () => {
@@ -115,6 +132,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   };
   const turn = (dx: number, dy: number) => {
     if (cx) return;
+    grab();
     takeOver();
     hdgT += dx * 0.12;
     pitch = Math.max(-85, Math.min(60, pitch - dy * 0.12));
@@ -140,6 +158,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       }
       // Ctrl is a flight key, so it only passes browser shortcuts for non-flight keys.
       if (ev.ctrlKey && !MOVE.has(k)) return;
+      grab();
       if (k === "3") chaseView();
       else if (k === "1") third = false;
       else if (k === "n") toggleNames();
@@ -160,6 +179,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     "wheel",
     (ev) => {
       if (mode !== "on" || !active() || typing(ev.target)) return;
+      grab();
       speed = Math.min(400, Math.max(5, speed * (ev.deltaY > 0 ? 0.9 : 1.1)));
       ev.preventDefault();
       ev.stopImmediatePropagation();
@@ -276,6 +296,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     board = from ?? null;
     swoop = null;
     ride = false;
+    auto = !from && !dev;
+    tracked = false;
+    [vE, vN, vH] = [0, 0, 0];
     // Boarding lands in the chase view (it pulls out once seated); typed `fly` starts in the cockpit.
     onHeli = third = !!from;
     tp = 0;
@@ -325,7 +348,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     delete document.documentElement.dataset.piloting;
   }
   function release() {
-    mode = "out";
+    mode = auto ? "off" : "out";
+    auto = false;
     endCrash();
     back = 1;
     keys.clear();
@@ -360,6 +384,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       if (mouse) setHover();
       if (mode === "off" || !m) return false;
       dt = Math.min(dt, 0.1);
+      if (auto && (pad?.axes.fwd || pad?.axes.strafe || pad?.axes.climb || pad?.axes.boost)) grab();
+      if (auto) return false;
       if (seed) {
         seed = false;
         [e, n, h] = localToPlan(m, eye, [0, 0, 0]);
@@ -474,9 +500,9 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     // The chase camera keeps the horizon level; only the craft banks.
     roll: () => (mode === "off" ? 0 : bank * (1 - tp)),
     chase: () => (mode === "on" && tp > 0.01 ? { e, n, h: h - 4, hdg, bank, tilt, vis: tp } : null),
-    craft: () => (mode === "on" && !swoop && !board && !dev && !cx?.down() ? { e, n, h: h - 4, hdg, bank, tilt } : null),
+    craft: () => (mode === "on" && !auto && !swoop && !board && !dev && !cx?.down() ? { e, n, h: h - 4, hdg, bank, tilt } : null),
     crash(edge) {
-      if (mode !== "on" || dev || swoop || board || cx) return false;
+      if (mode !== "on" || auto || dev || swoop || board || cx) return false;
       const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
       ride = false;
       keys.clear();
@@ -492,12 +518,31 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       return true;
     },
     boom: () => cx?.boom ?? 0,
-    engaged: () => mode !== "off",
+    engaged: () => mode !== "off" && !auto,
+    follow(dt, m, eye, aim) {
+      if (!auto || mode !== "on" || !m || dt <= 0) return;
+      dt = Math.min(dt, 0.1);
+      const [pe, pn, ph] = [e, n, h];
+      [e, n, h] = localToPlan(m, eye, [0, 0, 0]);
+      const [de, dn, dh] = localDeltaM(m, eye, aim, [0, 0, 0]);
+      hdg = hdgT = (Math.atan2(de, dn) * 180) / Math.PI;
+      pitch = Math.max(-85, Math.min(60, (Math.atan2(dh, Math.hypot(de, dn)) * 180) / Math.PI));
+      vF = vS = vR = bank = tilt = dip = 0;
+      seed = false;
+      if (tracked) {
+        const k = Math.min(1, dt / 0.1);
+        vE += ((e - pe) / dt - vE) * k;
+        vN += ((n - pn) / dt - vN) * k;
+        vH += ((h - ph) / dt - vH) * k;
+      }
+      tracked = true;
+    },
     get dev() {
       return dev;
     },
     take() {
       if (mode === "on") return;
+      auto = false;
       [dev, mode, seed, board, swoop, ride, onHeli, third, tp, orbT] = [true, "on", true, null, null, false, false, false, 0, 1];
       keys.clear();
     },
@@ -510,6 +555,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     park() {
       if (dev || mode === "off") return;
       mode = "off";
+      auto = false;
       endCrash();
       keys.clear();
       swoop = null;

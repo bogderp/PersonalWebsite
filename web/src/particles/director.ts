@@ -1063,6 +1063,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const back = backK;
     const eyeBack = 1 + (back - 1) * pull;
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
+    pilot.follow(dt, activeDef.flight?.metres, eyeL, aimL);
     const route = flight.route.join(",");
     if (canvas.dataset.flight !== route) canvas.dataset.flight = route;
     // Throttled like data-yaw, and `?pilot` only: lets a headless run see a hand-flown camera move.
