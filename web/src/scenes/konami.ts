@@ -83,6 +83,8 @@ let wired = false;
 export function initKonami(): void {
   if (wired || typeof document === "undefined") return;
   wired = true;
+  // The engine stays free of site imports, so it announces eggs and this side records them.
+  document.addEventListener("story:egg", (e) => markFound((e as CustomEvent<{ id: string }>).detail.id));
   const det = createDetector();
   let lastAt = 0;
   let startY = 0;

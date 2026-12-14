@@ -27,6 +27,16 @@ describe("build log content", () => {
 });
 
 describe("buildLogSchema", () => {
+  it("defaults features and eggs to empty and rejects duplicate egg ids", () => {
+    const r = raw();
+    delete r.features;
+    delete r.eggs;
+    const parsed = buildLogSchema.parse(r);
+    expect([parsed.features, parsed.eggs]).toEqual([[], []]);
+    const dup = raw();
+    dup.eggs[1].id = dup.eggs[0].id;
+    expect(buildLogSchema.safeParse(dup).success).toBe(false);
+  });
   it("rejects duplicate ids", () => {
     const r = raw();
     r.stages[1].id = r.stages[0].id;

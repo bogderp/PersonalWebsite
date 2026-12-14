@@ -17,7 +17,7 @@ const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n
       <h3 class="t-subhead">{e.teaser}</h3>
       <div class="spoiler">
         <div class="body" data-egg-body tabindex="-1" aria-hidden="true" inert>{filler(Math.min(e.body.length, 900))}</div>
-        <button type="button" class="reveal" data-egg-reveal hidden aria-label={`Spoiler. Reveal the ${e.teaser} egg`}>
+        <button type="button" class="reveal" data-egg-reveal hidden aria-label={`Spoiler. Tap to reveal the egg: ${e.teaser}`}>
           <span aria-hidden="true">Spoiler. Tap to reveal</span>
         </button>
       </div>
