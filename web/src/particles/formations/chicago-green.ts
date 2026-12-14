@@ -14,7 +14,7 @@ export const PLAZA: Rect = [560, 872, -890, -490];
 /** The trail's metres inland from the shore, and its south and north ends (plan n). */
 export const TRAIL = { inland: 32, s: -1640, n: 2100 };
 /** Shares of all points. */
-export const GREEN_SHARE = { lawn: 0.035, trees: 0.075, plaza: 0.012, lines: 0.01, trail: 0.014 };
+export const GREEN_SHARE = { lawn: 0.025, trees: 0.05, plaza: 0.008, lines: 0.006, trail: 0.01 };
 
 /** Dense tree blocks along Michigan, Columbus and the drive, beside the plaza and the field; rows are thin blocks. */
 export const BOSQUES: Rect[] = [
