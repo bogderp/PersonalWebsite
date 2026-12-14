@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
-import { stubStatus } from "./helpers/api";
+import { afterFrames, stubStatus } from "./helpers/api";
 import { beatAt, domIndex } from "./helpers/beats";
 import { jsResources } from "./helpers/motion";
 
@@ -66,8 +66,8 @@ test.describe("story director @both", () => {
     await ready(page);
     const id = actId("msu");
     await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), id);
-    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
-    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id));
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: FIRST });
   });
 
   test("a far timeline jump morphs the dots and cuts to the target instead of scrolling", async ({ page }) => {
@@ -117,8 +117,8 @@ test.describe("story director @both", () => {
     const id = actId("chicago");
     await page.goto(`/#${id}`);
     await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id));
-    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step");
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: FIRST });
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: FIRST });
   });
 
   test("posters stay hidden while pending and show when the engine fails", async ({ page }) => {
@@ -132,6 +132,8 @@ test.describe("story director @both", () => {
   });
 
   test("a stalled engine gives up after 8 s", async ({ page }) => {
+    // The shared helper stretches the watchdog; this test is the one that proves the real 8 s.
+    await page.addInitScript(() => delete (window as unknown as { __e2e?: object }).__e2e);
     await page.route("**/director*.js", () => {});
     await page.goto("/");
     await page.waitForTimeout(1500);
@@ -159,7 +161,7 @@ test.describe("story director @both", () => {
     await page.goto("/");
     await ready(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "off");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: FIRST });
     await expect(canvas(page)).toHaveCount(0);
     await expect(page.locator("figure.poster").first()).toBeVisible();
   });
@@ -211,10 +213,10 @@ test.describe("story director @both", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-layout", "desktop");
+    await expect(canvas(page)).toHaveAttribute("data-layout", "desktop", { timeout: FIRST });
     for (const [w, layout] of [[767, "mobile"], [1024, "desktop"]] as const) {
       await page.setViewportSize({ width: w, height: 900 });
-      await expect(canvas(page)).toHaveAttribute("data-layout", layout);
+      await expect(canvas(page)).toHaveAttribute("data-layout", layout, { timeout: FIRST });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   });
@@ -231,11 +233,11 @@ test.describe("story director @both", () => {
       );
     };
     await goto();
-    await expect(page.locator("p.api-status")).toContainText("available");
+    await expect(page.locator("p.api-status")).toContainText("available", { timeout: FIRST });
     await page.unroute("**/api/status");
     await page.route("**/api/status", (r) => r.abort());
     await goto();
-    await expect(page.locator("p.api-status")).toContainText("offline");
+    await expect(page.locator("p.api-status")).toContainText("offline", { timeout: FIRST });
   });
 
   test("setPalette and setDispersion change the frame without reloading", async ({ page }) => {
@@ -250,7 +252,7 @@ test.describe("story director @both", () => {
       api.setPalette("night");
       api.setPalette("story");
     });
-    await page.waitForTimeout(500);
+    await afterFrames(page, 10);
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on");
     expect(errors).toEqual([]);
   });
