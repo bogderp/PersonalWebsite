@@ -5,6 +5,8 @@ import Prose from "../components/ui/Prose.astro";
 import Section from "../components/ui/Section.astro";
 import Figures from "../components/making-of/Figures.astro";
 import Pipeline from "../components/making-of/Pipeline.astro";
+import Features from "../components/making-of/Features.astro";
+import Eggs from "../components/making-of/Eggs.astro";
 import Stories from "../components/making-of/Stories.astro";
 import OsmCredit from "../components/site/OsmCredit.astro";
 import { usesFormation } from "../lib/build-log";
@@ -38,6 +40,17 @@ const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
   <Section id="stories" heading="Pivots and caught bugs">
     <Stories stories={log.stories} />
   </Section>
+  {log.features.length > 0 && (
+    <Section id="inside" heading="What is inside the scene">
+      <Features features={log.features} />
+    </Section>
+  )}
+  {log.eggs.length > 0 && (
+    <Section id="eggs" heading="Hidden things">
+      <p class="col-text muted lede">Each one stays blurred until you find it, or choose to read it. Revealing one never reveals another.</p>
+      <Eggs eggs={log.eggs} />
+    </Section>
+  )}
   <Section id="human" heading="What I did">
     <div class="col-text"><Prose html={renderMarkdown(log.human)} /></div>
   </Section>
@@ -53,6 +66,9 @@ const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
   .head {
     padding-top: var(--section-top);
     row-gap: 32px;
+  }
+  .lede {
+    margin: 16px 0 0;
   }
   .asof {
     margin: 24px 0 0;

@@ -1,0 +1,33 @@
+---
+import Prose from "../ui/Prose.astro";
+import { renderMarkdown } from "../../lib/markdown";
+import type { BuildLog } from "../../content/schemas";
+
+interface Props {
+  features: BuildLog["features"];
+}
+const { features } = Astro.props;
+---
+
+<div class="col-wide features" data-features>
+  {features.map((f) => (
+    <article data-feature={f.id}>
+      <h3 class="t-subhead">{f.title}</h3>
+      <Prose html={renderMarkdown(f.body)} />
+    </article>
+  ))}
+</div>
+
+<style>
+  .features {
+    margin-top: 32px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px 24px;
+  }
+  @media (min-width: 768px) {
+    .features {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

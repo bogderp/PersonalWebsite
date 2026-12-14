@@ -290,7 +290,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   function engage(from?: HeliHit) {
     typed = "";
     mode = "on";
-    document.dispatchEvent(new Event("story:egg"));
+    document.dispatchEvent(new CustomEvent("story:egg", { detail: { id: "pilot" } }));
     seed = true;
     keys.clear();
     board = from ?? null;

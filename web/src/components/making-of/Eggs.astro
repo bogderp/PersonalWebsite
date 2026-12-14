@@ -1,0 +1,152 @@
+---
+import type { BuildLog } from "../../content/schemas";
+
+interface Props {
+  eggs: BuildLog["eggs"];
+}
+const { eggs } = Astro.props;
+
+// Same-length stand-in text, so a blurred entry has the shape of the real one and none of its words.
+const FILL = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ";
+const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n).trim();
+---
+
+<ul class="col-wide eggs" data-eggs>
+  {eggs.map((e) => (
+    <li data-egg={e.id} data-teaser={e.teaser} data-state="locked">
+      <h3 class="t-subhead">{e.teaser}</h3>
+      <div class="spoiler">
+        <div class="body" data-egg-body tabindex="-1" aria-hidden="true" inert>{filler(Math.min(e.body.length, 900))}</div>
+        <button type="button" class="reveal" data-egg-reveal hidden aria-label={`Spoiler. Tap to reveal the egg: ${e.teaser}`}>
+          <span aria-hidden="true">Spoiler. Tap to reveal</span>
+        </button>
+      </div>
+    </li>
+  ))}
+</ul>
+<p class="visually-hidden" role="status" data-egg-status></p>
+<dialog class="egg-dialog" data-egg-dialog aria-labelledby="egg-ask">
+  <form method="dialog">
+    <p id="egg-ask" data-egg-ask>This spoils an egg. Show it?</p>
+    <div class="actions">
+      <button value="show" autofocus>Show</button>
+      <button value="keep">Keep hidden</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import { initEggs } from "../../lib/egg-spoilers";
+  initEggs();
+</script>
+
+<style>
+  .eggs {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px 24px;
+  }
+  .spoiler {
+    position: relative;
+    margin-top: 12px;
+    max-width: 68ch;
+  }
+  .body {
+    filter: blur(7px);
+    user-select: none;
+    transition: filter 0.35s ease;
+    outline: 0;
+  }
+  [data-state="open"] .body {
+    filter: none;
+    user-select: text;
+  }
+  .body :global(p) {
+    margin: 0 0 0.8em;
+  }
+  .reveal {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .reveal span {
+    padding: 0.4em 1em;
+    border-radius: 1.2em;
+    background: rgb(8 8 12 / 0.78);
+  }
+  .reveal[hidden] {
+    display: none;
+  }
+  .reveal:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .egg-dialog {
+    margin: auto;
+    max-width: min(92vw, 28rem);
+    padding: 24px;
+    border: 1px solid var(--muted);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .egg-dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+  }
+  .egg-dialog p {
+    margin: 0 0 20px;
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .actions button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--muted);
+    border-radius: 22px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+  .actions button[value="show"] {
+    border-color: var(--c1);
+  }
+  .actions button:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .body {
+      transition: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .eggs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

@@ -13,6 +13,8 @@ const log = (has ? parse(readFileSync(logFile, "utf8")) : {}) as {
   figures: { label: string; value: number; how: string }[];
   stages: { title: string }[];
   stories: { kind: string }[];
+  features?: unknown[];
+  eggs?: unknown[];
   links: { label: string; href: string }[];
 };
 const chicago = existsSync(storyFile) && /formation:\s*chicago\b/.test(readFileSync(storyFile, "utf8"));
@@ -24,7 +26,15 @@ test("renders intro, figures, pipeline, stories and links in order @both", async
   await expect(page).toHaveTitle(/^How this site was built/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("How this site was built");
   const heads = await page.locator("main h2").allTextContents();
-  expect(heads).toEqual(["By the numbers", "The pipeline", "Pivots and caught bugs", "What I did", "Further reading"]);
+  expect(heads).toEqual([
+    "By the numbers",
+    "The pipeline",
+    "Pivots and caught bugs",
+    ...(log.features?.length ? ["What is inside the scene"] : []),
+    ...(log.eggs?.length ? ["Hidden things"] : []),
+    "What I did",
+    "Further reading",
+  ]);
   const tiles = page.locator("[data-figure]");
   await expect(tiles).toHaveCount(log.figures.length);
   for (const [i, f] of log.figures.entries()) {
@@ -64,12 +74,15 @@ test("draws one retired branch per pivot story @both", async ({ page }) => {
   await expect(page.locator("svg:visible [data-retired] text")).toHaveText(Array(pivots).fill("retired"));
 });
 
-test("loads no JavaScript and no canvas @both", async ({ page }) => {
+test("loads no canvas, and no JavaScript beyond the egg-reveal script @both", async ({ page }) => {
   await page.goto("/making-of");
   await page.waitForLoadState("networkidle");
-  expect(await jsResources(page)).toEqual([]);
+  const js = await jsResources(page);
+  // The reveal script plus at most the shared eggs-store chunk; never the engine.
+  if (log.eggs?.length) expect(js.some((p) => p.includes("Eggs"))).toBe(true);
+  expect(js.length).toBeLessThanOrEqual(log.eggs?.length ? 2 : 0);
+  for (const p of js) expect(p).not.toMatch(/particles|engine|chicago|director|konami|cheats/i);
   await expect(page.locator("canvas")).toHaveCount(0);
-  expect(await page.locator("main script").count()).toBe(0);
 });
 
 test("fits phones: no horizontal overflow at 320, 375 and 1440, two tile columns at 375, links at least 44 by 44 @both", async ({ page }) => {

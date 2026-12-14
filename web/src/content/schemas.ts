@@ -174,6 +174,10 @@ export const buildLogSchema = z.object({
     .min(1)
     .max(12)
     .superRefine(unique("story")),
+  /** Visible write-ups of what the scene contains. */
+  features: z.array(z.object({ id, title: text, body: text })).max(6).superRefine(unique("feature")).default([]),
+  /** `teaser` is a spoiler-free riddle; `body` stays out of the page until the visitor reveals it. */
+  eggs: z.array(z.object({ id, teaser: text, body: text })).max(12).superRefine(unique("egg")).default([]),
   human: text,
   links: z.array(
     z.object({ label: text, href: z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"') }),

@@ -94,6 +94,26 @@ stories:
     before: The plan gave two parallel tasks the same shared stylesheet.
     after: Pre-flight flagged the overlap before any code was written, and I ruled that one task owns the file and the other asks it for changes.
     outcome: No merge conflicts in that wave.
+features:
+  - id: sample-map
+    title: A sample map made of dots
+    body: |
+      Placeholder copy for a visible write-up of a scene feature. It describes what a visitor sees, in plain sentences.
+  - id: sample-park
+    title: A sample park and trail
+    body: |
+      Placeholder copy for a second write-up, with a sentence on what moves in the scene.
+eggs:
+  - id: pilot
+    teaser: Sample riddle about a sample machine
+    body: |
+      Placeholder spoiler text for the first sample egg. In real content this says how the egg is triggered and what it does.
+
+      A second paragraph of placeholder text.
+  - id: konami
+    teaser: Sample riddle about a sample code
+    body: |
+      Placeholder spoiler text for the second sample egg.
 human: |
   I set the direction and the taste, approved each spec, and sent the agents back when something looked wrong. I also did the steps only a person can do, such as credentials, the deploy and checking the result on a real phone.
 links:
