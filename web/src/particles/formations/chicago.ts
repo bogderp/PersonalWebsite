@@ -152,16 +152,18 @@ const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
 const MUSEUM_SHARE = 0.05;
 /** River and Michigan Avenue landmarks and Soldier Field: share of all points each, taken from filler, since the
  *  detail variants add the density up close. Anchors in plan metres; Wolf Point is the river fork west of the Mart. */
-const POI_SHARE = { marina: 0.012, wrigley: 0.009, mart: 0.009, art: 0.008, soldier: 0.013 };
+const POI_SHARE = { marina: 0.012, wrigley: 0.011, tribune: 0.009, lakepoint: 0.011, mart: 0.009, art: 0.008, soldier: 0.013 };
 type PoiKey = keyof typeof POI_SHARE;
 export const POI_PLAN: Record<PoiKey, Pt> = {
-  marina: [-85, 678], wrigley: [300, 888], mart: [-690, 655], art: [312, -271], soldier: [915, -2175],
+  marina: [-85, 678], wrigley: [300, 888], tribune: [342, 933], lakepoint: [1360, 1175], mart: [-690, 655], art: [312, -271], soldier: [915, -2175],
 };
 export const RIVER_FORK = [-825.5, 489.5] as const;
 /** Heights (m): Wikipedia for the named towers, OSM tags for Wolf Point and Soldier Field (see the sources). */
 const MARINA = { top: 179, parkTop: 58, aptBase: 62, floors: 40, petals: 16, X: 1.4 };
 const WRIGLEY = { roof: 80, clock: [248, 829] as Pt, side: 15, top: 134, X: 1.2 };
 const TRIBUNE = { c: [342, 933] as Pt, half: 16, shaft: 102, top: 141, annex: 24, X: 1.25 };
+/** Lake Point Tower (197 m, 70 floors): a trefoil, radius r0 + r1 at the lobe tips; no outline in the data, so placed by its address. */
+const LAKE = { c: [1360, 1175] as Pt, top: 197, podium: 9, pod: 58, r0: 17, r1: 21, floors: 70, lobe: Math.PI / 2, X: 1.3 };
 const MART = { roof: 75, tower: [-637, 692] as Pt, half: [24, 15], top: 105 };
 const WOLF_H = [207, 150];
 /** Art Institute: the Michigan Avenue block's roof and attic, its entrance, and the lions on the steps, enlarged LX about their spots. */
@@ -483,6 +485,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     plan.mart,
     ...plan.wolfPoint,
     plan.art,
+    Array.from({ length: 16 }, (_, k): Pt => [LAKE.c[0]! + Math.cos((k * Math.PI) / 8) * LAKE.pod, LAKE.c[1]! + Math.sin((k * Math.PI) / 8) * LAKE.pod]),
   ].filter((p) => p.length > 2);
   const poiBox = poiFoot.map((p) => [Math.min(...p.map((q) => q[0]!)), Math.max(...p.map((q) => q[0]!)), Math.min(...p.map((q) => q[1]!)), Math.max(...p.map((q) => q[1]!))]);
   const inPoi = (e: number, nn: number) => poiBox.some(([e0, e1, n0, n1]) => e > e0! - 10 && e < e1! + 10 && nn > n0! - 10 && nn < n1! + 10);
@@ -1562,96 +1565,168 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   };
   const wrigleyPoint = () => {
     const q = r();
-    if (q < 0.4) {
+    const X = WRIGLEY.X;
+    const half = (WRIGLEY.side / 2) * X;
+    if (q < 0.3) {
+      // White terra-cotta walls: floodlit piers and cornice courses between the window bays.
       const g = wrigleyRings[r() < 0.55 ? 0 : 1];
       if (!g) return;
       const [e, nn, k, along] = onRing(g);
       const roll = r();
-      if (roll < 0.22) return put(e, nn, WRIGLEY.roof, 0.02, 0.85);
-      if (roll < 0.32) return put(g.p[k]![0]!, g.p[k]![1]!, r() * WRIGLEY.roof, 0.02, 0.8);
-      if (Math.floor(along / 3.2) % 2) return put(e, nn, r() * WRIGLEY.roof, 0.02, 0.45 + 0.2 * r());
-      return windows(e, nn, 0, WRIGLEY.roof, 31 + k, along, 0.35, 3.6, 3.2);
+      if (roll < 0.16) return put(e, nn, WRIGLEY.roof, 0.02, 0.95);
+      if (roll < 0.28) return put(g.p[k]![0]!, g.p[k]![1]!, r() * WRIGLEY.roof, 0.02, 0.95);
+      if (roll < 0.42) return put(e, nn, 16 * Math.ceil(r() * 5), 0.02, 0.85);
+      if (Math.floor(along / 3.2) % 2) return put(e, nn, r() * WRIGLEY.roof, 0.02, 0.6 + 0.25 * r());
+      return windows(e, nn, 0, WRIGLEY.roof, 31 + k, along, 0.3, 3.6, 3.2);
     }
-    if (q < 0.62) {
-      // Clock tower: square shaft with a clock face on each side, a colonnaded stage, then a lantern and spire.
+    if (q < 0.36) {
+      // Corner pavilions on the south building's roof, either side of the tower.
+      const g = wrigleyRings[0];
+      if (!g) return;
+      const v = g.p[Math.floor(r() * g.p.length)]!;
+      const t = r();
+      return put(v[0]! + (wrigleyC[0]! - v[0]!) * 0.1, v[1]! + (wrigleyC[1]! - v[1]!) * 0.1, WRIGLEY.roof + t * 12, 0.02, t > 0.9 ? 1 : 0.8);
+    }
+    if (q < 0.8) {
+      // Clock tower, after Seville's Giralda: a shaft, a clock stage on each side, a colonnade, an octagonal lantern, a spire.
       const roll = r();
-      const X = WRIGLEY.X;
-      const half = (WRIGLEY.side / 2) * X;
-      if (roll < 0.35) {
+      if (roll < 0.26) {
         const [e, nn, , u] = square(cke, ckn, half);
-        return put(e, nn, WRIGLEY.roof + r() * 28, 0.02, Math.abs(u) > 0.9 ? 0.85 : 0.4 + 0.2 * r());
+        const h = WRIGLEY.roof + r() * 20;
+        return put(e, nn, h, 0.02, Math.abs(u) > 0.85 ? 0.95 : Math.floor(h / 4) % 2 ? 0.7 : 0.45);
       }
-      if (roll < 0.55) {
+      if (roll < 0.46) {
+        // Clock faces: a glowing rim and hands on each side.
         const side = Math.floor(r() * 4);
         const a = r() * Math.PI * 2;
-        const rr = (r() < 0.7 ? 4.2 : 4.2 * r()) * X;
+        const rr = (r() < 0.7 ? 4.4 : r() < 0.5 ? 3.2 : 4.4 * r()) * X;
         const [de, dn] = ([[0, -1], [1, 0], [0, 1], [-1, 0]] as [number, number][])[side]!;
-        return put(cke + de * (half + 0.5) + dn * Math.cos(a) * rr, ckn + dn * (half + 0.5) - de * Math.cos(a) * rr, 98 + Math.sin(a) * rr * 0.8, 0.12, 0.95);
+        return put(cke + de * (half + 0.5) + dn * Math.cos(a) * rr, ckn + dn * (half + 0.5) - de * Math.cos(a) * rr, 99 + Math.sin(a) * rr * 0.8, 0.12, 1);
       }
-      if (roll < 0.75) {
-        const [e, nn, , u] = square(cke, ckn, half * 0.72);
-        const col = Math.abs(((u + 1) * 2.5) % 1 - 0.5) < 0.15;
-        return put(e, nn, 108 + r() * 9, 0.02, col ? 0.85 : 0.3);
-      }
-      const t = r();
-      const a = r() * Math.PI * 2;
-      const rr = (4.5 - 3.8 * t) * X;
-      return put(cke + Math.cos(a) * rr, ckn + Math.sin(a) * rr, 117 + t * (WRIGLEY.top - 117), 0.02, t > 0.95 ? 1 : 0.7);
-    }
-    if (q < 0.64) {
-      // Skybridges across the plaza between the two buildings, at the 3rd and 14th floors.
-      const [a, b] = [wrigleyRings[0]?.p, wrigleyRings[1]?.p];
-      if (!a || !b) return;
-      const n0 = Math.max(...a.map((p) => p[1]!));
-      const n1 = Math.min(...b.map((p) => p[1]!));
-      return put(wrigleyC[0]! + (r() - 0.5) * 8, n0 + r() * (n1 - n0), (r() < 0.5 ? 12 : 52) + r() * 4, 0.02, 0.5);
-    }
-    if (q < 0.9) {
-      // Tribune shaft: Gothic piers, then the octagonal crown ringed by flying buttresses and pinnacles.
-      const half = TRIBUNE.half * TRIBUNE.X;
-      const [ce, cn] = TRIBUNE.c as [number, number];
-      const roll = r();
-      if (roll < 0.45) {
-        const [e, nn, , u] = square(ce, cn, half * (r() < 0.8 ? 1 : 0.94));
-        const pier = Math.abs(((u + 1) * 5) % 1 - 0.5) < 0.12 || Math.abs(u) > 0.94;
-        if (pier) return put(e, nn, r() * TRIBUNE.shaft, 0.08, 0.6 + 0.2 * r());
-        return windows(e, nn, 0, TRIBUNE.shaft, 77, (u + 1) * half, 0.3, 3.9, 2.5);
-      }
-      const oct = (rad: number) => {
-        const a = r() * 8;
-        const j = Math.floor(a);
-        const a0 = ((j + 0.5) * Math.PI) / 4;
-        const a1 = ((j + 1.5) * Math.PI) / 4;
-        const t = a - j;
-        return [ce + rad * (Math.cos(a0) + (Math.cos(a1) - Math.cos(a0)) * t), cn + rad * (Math.sin(a0) + (Math.sin(a1) - Math.sin(a0)) * t), j] as const;
-      };
       if (roll < 0.62) {
-        const [e, nn] = oct(9 * TRIBUNE.X);
-        return put(e, nn, TRIBUNE.shaft + r() * 24, 0.08, r() < 0.3 ? 0.85 : 0.45);
+        const [e, nn, , u] = square(cke, ckn, half * 0.78);
+        const col = Math.abs(((u + 1) * 3) % 1 - 0.5) < 0.18;
+        return put(e, nn, 106 + r() * 11, 0.02, col ? 0.95 : 0.3);
       }
-      if (roll < 0.85) {
-        // Buttress: arcs from the shaft's corners and side centres in to the crown's octagon.
-        const j = Math.floor(r() * 8);
-        const ang = (j * Math.PI) / 4 + Math.PI / 4;
+      if (roll < 0.74) {
+        const a = (Math.floor(r() * 8) + r() * 0.2) * (Math.PI / 4);
+        const rr = 4.6 * X * (0.9 + 0.1 * r());
+        return put(cke + Math.cos(a) * rr, ckn + Math.sin(a) * rr, 117 + r() * 8, 0.02, 0.95);
+      }
+      if (roll < 0.9) {
         const t = r();
-        const r0 = half * (j % 2 ? 1 : Math.SQRT2) * 0.95;
-        const r1 = 9 * TRIBUNE.X;
-        const rad = r0 + (r1 - r0) * Math.sin((t * Math.PI) / 2);
-        return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft - 2 + t * 22, 0.08, 0.85);
+        const a = r() * Math.PI * 2;
+        const rr = 4.6 * X * (1 - t);
+        return put(cke + Math.cos(a) * rr, ckn + Math.sin(a) * rr, 125 + t * (WRIGLEY.top - 125), 0.02, t > 0.9 ? 1 : 0.85);
       }
-      if (roll < 0.97) {
-        const j = Math.floor(r() * 8);
-        const ang = ((j + 0.5) * Math.PI) / 4;
-        const rad = 9 * TRIBUNE.X;
-        return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft + 24 + r() * 11, 0.08, 0.9);
-      }
-      return put(ce, cn, TRIBUNE.shaft + 24 + r() * (TRIBUNE.top - TRIBUNE.shaft - 24), 0.08, 1);
+      const c = Math.floor(r() * 4);
+      return put(cke + (c % 2 ? 1 : -1) * half, ckn + (c < 2 ? 1 : -1) * half, WRIGLEY.roof + 20 + r() * 7, 0.02, 0.9);
     }
-    // Tribune's low annex behind the tower.
+    // Skybridges across the plaza between the two buildings, at the 3rd and 14th floors: deck, roof and posts.
+    const [a, b] = [wrigleyRings[0]?.p, wrigleyRings[1]?.p];
+    if (!a || !b) return;
+    const n0 = Math.max(...a.map((p) => p[1]!));
+    const n1 = Math.min(...b.map((p) => p[1]!));
+    const h0 = r() < 0.5 ? 11 : 51;
+    const s = r() < 0.5 ? -1 : 1;
+    const roll = r();
+    if (roll < 0.6) return put(wrigleyC[0]! + s * 4, n0 + r() * (n1 - n0), h0 + (r() < 0.5 ? 0 : 5), 0.02, 0.9);
+    if (roll < 0.85) return put(wrigleyC[0]! + (r() - 0.5) * 8, n0 + r() * (n1 - n0), h0 + 5, 0.02, 0.7);
+    return put(wrigleyC[0]! + s * 4, r() < 0.5 ? n0 + 0.5 : n1 - 0.5, h0 + r() * 5, 0.02, 0.9);
+  };
+
+  // Tribune Tower: piered shaft, then a crown of arched lantern, eight flying buttresses, pinnacles and a spire.
+  const tribunePoint = () => {
+    const half = TRIBUNE.half * TRIBUNE.X;
+    const [ce, cn] = TRIBUNE.c as [number, number];
+    const roll = r();
+    const stage = (h: number) => (h < 72 ? 1 : h < 88 ? 0.93 : 0.86);
+    if (roll < 0.28) {
+      const h = r() * TRIBUNE.shaft;
+      const [e, nn, , u] = square(ce, cn, half * stage(h));
+      const pier = Math.abs(((u + 1) * 5) % 1 - 0.5) < 0.12 || Math.abs(u) > 0.94;
+      if (pier) return put(e, nn, h, 0.08, 0.85 + 0.1 * r());
+      return windows(e, nn, 0, TRIBUNE.shaft, 77, (u + 1) * half, 0.3, 3.9, 2.5);
+    }
+    const oct = (rad: number, a = r() * 8) => {
+      const j = Math.floor(a);
+      const a0 = ((j + 0.5) * Math.PI) / 4;
+      const a1 = ((j + 1.5) * Math.PI) / 4;
+      const t = a - j;
+      return [ce + rad * (Math.cos(a0) + (Math.cos(a1) - Math.cos(a0)) * t), cn + rad * (Math.sin(a0) + (Math.sin(a1) - Math.sin(a0)) * t), j, t] as const;
+    };
+    const lr = 9.5 * TRIBUNE.X;
+    if (roll < 0.34) {
+      // Corner turrets at the shaft's top, where the buttresses land.
+      const c = Math.floor(r() * 4);
+      const k = half * 0.86 * 0.9;
+      return put(ce + (c % 2 ? 1 : -1) * k, cn + (c < 2 ? 1 : -1) * k, TRIBUNE.shaft - 4 + r() * 16, 0.08, 0.95);
+    }
+    if (roll < 0.56) {
+      // Lantern: three pointed arches a face, outlined, with lit glass behind.
+      const [e, nn, j, t] = oct(lr);
+      const bay = Math.floor(t * 3);
+      const x = ((t * 3) % 1) * 2 - 1;
+      if (r() < 0.2) return put(e, nn, TRIBUNE.shaft + r() * 24, 0.08, 0.9);
+      const top = TRIBUNE.shaft + 5 + 14 * (1 - Math.abs(x) ** 1.6);
+      const edge = r() < 0.55;
+      const hh = edge ? top : TRIBUNE.shaft + 2 + r() * (top - TRIBUNE.shaft - 2);
+      return put(e, nn, hh, edge ? 0.08 : 0.07, edge ? 0.95 : 0.4 + 0.4 * hash(j, bay, 5));
+    }
+    if (roll < 0.78) {
+      // Buttress: arcs from the shaft's corners and side centres in to the lantern, bowed outward.
+      const j = Math.floor(r() * 8);
+      const ang = (j * Math.PI) / 4 + Math.PI / 4;
+      const t = r();
+      const r0 = half * 0.86 * (j % 2 ? 1 : Math.SQRT2) * 0.95;
+      const rad = r0 + (lr - r0) * Math.sin((t * Math.PI) / 2);
+      return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft - 2 + t * 20 + 3 * Math.sin(t * Math.PI), 0.08, 0.95);
+    }
+    if (roll < 0.9) {
+      const j = Math.floor(r() * 8);
+      const ang = ((j + 0.5) * Math.PI) / 4;
+      const t = r();
+      const rad = lr * (1 - 0.7 * t);
+      return put(ce + Math.cos(ang) * rad, cn + Math.sin(ang) * rad, TRIBUNE.shaft + 22 + t * 14, 0.08, t > 0.85 ? 1 : 0.9);
+    }
+    if (roll < 0.95) {
+      const [e, nn] = oct(lr * 0.85);
+      return put(e, nn, TRIBUNE.shaft + 24, 0.08, 0.95);
+    }
+    return put(ce, cn, TRIBUNE.shaft + 20 + r() * (TRIBUNE.top - TRIBUNE.shaft - 20), 0.08, 1);
+  };
+  // Tribune's low annex behind the tower.
+  const tribuneAnnex = () => {
     const [e, nn, k, along] = onRing(tribuneRing);
     if (Math.abs(e - TRIBUNE.c[0]!) < TRIBUNE.half * TRIBUNE.X && Math.abs(nn - TRIBUNE.c[1]!) < TRIBUNE.half * TRIBUNE.X) return;
     if (r() < 0.3) return put(e, nn, TRIBUNE.annex, 0.08, 0.7);
     windows(e, nn, 0, TRIBUNE.annex, 90 + k, along, 0.4);
+  };
+
+  // Lake Point Tower: a 70-floor trefoil of bronze glass, each wing curving out of a triangular core, on a park podium.
+  const lakeR = (th: number) => (LAKE.r0 + LAKE.r1 * (0.5 + 0.5 * Math.cos(3 * (th - LAKE.lobe))) ** 1.3) * LAKE.X;
+  const lakePointPoint = () => {
+    const [ce, cn] = LAKE.c as [number, number];
+    const FL = (LAKE.top - LAKE.podium) / LAKE.floors;
+    const q = r();
+    let th = r() * Math.PI * 2;
+    if (q < 0.1) th = LAKE.lobe + Math.floor(r() * 3) * ((Math.PI * 2) / 3) + (r() - 0.5) * 0.14;
+    const R = lakeR(th);
+    const at = (rad: number, h: number, hue: number, bright: number) => put(ce + Math.cos(th) * rad, cn + Math.sin(th) * rad, h, hue, bright);
+    if (q < 0.1) return at(R, LAKE.podium + r() * (LAKE.top - LAKE.podium), 0.04, 0.55);
+    if (q < 0.6) {
+      const fl = Math.floor(r() * LAKE.floors);
+      const l = hash(fl, Math.floor((th * R) / 4.5), 91);
+      if (r() < 0.2) return at(R, LAKE.podium + fl * FL, 0.04, 0.4 + 0.2 * r());
+      if (l > 0.8) return at(R, LAKE.podium + (fl + 0.5) * FL, 0.05 + 0.06 * r(), 0.5 + 0.4 * l);
+      return at(R, LAKE.podium + (fl + r()) * FL, 0.85, 0.1 + 0.08 * r());
+    }
+    if (q < 0.68) return r() < 0.5 ? at(R, LAKE.top, 0.04, 0.9) : at(R * Math.sqrt(r()), LAKE.top, 0.04, 0.55);
+    if (q < 0.8) return at(LAKE.pod, r() * LAKE.podium, 0.04, r() < 0.3 ? 0.65 : 0.3);
+    const rad = R + 4 + r() * (LAKE.pod - R - 4);
+    if (rad > LAKE.pod) return;
+    if (r() < 0.25) return put(ce + Math.cos(th) * rad, cn + Math.sin(th) * rad, LAKE.podium + r() * 5, 0, 0.8, MODE.TINT, 0, 0.2, 0.6, 0.25);
+    return put(ce + Math.cos(th) * rad, cn + Math.sin(th) * rad, LAKE.podium, 0, 0.7 + 0.15 * r(), MODE.TINT, 0, 0.35, 0.8, 0.35);
   };
 
   // Merchandise Mart, a block two hundred metres long with its central tower over the river, and Wolf Point at the fork.
@@ -1993,6 +2068,8 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const poiPoint = (key: string) => {
     if (key === "marina") marinaPoint();
     else if (key === "wrigley") wrigleyPoint();
+    else if (key === "tribune") (r() < 0.12 ? tribuneAnnex : tribunePoint)();
+    else if (key === "lakepoint") lakePointPoint();
     else if (key === "mart") martPoint();
     else if (key === "art") artPoint();
     else if (key === "soldier") soldierPoint();
@@ -2192,6 +2269,7 @@ export const SOLIDS: [number, number, number, number][] = [
   [-111.4, 664, 38, 194], [-58, 691.5, 38, 194],
   [-742.5, 645, 38, 222], [-867.5, 626.5, 40, 165],
   [TRIBUNE.c[0]!, TRIBUNE.c[1]!, 37, 156], [248, 852, 60, 149], [-637, 727, 125, 120],
+  [LAKE.c[0]!, LAKE.c[1]!, 60, LAKE.top + 15],
 ];
 
 /** SOLIDS as drawn, without the flying clearance, for the banner's sightline: the padding hid roofs seen just past a tower. */
@@ -2200,6 +2278,7 @@ const SCREENS: [number, number, number, number][] = [
   [-111.4, 664, 20, 179], [-58, 691.5, 20, 179],
   [-742.5, 645, 30, 207], [-867.5, 626.5, 32, 150],
   [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.half * TRIBUNE.X, TRIBUNE.top], [WRIGLEY.clock[0]!, WRIGLEY.clock[1]!, WRIGLEY.side, WRIGLEY.top], [-637, 727, 117, 105],
+  [LAKE.c[0]!, LAKE.c[1]!, (LAKE.r0 + LAKE.r1) * LAKE.X, LAKE.top],
 ];
 
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
@@ -2223,6 +2302,7 @@ const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, r
 /** Soldier Field's turf centre, where the bowl sits along the colonnades' axis; the POI point fell beside it. */
 const SOLDIER_FIELD: PlanPt = [SOLDIER.c[0]! - SOLDIER.bowl.v * Math.sin(SOLDIER.lean), SOLDIER.c[1]! + SOLDIER.bowl.v * Math.cos(SOLDIER.lean), 0.3];
 const COLONNADES: PlanPt[] = [-1, 1].map((k) => [SOLDIER.c[0]! + k * SOLDIER.col.u * Math.cos(SOLDIER.lean), SOLDIER.c[1]! + k * SOLDIER.col.u * Math.sin(SOLDIER.lean), 25]);
+const LAKE_BODY: PlanPt[] = [0, 1, 2].map((k) => [LAKE.c[0]! + Math.cos(LAKE.lobe + (k * Math.PI * 2) / 3) * 40 * LAKE.X, LAKE.c[1]! + Math.sin(LAKE.lobe + (k * Math.PI * 2) / 3) * 40 * LAKE.X, 150 - k * 30]);
 const tower = (i: number, name: string): Tagged => {
   const r = TOWERS[i]!.roofM;
   return { name, roof: r, body: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2].map((k) => Math.round(r * k)), sub: `${r} M` };
@@ -2246,6 +2326,8 @@ export const FLIGHT: FlightSpec = {
     flyBy("marina", POI_PLAN.marina[0]!, POI_PLAN.marina[1]!, 110, 260, 380, { name: "Marina City", roof: [-58, 691.5, MARINA.top], body: [[-58, 691.5, 140], [-111.4, 664, 140], [-58, 691.5, 100], [-111.4, 664, 90], [-58, 691.5, 60]] }),
     // Wrigley and Mart anchors measured off their built footprints; the POI points fall in the street beside them.
     flyBy("wrigley", POI_PLAN.wrigley[0]!, POI_PLAN.wrigley[1]!, 75, 220, 360, { name: "Wrigley Building", roof: [236, 834, WRIGLEY.roof], body: [[283, 888, 50], [236, 834, 40]] }, { from: "s", arc: 60, passes: FACADE }),
+    flyBy("tribune", POI_PLAN.tribune[0]!, POI_PLAN.tribune[1]!, 105, 230, 360, { name: "Tribune Tower", roof: [TRIBUNE.c[0]!, TRIBUNE.c[1]!, TRIBUNE.top], body: [[TRIBUNE.c[0]!, TRIBUNE.c[1]! - 17, 130], [TRIBUNE.c[0]! + 17, TRIBUNE.c[1]!, 120], [TRIBUNE.c[0]!, TRIBUNE.c[1]! - 20, 90]], sub: "141 M" }, { from: "e", arc: 60, passes: FACADE }),
+    flyBy("lakepoint", POI_PLAN.lakepoint[0]!, POI_PLAN.lakepoint[1]!, 100, 300, 420, { name: "Lake Point Tower", roof: [LAKE.c[0]!, LAKE.c[1]!, LAKE.top], body: LAKE_BODY, sub: `${LAKE.top} M` }, { from: "s", arc: 60, passes: FACADE }),
     flyBy("mart", POI_PLAN.mart[0]!, POI_PLAN.mart[1]!, 55, 220, 430, { name: "Merchandise Mart", roof: [-632, 727, MART.roof], body: [[-632, 682, 45], [-632, 690, 30]] }, { from: "s", arc: 60, passes: FACADE }),
     // From across Michigan Avenue, above its west street wall, so the steps and lions face the camera (owner).
     flyBy("art", POI_PLAN.art[0]!, POI_PLAN.art[1]!, 7, 80, 240, { name: "Art Institute", roof: 20, body: [10] }, { from: "w", arc: 30, passes: FRONT }),
