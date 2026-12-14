@@ -10,7 +10,7 @@ import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
 import { CODA_AT, FW_SLOTS, FW_STRIDE, SHOW_LEAD_S, forcedClock, packSlots, showAt, type ShowClock, type ShowState } from "./fireworks";
-import { bookWatch, cutToWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type Stop, type V3 } from "./flight";
+import { bookWatch, cutToWatch, dropWatch, flightAhead, flyNext, flightPose, flightPoseAhead, flightStop, lookAt, planStops, startFlight, type Flight, type FlightSpec, type Planned, type V3 } from "./flight";
 import { pickIntro, type IntroPick } from "./intro";
 import type { Studio } from "./studio";
 import { createMarker } from "./marks";
@@ -18,7 +18,8 @@ import { createPilot } from "./pilot";
 import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
-import { arrived, bannerPhase, book, candidates, collapsePhase, faded, fits, focusWindow, layTag, mountBanner, occluded, pickClear, projectView, widen, rebook, slotAt, type Anchor, type Booking, type Bounds, type Metrics, type Phase, type Pick, type Tag } from "./tour-banner";
+import { candidates, faded, fits, layTag, mountBanner, occluded, projectView, type Anchor, type BannerView, type Bounds, type Metrics, type Tag } from "./tour-banner";
+import { TAGS, declutter, stacked, keeps, lifePhase, mustCut, shapes, step, tagCap, tagOptions, tierOf, type Item, type Life, type Opt } from "./tour-tags";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -240,8 +241,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     "position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;display:block";
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
-  const banner = mountBanner();
-  root.insertBefore(banner.el, document.body);
+  // One element per simultaneous tag, plus a hidden probe that only measures box sizes.
+  const tagViews = Array.from({ length: 10 }, () => mountBanner());
+  const probe = mountBanner();
+  probe.el.dataset.probe = "";
+  for (const v of [probe, ...tagViews]) root.insertBefore(v.el, document.body);
 
   let engine: EngineLike;
   let remote = true;
@@ -300,7 +304,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       /* already lost */
     }
     canvas.remove();
-    banner.el.remove();
+    for (const v of tagViews) v.el.remove();
+    probe.el.remove();
     if (nameEl) nameEl.style.opacity = "";
     main.style.touchAction = "";
     stopReveal();
@@ -439,7 +444,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // The fly-by's first stops are picked ahead, so one variant with all of them dense is built before arrival (owner).
   const flyBeat = beats.find((b) => b.camera === "fly");
   const flyAct = flyBeat?.el.closest<HTMLElement>("section[data-act]");
-  for (const p of ["--c1", "--c2"]) banner.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
+  for (const v of [probe, ...tagViews]) for (const p of ["--c1", "--c2"]) v.el.style.setProperty(p, flyAct?.style.getPropertyValue(p) ?? "");
   const flyCopy = flyBeat?.el.querySelector<HTMLElement>(".beat-copy");
   const header = document.querySelector<HTMLElement>(".site-header");
   // The route variant's key needs the city's flight spec; a plan made before it loaded never asked for it.
@@ -999,7 +1004,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (!s || flyW < 0.002) {
       flyW = 0;
       heliNow = null;
-      banner.hide();
+      hideTags();
       pilot.park();
       if (flight) {
         flight = null;
@@ -1079,24 +1084,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fly.gain = 1 + w * (portrait ? 2.2 : 1);
     fly.maxPoint = 64 - 57 * w;
     fly.w = w;
-    tourBanner(s, !!want, time - flyT0, 1 - smooth(free));
+    tourBanner(s, !!want, time - flyT0);
     return fly;
   }
 
-  // ---- tour tag: the toured landmark's name on a dashed leader from its roof or body ----------
-  // Each stop is booked ahead along the scripted route, inside its focus window, on the first anchor whose tag stays in view.
+  // ---- tour tags: every named landmark in view gets its survey tag, kept clear of each other and the page --------
+  // Per frame: project each landmark's anchors, declutter by importance, then let each landmark's tag life open or close.
   const footPx = new Float32Array(2);
   const ptW: V3 = [0, 0, 0];
-  const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
-  /** Planning margin (px) inside the live bounds, for drift between look-ahead samples. */
+  /** Planning margin (px) inside the live bounds: a tag opens only well inside, and may drift to the edge before it closes. */
   const PLAN_INSET = 8;
   const DESK: Metrics = { post: 46, run: 44, rise: 40, lead: 36 };
   const PHONE: Metrics = { post: 34, run: 30, rise: 30, lead: 26 };
-  let bookings: Booking[] = [];
-  let bookedFor: Flight | null = null;
-  let bookSig = "";
-  let bookAt = -Infinity;
+  const UI_SEL = ".site-header, nav.timeline, .studio-tab, .studio-sheet, .cheat-btn, .see";
+  const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
   let bounds: Bounds = NO_BOUNDS;
+  let boundsAt = -Infinity;
   let stripK = 0;
   let backK = portrait ? FLY_BACK_PORTRAIT : 1;
   /** Phones keep their fixed pull-back; wider screens ease from 1 (free side 600 px) to FLY_BACK_TIGHT (80 px). */
@@ -1113,10 +1116,26 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const to = i ? (ch / 2 - (bounds.t + bounds.b) / 2) / (ch / 2) : ((bounds.l + bounds.r) / 2 - cw / 2) / (cw / 2);
     return regionNdc[i]! + (to - regionNdc[i]!) * k;
   };
-  let tagLast: Tag | null = null;
-  let abort: { start: number; at: number; from: Phase } | null = null;
-  const peek = { eye: [0, 0, 0] as V3, aim: [0, 0, 0] as V3, eyeW: [0, 0, 0] as V3, aimW: [0, 0, 0] as V3, up: [0, 0, 0] as V3, view: new Float32Array(16), lens: new Float32Array(2) };
   type Label = NonNullable<FlightSpec["landmarks"][number]["label"]>;
+  interface Proj { n: number; x: Float32Array; y: Float32Array; on: Uint8Array; seen: Uint8Array }
+  interface Live { life: Life; view: BannerView | null; tag: Tag | null; anchor: Anchor; k: number }
+  const lives = new Map<string, Live>();
+  const projs = new Map<string, Proj>();
+  const anchorsOf = new Map<string, Anchor[]>();
+  const spare: BannerView[] = [...tagViews];
+  let uiEls: HTMLElement[] = [];
+  let uiAt = -Infinity;
+  let seenAt = -Infinity;
+  let bookedFor: Flight | null = null;
+  const tmp = { x: 0, y: 0 };
+  const hideTags = () => {
+    for (const l of lives.values()) {
+      if (!l.view) continue;
+      l.view.hide();
+      spare.push(l.view);
+    }
+    lives.clear();
+  };
   /** Viewport minus the header and the fly beat's copy: beside it on desktop columns, below it when stacked. */
   function bannerBounds(): Bounds {
     const b = { l: 16, t: 16, r: cw - 16, b: ch - 64 };
@@ -1129,7 +1148,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     }
     return b;
   }
-  /** The camera the route will have at flight time t: portrait pull-back, side, formation up (lens set per booking). */
+  const peek = { eye: [0, 0, 0] as V3, aim: [0, 0, 0] as V3, eyeW: [0, 0, 0] as V3, aimW: [0, 0, 0] as V3, up: [0, 0, 0] as V3, view: new Float32Array(16) };
+  /** The camera the route will have at flight time t (portrait pull-back and side included), left in `peek`. */
   function peekAt(s: Side, t: number) {
     const pull = flightPoseAhead(flight!, t, peek.eye, peek.aim);
     const eb = 1 + (backK - 1) * pull;
@@ -1141,108 +1161,145 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     toWorld(s, peek.aim, peek.aimW, s.scale);
     lookAt(peek.view, peek.eyeW, peek.aimW, peek.up);
   }
-  /** Anchor a's tag through `view` from local eye `eye`; null off `b` or near-faded, "occ" behind another tower. */
-  function tagAt(s: Side, spec: FlightSpec, label: Label, a: Anchor, eye: V3, view: Float32Array, lens: ArrayLike<number>, b: Bounds, near: number, seeThrough = false): Tag | "occ" | null {
-    const p = a.at < 0 ? label.top : label.body[a.at]!;
+  /** Whether anchor `a` of `label` still lays a fitting tag `dt` s on, along the planned route. */
+  function holdsAt(s: Side, label: Label, o: Opt, b: Bounds, size: { w: number; h: number }, t: number, dt: number): boolean {
+    peekAt(s, t + dt);
+    const p = o.anchor.at < 0 ? label.top : label.body[o.anchor.at]!;
     toWorld(s, p, ptW, s.scale);
-    if (!projectView(view, lens, cw, ch, FOV, ptW, footPx)) return null;
-    const bb = a.wide ? widen(b, cw, ch) : b;
-    const tag = layTag(a, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, bb);
-    if (!fits(tag, bb)) return null;
-    if (faded(Math.hypot(eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]) * s.scale, near)) return null;
-    return !seeThrough && occluded(eye, p, spec.screens ?? spec.solids ?? []) ? "occ" : tag;
+    if (!projectView(peek.view, fly.lens, cw, ch, FOV, ptW, footPx)) return false;
+    if (faded(Math.hypot(peek.eye[0] - p[0], peek.eye[1] - p[1], peek.eye[2] - p[2]) * s.scale, fly.near)) return false;
+    return fits(layTag(o.anchor, { x: footPx[0]!, y: footPx[1]! }, size, stacked(mobile ? PHONE : DESK, o.k), b), b);
   }
-  /** Books one stop: one look-ahead camera per sample, shared by every candidate anchor. */
-  function choose(s: Side, spec: FlightSpec, st: Stop, from0: number, until: number): Pick {
-    const lm = spec.landmarks.find((l) => l.key === st.key), label = lm?.label;
-    if (!lm || !label) return { skip: "hidden" };
-    const inset = { l: bounds.l + PLAN_INSET, t: bounds.t + PLAN_INSET, r: bounds.r - PLAN_INSET, b: bounds.b - PLAN_INSET };
-    const cams = new Map<number, { eye: V3; view: Float32Array }>();
-    const cam = (t: number) => {
-      let c = cams.get(t);
-      if (!c) {
-        peekAt(s, t);
-        cams.set(t, (c = { eye: [...peek.eye], view: peek.view.slice() }));
-      }
-      return c;
-    };
-    const from = arrived(from0, st.t0, (t) => {
-      const e = cam(t).eye;
-      return Math.hypot(e[0] - lm.at[0], e[1] - lm.at[1], e[2] - lm.at[2]);
-    });
-    // The box goes away from the copy: right of a desktop column; on phones toward the roomier side mid-pass.
-    let away: 1 | -1 = 1;
-    if (bounds.l < cw * 0.25) {
-      peekAt(s, (from + until) / 2);
-      toWorld(s, label.top, ptW, s.scale);
-      if (projectView(peek.view, peek.lens, cw, ch, FOV, ptW, footPx) && footPx[0]! > cw / 2) away = -1;
+  function projFor(key: string, label: Label): Proj {
+    let p = projs.get(key);
+    if (!p) {
+      const n = label.body.length + 1;
+      projs.set(key, (p = { n, x: new Float32Array(n), y: new Float32Array(n), on: new Uint8Array(n), seen: new Uint8Array(n) }));
     }
-    const near = FLY_NEAR * s.scale;
-    const memo = new Map<string, Tag | "occ" | null>();
-    const at = (a: Anchor, t: number) => {
-      const k = `${a.kind}${a.at}${a.dir}${a.wide ? "w" : ""}@${t}`;
-      if (!memo.has(k)) {
-        const c = cam(t);
-        memo.set(k, tagAt(s, spec, label, a, c.eye, c.view, peek.lens, inset, near));
-      }
-      return memo.get(k)!;
-    };
-    const cands = candidates(label.body.length, away);
-    // A nearer tower in the line of sight doesn't cancel the tag: it may sit over the tower.
-    return pickClear(from, until, cands, (a, t) => { const r = at(a, t); return r === "occ" ? "occ" : !!r; }, Math.max(from0, flight!.stops[flight!.stops.indexOf(st) - 1]?.t1 ?? -Infinity));
+    return p;
   }
-  function tourBanner(s: Side, on: boolean, t: number, lensAim: number) {
+  function tourBanner(s: Side, on: boolean, t: number) {
     const spec = activeDef.flight;
     if (!flight || !spec) return;
-    if (flight !== bookedFor) [bookings, bookedFor, bookSig, abort] = [[], flight, "", null];
-    // Bounds and bookings refresh a few times a second; a new layout or lens rebooks what hasn't started.
-    if (t - bookAt > 0.25 || t < bookAt) {
-      bookAt = t;
-      bounds = bannerBounds();
-      peek.lens[0] = stripLens(0, stripK) * lensAim;
-      peek.lens[1] = stripLens(1, stripK) * lensAim;
-      const r8 = (v: number) => Math.round(v / 8);
-      const sig = [cw, ch, portrait, Math.round(stripK * 10), Math.round(backK * 10), s.scale, r8(bounds.l), r8(bounds.t), r8(bounds.r), r8(bounds.b), Math.round(lensAim * 50)].join();
-      if (sig !== bookSig) [bookings, bookSig] = [rebook(bookings, t), sig];
-      const named = (k: string) => !!spec.landmarks.find((l) => l.key === k)?.label;
-      bookings = book(bookings, flight.stops, named, (st, from, until) => choose(s, spec, st, from, until), t);
-      // For the e2e probe and frame captures: every booking with its focus window, anchor or skip reason.
-      const booked = bookings
-        .map((b) => {
-          const st = flight!.stops.find((x) => x.key === b.key && x.t0 === b.t0);
-          const w = st ? focusWindow(st).map((v) => v.toFixed(2)).join("-") : "";
-          const a = b.anchor;
-          return `${b.key}@${w}:${b.slot && a ? `${a.kind}${a.at}${a.dir > 0 ? "+" : "-"}:${b.slot.start.toFixed(2)}+${b.slot.hold.toFixed(2)}` : `skip-${b.skip}`}`;
-        })
-        .join(" ");
-      if (banner.el.dataset.booked !== booked) banner.el.dataset.booked = booked;
+    if (flight !== bookedFor) {
+      hideTags();
+      bookedFor = flight;
     }
-    if (banner.el.dataset.t !== t.toFixed(1)) banner.el.dataset.t = t.toFixed(1);
+    // The camera's strip lens and pull-back read these bounds, active or not.
+    if (t - boundsAt > 0.25 || t < boundsAt) {
+      boundsAt = t;
+      bounds = bannerBounds();
+    }
+    if (t - uiAt > 0.5 || t < uiAt) {
+      uiAt = t;
+      uiEls = [...document.querySelectorAll<HTMLElement>(UI_SEL)];
+    }
+    const presented = flightStop(flight, t)?.key;
+    if (probe.el.dataset.t !== t.toFixed(1)) probe.el.dataset.t = t.toFixed(1);
     // Piloting frames the city by hand; the tour's names would label whatever the player isn't looking at.
-    const cur = on && flyW > 0.6 && !pilot.engaged() && flightStop(flight, t)?.key !== spec.watch?.key ? slotAt(bookings, t) : null;
-    const label = cur && spec.landmarks.find((l) => l.key === cur.key)?.label;
-    if (!cur || !label) {
-      [tagLast, abort] = [null, null];
-      banner.hide();
+    if (!(on && flyW > 0.6 && !pilot.engaged() && presented !== spec.watch?.key)) {
+      if (lives.size) hideTags();
       return;
     }
-    const start = t - cur.age;
-    if (abort && abort.start !== start) abort = null;
+    const reduce = reduceMq.matches, near = fly.near, m = mobile ? PHONE : DESK;
     const lb = bannerBounds();
-    const r = tagAt(s, spec, label, cur.anchor, eyeL, fly.view, fly.lens, lb, fly.near, true);
-    const live = r === "occ" ? null : r;
-    const p = cur.anchor.at < 0 ? label.top : label.body[cur.anchor.at]!;
-    toWorld(s, p, ptW, s.scale);
-    const front = projectView(fly.view, fly.lens, cw, ch, FOV, ptW, footPx);
-    let ph = abort ? collapsePhase(abort.from, cur.age - abort.at) : bannerPhase(cur.age, cur.hold, reduceMq.matches);
-    // Off plan (a scroll or resize moved the anchor out): collapse as usual from here, still tracking the anchor.
-    if (!live && !abort && ph) {
-      abort = { start, at: cur.age, from: ph };
-      ph = collapsePhase(ph, 0);
+    const plan = { l: lb.l + PLAN_INSET, t: lb.t + PLAN_INSET, r: lb.r - PLAN_INSET, b: lb.b - PLAN_INSET };
+    const sample = t - seenAt > 0.1 || t < seenAt;
+    if (sample) seenAt = t;
+    const solids = spec.screens ?? spec.solids ?? [];
+    const items: Item<Opt>[] = [];
+    const rects: Bounds[] = [];
+    for (const lm of spec.landmarks) {
+      const label = lm.label;
+      if (!label) continue;
+      const cur = lives.get(lm.key);
+      if (cur?.life.st === "closing") {
+        if (cur.tag) rects.push(...shapes(cur.tag));
+        continue;
+      }
+      const pr = projFor(lm.key, label);
+      let any = false;
+      for (let i = 0; i < pr.n; i++) {
+        const p = i ? label.body[i - 1]! : label.top;
+        toWorld(s, p, ptW, s.scale);
+        const ok = projectView(fly.view, fly.lens, cw, ch, FOV, ptW, footPx) && !faded(Math.hypot(eyeL[0] - p[0], eyeL[1] - p[1], eyeL[2] - p[2]) * s.scale, near);
+        pr.on[i] = ok ? 1 : 0;
+        pr.x[i] = footPx[0]!;
+        pr.y[i] = footPx[1]!;
+        if (ok && footPx[0]! > -40 && footPx[0]! < cw + 40 && footPx[1]! > -40 && footPx[1]! < ch + 40) {
+          any = true;
+          if (sample) pr.seen[i] = occluded(eyeL, p, solids) ? 0 : 1;
+        }
+      }
+      if (!any) continue;
+      const open = cur?.life.st === "open";
+      // The box goes away from the copy: right of a desktop column; on phones toward the roomier side.
+      const away: 1 | -1 = lb.l < cw * 0.25 && pr.x[0]! > cw / 2 ? -1 : 1;
+      const ak = `${lm.key}${away}`;
+      let anchors = anchorsOf.get(ak);
+      if (!anchors) anchorsOf.set(ak, (anchors = candidates(label.body.length, away)));
+      const list = anchors;
+      const size = probe.size(label.name, label.sub);
+      const sticky = open ? { anchor: cur.anchor, k: cur.k } : undefined;
+      items.push({
+        key: lm.key,
+        tier: tierOf(cur?.life, lm.key === presented, t),
+        dist: Math.hypot(eyeL[0] - lm.at[0], eyeL[1] - lm.at[1], eyeL[2] - lm.at[2]),
+        stale: open ? cur.tag : undefined,
+        options: () =>
+          tagOptions({
+            anchors: list,
+            foot: (at) => (pr.on[at + 1] ? ((tmp.x = pr.x[at + 1]!), (tmp.y = pr.y[at + 1]!), tmp) : null),
+            seen: (at) => pr.seen[at + 1] === 1,
+            size,
+            m,
+            b: open ? lb : plan,
+            sticky,
+            hidden: open,
+          }),
+      });
     }
-    tagLast = live ?? (front ? layTag(cur.anchor, { x: footPx[0]!, y: footPx[1]! }, banner.size(label.name, label.sub), mobile ? PHONE : DESK, lb) : null) ?? tagLast;
-    if (!front || !tagLast || !ph) banner.hide();
-    else banner.show(cur.key, label.name, label.sub, ph, tagLast);
+    for (const e of uiEls) {
+      const r = e.getBoundingClientRect();
+      if (r.width && r.height && r.right > 0 && r.left < cw && r.bottom > 0 && r.top < ch) rects.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    }
+    const placed = declutter(items, tagCap(cw), rects);
+    let shownN = 0;
+    for (const lm of spec.landmarks) {
+      const label = lm.label;
+      if (!label) continue;
+      const cur = lives.get(lm.key), got = placed.get(lm.key);
+      const seen = !!got && projs.get(lm.key)!.seen[got.anchor.at + 1] === 1;
+      let cut = false;
+      if (!got && cur?.life.st === "open") cut = mustCut(cur.tag, placed.values());
+      const ready = !!got && (!cur || cur.life.st === "pending") && t - (cur?.life.at ?? t) >= TAGS.enter;
+      const lasts = !ready || keeps((dt) => holdsAt(s, label, got!, lb, probe.size(label.name, label.sub), t, dt));
+      let life = cut ? undefined : step(cur?.life, got ? (cur?.life.st === "open" && !seen ? "soft" : lasts ? "yes" : "wait") : "no", t, reduce);
+      if (!life) {
+        if (cur?.view) {
+          cur.view.hide();
+          spare.push(cur.view);
+        }
+        lives.delete(lm.key);
+        continue;
+      }
+      const e: Live = cur ?? { life, view: null, tag: null, anchor: got?.anchor ?? { kind: "t", at: -1, dir: 1 }, k: 0 };
+      if (got) [e.tag, e.anchor, e.k] = [got.tag, got.anchor, got.k];
+      if (life.st === "open" && !e.view) {
+        e.view = spare.pop() ?? null;
+        if (!e.view) life = { ...life, st: "pending" };
+      }
+      e.life = life;
+      lives.set(lm.key, e);
+      const ph = e.view && e.tag ? lifePhase(life, t, reduce) : null;
+      if (e.view && e.tag && ph) {
+        e.view.show(lm.key, label.name, label.sub, ph, e.tag, lm.key === presented);
+        shownN++;
+      } else if (e.view) {
+        e.view.hide();
+      }
+    }
+    if (probe.el.dataset.tags !== String(shownN)) probe.el.dataset.tags = String(shownN);
   }
 
   /** The helicopter through the beat's preset camera (the overview), where the fly view is not in use. */

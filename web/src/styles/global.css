@@ -902,6 +902,10 @@ html[data-piloting="touch"] .site-header {
     color-mix(in oklab, var(--bg) 72%, transparent);
   background-repeat: no-repeat;
 }
+/* The stop being presented: same tag, longer ticks (size unchanged, so nothing shifts). */
+.tour-banner[data-lead="1"] .tb-box {
+  --tick: 9px;
+}
 .tb-box > span {
   opacity: var(--tb-text);
 }
