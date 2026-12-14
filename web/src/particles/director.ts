@@ -137,9 +137,6 @@ const DETAIL_HOLD_S = 2.5;
 const JUMP_S = 2.6;
 // `fast` is the default: owner reported a 2-3 s lag before the copy after a timeline pick.
 const JUMP_FAST_S = 1.1;
-// A jump whose target is still building morphs to this quiet sphere after STAND_AFTER_S instead of holding the name (owner: 5 s freeze).
-const STAND_KEY = "--standin";
-const STAND_AFTER_S = 0.3;
 const JUMP_CUT_S = 0.05;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
@@ -286,7 +283,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let level = quality.level;
   let dead = false;
   let raf = 0;
-  let worker: Worker | null = null;
+  // Extra build workers spawn after first paint so a full prebuild takes a few seconds, not their sum.
+  const pool: Worker[] = [];
+  const owner = new Map<number, Worker>();
   let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
@@ -301,7 +300,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     listeners.abort();
     ro?.disconnect();
     lenis?.destroy();
-    worker?.terminate();
+    for (const w of pool) w.terminate();
     builds?.stop();
     sky?.destroy();
     for (const w of waiters.values()) w.rej(new Error("stopped"));
@@ -361,24 +360,35 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Keys last built from a fallback def, with attempts so far; plan() retries each import twice at most.
   const retry = new Map<string, number>();
   let rid = 0;
-  try {
-    worker = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<BuildReply>) => {
-      const w = waiters.get(data.rid);
+  const spawn = (): Worker => {
+    const w = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = ({ data }: MessageEvent<BuildReply>) => {
+      const q = waiters.get(data.rid);
       waiters.delete(data.rid);
-      if ("error" in data) w?.rej(new Error(data.error));
-      else w?.res({ pos: data.pos, aux: data.aux });
+      owner.delete(data.rid);
+      if ("error" in data) q?.rej(new Error(data.error));
+      else q?.res({ pos: data.pos, aux: data.aux });
     };
-    worker.onerror = (e) => {
+    w.onerror = (e) => {
       e.preventDefault();
-      worker?.terminate();
-      worker = null;
-      for (const w of waiters.values()) w.rej(new Error("worker failed"));
+      for (const x of pool) x.terminate();
+      pool.length = 0;
+      for (const q of waiters.values()) q.rej(new Error("worker failed"));
       waiters.clear();
+      owner.clear();
     };
+    pool.push(w);
+    return w;
+  };
+  try {
+    spawn();
   } catch {
-    worker = null;
+    /* builds fall back to the main thread */
   }
+  const idlest = () => {
+    const load = (w: Worker) => [...owner.values()].filter((x) => x === w).length;
+    return pool.reduce((a, w) => (load(w) < load(a) ? w : a), pool[0]!);
+  };
 
   let defLoaded = (_id: FormationId) => {};
   const ensureDef = async (id: FormationId): Promise<Loaded> => {
@@ -407,13 +417,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       placeDirty = true;
     }
     if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
-    if (def.thread !== "main" && worker) {
+    if (def.thread !== "main" && pool.length) {
       const id = ++rid;
       const req: BuildRequest = { rid: id, id: b.id, n, ctx: { ...ctx, ...(ctx.data ? { data: ctx.data.slice(0) } : {}) } };
       try {
         return await new Promise<Formation>((res, rej) => {
           waiters.set(id, { res, rej });
-          worker!.postMessage(req, req.ctx.data ? [req.ctx.data] : []);
+          const w = idlest();
+          owner.set(id, w);
+          w.postMessage(req, req.ctx.data ? [req.ctx.data] : []);
         });
       } catch {
         /* the worker died or failed: build here */
@@ -441,9 +453,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Registered even under a morph pin: the Studio can lift it, and plan() then asks for these keys.
   for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
   builds = new BuildCache((key) => {
-    if (key === STAND_KEY) return Promise.resolve(placeholder.build(n, {}));
     const d = /^(.*)--d([\d.]+)$/.exec(key);
-    return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
+    const t0 = performance.now();
+    const done = (f: Formation) => {
+      canvas.dataset.builtMs = `${canvas.dataset.builtMs ?? ""}${key}:${Math.round(performance.now() - t0)} `;
+      return f;
+    };
+    return (d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!)).then(done);
   }, () => placeholder.build(n, {}));
   let active = -1;
   // Fly-by detail: variant keys wanted, shown on sides A/B ("" = the plain city), and the morph between them.
@@ -886,8 +902,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let activeDef = placeholder;
 
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
-  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null; real?: BeatInfo } | null = null;
-  const standIn = (to: BeatInfo): BeatInfo => ({ ...to, key: STAND_KEY, camera: undefined, actionAsk: null, el: document.createElement("div"), via: true });
+  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
+
   let jumpTimer = 0;
   let jumpMode: "fast" | "calm" | "cut" = "fast";
   const jumpS = () => (jumpMode === "calm" ? JUMP_S : jumpMode === "cut" ? JUMP_CUT_S : JUMP_FAST_S);
@@ -1433,7 +1449,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const uploaded = new WeakSet<Formation>();
   function announce(b: BeatInfo) {
     const f = builds!.cpu.get(b.key);
-    if (!f || uploaded.has(f) || b.key === STAND_KEY) return;
+    if (!f || uploaded.has(f)) return;
     uploaded.add(f);
     canvas.dispatchEvent(new CustomEvent("formation:load", { bubbles: true, detail: { id: b.id, buildKey: b.key } }));
   }
@@ -1596,20 +1612,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         pilotWant = false;
         pilot.take();
       }
-      if (jump && jumpMode !== "calm") {
-        const ready = (b: BeatInfo) => builds!.cpu.has(b.key);
-        if (!jump.real && jump.t0 === null && time - jump.asked > STAND_AFTER_S && !ready(jump.to) && ready({ key: STAND_KEY } as BeatInfo)) {
-          [jump.real, jump.to] = [jump.to, standIn(jump.to)];
-        } else if (jump.real && ready(jump.real) && (jump.t0 === null || time - jump.t0 >= jumpS())) {
-          // Waiting: nothing shown yet, aim at the real target. Stand-in morph done: morph on from it.
-          if (jump.t0 === null) {
-            jump.to = jump.real;
-            delete jump.real;
-          }
-          else jump = { from: jump.to, to: jump.real, t0: null, asked: time, fromY: scrollY, seq: false, fromKey: STAND_KEY };
-        }
-      }
-      if (jump && !(jump.real && !builds!.cpu.has(jump.real.key)) && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
+      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
         if (jump.seq && jumpMode === "calm") void revealCopy(jump.to);
         jump = null;
       }
@@ -2034,10 +2037,18 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const b = t && beats.find((x) => x.el === t || x.el.contains(t) || t.contains(x.el));
       if (b && !b.via) stops.add(b.key);
     }
-    void builds!.prebuild(STAND_KEY);
     await new Promise<void>((r) => idleOnce(r));
     const t0 = performance.now();
-    // The worker builds them; the main thread only receives each one, so queueing all at once is safe.
+    // Workers build them; the main thread only receives each one, so queueing all at once is safe.
+    if (pool.length) {
+      try {
+        const extra = Math.min(2, Math.max(0, (navigator.hardwareConcurrency || 4) - 3));
+        for (let i = 0; i < extra; i++) spawn();
+      } catch {
+        /* the one worker still builds them */
+      }
+      builds!.preLimit = Math.max(1, pool.length);
+    }
     await Promise.all([...stops].map((key) => builds!.prebuild(key).then(() => {
       canvas.dataset.prebuilt = String((Number(canvas.dataset.prebuilt) || 0) + 1);
       canvas.dataset.prebuildMs = String(Math.round(performance.now() - t0));

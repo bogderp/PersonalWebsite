@@ -66,11 +66,13 @@ export class BuildCache {
   // The key a clicked jump needs: built before everything else, kept afterwards.
   private urgent: string | null = null;
   private stopped = false;
+  /** Prebuilds in flight at once; the plan's own builds keep `max`. */
+  preLimit = 1;
 
   constructor(
     private build: (key: string) => Promise<Formation>,
     private fallback: () => Formation,
-    private max = 2,
+    private max = 3,
   ) {}
 
   /** Keys in priority order; anything cached but not listed is dropped. */
@@ -118,7 +120,7 @@ export class BuildCache {
     for (const key of order) {
       // Prebuilds take one slot, so a click never queues behind two of them.
       const pre = key !== this.urgent && !this.wanted.includes(key);
-      if (this.inflight.size >= (pre ? 1 : this.max)) continue;
+      if (this.inflight.size >= (pre ? this.preLimit : this.max)) continue;
       if (this.cpu.has(key) || this.inflight.has(key)) continue;
       this.inflight.add(key);
       this.build(key)
