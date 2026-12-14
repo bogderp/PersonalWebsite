@@ -925,31 +925,61 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const at = (x: number, y: number, d = 0.06, bright = 1, hue = 0.02) =>
       put(ae + (r() - 0.5) * d * wd, an + x * wd, y * ANCHOR.H, hue, bright * 0.5);
     const q = r();
-    if (q < 0.08) return at((r() * 2 - 1) * 0.42, r() * 0.05, 0.5, 0.5, 0.08);
-    if (q < 0.2) {
-      const x = (r() * 2 - 1) * 0.26;
-      return at(x, 0.05 + r() * (0.13 - 0.07 * (x / 0.26) ** 2), 0.12);
+    if (q < 0.06) return at((r() * 2 - 1) * 0.42, r() * 0.05, 0.5, 0.5, 0.08);
+    if (q < 0.16) {
+      const x = (r() * 2 - 1) * 0.3;
+      return at(x, 0.04 + r() * (0.16 - 0.1 * (x / 0.3) ** 2), 0.14);
+    }
+    if (q < 0.26) {
+      // Arms sweeping from the crown out to each fluke's foot.
+      const s = r() < 0.5 ? -1 : 1, t = r();
+      return at(s * (0.04 + 0.12 * t), 0.1 + 0.1 * t + (r() - 0.5) * 0.05, 0.08);
     }
     if (q < 0.6) {
-      for (;;) {
-        const s = r() < 0.5 ? -1 : 1, t = r(), u = r() * 2 - 1;
-        if (t > 0.7 && t < 0.8 && Math.abs(u) < 0.22) continue;
-        const w = 0.08 * (t < 0.82 ? 1 : Math.sqrt(1 - ((t - 0.82) / 0.18) ** 2));
-        return at(s * (0.2 + 0.04 * t) + u * w, 0.15 + 0.51 * t, 0.07);
+      // Flukes lean out to a rounded tip, mostly outline so they read at few points.
+      const s = r() < 0.5 ? -1 : 1, cx = (t: number) => s * (0.14 + 0.16 * t);
+      if (r() < 0.14) {
+        const a = r() * Math.PI * 2;
+        return at(cx(0.67) + Math.cos(a) * 0.022, 0.17 + 0.5 * 0.67 + Math.sin(a) * 0.04, 0.08);
       }
+      const t = r(), u = r() < 0.75 ? (r() < 0.5 ? -1 : 1) : r() * 2 - 1;
+      const w = 0.115 * Math.min(1, 0.45 + t * 1.4) * (t < 0.84 ? 1 : Math.sqrt(1 - ((t - 0.84) / 0.16) ** 2));
+      return at(cx(t) + u * w, 0.17 + 0.5 * t, 0.08);
     }
-    if (q < 0.78) return at((r() - 0.5) * 0.07, 0.12 + r() * 0.72, 0.07);
-    if (q < 0.88) {
+    if (q < 0.76) return at((r() - 0.5) * 0.08, 0.12 + r() * 0.72, 0.07);
+    if (q < 0.84) {
       const a = r() * Math.PI * 2;
-      return at(Math.cos(a) * 0.055, 0.9 + Math.sin(a) * 0.09, 0.04);
+      return at(Math.cos(a) * 0.06, 0.9 + Math.sin(a) * 0.09, 0.04);
     }
-    if (q < 0.92) return at((r() * 2 - 1) * 0.08, 0.97, 0.04);
+    if (q < 0.88) return at((r() * 2 - 1) * 0.1, 0.97, 0.04);
+    // Chain hangs on the north side: the pier is approached from the west, so north is left.
     const t = r(), a = r() * Math.PI * 2;
-    const [px, py] = [-0.05 - 0.06 * t, 0.92 - 0.38 * t];
+    const [px, py] = [0.07 + 0.07 * t, 0.92 - 0.38 * t];
     return (Math.floor(t * 6) % 2 ? at(px, py + Math.sin(a) * 0.035, 0.05) : at(px + Math.cos(a) * 0.025, py + Math.sin(a) * 0.035, 0.015));
   };
+  // Two poles at the anchor's sides (right one closer), flags streaming south, rippled and dim.
+  const flagPoint = (): void => {
+    const [ae, an] = ANCHOR.c as [number, number];
+    const wd = ANCHOR.H * (VM / WM) * 0.9;
+    const q = r(), left = r() < 0.5, x0 = left ? 1.1 : -0.55, top = 2.5, fw = 0.45, fh = 0.28;
+    if (q < 0.3) return put(ae + (r() - 0.5) * 0.015 * wd, an + (x0 + (r() - 0.5) * 0.015) * wd, r() * top * ANCHOR.H, 0.1, 0.3);
+    const s = r(), v = r(), ph = left ? 0 : 1.7;
+    const x = x0 - s * fw, y = top - 0.03 - v * fh;
+    const e = ae + 0.05 * Math.sin(s * 8 + ph) * s * wd;
+    const yy = (y + 0.015 * Math.sin(s * 8 + ph + 1) * s) * ANCHOR.H;
+    const tint = (c: [number, number, number]) => put(e, an + x * wd, yy, 0, 0.4, MODE.TINT, 0, ...c);
+    const WHITE: [number, number, number] = [0.9, 0.9, 0.85];
+    if (left) {
+      const dx = (s - 0.5) / 0.5, dy = (v - 0.5) / 0.5, rr = Math.hypot(dx, dy * 1.5);
+      return tint(rr < 0.3 ? (rr > 0.2 ? [0.2, 0.3, 0.7] : [0.75, 0.5, 0.15]) : WHITE);
+    }
+    if (s < 0.4 && v < 0.54) return tint(r() < 0.3 ? WHITE : [0.1, 0.15, 0.55]);
+    return tint(Math.floor(v * 13) % 2 ? WHITE : [0.75, 0.1, 0.12]);
+  };
   const pierPoint = () => {
-    if (r() < 0.035) return anchorPoint();
+    const sc = r();
+    if (sc < 0.035) return anchorPoint();
+    if (sc < 0.065) return flagPoint();
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
