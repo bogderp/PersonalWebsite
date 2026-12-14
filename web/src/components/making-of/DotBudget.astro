@@ -1,0 +1,193 @@
+---
+// Layer 3 figure. The radios switch the readout and the static diagram with CSS alone, so it works with JS off;
+// with WebGL the same toggle morphs the dot-budget formations (scenes/making-of.ts).
+const BIG = 3;
+const SMALL = BIG * (320 / 512);
+const POOL_X = -3.4;
+const G = -1.9;
+const TOWERS = [
+  { x: 0.05, h: 2.1 },
+  { x: 1.05, h: 3.1 },
+  { x: 2.05, h: 1.7 },
+  { x: 3.05, h: 3.5 },
+  { x: 4.05, h: 2.5 },
+];
+const TW = 0.62;
+const LOOK = 1;
+const grid = (x: number, y: number, s: number, c: number) =>
+  Array.from({ length: c * c }, (_, i) => [x + (s * ((i % c) + 0.5)) / c, y + (s * (Math.floor(i / c) + 0.5)) / c] as const);
+const fillT = (k: number) => {
+  const t = TOWERS[k]!;
+  const rows = Math.round(t.h / 0.13);
+  return Array.from({ length: 5 * rows }, (_, i) => [t.x + (TW * ((i % 5) + 0.5)) / 5, G + (t.h * (Math.floor(i / 5) + 0.5)) / rows] as const);
+};
+const rect = (k: number) => `M${TOWERS[k]!.x} ${-G} v${-TOWERS[k]!.h} h${TW} v${TOWERS[k]!.h} z`;
+---
+
+<div class="col-wide budget" data-layer="dot-budget">
+  <div class="text">
+    <p class="t-label kicker">Layer 3, the dot budget</p>
+    <h3 class="t-heading">One pool, re-spent where the camera looks</h3>
+    <p>
+      Every shape on the site, this page included, is drawn from one fixed pool of dots on the GPU, sized per
+      machine. Over Chicago, the landmark in front of the camera borrows dots from distant blocks so it looks
+      detailed up close.
+    </p>
+    <p class="t-small muted legend">
+      In the diagram: the square on the left is the pool, the towers are landmarks along the fly-by, and the
+      small triangle is the camera.
+    </p>
+  </div>
+  <div class="controls">
+    <fieldset class="tiers">
+      <legend class="t-label">Pick a machine</legend>
+      <label><input type="radio" name="mk-tier" value="swap" checked /> Phone or most laptops</label>
+      <label><input type="radio" name="mk-tier" value="full" /> Roomy desktop</label>
+    </fieldset>
+    <dl class="readout" aria-live="polite">
+      <div><dt>Pool</dt><dd><span class="swap">320 × 320 = 102,400 dots</span><span class="full">512 × 512 = 262,144 dots</span></dd></div>
+      <div><dt>Landmarks in full detail</dt><dd><span class="swap">The one in view, with detail borrowed from blocks off screen</span><span class="full">All of them, so nothing is swapped</span></dd></div>
+      <div><dt>Who gets it</dt><dd><span class="swap">Every machine that is not a roomy desktop</span><span class="full">8 or more threads, 8 GB or more of memory, and no older Intel integrated graphics</span></dd></div>
+    </dl>
+    <p class="t-small muted yours" data-mk-yours hidden>Your device would start the home page with <output>0</output> dots.</p>
+  </div>
+  <div class="stage" data-mk-art="budget">
+    <svg viewBox="-5 -2.8 10 5.6" aria-hidden="true" focusable="false">
+      <g class="swap">
+        {grid(POOL_X - SMALL / 2, -SMALL / 2, SMALL, 10).map(([x, y]) => <circle class="dot" cx={x} cy={-y} r="0.045" />)}
+        <path class="ghost" d={`M${POOL_X - BIG / 2} ${-BIG / 2} h${BIG} v${BIG} h${-BIG} z`} />
+        {fillT(LOOK).map(([x, y]) => <circle class="dot" cx={x} cy={-y} r="0.04" />)}
+        {[0, 2].map((k) => <path class="mid" d={rect(k)} />)}
+        {[3, 4].map((k) => <path class="far" d={rect(k)} />)}
+        <path class="flow" d={`M${TOWERS[3]!.x + 0.3} ${-(G + 3)} Q2.3 -2.4 ${TOWERS[1]!.x + 0.5} ${-(G + 2.4)}`} />
+      </g>
+      <g class="full">
+        {grid(POOL_X - BIG / 2, -BIG / 2, BIG, 16).map(([x, y]) => <circle class="dot" cx={x} cy={-y} r="0.045" />)}
+        {TOWERS.flatMap((_, k) => fillT(k)).map(([x, y]) => <circle class="dot" cx={x} cy={-y} r="0.04" />)}
+      </g>
+      <path class="mid" d={`M${POOL_X + BIG / 2 + 0.15} 0 H-0.35 M-0.55 -0.16 L-0.35 0 L-0.55 0.16`} />
+      <path class="mid" d={`M-0.4 ${-G} H4.9`} />
+      <path class="cam" d="M1.14 -2.55 h0.44 L1.36 -2.25 z" />
+    </svg>
+  </div>
+</div>
+
+<style>
+  /* Phones stack text, diagram, then controls, so the toggle sits right under the dots it changes. */
+  .budget {
+    display: grid;
+    gap: 24px;
+    margin: 48px 0 64px;
+    grid-template-areas: "text" "stage" "controls";
+  }
+  .text {
+    grid-area: text;
+  }
+  .controls {
+    grid-area: controls;
+  }
+  .stage {
+    grid-area: stage;
+  }
+  .kicker {
+    color: var(--c1);
+    margin-bottom: 8px;
+  }
+  .text p {
+    max-width: 60ch;
+  }
+  .tiers {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tiers legend {
+    margin-bottom: 8px;
+    color: var(--muted);
+  }
+  .tiers label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid color-mix(in srgb, var(--text) 25%, transparent);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .tiers label:has(:checked) {
+    border-color: var(--c1);
+    color: var(--c1);
+  }
+  .tiers input {
+    accent-color: var(--c1);
+    margin: 0;
+  }
+  .readout {
+    margin: 24px 0 0;
+    display: grid;
+    gap: 12px;
+  }
+  dt {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  dd {
+    margin: 2px 0 0;
+  }
+  .yours,
+  .legend {
+    margin-top: 16px;
+  }
+  .budget:has(input[value="full"]:checked) .swap,
+  .budget:not(:has(input[value="full"]:checked)) .full {
+    display: none;
+  }
+  .stage {
+    aspect-ratio: 10 / 5.6;
+    width: 100%;
+    align-self: center;
+  }
+  svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    transition: opacity 0.6s;
+  }
+  :global(html[data-gl="on"]) svg {
+    opacity: 0;
+  }
+  .dot {
+    fill: var(--c1);
+  }
+  path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-width: 0.06;
+    stroke-dasharray: 0 0.13;
+  }
+  .ghost,
+  .far {
+    stroke: var(--c2);
+    opacity: 0.5;
+    stroke-dasharray: 0 0.3;
+  }
+  .mid,
+  .flow {
+    stroke: color-mix(in srgb, var(--c1) 60%, var(--c2));
+  }
+  .cam {
+    stroke: var(--text);
+  }
+  @media (min-width: 1024px) {
+    .budget {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      grid-template-areas: "text stage" "controls stage";
+      align-content: center;
+      gap: 24px 48px;
+    }
+  }
+</style>

@@ -8,6 +8,9 @@ import Pipeline from "../components/making-of/Pipeline.astro";
 import Features from "../components/making-of/Features.astro";
 import Eggs from "../components/making-of/Eggs.astro";
 import Stories from "../components/making-of/Stories.astro";
+import ColdOpen from "../components/making-of/ColdOpen.astro";
+import RecordCard from "../components/making-of/Record.astro";
+import DotBudget from "../components/making-of/DotBudget.astro";
 import OsmCredit from "../components/site/OsmCredit.astro";
 import { usesFormation } from "../lib/build-log";
 import { renderMarkdown } from "../lib/markdown";
@@ -23,23 +26,50 @@ const story = (await getEntry("story", "story"))?.data;
 const credit = usesFormation(story, "chicago");
 const pivots = log.stories.filter((s) => s.kind === "pivot").length;
 const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
+// Decision records replace the figures and stories; a log without them keeps the older layout.
+const records = log.records.length > 0;
+const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget };
 ---
 
 <Base title={`How this site was built, ${site.name}`} description={description}>
-  <div class="grid-page head">
-    <h1 class="t-title title">How this site was built</h1>
-    <div class="col-text" data-intro><Prose html={renderMarkdown(log.intro)} /></div>
-  </div>
-  <Section id="figures" heading="By the numbers">
-    <Figures figures={log.figures} />
-    <p class="col-text muted asof" data-as-of>Counted as of {log.asOf}.</p>
-  </Section>
-  <Section id="pipeline" heading="The pipeline">
-    <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
-  </Section>
-  <Section id="stories" heading="Pivots and caught bugs">
-    <Stories stories={log.stories} />
-  </Section>
+  {records ? (
+    <>
+      <ColdOpen intro={log.intro} />
+      <Section id="records" heading="The calls, layer by layer">
+        <div class="col-wide records" data-records>
+          {log.records.map((r) => {
+            const Fig = FIGURE[r.id];
+            return (
+              <>
+                {Fig && <Fig />}
+                <RecordCard record={r} />
+              </>
+            );
+          })}
+        </div>
+      </Section>
+      <Section id="pipeline" heading="How the work ran">
+        <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
+      </Section>
+    </>
+  ) : (
+    <>
+    <div class="grid-page head">
+      <h1 class="t-title title">How this site was built</h1>
+      <div class="col-text" data-intro><Prose html={renderMarkdown(log.intro)} /></div>
+    </div>
+    <Section id="figures" heading="By the numbers">
+      <Figures figures={log.figures} />
+      <p class="col-text muted asof" data-as-of>Counted as of {log.asOf}.</p>
+    </Section>
+    <Section id="pipeline" heading="The pipeline">
+      <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
+    </Section>
+    <Section id="stories" heading="Pivots and caught bugs">
+      <Stories stories={log.stories} />
+    </Section>
+    </>
+  )}
   {log.features.length > 0 && (
     <Section id="inside" heading="What is inside the scene">
       <Features features={log.features} />
@@ -62,10 +92,20 @@ const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
   </Section>
 </Base>
 
+<script>
+  import { bootMakingOf } from "../scenes/making-of";
+  bootMakingOf();
+</script>
+
 <style>
   .head {
     padding-top: var(--section-top);
     row-gap: 32px;
+  }
+  .records {
+    display: grid;
+    gap: 56px;
+    margin-top: 32px;
   }
   .lede {
     margin: 16px 0 0;

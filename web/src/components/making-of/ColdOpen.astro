@@ -1,0 +1,98 @@
+---
+import Prose from "../ui/Prose.astro";
+import { renderMarkdown } from "../../lib/markdown";
+
+interface Props {
+  intro: string;
+}
+const { intro } = Astro.props;
+// The fork in formation space (y up); the SVG flips y. Mirrors formations/fork.ts.
+const YS = [1.8, 0.6, -0.6, -1.8];
+const TAKEN = 1;
+---
+
+<header class="grid-page cold" data-cold-open>
+  <div class="copy">
+    <p class="t-label kicker">How this site was built</p>
+    <h1 class="t-title line">Agents typed the code. Every call on this page was mine.</h1>
+    <div class="intro" data-intro><Prose html={renderMarkdown(intro)} /></div>
+  </div>
+  <div class="art" data-mk-art="fork">
+    <svg viewBox="-5.2 -2.6 10.4 5.2" aria-hidden="true" focusable="false">
+      <g fill="none" stroke-linecap="round" stroke-width="0.07" stroke-dasharray="0 0.13">
+        <path d="M-4.8 0 H-1.4" class="on" />
+        {YS.map((y, k) => (
+          <g class={k === TAKEN ? "on" : "off"}>
+            <path d={`M-1.4 0 Q0.1 ${-y} 1.9 ${-y}`} />
+            {k === TAKEN ? (
+              <>
+                <path d={`M1.9 ${-y} H4.1`} />
+                <circle cx="4.5" cy={-y} r="0.36" />
+                <circle cx="4.5" cy={-y} r="0.14" />
+              </>
+            ) : (
+              <path d={`M2.13 ${-y - 0.17} L2.47 ${-y + 0.17} M2.13 ${-y + 0.17} L2.47 ${-y - 0.17}`} />
+            )}
+          </g>
+        ))}
+      </g>
+    </svg>
+  </div>
+</header>
+
+<style>
+  .cold {
+    min-height: 100svh;
+    padding-top: calc(var(--header-h, 64px) + 24px);
+    padding-bottom: 48px;
+    align-content: center;
+    row-gap: 24px;
+  }
+  .kicker {
+    color: var(--c1);
+    margin-bottom: 16px;
+  }
+  .line {
+    max-width: 18ch;
+    font-size: clamp(33px, 4.2vw, 60px);
+    line-height: 1.02;
+  }
+  .intro {
+    margin-top: 24px;
+    max-width: 60ch;
+  }
+  .art {
+    aspect-ratio: 2 / 1;
+    width: 100%;
+    order: -1;
+  }
+  svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    transition: opacity 0.6s;
+  }
+  .on {
+    stroke: var(--c1);
+  }
+  .off {
+    stroke: var(--c2);
+    opacity: 0.55;
+  }
+  /* The dots draw the same fork once the canvas is live. */
+  :global(html[data-gl="on"]) svg {
+    opacity: 0;
+  }
+  @media (min-width: 1024px) {
+    .cold {
+      align-items: center;
+    }
+    .copy {
+      grid-column: 2 / 7;
+    }
+    .art {
+      grid-column: 7 / 13;
+      order: 0;
+    }
+  }
+</style>

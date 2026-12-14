@@ -160,6 +160,21 @@ const unique = <T extends { id: string }>(label: string) => (list: T[], ctx: z.R
   });
 };
 
+const hrefSchema = z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"');
+
+/** A decision record; `taken: false` options render struck through as the ones turned down. */
+const recordSchema = z.object({
+  id,
+  layer: text.optional(),
+  signal: text,
+  title: text,
+  context: text,
+  options: z.array(z.object({ text, taken: z.boolean().default(false) })).default([]),
+  call: text,
+  bought: text,
+  receipts: z.array(z.object({ label: text, href: hrefSchema })).default([]),
+});
+
 export const buildLogSchema = z.object({
   asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected "YYYY-MM-DD"'),
   intro: text,
@@ -174,14 +189,14 @@ export const buildLogSchema = z.object({
     .min(1)
     .max(12)
     .superRefine(unique("story")),
+  /** The page shows these in place of `stories` once any exist. */
+  records: z.array(recordSchema).max(16).superRefine(unique("record")).default([]),
   /** Visible write-ups of what the scene contains. */
   features: z.array(z.object({ id, title: text, body: text })).max(6).superRefine(unique("feature")).default([]),
   /** `teaser` is a spoiler-free riddle; `body` stays out of the page until the visitor reveals it. */
   eggs: z.array(z.object({ id, teaser: text, body: text })).max(12).superRefine(unique("egg")).default([]),
   human: text,
-  links: z.array(
-    z.object({ label: text, href: z.string().regex(/^(\/|https:\/\/)\S*$/, 'expected "/…" or "https://…"') }),
-  ),
+  links: z.array(z.object({ label: text, href: hrefSchema })),
 });
 
 export const eggSchema = z.object({ id, name: text });
