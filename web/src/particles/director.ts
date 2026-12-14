@@ -19,7 +19,7 @@ import { heliPose, type HeliPose } from "./heli-path";
 import type { HeliHit } from "./pilot-touch";
 import { typeIn } from "./typein";
 import { candidates, faded, fits, layTag, mountBanner, occluded, projectView, type Anchor, type BannerView, type Bounds, type Metrics, type Tag } from "./tour-banner";
-import { TAGS, declutter, stacked, keeps, lifePhase, mustCut, shapes, step, tagCap, tagOptions, tierOf, type Item, type Life, type Opt } from "./tour-tags";
+import { NAMES_CAP, TAGS, arrivedAtFirst, declutter, stacked, keeps, lifePhase, mustCut, shapes, step, tagCap, tagOptions, tierOf, type Item, type Life, type Opt } from "./tour-tags";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
@@ -242,7 +242,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Under <html>, not <body>: body is a size container and would contain the fixed canvas.
   root.insertBefore(canvas, document.body);
   // One element per simultaneous tag, plus a hidden probe that only measures box sizes.
-  const tagViews = Array.from({ length: 10 }, () => mountBanner());
+  const tagViews = Array.from({ length: NAMES_CAP }, () => mountBanner());
   const probe = mountBanner();
   probe.el.dataset.probe = "";
   for (const v of [probe, ...tagViews]) root.insertBefore(v.el, document.body);
@@ -1096,10 +1096,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const PLAN_INSET = 8;
   const DESK: Metrics = { post: 46, run: 44, rise: 40, lead: 36 };
   const PHONE: Metrics = { post: 34, run: 30, rise: 30, lead: 26 };
-  const UI_SEL = ".site-header, nav.timeline, .studio-tab, .studio-sheet, .cheat-btn, .see";
+  const UI_SEL = ".site-header, nav.timeline, .studio-tab, .studio-sheet, .cheat-btn, .see, .pilot-names, .pilot-keys, .pilot-touch button, .pilot-touch [aria-label^='Move stick']";
   const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
   let bounds: Bounds = NO_BOUNDS;
   let boundsAt = -Infinity;
+  let tagsAll = false;
   let stripK = 0;
   let backK = portrait ? FLY_BACK_PORTRAIT : 1;
   /** Phones keep their fixed pull-back; wider screens ease from 1 (free side 600 px) to FLY_BACK_TIGHT (80 px). */
@@ -1137,11 +1138,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     lives.clear();
   };
   /** Viewport minus the header and the fly beat's copy: beside it on desktop columns, below it when stacked. */
-  function bannerBounds(): Bounds {
+  function bannerBounds(full = false): Bounds {
     const b = { l: 16, t: 16, r: cw - 16, b: ch - 64 };
     const hd = header?.getBoundingClientRect();
     if (hd && hd.bottom > 0) b.t = Math.max(b.t, hd.bottom + 8);
-    const c = flyCopy?.getBoundingClientRect();
+    const c = full ? null : flyCopy?.getBoundingClientRect();
     if (c && c.width && c.bottom > b.t && c.top < b.b) {
       if (c.right < cw * 0.62) b.l = Math.max(b.l, c.right + 24);
       else b.t = Math.max(b.t, c.bottom + 12);
@@ -1194,15 +1195,25 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       uiAt = t;
       uiEls = [...document.querySelectorAll<HTMLElement>(UI_SEL)];
     }
-    const presented = flightStop(flight, t)?.key;
+    const piloted = pilot.engaged();
+    // The visitor's "Building names" switch: every landmark in view, always; the tour's presented-stop logic is off.
+    const all = piloted && pilot.names();
+    const presented = all ? undefined : flightStop(flight, t)?.key;
+    const arrived = arrivedAtFirst(flight.stops[0]?.t0, t);
     if (probe.el.dataset.t !== t.toFixed(1)) probe.el.dataset.t = t.toFixed(1);
+    const arrivedStr = arrived ? "1" : "0";
+    if (probe.el.dataset.arrived !== arrivedStr) probe.el.dataset.arrived = arrivedStr;
     // Piloting frames the city by hand; the tour's names would label whatever the player isn't looking at.
-    if (!(on && flyW > 0.6 && !pilot.engaged() && presented !== spec.watch?.key)) {
+    if (!(flyW > 0.6 && (all || (on && !piloted && arrived && presented !== spec.watch?.key)))) {
       if (lives.size) hideTags();
       return;
     }
+    if (all !== tagsAll) {
+      hideTags();
+      tagsAll = all;
+    }
     const reduce = reduceMq.matches, near = fly.near, m = mobile ? PHONE : DESK;
-    const lb = bannerBounds();
+    const lb = bannerBounds(all);
     const plan = { l: lb.l + PLAN_INSET, t: lb.t + PLAN_INSET, r: lb.r - PLAN_INSET, b: lb.b - PLAN_INSET };
     const sample = t - seenAt > 0.1 || t < seenAt;
     if (sample) seenAt = t;
@@ -1264,7 +1275,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const r = e.getBoundingClientRect();
       if (r.width && r.height && r.right > 0 && r.left < cw && r.bottom > 0 && r.top < ch) rects.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
     }
-    const placed = declutter(items, tagCap(cw), rects);
+    const placed = declutter(items, all ? NAMES_CAP : tagCap(cw), rects);
     let shownN = 0;
     for (const lm of spec.landmarks) {
       const label = lm.label;
@@ -1273,10 +1284,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const seen = !!got && projs.get(lm.key)!.seen[got.anchor.at + 1] === 1;
       let cut = false;
       if (!got && cur?.life.st === "open") cut = mustCut(cur.tag, placed.values());
-      const lead = lm.key === presented;
-      const ready = !lead && !!got && (!cur || cur.life.st === "pending") && t - (cur?.life.at ?? t) >= TAGS.enter;
+      const lead = !all && lm.key === presented;
+      const ready = !all && !lead && !!got && (!cur || cur.life.st === "pending") && t - (cur?.life.at ?? t) >= TAGS.enter;
       const lasts = !ready || keeps((dt) => holdsAt(s, label, got!, lb, probe.size(label.name, label.sub), t, dt));
-      let life = cut ? undefined : step(cur?.life, got ? (cur?.life.st === "open" && !seen && !lead ? "soft" : lasts ? "yes" : "wait") : "no", t, reduce, lead ? 0.1 : TAGS.enter);
+      let life = cut ? undefined : step(cur?.life, got ? (cur?.life.st === "open" && !seen && !lead ? "soft" : lasts ? "yes" : "wait") : "no", t, reduce, all ? 0 : lead ? 0.1 : TAGS.enter);
       if (!life) {
         if (cur?.view) {
           cur.view.hide();

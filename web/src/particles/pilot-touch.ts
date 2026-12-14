@@ -43,6 +43,8 @@ export interface TouchAxes {
 export interface TouchPad {
   axes: TouchAxes;
   focusLand(): void;
+  /** Re-reads the building-names state (a key press may have changed it). */
+  syncNames(): void;
   destroy(): void;
 }
 
@@ -52,7 +54,7 @@ const STICK = 140;
 const THUMB = 58;
 
 /** Mounts the sticks and buttons; `look` receives drag deltas in px from the right half, `land` the Land button. */
-export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void, speed: (mult: number) => void, view: () => boolean = () => false, chase0 = false): TouchPad {
+export function mountTouchPad(look: (dx: number, dy: number) => void, land: () => void, speed: (mult: number) => void, view: () => boolean = () => false, chase0 = false, names?: { get(): boolean; toggle(): void }): TouchPad {
   const axes: TouchAxes = { fwd: 0, strafe: 0, climb: 0, boost: false };
   const root = document.createElement("div");
   root.className = "pilot-touch";
@@ -115,6 +117,25 @@ export function mountTouchPad(look: (dx: number, dy: number) => void, land: () =
   landBtn.addEventListener("click", land);
   root.append(landBtn);
 
+  const namesBtn = document.createElement("button");
+  namesBtn.type = "button";
+  namesBtn.className = "pilot-names";
+  namesBtn.textContent = "Names";
+  namesBtn.setAttribute("aria-label", "Building names");
+  namesBtn.style.cssText = `${BASE}${GLASS}font:600 13px/1 system-ui,sans-serif;border-radius:22px;min-width:84px;height:44px;left:${inset("left")};bottom:calc(174px + env(safe-area-inset-bottom));cursor:pointer;`;
+  const syncNames = () => {
+    const on = !!names?.get();
+    namesBtn.setAttribute("aria-pressed", String(on));
+    namesBtn.style.background = on ? "rgba(255,255,255,.9)" : "rgba(20,20,24,.55)";
+    namesBtn.style.color = on ? "#111" : "#fff";
+  };
+  namesBtn.addEventListener("click", () => {
+    names?.toggle();
+    syncNames();
+  });
+  syncNames();
+  if (names) root.append(namesBtn);
+
   const base = document.createElement("div");
   base.setAttribute("role", "group");
   base.setAttribute("aria-label", "Move stick: drag to move");
@@ -173,5 +194,5 @@ export function mountTouchPad(look: (dx: number, dy: number) => void, land: () =
   root.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
   document.body.append(root);
-  return { axes, focusLand: () => landBtn.focus({ preventScroll: true }), destroy: () => root.remove() };
+  return { axes, focusLand: () => landBtn.focus({ preventScroll: true }), syncNames, destroy: () => root.remove() };
 }

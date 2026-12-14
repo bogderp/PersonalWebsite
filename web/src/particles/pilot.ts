@@ -2,6 +2,7 @@
 import type { V3 } from "./flight";
 import { localDeltaM, localToPlan, planToLocal, type Metres } from "./frame";
 import { DEG, approach } from "./math";
+import { mountNamesButton, readNames, writeNames, type NamesButton } from "./pilot-names";
 import { heliHit, mountTouchPad, type HeliHit, type TouchPad } from "./pilot-touch";
 
 export interface Pilot {
@@ -36,6 +37,8 @@ export interface Pilot {
   boom(): number;
   /** The fly-by left the screen: drop an egg session without a blend. */
   park(): void;
+  /** Hand-flying with the visitor's "Building names" switch on: every landmark carries its name. */
+  names(): boolean;
 }
 
 import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt, TURN_AT } from "./swoop";
@@ -43,10 +46,10 @@ import { tiltFor } from "./heli-path";
 import { pushBack } from "./sky-bounds";
 import { CRASH, createCrash, createOverlay, respawnPose, type Crash, type CrashOverlay } from "./crash";
 import type { SkyEdge } from "./sky-protocol";
-const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy";
+const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy  N building names";
 const MOVE = new Set(["w", "a", "s", "d", " ", "Control"]);
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("input, textarea, select, [contenteditable]");
-const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back";
+const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back\nN        building names";
 const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
 
@@ -58,6 +61,14 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   let mode: Mode = dev ? "on" : "off";
   // The egg starts from the route's current pose, captured at the first pose() call.
   let seed = false;
+  let namesOn = readNames();
+  let namesBtn: NamesButton | null = null;
+  const toggleNames = () => {
+    namesOn = !namesOn;
+    writeNames(namesOn);
+    namesBtn?.sync();
+    pad?.syncNames();
+  };
   let back = 0;
   const from: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   let note: HTMLElement | null = null;
@@ -131,6 +142,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       if (ev.ctrlKey && !MOVE.has(k)) return;
       if (k === "3") chaseView();
       else if (k === "1") third = false;
+      else if (k === "n") toggleNames();
       else if (k === "c") void copy();
       else if (k === "h") {
         const main = document.querySelector<HTMLElement>("main");
@@ -270,10 +282,11 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     orbT = 1;
     // Taps and typed `fly` alike get the sticks on a touch-first device.
     if (matchMedia("(pointer: coarse)").matches) {
-      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third ? (third = false) : chaseView()), third);
+      pad = mountTouchPad(turn, release, (mult) => (speed = SPEED0 * mult), () => (third ? (third = false) : chaseView()), third, { get: () => namesOn, toggle: toggleNames });
       document.documentElement.dataset.piloting = "touch";
       pad.focusLand();
     }
+    if (!pad && !namesBtn) namesBtn = mountNamesButton(() => namesOn, toggleNames);
     flying(true);
     hover = false;
     document.documentElement.removeAttribute("data-heli-hover");
@@ -305,6 +318,8 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
     for (const el of document.querySelectorAll<HTMLElement>("main .beat-copy, main .view-only")) el.inert = on;
   }
   function unpad() {
+    namesBtn?.destroy();
+    namesBtn = null;
     pad?.destroy();
     pad = null;
     delete document.documentElement.dataset.piloting;
@@ -491,6 +506,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       release();
       dev = false;
     },
+    names: () => mode === "on" && namesOn,
     park() {
       if (dev || mode === "off") return;
       mode = "off";
