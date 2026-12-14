@@ -961,7 +961,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   const flagPoint = (): void => {
     const [ae, an] = ANCHOR.c as [number, number];
     const wd = ANCHOR.H * (VM / WM) * 0.9;
-    const q = r(), left = r() < 0.5, x0 = left ? 1.1 : -0.55, top = 2.5, fw = 0.45, fh = 0.28;
+    const q = r(), left = r() < 0.5, x0 = left ? 0.85 : -0.85, top = 2.5, fw = 0.45, fh = 0.28;
     if (q < 0.3) return put(ae + (r() - 0.5) * 0.015 * wd, an + (x0 + (r() - 0.5) * 0.015) * wd, r() * top * ANCHOR.H, 0.1, 0.3);
     const s = r(), v = r(), ph = left ? 0 : 1.7;
     const x = x0 - s * fw, y = top - 0.03 - v * fh;
