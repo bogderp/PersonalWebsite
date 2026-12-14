@@ -154,7 +154,7 @@ const MUSEUM_X = { field: 1.15, shedd: 1.2, adler: 1.4 };
 const MUSEUM_SHARE = 0.05;
 /** River and Michigan Avenue landmarks and Soldier Field: share of all points each, taken from filler, since the
  *  detail variants add the density up close. Anchors in plan metres; Wolf Point is the river fork west of the Mart. */
-const POI_SHARE = { marina: 0.012, wrigley: 0.011, tribune: 0.009, lakepoint: 0.011, mart: 0.009, art: 0.008, soldier: 0.013 };
+const POI_SHARE = { marina: 0.012, wrigley: 0.008, tribune: 0.006, lakepoint: 0.007, mart: 0.009, art: 0.008, soldier: 0.013 };
 type PoiKey = keyof typeof POI_SHARE;
 export const POI_PLAN: Record<PoiKey, Pt> = {
   marina: [-85, 678], wrigley: [300, 888], tribune: [342, 933], lakepoint: [1360, 1175], mart: [-690, 655], art: [312, -271], soldier: [915, -2175],
@@ -505,7 +505,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     { e: [-780, 250], n: [790, 1700], count: 44, h: [40, 190] },
     { e: [140, 1100], n: [1050, 1950], count: 38, h: [40, 220] },
     // South Loop: Printer's Row to the Prairie District, and the Museum Park towers by Central Station.
-    { e: [-540, 220], n: [MAP_S + 150, -1500], count: 46, h: [25, 190] },
+    { e: [-540, 220], n: [MAP_S + 150, -1500], count: 52, h: [25, 190] },
     { e: [230, 720], n: [MAP_S + 150, -1660], count: 20, h: [30, 220] },
     { e: [WEST_LOOP.e, -880], n: WEST_LOOP.n, count: 30, h: [20, 110] },
   ];
