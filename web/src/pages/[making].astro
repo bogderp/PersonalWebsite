@@ -11,6 +11,10 @@ import Stories from "../components/making-of/Stories.astro";
 import ColdOpen from "../components/making-of/ColdOpen.astro";
 import RecordCard from "../components/making-of/Record.astro";
 import DotBudget from "../components/making-of/DotBudget.astro";
+import City from "../components/making-of/City.astro";
+import Sky from "../components/making-of/Sky.astro";
+import Ship from "../components/making-of/Ship.astro";
+import Fleet from "../components/making-of/Fleet.astro";
 import OsmCredit from "../components/site/OsmCredit.astro";
 import { usesFormation } from "../lib/build-log";
 import { renderMarkdown } from "../lib/markdown";
@@ -24,11 +28,11 @@ const site = (await getEntry("site", "site"))!.data;
 const log = (await getEntry("buildLog", "build-log"))!.data;
 const story = (await getEntry("story", "story"))?.data;
 const credit = usesFormation(story, "chicago");
-const pivots = log.stories.filter((s) => s.kind === "pivot").length;
 const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
 // Decision records replace the figures and stories; a log without them keeps the older layout.
 const records = log.records.length > 0;
-const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget };
+// A layer's diagram sits before the first record of that layer, keyed by the record's id.
+const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget, camera: City, sky: Sky, privacy: Ship, "the-fleet": Fleet };
 ---
 
 <Base title={`How this site was built, ${site.name}`} description={description}>
@@ -49,7 +53,7 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget };
         </div>
       </Section>
       <Section id="pipeline" heading="How the work ran">
-        <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
+        <div class="col-wide"><Pipeline stages={log.stages} /></div>
       </Section>
     </>
   ) : (
@@ -63,7 +67,7 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget };
       <p class="col-text muted asof" data-as-of>Counted as of {log.asOf}.</p>
     </Section>
     <Section id="pipeline" heading="The pipeline">
-      <div class="col-wide"><Pipeline stages={log.stages} pivots={pivots} /></div>
+      <div class="col-wide"><Pipeline stages={log.stages} /></div>
     </Section>
     <Section id="stories" heading="Pivots and caught bugs">
       <Stories stories={log.stories} />
@@ -77,7 +81,7 @@ const FIGURE: Record<string, typeof DotBudget> = { "dot-budget": DotBudget };
   )}
   {log.eggs.length > 0 && (
     <Section id="eggs" heading="Hidden things">
-      <p class="col-text muted lede">Each one stays blurred until you find it, or choose to read it. Revealing one never reveals another.</p>
+      <p class="col-text muted lede">Each one stays hidden until you find it, or choose to read it. Revealing one never reveals another.</p>
       <Eggs eggs={log.eggs} />
     </Section>
   )}
