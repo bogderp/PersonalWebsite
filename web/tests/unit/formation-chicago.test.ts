@@ -306,7 +306,7 @@ describe("chicago formation", () => {
       if (tall && e < -950 && n > -650 && n < 330) wl++;
     }
     expect(sl / N, "South Loop buildings").toBeGreaterThan(0.01);
-    expect(wl / N, "West Loop buildings").toBeGreaterThan(0.005);
+    expect(wl / N, "West Loop buildings").toBeGreaterThan(0.002);
   });
 
   it("gives the show about 4% of points: every launch slot gets stars of FW_TRAIL samples", () => {

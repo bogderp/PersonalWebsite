@@ -10,7 +10,7 @@ export const MILLENNIUM = { e0: 225, e1: 640, n0: -70, n1: 270 };
 /** The trail's metres inland from the shore, and its south and north ends (plan n). */
 export const TRAIL = { inland: 32, s: -1640, n: 2100 };
 /** Shares of all points. */
-export const GREEN_SHARE = { lawn: 0.07, trees: 0.07, paths: 0.008, trail: 0.025 };
+export const GREEN_SHARE = { lawn: 0.04, trees: 0.045, paths: 0.005, trail: 0.014 };
 const TREE_PTS = 28;
 /** Bearing of the first diagonal path out of the fountain, radians. */
 const RAY0 = Math.PI / 8;
@@ -149,7 +149,7 @@ export function buildGreen(c: GreenCtx): { riders: number } {
   }
 
   // Cyclists: one chord of the trail each, riding on the right; busiest through the park.
-  const riders = Math.max(40, Math.min(360, Math.round(n * 0.0016)));
+  const riders = Math.max(16, Math.min(360, Math.round(n * 0.0016)));
   for (let k = 0; k < riders && w.i + BIKE_PTS.length <= w.n; k++) {
     let s0 = 0;
     const len = 180 + 90 * r();
