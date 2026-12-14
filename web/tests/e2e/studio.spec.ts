@@ -78,9 +78,10 @@ test.describe("studio collision @both", () => {
   test("open, the sheet stays clear of the header and the rail, and Esc returns focus to the tab", async ({ page }) => {
     await open(page, "/?debug");
     const vp = page.viewportSize()!;
-    // Measured after the open transition settles.
-    await page.waitForTimeout(400);
-    const s = { ...(await page.locator("#studio-panel").boundingBox())!, what: "sheet" };
+    // Measured once the open transition has finished; a fixed wait is too short while the page draws on the CPU.
+    const panel = page.locator("#studio-panel");
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const s = { ...(await panel.boundingBox())!, what: "sheet" };
     expect(s.x >= 0 && s.y >= 0 && s.x + s.width <= vp.width && s.y + s.height <= vp.height, "sheet inside the viewport").toBe(true);
     if (vp.width >= 768) {
       for (const sel of [".site-header", ".acts a"])
@@ -182,7 +183,8 @@ test.describe("studio menu @both", () => {
     // Set only while a dev pilot flies, so it proves the camera is hand-flown now.
     await expect(canvas(page)).toHaveAttribute("data-eye", /,/, { timeout: 10_000 });
     await pilot.click();
-    await expect(pilot).toHaveAttribute("aria-pressed", "false", { timeout: 5_000 });
+    // The hand-back glide advances per drawn frame, so it takes seconds when the page draws on the CPU.
+    await expect(pilot).toHaveAttribute("aria-pressed", "false", { timeout: 30_000 });
     await same();
   });
 
