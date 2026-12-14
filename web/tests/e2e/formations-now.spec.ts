@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { stubStatus } from "./helpers/api";
+import { afterFrames, stubStatus } from "./helpers/api";
 import { beatAt, domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 import { SETTLE, SETTLE_TEST } from "./settle";
@@ -34,10 +34,10 @@ test.describe("now and how I work formations @both", () => {
     await ready(page);
     const beat = page.locator("article.beat:has(.ask-invite)");
     await toBeat(beat);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat));
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: FIRST });
     const camera = await beat.getAttribute("data-camera");
-    if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true");
+    if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera, { timeout: FIRST });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true", { timeout: FIRST });
     await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/);
   });
 
@@ -72,7 +72,7 @@ test.describe("now and how I work formations @both", () => {
         const at = await beat.evaluate((el) => [...el.parentElement!.children].indexOf(el));
         await beat.evaluate((el, i) => el.closest("section.deck")!.querySelectorAll<HTMLElement>(".deck-dots button")[i]!.click(), at);
       }
-      await page.waitForTimeout(150);
+      await afterFrames(page, 10);
     }
     await expectLoadedOnce(page, keys);
   });

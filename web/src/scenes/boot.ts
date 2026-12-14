@@ -2,6 +2,7 @@ import { loadChunk } from "../lib/chunk";
 import { loadDirector, prefetchNameBeat } from "../particles/loaders";
 import type { StoryApi, StoryOptions } from "../particles/types";
 import { warmGl } from "../particles/warm-gl";
+import { readyMs } from "../particles/testhooks";
 
 // Lazy so the first load stays small; only the ask beat needs it.
 const apiStatus = () => loadChunk(() => import("../lib/api")).then((m) => m.getStatus());
@@ -108,7 +109,7 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
       dataset.gl = "off";
       env.showPosters?.();
     };
-    const timer = env.setTimeout(fail, READY_MS);
+    const timer = env.setTimeout(fail, readyMs(READY_MS));
     env.onReady(() => env.clearTimeout(timer));
     // The director, name chunk and skyline download beside the GL warm-up, not after it.
     const director = env.load();

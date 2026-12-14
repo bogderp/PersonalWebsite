@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubStatus } from "./helpers/api";
+import { afterFrames, stubStatus } from "./helpers/api";
 
 const FIRST = 60_000;
 const canvas = (page: Page) => page.locator("canvas#particles");
@@ -61,7 +61,7 @@ test.describe("studio collision @both", () => {
       await page.goto("/?debug");
       await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
       await page.evaluate((b) => document.querySelector(`article[data-beat="${b}"]`)!.scrollIntoView({ block: "start" }), beat);
-      await page.waitForTimeout(1500);
+      await afterFrames(page, 30);
       await expect(page.locator(".cheat-btn")).toBeVisible();
       const tab = page.getByRole("button", { name: "Studio", exact: true });
       await expect(tab).toBeVisible();
@@ -203,7 +203,7 @@ test.describe("studio menu @both", () => {
     const box = (await page.locator("#studio-panel").boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(800);
+    await afterFrames(page, 20);
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });
 });

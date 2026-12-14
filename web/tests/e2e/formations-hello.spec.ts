@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubStatus } from "./helpers/api";
+import { afterFrames, stubStatus } from "./helpers/api";
 import { SETTLE, SETTLE_TEST } from "./settle";
 
 const FIRST = 60_000;
@@ -52,7 +52,7 @@ test.describe("hello formations @both", () => {
   test("the name forms over the h1", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
-    await page.waitForTimeout(3000);
+    await afterFrames(page, 60);
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", "0");
     // The h1 is hidden while the dots draw the name, so the canvas must hold it.
     await expect.poll(() => page.locator("h1").evaluate((e) => getComputedStyle(e).opacity), { timeout: 20_000 }).toBe("0");
