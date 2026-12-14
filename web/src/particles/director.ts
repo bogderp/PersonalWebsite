@@ -1255,7 +1255,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
             m,
             b: open ? lb : plan,
             sticky,
-            hidden: open,
+            hidden: open || lm.key === presented,
+            wide: lm.key === presented ? { ...lb, r: Math.min(cw - 8, lb.r + 24), b: Math.min(ch - 8, lb.b + 24) } : undefined,
           }),
       });
     }
@@ -1272,9 +1273,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const seen = !!got && projs.get(lm.key)!.seen[got.anchor.at + 1] === 1;
       let cut = false;
       if (!got && cur?.life.st === "open") cut = mustCut(cur.tag, placed.values());
-      const ready = !!got && (!cur || cur.life.st === "pending") && t - (cur?.life.at ?? t) >= TAGS.enter;
+      const lead = lm.key === presented;
+      const ready = !lead && !!got && (!cur || cur.life.st === "pending") && t - (cur?.life.at ?? t) >= TAGS.enter;
       const lasts = !ready || keeps((dt) => holdsAt(s, label, got!, lb, probe.size(label.name, label.sub), t, dt));
-      let life = cut ? undefined : step(cur?.life, got ? (cur?.life.st === "open" && !seen ? "soft" : lasts ? "yes" : "wait") : "no", t, reduce);
+      let life = cut ? undefined : step(cur?.life, got ? (cur?.life.st === "open" && !seen && !lead ? "soft" : lasts ? "yes" : "wait") : "no", t, reduce, lead ? 0.1 : TAGS.enter);
       if (!life) {
         if (cur?.view) {
           cur.view.hide();

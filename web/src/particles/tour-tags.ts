@@ -40,6 +40,8 @@ export interface OptIn {
   sticky?: { anchor: Anchor; k: number } | undefined;
   /** An open tag may sit on a hidden point as a last resort (it then closes after a grace). */
   hidden?: boolean;
+  /** Last resort for the presented stop: the same anchors, hidden or not, in these wider bounds. */
+  wide?: Bounds | undefined;
 }
 
 const same = (a: Anchor, b: Anchor) => a.kind === b.kind && a.at === b.at && a.dir === b.dir;
@@ -48,11 +50,11 @@ export const stacked = (m: Metrics, k: number): Metrics => ({ post: m.post + k *
 /** Tags in preference order: the one already shown (so nothing slides), then roof T, elbows, sides on visible points,
  *  each plain before stacked; hidden points only when `hidden`. A half-hidden building thus takes a visible body anchor. */
 export function* tagOptions(i: OptIn): Generator<Opt> {
-  const one = (anchor: Anchor, k: number): Opt | null => {
+  const one = (anchor: Anchor, k: number, b = i.b): Opt | null => {
     const f = i.foot(anchor.at);
     if (!f) return null;
-    const tag = layTag(anchor, f, i.size, stacked(i.m, k), i.b);
-    return fits(tag, i.b) ? { tag, anchor, k } : null;
+    const tag = layTag(anchor, f, i.size, stacked(i.m, k), b);
+    return fits(tag, b) ? { tag, anchor, k } : null;
   };
   if (i.sticky) {
     const o = i.seen(i.sticky.anchor.at) || i.hidden ? one(i.sticky.anchor, i.sticky.k) : null;
@@ -65,6 +67,17 @@ export function* tagOptions(i: OptIn): Generator<Opt> {
         if (i.sticky && k === i.sticky.k && same(anchor, i.sticky.anchor)) continue;
         const o = one(anchor, k);
         if (o) yield o;
+      }
+    }
+  }
+  if (i.wide) {
+    for (const hiddenToo of [false, true]) {
+      for (const anchor of i.anchors) {
+        if (i.seen(anchor.at) === hiddenToo) continue;
+        for (let k = 0; k < TAGS.steps; k++) {
+          const o = one(anchor, k, i.wide);
+          if (o) yield o;
+        }
       }
     }
   }
@@ -130,12 +143,12 @@ const CLOSING = BANNER.close + BANNER.drop;
 
 /** One landmark's tag life. Opening needs `enter` s of unbroken places (a `gap` is forgiven); a hidden anchor lingers
  *  `grace` s and never before `minShow`; no place at all closes it at once, since the room is gone. */
-export function step(l: Life | undefined, ok: Ok, t: number, reduce = false): Life | undefined {
+export function step(l: Life | undefined, ok: Ok, t: number, reduce = false, enter = TAGS.enter): Life | undefined {
   if (!l) return ok === "yes" ? { st: "pending", at: t, lost: null } : undefined;
   if (l.st === "closing") return t - l.at > CLOSING ? undefined : l;
   if (l.st === "pending") {
     if (ok === "wait") return { ...l, lost: null };
-    if (ok === "yes") return t - l.at >= TAGS.enter ? { st: "open", at: t, lost: null } : { ...l, lost: null };
+    if (ok === "yes") return t - l.at >= enter ? { st: "open", at: t, lost: null } : { ...l, lost: null };
     const lost = l.lost ?? t;
     return t - lost > TAGS.gap ? undefined : { ...l, lost };
   }
@@ -150,5 +163,5 @@ export function lifePhase(l: Life, t: number, reduce = false): Phase | null {
   return l.st === "open" ? bannerPhase(t - l.at, Infinity, reduce) : collapsePhase(l.from!, t - l.at);
 }
 
-/** 0 the presented tag, 1 a tag still inside its minimum show, 2 any open tag, 3 the presented stop waiting to open, 4 others waiting. */
-export const tierOf = (l: Life | undefined, presented: boolean, t: number) => (l?.st === "open" ? (presented ? 0 : t - l.at < TAGS.minShow ? 1 : 2) : presented ? 3 : 4);
+/** 0 the presented stop (always tagged, owner), 1 a tag still inside its minimum show, 2 any open tag, 3 waiting to open. */
+export const tierOf = (l: Life | undefined, presented: boolean, t: number) => (presented ? 0 : l?.st === "open" ? (t - l.at < TAGS.minShow ? 1 : 2) : 3);

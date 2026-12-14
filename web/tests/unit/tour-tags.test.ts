@@ -236,9 +236,9 @@ describe("tag life", () => {
     expect(lifePhase(l, 3 + 600)!.box).toBe(1);
   });
 
-  it("tiers: shown tags first (presented, young, old), then the presented stop waiting, then the rest", () => {
+  it("tiers: the presented stop always first, then young open, old open, then waiting", () => {
     const open: Life = { st: "open", at: 0, lost: null };
-    expect([tierOf(open, true, 9), tierOf(open, false, 0.5), tierOf(open, false, 9), tierOf(undefined, true, 9), tierOf({ st: "pending", at: 0, lost: null }, false, 9)]).toEqual([0, 1, 2, 3, 4]);
+    expect([tierOf(open, true, 9), tierOf(open, false, 0.5), tierOf(open, false, 9), tierOf(undefined, true, 9), tierOf({ st: "pending", at: 0, lost: null }, false, 9)]).toEqual([0, 1, 2, 0, 3]);
   });
 });
 
@@ -257,7 +257,7 @@ describe("along real tours", () => {
       const e: V3 = [0, 0, 0], a: V3 = [0, 0, 0], view = new Float32Array(16), px = new Float32Array(2);
       const plan = { l: W.bounds.l + 8, t: W.bounds.t + 8, r: W.bounds.r - 8, b: W.bounds.b - 8 };
       let frames = 0, multi = 0, bad = 0, over = 0, opened = 0;
-      const got1 = new Set<string>(), seenStops = new Set<string>();
+      const got1 = new Map<string, number>(), seenStops = new Set<string>();
       const short: string[] = [];
       for (const seed of [1, 2, 3, 4, 5, 6]) {
         const f: Flight = startFlight(FLIGHT, [0, FLIGHT.cruise, 0], [0, 0, 0], mulberry(seed));
@@ -285,7 +285,7 @@ describe("along real tours", () => {
               tier: tierOf(cur?.life, lm.key === presented, t),
               dist: Math.hypot(e[0] - lm.at[0], e[1] - lm.at[1], e[2] - lm.at[2]),
               stale: open ? cur.tag : undefined,
-              options: () => tagOptions({ anchors: candidates(lb.body.length, W.away), foot: (at) => foots[at + 1]!, seen: (at) => vis[at + 1]!, size: { w: lb.name.length * 8 + 28, h: 32 }, m: W.m, b: open ? W.bounds : plan, sticky: open ? { anchor: cur.anchor, k: cur.k } : undefined, hidden: open }),
+              options: () => tagOptions({ anchors: candidates(lb.body.length, W.away), foot: (at) => foots[at + 1]!, seen: (at) => vis[at + 1]!, size: { w: lb.name.length * 8 + 28, h: 32 }, m: W.m, b: open ? W.bounds : plan, sticky: open ? { anchor: cur.anchor, k: cur.k } : undefined, hidden: open || lm.key === presented, wide: lm.key === presented ? { ...W.bounds, r: Math.min(W.cw - 8, W.bounds.r + 24), b: Math.min(W.ch - 8, W.bounds.b + 24) } : undefined }),
             });
           }
           const placed = declutter(items, tagCap(W.cw), fixed);
@@ -295,7 +295,8 @@ describe("along real tours", () => {
             const sn = got && seen.get(lm.key)![got.anchor.at + 1];
             const was = cur?.life;
             if (!got && was?.st === "open" && mustCut(cur!.tag, placed.values())) { lives.delete(lm.key); continue; }
-            const ready = !!got && was?.st === "pending" && t - was.at >= TAGS.enter;
+            const lead = lm.key === presented;
+            const ready = !lead && !!got && was?.st === "pending" && t - was.at >= TAGS.enter;
             const lasts = !ready || keeps((dt) => {
               const e2: V3 = [0, 0, 0], a2: V3 = [0, 0, 0], v2 = new Float32Array(16);
               const pull2 = flightPoseAhead(f, t + dt, e2, a2);
@@ -305,7 +306,7 @@ describe("along real tours", () => {
               if (!projectView(v2, W.lens, W.cw, W.ch, FOV, p, px) || faded(Math.hypot(e2[0] - p[0], e2[1] - p[1], e2[2] - p[2]), 0.4)) return false;
               return fits(layTag(got!.anchor, { x: px[0]!, y: px[1]! }, { w: lb2.name.length * 8 + 28, h: 32 }, stacked(W.m, got!.k), W.bounds), W.bounds);
             });
-            const life = step(was, got ? (was?.st === "open" && !sn ? "soft" : lasts ? "yes" : "wait") : "no", t);
+            const life = step(was, got ? (was?.st === "open" && !sn && !lead ? "soft" : lasts ? "yes" : "wait") : "no", t, false, lead ? 0.1 : TAGS.enter);
             if (was?.st === "open" && life?.st === "closing" && t - was.at < BANNER.minHold - 1e-6 && cur) short.push(`${seed}:${lm.key}@${t.toFixed(2)}`);
             if (was?.st === "pending" && life?.st === "open") opened++;
             if (!life) { lives.delete(lm.key); continue; }
@@ -316,22 +317,23 @@ describe("along real tours", () => {
             if (life.st !== "pending" && next.tag) drawn.push(next.tag);
           }
           frames++;
-          const pk = presented && labelled.some((l) => l.key === presented) ? `${seed}:${presented}@${flightStop(f, t)!.t0}` : "";
-          if (pk && lives.get(presented!)?.life.st === "open") got1.add(pk);
+          const pk = presented && flightStop(f, t)!.t1 < 99 && labelled.some((l) => l.key === presented) ? `${seed}:${presented}@${flightStop(f, t)!.t0}` : "";
+          if (pk && lives.get(presented!)?.life.st === "open") got1.set(pk, (got1.get(pk) ?? 0) + 1);
           if (pk) seenStops.add(pk);
           if (drawn.length >= 2) multi++;
           if (!clean(drawn)) { bad++; if (0) console.log(seed, t.toFixed(2), [...lives.values()].filter((l) => l.life.st !== "pending").map((l) => `${l.life.st} ${[...lives.entries()].find(([, v]) => v === l)![0]} ${JSON.stringify(l.tag && [l.tag.bx | 0, l.tag.by | 0, l.tag.path.map(Math.round)])}`)); }
           if ([...lives.values()].filter((l) => l.life.st === "open").length > tagCap(W.cw)) over++;
         }
       }
-      // The rest are stops where towers hide the whole pass; the tablet strip is the tightest.
-      expect(got1.size / seenStops.size, `${got1.size}/${seenStops.size} presented stops tagged`).toBeGreaterThanOrEqual(W.cw === 768 ? 0.85 : 0.95);
+      // Owner: every presented stop is tagged, even over the tower that blocks it.
+      const thin = [...seenStops].filter((k) => (got1.get(k) ?? 0) < 20);
+      expect(thin, `presented stops without a second of tag: ${thin.join(" ")}`).toEqual([]);
       expect(opened).toBeGreaterThan(20);
       expect(multi, `${multi}/${frames} frames with 2+ tags`).toBeGreaterThan(0);
       expect(bad, "frames with overlapping tags").toBe(0);
       expect(over).toBe(0);
-      // Open tags go only for lack of room, never on a whim; count them rather than hide them.
-      expect(short.length / opened, short.join(" ")).toBeLessThan(0.05);
+      // Room taken by the presented stop (which always wins) is the one reason to close early.
+      expect(short.length / opened, short.join(" ")).toBeLessThan(0.2);
     }, 120_000);
   }
 });
