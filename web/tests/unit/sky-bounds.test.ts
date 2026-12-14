@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pushBack } from "../../src/particles/sky-bounds";
+import { enterAlong, pushBack } from "../../src/particles/sky-bounds";
 import { SKY_BOUNDS as B } from "../../src/particles/sky-protocol";
 
 describe("pushBack", () => {
@@ -32,5 +32,23 @@ describe("pushBack", () => {
   it("survives NaN and a bad dt", () => {
     const r = pushBack(NaN, Infinity, NaN, NaN);
     expect(r.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe("enterAlong", () => {
+  it("leaves a point already inside alone", () => {
+    expect(enterAlong(100, -200, 300, [1, 0, 0])).toEqual([100, -200, 300]);
+  });
+  it("slides a far-out eye along its sight line into the box, not sideways", () => {
+    const [e, n, h] = enterAlong(47_000, -8700, 2500, [-0.98, 0.2, -0.05]);
+    const t = (47_000 - e) / 0.98;
+    expect(e).toBeCloseTo(B.e[1] - B.soft);
+    expect(n).toBeCloseTo(-8700 + 0.2 * t);
+    expect(h).toBeCloseTo(2500 - 0.05 * t);
+    expect(n).toBeGreaterThan(B.n[0] + B.soft);
+    expect(h).toBeLessThan(B.softCeiling);
+  });
+  it("keeps the start when the sight line misses the box", () => {
+    expect(enterAlong(1e5, 0, 100, [1, 0, 0])).toEqual([1e5, 0, 100]);
   });
 });

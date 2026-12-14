@@ -45,7 +45,7 @@ export interface Pilot {
 
 import { approachS, BOARD_S, CHASE_BACK, CHASE_UP, chaseAt, ORBIT_S, orbitDeg, swoopAt, TURN_AT } from "./swoop";
 import { tiltFor } from "./heli-path";
-import { pushBack } from "./sky-bounds";
+import { enterAlong, pushBack } from "./sky-bounds";
 import { CRASH, createCrash, createOverlay, respawnPose, type Crash, type CrashOverlay } from "./crash";
 import type { SkyEdge } from "./sky-protocol";
 const HELP = "WASD move  Space up  Ctrl down  Shift boost  mouse steer  Esc release  arrows look  wheel speed  3/1 chase/cockpit  C copy link  H hide copy  N building names";
@@ -56,6 +56,7 @@ const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("in
 const EGG_KEYS = "click    steer with the mouse\nWASD     move\nSpace    up\nCtrl     down\nShift    boost\narrows   look\nwheel    speed\n3 / 1    chase / cockpit\nEsc      free the mouse\nEsc ×2   hand it back\nN        building names";
 const EGG_HEAD_MS = 4500;
 const SPEED0 = 40;
+const BOOST = 2.5;
 
 /** Dormant until `?pilot` or typing `fly` on the fly-by; `?cam=e,n,h,heading,pitch` (plan metres, degrees) sets the `?pilot` start pose. */
 export function createPilot(signal: AbortSignal, active: () => boolean, heli: () => HeliHit | null = () => null, livePose: () => { e: number; n: number; h: number; hdg: number; bank: number; tilt: number } | null = () => null): Pilot {
@@ -116,13 +117,18 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
   const grab = () => {
     if (!auto) return;
     auto = false;
-    h = Math.max(2, h);
     hdgT = hdg;
     const a = hdg * DEG;
     const [fe, fn] = [Math.sin(a), Math.cos(a)];
-    vF = vE * fe + vN * fn;
-    vS = vE * fn - vN * fe;
-    vR = vH;
+    // The intro dive (pulled back 5x on tablets) can sit km outside the box; pushBack's per-axis clamp would then swing the city out of frame.
+    const p = pitch * DEG;
+    [e, n, h] = enterAlong(e, n, h, [fe * Math.cos(p), fn * Math.cos(p), Math.sin(p)]);
+    h = Math.max(2, h);
+    // Capped at boost: mid-dive, times the tight-strip pull-back, the route moves km/s and would fling the craft off the city.
+    const cap = Math.min(1, (speed * BOOST) / (Math.hypot(vE, vN, vH) || 1));
+    vF = (vE * fe + vN * fn) * cap;
+    vS = (vE * fn - vN * fe) * cap;
+    vR = vH * cap;
   };
   let cx: Crash | null = null;
   let veil: CrashOverlay | null = null;
@@ -449,7 +455,7 @@ export function createPilot(signal: AbortSignal, active: () => boolean, heli: ()
       if (!live) {
         hdgT += (k("ArrowRight") - k("ArrowLeft")) * 60 * dt;
         pitch = Math.max(-85, Math.min(60, pitch + (k("ArrowUp") - k("ArrowDown")) * 40 * dt));
-        const top = speed * (keys.has("Shift") || pad?.axes.boost ? 2.5 : 1);
+        const top = speed * (keys.has("Shift") || pad?.axes.boost ? BOOST : 1);
         const lim = (v: number) => Math.max(-1, Math.min(1, v));
         const tF = cx?.auto() ? CRASH.autoV : lim(k("w") - k("s") + (ax?.fwd ?? 0)) * top;
         const tS = lim(k("d") - k("a") + (ax?.strafe ?? 0)) * top;

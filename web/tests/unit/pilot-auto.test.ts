@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 // A route heading along +z at SPEED units/s.
-function rig() {
+function rig(speed = SPEED) {
   ac = new AbortController();
   const p = createPilot(ac.signal, () => true);
   const eye: V3 = [0, 80, 0], aim: V3 = [0, 80, 10];
@@ -26,8 +26,8 @@ function rig() {
   const frame = (s: number) => {
     for (let i = 0; i < Math.round(s / 0.016); i++) {
       t += 0.016;
-      eye[2] = SPEED * t;
-      aim[2] = SPEED * t + 10;
+      eye[2] = speed * t;
+      aim[2] = speed * t + 10;
       if (!p.pose(0.016, M, eye, aim)) p.follow(0.016, M, eye, aim);
     }
   };
@@ -55,6 +55,18 @@ describe("typed fly rides the route", () => {
     const z = e0[2]!;
     p.pose(0.016, M, e0, a0);
     expect(Math.abs((e0[2]! - z) / 0.016)).toBeGreaterThan(SPEED * 0.7);
+  });
+
+  it("hands over a dive at no more than boost speed, so the craft stays by the city", () => {
+    const { p, frame } = rig(5000);
+    frame(0.5);
+    key("w");
+    key("w", "keyup");
+    const e0: V3 = [0, 0, 0], a0: V3 = [0, 0, 0];
+    p.pose(0.016, M, e0, a0);
+    const z = e0[2]!;
+    p.pose(0.016, M, e0, a0);
+    expect(Math.abs((e0[2]! - z) / 0.016)).toBeLessThanOrEqual(100);
   });
 
   it("n toggles names without taking control; flight keys do", () => {
