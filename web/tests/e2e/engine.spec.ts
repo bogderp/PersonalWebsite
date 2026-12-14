@@ -27,7 +27,7 @@ async function centreBox(page: Page) {
 }
 const lum = (c: number[]) => c[0]! + c[1]! + c[2]!;
 
-test("draws the placeholder on GPU sim", async ({ page }) => {
+test("draws the placeholder on GPU sim @both", async ({ page }) => {
   await page.goto(`${URL}`);
   const canvas = page.locator("#particles");
   await expect(canvas).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
@@ -38,7 +38,7 @@ test("draws the placeholder on GPU sim", async ({ page }) => {
   expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
 });
 
-test("software GL starts at the lowest level", async ({ page }) => {
+test("software GL starts at the lowest level @both", async ({ page }) => {
   await page.addInitScript(() => {
     const orig = WebGL2RenderingContext.prototype.getParameter;
     WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, p: number) {
@@ -51,7 +51,7 @@ test("software GL starts at the lowest level", async ({ page }) => {
   await expect(canvas).toHaveAttribute("data-renderer", "software", { timeout: 60_000 });
 });
 
-test("no float render targets falls back to the static renderer", async ({ page }) => {
+test("no float render targets falls back to the static renderer @both", async ({ page }) => {
   await page.addInitScript(() => {
     const orig = WebGL2RenderingContext.prototype.getExtension;
     WebGL2RenderingContext.prototype.getExtension = function (this: WebGL2RenderingContext, name: string) {
@@ -66,7 +66,7 @@ test("no float render targets falls back to the static renderer", async ({ page 
   expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
 });
 
-test("no WebGL2 reports the failure without throwing to the console", async ({ page }) => {
+test("no WebGL2 reports the failure without throwing to the console @both", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -81,7 +81,7 @@ test("no WebGL2 reports the failure without throwing to the console", async ({ p
   expect(errors).toEqual([]);
 });
 
-test("a browser that prefers light still gets the dark ground", async ({ page }) => {
+test("a browser that prefers light still gets the dark ground @both", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto(URL);
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
@@ -90,7 +90,7 @@ test("a browser that prefers light still gets the dark ground", async ({ page })
   expect(px.some((c) => lum(c) > lum(ground) + 12)).toBe(true);
 });
 
-test("every mode compiles and each dispersion stays bounded and returns", async ({ page }) => {
+test("every mode compiles and each dispersion stays bounded and returns @both", async ({ page }) => {
   await page.goto("/dev/particles?f=modes&still=1&clock=fixed");
   await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: 60_000 });
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
@@ -128,7 +128,7 @@ test("every mode compiles and each dispersion stays bounded and returns", async 
 });
 
 // Twice the pixels must mean a sharper dot, not a bigger blur: the rim stays one pixel at any sprite size.
-test("a dot's edge falls off within about one pixel, however large it is drawn", async ({ page }) => {
+test("a dot's edge falls off within about one pixel, however large it is drawn @both", async ({ page }) => {
   const rows = await page.evaluate(
     ({ frag, radii }) => {
       const c = document.createElement("canvas");
@@ -172,7 +172,7 @@ void main() { vCol = vec3(1.0); vA = 1.0; vRad = uRad; gl_Position = vec4(0.0, 0
   }
 });
 
-test("an unknown formation id is reported, not silently replaced", async ({ page }) => {
+test("an unknown formation id is reported, not silently replaced @both", async ({ page }) => {
   await page.goto("/dev/particles?f=nope&still=1&clock=fixed");
   await expect(page.locator("#dev-notice")).toContainText('Unknown formation "nope"', { timeout: 60_000 });
   await expect(page.locator("#particles")).toHaveAttribute("data-unknown-formation", "nope", { timeout: 60_000 });

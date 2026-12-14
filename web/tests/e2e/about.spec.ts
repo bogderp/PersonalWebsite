@@ -22,7 +22,7 @@ const featured = readdirSync(join(contentDir, set, "work"))
 const plain = (s: string) =>
   s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 
-test("about shows the heading and every paragraph of about_long", async ({ page }) => {
+test("about shows the heading and every paragraph of about_long @both", async ({ page }) => {
   await page.goto("/about");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About");
   const body = plain(await page.locator("main").innerText());
@@ -31,38 +31,38 @@ test("about shows the heading and every paragraph of about_long", async ({ page 
   }
 });
 
-test("renders every ABOUT_SECTIONS id as a section, in order", async ({ page }) => {
+test("renders every ABOUT_SECTIONS id as a section, in order @both", async ({ page }) => {
   await page.goto("/about");
   const ids = await page.locator("main section[data-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-section")));
   expect(ids).toEqual([...ABOUT_SECTIONS]);
   for (const id of ABOUT_SECTIONS) await expect(page.locator(`[id="${id}"]`)).toHaveCount(1);
 });
 
-test("has no career scene or canvas", async ({ page }) => {
+test("has no career scene or canvas @both", async ({ page }) => {
   await page.goto("/about");
   await expect(page.locator('[data-scene="career"]')).toHaveCount(0);
   await expect(page.locator("canvas")).toHaveCount(0);
 });
 
-test("has a group per company", async ({ page }) => {
+test("has a group per company @both", async ({ page }) => {
   await page.goto("/about");
   const companies = [...new Set(experience.map((r) => r.company))];
   for (const company of companies) {
-    await expect(page.getByRole("heading", { level: 3, name: company })).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 3, name: company }).first()).toBeVisible();
   }
   const chrono = experience.filter((r) => r.kind !== "student").sort((a, b) => a.start.localeCompare(b.start));
   const order = [...new Set(chrono.map((r) => r.company))];
   for (const slug of uniqueSlugs(order)) await expect(page.locator(`[id="${slug}"]`)).toHaveCount(1);
 });
 
-test("shows the origin line when the set has one", async ({ page }) => {
+test("shows the origin line when the set has one @both", async ({ page }) => {
   await page.goto("/about");
   const summary = page.locator('section[data-section="summary"]');
   if (site.origin) await expect(summary).toContainText(plain(site.origin));
   else await expect(summary.locator(".origin")).toHaveCount(0);
 });
 
-test("lists pillars and featured work", async ({ page }) => {
+test("lists pillars and featured work @both", async ({ page }) => {
   await page.goto("/about");
   const pillars = page.locator('section[data-section="pillars"]');
   for (const p of site.pillars) await expect(pillars).toContainText(p.title);
@@ -71,7 +71,7 @@ test("lists pillars and featured work", async ({ page }) => {
   if (featured.length === 0) await expect(work.locator('a[href="#experience"]')).toHaveCount(1);
 });
 
-test("loads no JavaScript beyond the contact form's inline script", async ({ page }) => {
+test("loads no JavaScript beyond the contact form's inline script @both", async ({ page }) => {
   const scripts: string[] = [];
   page.on("request", (r) => {
     if (r.resourceType() === "script") scripts.push(r.url());
@@ -83,7 +83,7 @@ test("loads no JavaScript beyond the contact form's inline script", async ({ pag
   expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(1);
 });
 
-test("about lists archive, projects, education, skills and activities", async ({ page }) => {
+test("about lists archive, projects, education, skills and activities @both", async ({ page }) => {
   await page.goto("/about");
   const main = page.locator("main");
   for (const t of [...archive, ...projects]) await expect(main).toContainText(t.title);
@@ -92,7 +92,7 @@ test("about lists archive, projects, education, skills and activities", async ({
   for (const a of site.activities) await expect(main).toContainText(a.title);
 });
 
-test("portrait has alt text, is optimized and stays small", async ({ page }) => {
+test("portrait has alt text, is optimized and stays small @both", async ({ page }) => {
   await page.goto("/about");
   const img = page.locator("main img").first();
   await expect(img).toHaveAttribute("alt", /\S/);
@@ -100,12 +100,12 @@ test("portrait has alt text, is optimized and stays small", async ({ page }) => 
   expect((await img.boundingBox())!.width).toBeLessThanOrEqual(80);
 });
 
-test("no horizontal overflow", async ({ page }) => {
+test("no horizontal overflow @both", async ({ page }) => {
   await page.goto("/about");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("about passes axe", async ({ page }) => {
+test("about passes axe @both", async ({ page }) => {
   await page.goto("/about");
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);

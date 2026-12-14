@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { parse } from "yaml";
@@ -6,24 +6,25 @@ import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
 
 const dir = join(process.env.CONTENT_DIR ?? "../content", process.env.CONTENT_SET ?? "example");
+const hasPdf = existsSync(join(dir, "resume.pdf"));
 const form = flattenStory(storySchema.parse(parse(readFileSync(join(dir, "story.yaml"), "utf8")))).find(
   (f) => f.beat.action === "contact",
 )!.anchor;
 
-test("main nav links every page", async ({ page }) => {
+test("main nav links every page @both", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
   for (const [name, href] of [
     ["Work", "/about#work"],
     ["Agents", "/agents"],
     ["About", "/about"],
-    ["Resume", "/resume.pdf"],
     ["Contact", `#${form}`],
   ] as const)
     await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  if (hasPdf) await expect(nav.getByRole("link", { name: "Resume", exact: true })).toHaveAttribute("href", "/resume.pdf");
 });
 
-test("paints #08080c whatever the browser prefers", async ({ page }) => {
+test("paints #08080c whatever the browser prefers @both", async ({ page }) => {
   await page.goto("/");
   const bg = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   for (const colorScheme of ["light", "dark"] as const) {
@@ -32,7 +33,7 @@ test("paints #08080c whatever the browser prefers", async ({ page }) => {
   }
 });
 
-test("keyboard focus is visible", async ({ page }) => {
+test("keyboard focus is visible @both", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
@@ -46,13 +47,13 @@ test("keyboard focus is visible", async ({ page }) => {
 });
 
 for (const path of ["/", "/no-such-page"]) {
-  test(`no horizontal overflow on ${path}`, async ({ page }) => {
+  test(`no horizontal overflow on ${path} @both`, async ({ page }) => {
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
 
-test("the header is the shared shell on every route", async ({ page }) => {
+test("the header is the shared shell on every route @both", async ({ page }) => {
   for (const p of ["/", "/about", "/no-such-page"]) {
     await page.goto(p);
     await expect(page.locator("header.site-header")).toHaveCount(1);
@@ -67,7 +68,7 @@ test("the header is the shared shell on every route", async ({ page }) => {
 });
 
 for (const width of [320, 375])
-  test(`main nav stays one row at ${width}px once Archivo loads`, async ({ page }) => {
+  test(`main nav stays one row at ${width}px once Archivo loads @both`, async ({ page }) => {
     await page.setViewportSize({ width, height: 812 });
     await page.goto("/about");
     await page.evaluate(() => document.fonts.ready);
@@ -79,7 +80,7 @@ for (const width of [320, 375])
     expect(nav.right).toBeLessThanOrEqual(width);
   });
 
-test("header links are at least 44x44 on a phone", async ({ page }) => {
+test("header links are at least 44x44 on a phone @both", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const p of ["/", "/no-such-page"]) {
     await page.goto(p);

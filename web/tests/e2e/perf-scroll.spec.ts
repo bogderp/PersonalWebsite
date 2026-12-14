@@ -23,7 +23,7 @@ async function wheel(page: Page, total: number, step = 120) {
   await page.waitForTimeout(800);
 }
 
-test.describe("scroll frame cost", () => {
+test.describe("scroll frame cost @both", () => {
   test("no layout reads inside the frame loop while scrolling", async ({ page }) => {
     await start(page);
     await resetFrames(page);
