@@ -137,6 +137,9 @@ const DETAIL_HOLD_S = 2.5;
 const JUMP_S = 2.6;
 // `fast` is the default: owner reported a 2-3 s lag before the copy after a timeline pick.
 const JUMP_FAST_S = 1.1;
+// A jump whose target is still building morphs to this quiet sphere after STAND_AFTER_S instead of holding the name (owner: 5 s freeze).
+const STAND_KEY = "--standin";
+const STAND_AFTER_S = 0.3;
 const JUMP_CUT_S = 0.05;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
@@ -438,6 +441,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Registered even under a morph pin: the Studio can lift it, and plan() then asks for these keys.
   for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
   builds = new BuildCache((key) => {
+    if (key === STAND_KEY) return Promise.resolve(placeholder.build(n, {}));
     const d = /^(.*)--d([\d.]+)$/.exec(key);
     return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
   }, () => placeholder.build(n, {}));
@@ -777,6 +781,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       // What is on screen now; leaving the city drops its variants from the plan before the morph starts.
       fromKey: from === beats[active] && shown ? slots.keys[shown[frame.morph > 0.5 ? 1 : 0]] ?? null : null,
     };
+    builds!.prioritize(beats[to]!.key);
     main.style.transition = `opacity ${JUMP_FADE_S}s ease`;
     main.style.opacity = "0";
     clearTimeout(jumpTimer);
@@ -881,7 +886,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let activeDef = placeholder;
 
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
-  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
+  let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null; real?: BeatInfo } | null = null;
+  const standIn = (to: BeatInfo): BeatInfo => ({ ...to, key: STAND_KEY, camera: undefined, actionAsk: null, el: document.createElement("div"), via: true });
   let jumpTimer = 0;
   let jumpMode: "fast" | "calm" | "cut" = "fast";
   const jumpS = () => (jumpMode === "calm" ? JUMP_S : jumpMode === "cut" ? JUMP_CUT_S : JUMP_FAST_S);
@@ -1427,7 +1433,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const uploaded = new WeakSet<Formation>();
   function announce(b: BeatInfo) {
     const f = builds!.cpu.get(b.key);
-    if (!f || uploaded.has(f)) return;
+    if (!f || uploaded.has(f) || b.key === STAND_KEY) return;
     uploaded.add(f);
     canvas.dispatchEvent(new CustomEvent("formation:load", { bubbles: true, detail: { id: b.id, buildKey: b.key } }));
   }
@@ -1590,7 +1596,17 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         pilotWant = false;
         pilot.take();
       }
-      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
+      if (jump && jumpMode !== "calm") {
+        const ready = (b: BeatInfo) => builds!.cpu.has(b.key);
+        if (!jump.real && jump.t0 === null && time - jump.asked > STAND_AFTER_S && !ready(jump.to) && ready({ key: STAND_KEY } as BeatInfo)) {
+          [jump.real, jump.to] = [jump.to, standIn(jump.to)];
+        } else if (jump.real && ready(jump.real) && (jump.t0 === null || time - jump.t0 >= jumpS())) {
+          // Waiting: nothing shown yet, aim at the real target. Stand-in morph done: morph on from it.
+          if (jump.t0 === null) [jump.to, jump.real] = [jump.real, undefined];
+          else jump = { from: jump.to, to: jump.real, t0: null, asked: time, fromY: scrollY, seq: false, fromKey: STAND_KEY };
+        }
+      }
+      if (jump && !(jump.real && !builds!.cpu.has(jump.real.key)) && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
         if (jump.seq && jumpMode === "calm") void revealCopy(jump.to);
         jump = null;
       }
@@ -2015,6 +2031,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const b = t && beats.find((x) => x.el === t || x.el.contains(t) || t.contains(x.el));
       if (b && !b.via) stops.add(b.key);
     }
+    void builds!.prebuild(STAND_KEY);
     await new Promise<void>((r) => idleOnce(r));
     const t0 = performance.now();
     // The worker builds them; the main thread only receives each one, so queueing all at once is safe.
