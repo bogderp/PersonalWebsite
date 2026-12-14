@@ -15,8 +15,8 @@ const body: Pt[][] = [
 ];
 
 export const SKY: Group[] = [
-  { paths: [ROOFS], step: 0.1, share: 0.22, bright: 0.35, tone: "dim" },
-  { paths: body, step: 0.06, share: 0.28, bright: 0.6, tone: "mid" },
+  { paths: [ROOFS], step: 0.1, share: 0.32, bright: 0.35, tone: "dim" },
+  { paths: body, step: 0.06, share: 0.18, bright: 0.5, tone: "mid" },
   { paths: [line(x - 1, y + 0.4, x + 1, y + 0.4, 0.1)], step: 0.06, share: 0.05, bright: 0.7, tone: "mid", spin: [x, y + 0.4] },
 ];
 
