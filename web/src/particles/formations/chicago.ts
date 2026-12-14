@@ -144,7 +144,8 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 /** Centennial Wheel hub in plan metres (centre of its OSM outline); rim radius, hub height, axle half-depth, leg spread in metres. */
 export const WHEEL_PLAN = [1684.5, 1080] as const;
 /** The ship's anchor at the pier's east end; H is the seen height, enlarged from about 4 m so it reads from the fly-by. */
-const ANCHOR = { c: [2405, 1086] as Pt, H: 9 };
+// North is the midpoint of the pier's east-end span (OSM 1053–1144).
+const ANCHOR = { c: [2405, 1098.5] as Pt, H: 9 };
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
 /** Museum anchors (plan m): the Field's main block between its porticos; Shedd rotunda and Adler dome from OSM
