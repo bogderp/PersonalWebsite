@@ -56,11 +56,11 @@ test.describe("hello formations @both", () => {
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", "0");
     // The h1 is hidden while the dots draw the name, so the canvas must hold it.
     await expect.poll(() => page.locator("h1").evaluate((e) => getComputedStyle(e).opacity), { timeout: 20_000 }).toBe("0");
-    await page.waitForTimeout(1000);
-    const { max, pts } = await brightest(page);
-    expect(max).toBeGreaterThan(0);
-    expect(pts.length).toBeGreaterThan(20);
-    expect(await insideH1(page, pts)).toBeGreaterThanOrEqual(0.9);
+    // Polled, not a fixed wait: under CPU drawing the dots are still gathering a second after the h1 hides.
+    await expect.poll(async () => {
+      const { max, pts } = await brightest(page);
+      return max > 0 && pts.length > 20 ? insideH1(page, pts) : 0;
+    }, { timeout: 15_000, intervals: [250] }).toBeGreaterThanOrEqual(0.9);
   });
 
   test("roots loads its data once", async ({ page }) => {
