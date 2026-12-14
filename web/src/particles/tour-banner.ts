@@ -1,10 +1,8 @@
 // The fly-by's survey tag: a dashed leader from a crosshair on the toured landmark to a box with its name.
-import type { Solid, Stop, V3 } from "./flight";
+import type { Solid, V3 } from "./flight";
 
-/** Seconds. `lead`: the tag may start this long before the pass, once the camera is closing on the landmark. */
-export const BANNER = { grow: 0.18, open: 0.14, hold: 3, minHold: 1, close: 0.1, drop: 0.14, fade: 0.25, gap: 0.3, lead: 1 };
-/** Look-ahead sample spacing (s); the planning bounds carry a few px of margin for the motion between samples. */
-const STEP = 0.05;
+/** Seconds. `minHold`: the shortest a tag stays open once its box has grown. */
+export const BANNER = { grow: 0.18, open: 0.14, hold: 3, minHold: 1, close: 0.1, drop: 0.14, fade: 0.25 };
 
 export interface Phase {
   line: number;
@@ -112,124 +110,6 @@ export function candidates(body: number, away: 1 | -1): Anchor[] {
   return out;
 }
 
-export interface Slot {
-  start: number;
-  hold: number;
-}
-
-/** Start and hold for a run that ends by `until`, inside one run of passing samples: the full hold centred in it, else the longest. */
-export function fitSlot(from: number, until: number, ok: (t: number) => boolean, step = STEP): Slot | null {
-  const fixed = runTime(0), full = runTime(BANNER.hold);
-  const n = Math.floor((until - from) / step + 1e-9);
-  let best: Slot | null = null;
-  let a = -1;
-  for (let i = 0; i <= n + 1; i++) {
-    const good = i <= n && ok(from + i * step);
-    if (good && a < 0) a = i;
-    if (good || a < 0) continue;
-    const t0 = from + a * step, span = (i - 1 - a) * step;
-    a = -1;
-    const h = Math.min(BANNER.hold, span - fixed);
-    if (h < BANNER.minHold - 1e-9) continue;
-    // Centred, so the hold lands mid-pass rather than on the approach.
-    if (h >= BANNER.hold - 1e-9) return { start: t0 + Math.round((span - full) / 2 / step) * step, hold: BANNER.hold };
-    if (!best || h > best.hold) best = { start: t0, hold: h };
-  }
-  return best;
-}
-
-/** short: the pass is too brief for a tag; hidden: no anchor stays on screen long enough;
- *  blocked: unused; a tower in the way no longer stops a tag. */
-export type Skip = "short" | "hidden" | "blocked";
-export type Pick = { slot: Slot; anchor: Anchor } | { skip: Skip };
-
-/** The first anchor in preference order that holds the full time; else the longest hold; else why none. */
-export function pickTag(from: number, until: number, cands: Anchor[], ok: (a: Anchor, t: number) => boolean): Pick {
-  if (until - from < runTime(BANNER.minHold) - 1e-9) return { skip: "short" };
-  let best: { slot: Slot; anchor: Anchor } | null = null;
-  for (const anchor of cands) {
-    const slot = fitSlot(from, until, (t) => ok(anchor, t));
-    if (!slot) continue;
-    if (slot.hold >= BANNER.hold - 1e-9) return { slot, anchor };
-    if (!best || slot.hold > best.slot.hold + 1e-9) best = { slot, anchor };
-  }
-  return best ?? { skip: "hidden" };
-}
-
-/** Prefers anchors in a clear line of sight (`ok` true); else lets a tag sit over the tower in the way ("occ").
- *  `early` is a fallback start, before the camera has settled, so every stop still gets a tag. */
-export function pickClear(from: number, until: number, cands: Anchor[], ok: (a: Anchor, t: number) => boolean | "occ", early = from): Pick {
-  const first = pickOnce(from, until, cands, ok);
-  if (!("skip" in first)) return first;
-  const second = early < from ? pickOnce(early, until, cands, ok) : first;
-  return "skip" in second ? pickOnce(Math.min(early, from), until, cands.map((a) => ({ ...a, wide: true })), ok) : second;
-}
-
-function pickOnce(from: number, until: number, cands: Anchor[], ok: (a: Anchor, t: number) => boolean | "occ"): Pick {
-  const clear = pickTag(from, until, cands, (a, t) => ok(a, t) === true);
-  if (!("skip" in clear) && clear.slot.hold >= BANNER.hold - 1e-9) return clear;
-  const any = pickTag(from, until, cands, (a, t) => ok(a, t) !== false);
-  if ("skip" in any) return "skip" in clear ? any : clear;
-  return "skip" in clear || any.slot.hold > clear.slot.hold + 1e-9 ? any : clear;
-}
-
-/** While the camera presents a stop: from just before it arrives until its pass ends and it turns for the next. */
-export const focusWindow = (s: Stop): [number, number] => [s.t0 - BANNER.lead, s.t1];
-
-/** First time from `from` on that the eye is within `k` x its distance at arrival `t0`: a fast approach is still far off. */
-export function arrived(from: number, t0: number, dist: (t: number) => number, k = 1.35): number {
-  const near = dist(t0) * k;
-  for (let t = from; t < t0; t += STEP) if (dist(t) <= near) return t;
-  return Math.max(from, t0);
-}
-
-export interface Booking {
-  key: string;
-  t0: number;
-  slot: Slot | null;
-  anchor?: Anchor;
-  skip?: Skip;
-}
-
-export interface Current {
-  key: string;
-  age: number;
-  hold: number;
-  anchor: Anchor;
-}
-
-/** Books the named stops starting within `horizon` of `now`, each inside its focus window and after the last tag ends. */
-export function book(prev: Booking[], stops: Stop[], named: (key: string) => boolean, choose: (s: Stop, from: number, until: number) => Pick, now: number, horizon = 20): Booking[] {
-  // A cut route (watch booked, Studio fly) removes stops; their bookings must not outlive them.
-  const live = prev.filter((b) => stops.some((s) => s.key === b.key && s.t0 === b.t0));
-  const out = live.filter((b, i) => i === live.length - 1 || !b.slot || b.slot.start + runTime(b.slot.hold) > now - 1);
-  const done = out.at(-1)?.t0 ?? -Infinity;
-  for (const s of stops) {
-    if (s.t0 <= done || !named(s.key)) continue;
-    if (s.t0 > now + horizon) break;
-    const l = out.findLast((b) => b.slot)?.slot;
-    const [w0, w1] = focusWindow(s);
-    const from = Math.max(now + STEP, l ? l.start + runTime(l.hold) + BANNER.gap : -Infinity, w0);
-    const p = choose(s, from, w1);
-    out.push("slot" in p ? { key: s.key, t0: s.t0, slot: p.slot, anchor: p.anchor } : { key: s.key, t0: s.t0, slot: null, skip: p.skip });
-  }
-  return out;
-}
-
-/** Drops bookings not yet started (the view changed), keeping a running tag. */
-export function rebook(prev: Booking[], now: number): Booking[] {
-  let k = -1;
-  prev.forEach((b, i) => {
-    if (b.slot && b.slot.start <= now) k = i;
-  });
-  return prev.slice(0, k + 1);
-}
-
-export function slotAt(bookings: Booking[], t: number): Current | null {
-  for (const b of bookings) if (b.slot && b.anchor && t >= b.slot.start && t <= b.slot.start + runTime(b.slot.hold)) return { key: b.key, age: t - b.slot.start, hold: b.slot.hold, anchor: b.anchor };
-  return null;
-}
-
 /** Mirrors the shader's near-plane fade (smoothstep from 0.1 to `near`): a dot this close is dimming out. */
 export const faded = (w: number, near: number) => w < 0.1 + 0.9 * (near - 0.1);
 
@@ -262,7 +142,7 @@ export function occluded(eye: V3, p: V3, solids: Solid[]): boolean {
 export interface BannerView {
   el: HTMLElement;
   size(name: string, sub?: string): { w: number; h: number };
-  show(key: string, name: string, sub: string | undefined, ph: Phase, tag: Tag): void;
+  show(key: string, name: string, sub: string | undefined, ph: Phase, tag: Tag, lead?: boolean): void;
   hide(): void;
 }
 
@@ -286,7 +166,7 @@ export function mountBanner(): BannerView {
     if (!shown && el.style.visibility === "hidden") return;
     shown = css = "";
     el.style.visibility = "hidden";
-    for (const k of ["key", "name", "phase", "kind", "dir"]) delete el.dataset[k];
+    for (const k of ["key", "name", "phase", "kind", "dir", "lead"]) delete el.dataset[k];
   };
   hide();
   return {
@@ -301,11 +181,11 @@ export function mountBanner(): BannerView {
       }
       return s;
     },
-    show(key, name, sub, ph, tag) {
+    show(key, name, sub, ph, tag, lead = false) {
       setName(name, sub);
       footW ||= foot.offsetWidth;
       const p = tag.path.map(Math.round);
-      const next = `${p},${Math.round(tag.bx)},${Math.round(tag.by)},${ph.line.toFixed(3)},${ph.box.toFixed(3)},${ph.alpha.toFixed(3)}`;
+      const next = `${lead},${p},${Math.round(tag.bx)},${Math.round(tag.by)},${ph.line.toFixed(3)},${ph.box.toFixed(3)},${ph.alpha.toFixed(3)}`;
       if (next === css && shown === name) return;
       css = next;
       shown = name;
@@ -343,6 +223,7 @@ export function mountBanner(): BannerView {
       el.dataset.key = key;
       el.dataset.kind = tag.kind;
       el.dataset.dir = String(tag.dir);
+      el.dataset.lead = lead ? "1" : "";
       el.dataset.phase = ph.box >= 1 ? "hold" : ph.box > 0 ? "box" : "post";
     },
     hide,

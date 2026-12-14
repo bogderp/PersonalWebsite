@@ -2,26 +2,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PARAMS } from "../../src/particles/debug-registry";
 import { FLIGHT, POI_PLAN, formations, planToWorld } from "../../src/particles/formations/chicago";
-import { flightPoseAhead, lookAt, startFlight, type Flight, type Stop, type V3 } from "../../src/particles/flight";
+import { lookAt, type V3 } from "../../src/particles/flight";
 import { mulberry } from "../../src/particles/rand";
-import { FOV } from "../../src/particles/view";
 import * as tb from "../../src/particles/tour-banner";
 import {
-  BANNER, arrived, attachAt, bannerPhase, book, candidates, collapsePhase, faded, fitSlot, fits, focusWindow, layTag, occluded, pickClear, pickTag, projectView, rebook, runTime, slotAt, widen,
-  type Anchor, type Booking, type Bounds, type Pick,
+  BANNER, attachAt, bannerPhase, candidates, collapsePhase, faded, fits, layTag, occluded, projectView, runTime,
+  type Anchor, type Bounds,
 } from "../../src/particles/tour-banner";
 
-const { grow, open, hold, close, drop, minHold, lead } = BANNER;
+const { grow, open, hold, close, drop, minHold } = BANNER;
 const total = runTime(hold);
-const stop = (key: string, t0: number, len = 3): Stop => ({ key, pass: "orbit", t0, t1: t0 + len });
 const M = { post: 46, run: 44, rise: 40, lead: 36 };
 const PM = { post: 34, run: 30, rise: 30, lead: 26 };
 const size = { w: 150, h: 34 };
 const T: Anchor = { kind: "t", at: -1, dir: 1 };
-const got = (p: Pick) => {
-  if (!("slot" in p)) throw new Error(`skipped: ${p.skip}`);
-  return p;
-};
 
 describe("tag timeline", () => {
   it("draws the leader first, with the box still shut", () => {
@@ -120,8 +114,6 @@ describe("leader shapes", () => {
 });
 
 describe("anchor choice", () => {
-  const always = () => true;
-
   it("lists the roof T first, then elbows, then side leaders, the side away from the copy first", () => {
     const c = candidates(2, 1);
     expect(c[0]).toEqual(T);
@@ -131,106 +123,9 @@ describe("anchor choice", () => {
     expect(candidates(2, -1).find((a) => a.kind === "side")!.dir).toBe(-1);
     expect(c.filter((a) => a.kind !== "t")).toHaveLength(2 * 2 * 2);
   });
-
-  it("takes the T when the roof is seen", () => {
-    expect(got(pickTag(4, 10, candidates(2, 1), always)).anchor).toEqual(T);
-  });
-
-  it("drops to an elbow on the body when the roof is off frame", () => {
-    const p = got(pickTag(4, 10, candidates(2, 1), (a) => a.kind !== "t"));
-    expect(p.anchor).toMatchObject({ kind: "elbow", at: 0, dir: 1 });
-    expect(p.slot.hold).toBe(hold);
-  });
-
-  it("uses a horizontal side leader when no elbow fits, on the side with room", () => {
-    const p = got(pickTag(4, 10, candidates(2, 1), (a) => a.kind === "side" && a.dir === -1));
-    expect(p.anchor).toMatchObject({ kind: "side", dir: -1 });
-  });
-
-  it("prefers a later anchor that holds the full time over an earlier one that would be cut short", () => {
-    const p = got(pickTag(4, 10, candidates(2, 1), (a, t) => (a.kind === "t" ? t < 4 + runTime(minHold) + 0.1 : true)));
-    expect(p.anchor.kind).toBe("elbow");
-    expect(p.slot.hold).toBe(hold);
-  });
-
-  it("skips with a reason when nothing fits or the window is too short", () => {
-    expect(pickTag(4, 10, candidates(2, 1), () => false)).toEqual({ skip: "hidden" });
-    expect(pickTag(4, 4 + runTime(minHold) - 0.2, candidates(2, 1), always)).toEqual({ skip: "short" });
-  });
 });
 
-describe("focus window", () => {
-  it("runs from just before the camera arrives until it leaves", () => {
-    const s = stop("willis", 10, 4);
-    expect(focusWindow(s)).toEqual([10 - lead, 14]);
-  });
-
-  it("waits until the camera has closed on the landmark before the lead starts", () => {
-    // Eye distance falls from 3 to 1 over the second before arrival at t0 = 10.
-    const dist = (t: number) => (t >= 10 ? 1 : 1 + 2 * (10 - t));
-    expect(arrived(9, 10, dist)).toBeGreaterThanOrEqual(9.85);
-    expect(arrived(9, 10, dist)).toBeLessThanOrEqual(10);
-    expect(arrived(9, 10, () => 1)).toBe(9);
-  });
-
-  it("fits the whole sequence inside the window, centred in it", () => {
-    const s = fitSlot(4, 12, () => true)!;
-    expect(s.hold).toBe(hold);
-    expect(s.start + total).toBeLessThanOrEqual(12 + 1e-9);
-    expect(Math.abs(s.start - 4 - (12 - (s.start + total)))).toBeLessThanOrEqual(0.06);
-  });
-
-  it("shortens the hold to the window, never past it", () => {
-    const s = fitSlot(4, 4 + runTime(2), () => true)!;
-    expect(s.hold).toBeCloseTo(2, 1);
-    expect(s.start + runTime(s.hold)).toBeLessThanOrEqual(4 + runTime(2) + 1e-9);
-  });
-
-  it("never schedules an instant where the tag would not fit", () => {
-    const ok = (t: number) => Math.sin(t * 0.9) + 0.4 * Math.sin(t * 2.3) > -0.2;
-    for (let from = 0; from < 20; from += 0.7) {
-      const s = fitSlot(from, from + 6, ok);
-      if (!s) continue;
-      for (let t = s.start; t <= s.start + runTime(s.hold); t += 0.01) expect(ok(t), `t=${t}`).toBe(true);
-    }
-  });
-
-  it("books each named stop inside its own focus window, never into the next transit", () => {
-    const stops = [stop("willis", 5), stop("fireworks", 12, 6), stop("hancock", 24), stop("trump", 30, 2)];
-    const b = book([], stops, (k) => k !== "fireworks", (...a) => pickTag(a[1], a[2], [T], () => true), 0, 60);
-    const tagged = b.filter((x) => x.slot);
-    expect(tagged.map((x) => x.key)).toEqual(["willis", "hancock", "trump"]);
-    for (const x of tagged) {
-      const s = stops.find((y) => y.key === x.key)!;
-      expect(x.slot!.start).toBeGreaterThanOrEqual(s.t0 - lead - 1e-9);
-      expect(x.slot!.start + runTime(x.slot!.hold)).toBeLessThanOrEqual(s.t1 + 1e-9);
-      expect(x.anchor).toEqual(T);
-    }
-  });
-
-  it("records why a stop went untagged", () => {
-    const b = book([], [stop("willis", 5)], () => true, () => ({ skip: "hidden" }), 0, 60);
-    expect(b[0]).toMatchObject({ key: "willis", slot: null, skip: "hidden" });
-  });
-
-  it("reports the running tag with its anchor, and keeps it on rebook", () => {
-    const stops = [stop("willis", 5, 5)];
-    const b = book([], stops, () => true, (...a) => pickTag(a[1], a[2], [T], () => true), 0, 60);
-    const w = b[0]!.slot!;
-    expect(slotAt(b, w.start - 0.01)).toBeNull();
-    expect(slotAt(b, w.start + 1)).toMatchObject({ key: "willis", hold, anchor: T });
-    expect(rebook(b, w.start + 1)).toEqual(b);
-    expect(rebook(b, w.start - 1)).toEqual([]);
-  });
-
-  it("drops the running tag when the route is cut and its stop is gone", () => {
-    const b = book([], [stop("adler", 5, 5)], () => true, (...a) => pickTag(a[1], a[2], [T], () => true), 0, 60);
-    const t = b[0]!.slot!.start + 1;
-    expect(slotAt(b, t)).not.toBeNull();
-    const cut = book(b, [stop("fireworks", 5, 20)], (k) => k !== "fireworks", () => ({ skip: "hidden" }), t, 60);
-    expect(slotAt(cut, t)).toBeNull();
-  });
-
+describe("near plane", () => {
   it("hides a tag whose dots are fading at the near plane", () => {
     expect(faded(1, 0.4)).toBe(false);
     expect(faded(0.2, 0.4)).toBe(true);
@@ -352,64 +247,4 @@ describe("anchors sit on the landmark's own dots", () => {
 
 it("never shows a tag for less than a second", () => {
   expect(minHold).toBeGreaterThanOrEqual(1);
-});
-
-describe("every named stop gets a tag along real tours", () => {
-  const e: V3 = [0, 0, 0], a: V3 = [0, 0, 0];
-  const view = new Float32Array(16), px = new Float32Array(2);
-  const label = (k: string) => FLIGHT.landmarks.find((l) => l.key === k)?.label;
-  const widths = [
-    { cw: 1440, ch: 900, lens: [0.48, 0], back: 1, bounds: { l: 740, t: 80, r: 1424, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
-    { cw: 1024, ch: 768, lens: [0.48, 0], back: 1.5, bounds: { l: 552, t: 76, r: 1008, b: 704 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
-    // Tablet portrait: the stacked copy leaves a strip under it, so the camera aims there and pulls back (director stripLens).
-    { cw: 768, ch: 900, lens: [0, -0.77], back: 5, bounds: { l: 16, t: 758, r: 752, b: 836 }, m: M, cw8: 8.5, h: 34, away: 1 as const, min: 1 },
-    { cw: 375, ch: 812, lens: [0, -0.36], back: 1.8, bounds: { l: 16, t: 390, r: 359, b: 748 }, m: { post: 34, run: 30, rise: 30, lead: 26 }, cw8: 7.2, h: 30, away: 1 as const, min: 1 },
-  ];
-
-  for (const W of widths) {
-    it(`tags every named stop at w${W.cw}, each tag inside the bounds at every instant`, () => {
-      let named = 0, tagged = 0;
-      const skips: string[] = [];
-      for (const seed of Array.from({ length: 12 }, (_, i) => i + 1)) {
-        const f: Flight = startFlight(FLIGHT, [0, FLIGHT.cruise, 0], [0, 0, 0], mulberry(seed));
-        const lay = (key: string, an: Anchor, t: number) => {
-          const pull = flightPoseAhead(f, t, e, a);
-          for (let c = 0; c < 3; c++) e[c] = a[c]! + (e[c]! - a[c]!) * (1 + (W.back - 1) * pull);
-          lookAt(view, e, a, [0, 1, 0]);
-          const lb = label(key)!, p = an.at < 0 ? lb.top : lb.body[an.at]!;
-          if (!projectView(view, W.lens, W.cw, W.ch, FOV, p, px)) return null;
-          const t2 = layTag(an, { x: px[0]!, y: px[1]! }, { w: lb.name.length * W.cw8 + 28, h: W.h }, W.m, an.wide ? widen(W.bounds, W.cw, W.ch) : W.bounds);
-          return fits(t2, an.wide ? widen(W.bounds, W.cw, W.ch) : W.bounds) ? t2 : null;
-        };
-        const plan = (key: string, an: Anchor, t: number) => {
-          if (!lay(key, an, t)) return false;
-          const lb = label(key)!;
-          return occluded(e, an.at < 0 ? lb.top : lb.body[an.at]!, FLIGHT.screens ?? []) ? ("occ" as const) : true;
-        };
-        let b: Booking[] = [];
-        const seen = new Map<string, Booking>();
-        for (let now = 0; now < 90; now += 1) {
-          const near = (s: Stop) => (t: number) => {
-            const at = FLIGHT.landmarks.find((l) => l.key === s.key)!.at;
-            flightPoseAhead(f, t, e, a);
-            return Math.hypot(e[0] - at[0], e[1] - at[1], e[2] - at[2]);
-          };
-          b = book(b, f.stops, (k) => !!label(k), (s, from, until) => pickClear(arrived(from, s.t0, near(s)), until, candidates(label(s.key)!.body.length, W.away), (an, t) => plan(s.key, an, t), Math.max(from, f.stops[f.stops.indexOf(s) - 1]?.t1 ?? -Infinity)), now, 20);
-          for (const x of b) seen.set(`${x.key}@${x.t0}`, x);
-        }
-        for (const x of seen.values()) {
-          named++;
-          if (!x.slot) {
-            skips.push(`${seed}:${x.key}:${x.skip}`);
-            continue;
-          }
-          tagged++;
-          for (let t = x.slot.start; t <= x.slot.start + runTime(x.slot.hold); t += 0.05) expect(lay(x.key, x.anchor!, t), `${x.key} t=${t.toFixed(2)}`).not.toBeNull();
-        }
-      }
-      expect(named).toBeGreaterThan(20);
-      // Misses are towers blocking the whole pass, or a phone pass sweeping the building across its narrow frame; the e2e counts the browser's.
-      expect(tagged / named, skips.join(" ")).toBeGreaterThanOrEqual(W.min);
-    }, 60_000);
-  }
 });
