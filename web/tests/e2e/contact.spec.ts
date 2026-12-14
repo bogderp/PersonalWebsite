@@ -117,6 +117,12 @@ for (const { path } of PAGES) {
 
     test("is first-class on a phone: field types, 44px targets, no overflow", async ({ page }) => {
       await page.goto(path);
+      // On phones the form waits behind a button once the city draws, which can land mid-test.
+      if (path === "/") {
+        await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: 60_000 });
+        const reveal = page.getByRole("button", { name: "Write me a message" });
+        if (await reveal.isVisible()) await reveal.click();
+      }
       await expect(page.getByLabel("Email")).toHaveAttribute("type", "email");
       await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "email");
       await expect(page.getByLabel("Name")).toHaveAttribute("autocomplete", "name");
