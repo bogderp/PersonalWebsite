@@ -18,6 +18,7 @@ import { HELI_SCALE, TAIL, TAIL_U } from "../heli-tail";
 import { MODE, Writer } from "../writer";
 import { FW_SLOTS, FW_TRAIL } from "../fireworks";
 import { GROUND_Y, ORIGIN, planToWorld, type Pt, VM, WM } from "./chicago-frame";
+import { buildGreen } from "./chicago-green";
 import { arcs, headAt, L_RUN, L_SERVICES, L_STATIONS, L_TRACKS, pathAt, timetable } from "./chicago-l";
 
 export { GROUND_Y, planToWorld, VM, WM };
@@ -2097,8 +2098,15 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     });
   }
 
-  // ---- everything else by weight ----
+  // ---- park cover, the Lakefront Trail and its cyclists (chicago-green.ts) ----
+  // Park cover counts as filler, so landmark detail variants still find donors.
   const rest = w.i;
+  buildGreen({
+    n, r, w, put, shoreE, hash,
+    blocked: (e, nn) => onWater(e, nn) || inPoi(e, nn) || occupied.some(([oe, on, orad]) => Math.hypot(e - oe, nn - on) < orad),
+  });
+
+  // ---- everything else by weight ----
   while (!w.full) prims[pick(cdf, r)]!.sample();
 
   // ---- detail variant: far filler points re-sample the route's landmarks; every other index stays put, so the morph only moves those ----

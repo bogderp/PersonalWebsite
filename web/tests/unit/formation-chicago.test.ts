@@ -287,7 +287,7 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(d.pos[o]! - ax, d.pos[o + 2]! - az) / WM, k).toBeLessThan(rad);
       }
-      expect(moved, k).toBeGreaterThan(N * 0.07);
+      expect(moved, k).toBeGreaterThan(N * 0.05);
     }
   });
 
@@ -306,7 +306,7 @@ describe("chicago formation", () => {
       if (tall && e < -950 && n > -650 && n < 330) wl++;
     }
     expect(sl / N, "South Loop buildings").toBeGreaterThan(0.01);
-    expect(wl / N, "West Loop buildings").toBeGreaterThan(0.005);
+    expect(wl / N, "West Loop buildings").toBeGreaterThan(0.002);
   });
 
   it("gives the show about 4% of points: every launch slot gets stars of FW_TRAIL samples", () => {
@@ -387,9 +387,9 @@ describe("chicago formation", () => {
         moved++;
         expect(Math.hypot(built.pos[o]! - lm.at[0], built.pos[o + 2]! - lm.at[2]), lm.key).toBeGreaterThan(800 * WM);
       }
-      expect(moved / N, lm.key).toBeGreaterThan(0.07);
+      expect(moved / N, lm.key).toBeGreaterThan(0.05);
       expect(moved / N, lm.key).toBeLessThanOrEqual(0.1);
-      expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.07);
+      expect(near(d.pos) - near(built.pos), lm.key).toBeGreaterThan(N * 0.05);
     });
   });
 

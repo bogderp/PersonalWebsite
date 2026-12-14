@@ -7,6 +7,7 @@ import { L_TABLE } from "./modes/train";
 import { SKY_COPIES } from "./sky-protocol";
 import { pointFrag, quadVert, renderVert, simFrag, staticVert } from "./shaders";
 import type { V3 } from "./flight";
+import { BIKES_DEFAULT } from "./modes/bike";
 import { FW_SLOTS, FW_STRIDE } from "./fireworks";
 import type { Formation } from "./types";
 
@@ -68,6 +69,8 @@ export interface FrameInput {
   peers?: readonly (PeerDraw | null)[] | undefined;
   /** The fireworks show's live shells, packed per launch slot (fireworks.ts packSlots); absent = none. */
   fireworks?: Float32Array | undefined;
+  /** 0..1 share of the Lakefront Trail cyclists shown; absent = BIKES_DEFAULT. */
+  bikes?: number | undefined;
 }
 
 /** Another pilot's helicopter, like `heli`: hub in formation space, angles in radians, vis 0..1. */
@@ -586,6 +589,7 @@ export class Engine {
     gl.uniform4fv(this.u(p, "uPeerB"), pb);
     gl.uniform4fv(this.u(p, "uPeerC"), pc);
     gl.uniform4fv(this.u(p, "uFw"), f.fireworks ?? FW_NONE);
+    gl.uniform1f(this.u(p, "uBikes"), f.bikes ?? BIKES_DEFAULT);
     gl.uniform1f(this.u(p, "uIntro"), f.intro);
     gl.uniform1i(this.u(p, "uIntroKind"), f.introKind ?? 0);
     gl.uniform1f(this.u(p, "uIntroSide"), f.introSide ?? 1);

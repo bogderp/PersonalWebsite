@@ -25,6 +25,7 @@ import { isSoftwareRenderer, probeRenderer } from "./gl";
 import { FORMATIONS, type FormationId } from "./ids";
 import { createInput, dragStep, type DragState } from "./input";
 import { createTilt } from "./tilt";
+import { BIKES_LEVELS } from "./modes/bike";
 import { GROUND } from "./ground";
 import { pairsFor, type ActColors } from "./palette";
 import { GROW_LEVEL, LEVELS, Ladder, learnedWriter, loadLearned, sizeDown, sizeUp, startQuality, type Size, type Step } from "./quality";
@@ -134,6 +135,9 @@ const detailKey = (key: string, landmarks: number[]) => `${key}--d${landmarks.jo
 const DETAIL_HOLD_S = 2.5;
 /** Timeline jump: morph length, copy fade each way, and how long to wait for the target's build before scrolling normally. */
 const JUMP_S = 2.6;
+// `fast` is the default: owner reported a 2-3 s lag before the copy after a timeline pick.
+const JUMP_FAST_S = 1.1;
+const JUMP_CUT_S = 0.05;
 const JUMP_FADE_S = 0.22;
 const JUMP_WAIT_S = 6;
 // After this the jump prints the plain city instead; a longer wait reads as a frozen page (owner).
@@ -279,7 +283,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let level = quality.level;
   let dead = false;
   let raf = 0;
-  let worker: Worker | null = null;
+  // Extra build workers spawn after first paint so a full prebuild takes a few seconds, not their sum.
+  const pool: Worker[] = [];
+  const owner = new Map<number, Worker>();
   let builds: BuildCache | null = null;
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
@@ -294,7 +300,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     listeners.abort();
     ro?.disconnect();
     lenis?.destroy();
-    worker?.terminate();
+    for (const w of pool) w.terminate();
     builds?.stop();
     sky?.destroy();
     for (const w of waiters.values()) w.rej(new Error("stopped"));
@@ -354,24 +360,35 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   // Keys last built from a fallback def, with attempts so far; plan() retries each import twice at most.
   const retry = new Map<string, number>();
   let rid = 0;
-  try {
-    worker = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<BuildReply>) => {
-      const w = waiters.get(data.rid);
+  const spawn = (): Worker => {
+    const w = new Worker(new URL("./build.worker.ts", import.meta.url), { type: "module" });
+    w.onmessage = ({ data }: MessageEvent<BuildReply>) => {
+      const q = waiters.get(data.rid);
       waiters.delete(data.rid);
-      if ("error" in data) w?.rej(new Error(data.error));
-      else w?.res({ pos: data.pos, aux: data.aux });
+      owner.delete(data.rid);
+      if ("error" in data) q?.rej(new Error(data.error));
+      else q?.res({ pos: data.pos, aux: data.aux });
     };
-    worker.onerror = (e) => {
+    w.onerror = (e) => {
       e.preventDefault();
-      worker?.terminate();
-      worker = null;
-      for (const w of waiters.values()) w.rej(new Error("worker failed"));
+      for (const x of pool) x.terminate();
+      pool.length = 0;
+      for (const q of waiters.values()) q.rej(new Error("worker failed"));
       waiters.clear();
+      owner.clear();
     };
+    pool.push(w);
+    return w;
+  };
+  try {
+    spawn();
   } catch {
-    worker = null;
+    /* builds fall back to the main thread */
   }
+  const idlest = () => {
+    const load = (w: Worker) => [...owner.values()].filter((x) => x === w).length;
+    return pool.reduce((a, w) => (load(w) < load(a) ? w : a), pool[0]!);
+  };
 
   let defLoaded = (_id: FormationId) => {};
   const ensureDef = async (id: FormationId): Promise<Loaded> => {
@@ -400,13 +417,15 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       placeDirty = true;
     }
     if (def.data) ctx.data = await (await fetch(def.data)).arrayBuffer();
-    if (def.thread !== "main" && worker) {
+    if (def.thread !== "main" && pool.length) {
       const id = ++rid;
       const req: BuildRequest = { rid: id, id: b.id, n, ctx: { ...ctx, ...(ctx.data ? { data: ctx.data.slice(0) } : {}) } };
       try {
         return await new Promise<Formation>((res, rej) => {
           waiters.set(id, { res, rej });
-          worker!.postMessage(req, req.ctx.data ? [req.ctx.data] : []);
+          const w = idlest();
+          owner.set(id, w);
+          w.postMessage(req, req.ctx.data ? [req.ctx.data] : []);
         });
       } catch {
         /* the worker died or failed: build here */
@@ -435,7 +454,12 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   for (const b of beats) if (b.index && beats[b.index - 1]!.act !== b.act && actVia[b.act]) viaBeat(actVia[b.act]!, b);
   builds = new BuildCache((key) => {
     const d = /^(.*)--d([\d.]+)$/.exec(key);
-    return d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!);
+    const t0 = performance.now();
+    const done = (f: Formation) => {
+      canvas.dataset.builtMs = `${canvas.dataset.builtMs ?? ""}${key}:${Math.round(performance.now() - t0)} `;
+      return f;
+    };
+    return (d ? build(byKey.get(d[1]!)!, d[2]!.split(".").map(Number)) : build(byKey.get(key)!)).then(done);
   }, () => placeholder.build(n, {}));
   let active = -1;
   // Fly-by detail: variant keys wanted, shown on sides A/B ("" = the plain city), and the morph between them.
@@ -767,12 +791,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       lenis!.scrollTo(y, { duration: jumpDuration(y - scrollY, innerHeight), easing: easeInOutExpo, onComplete: land });
       return;
     }
-    const from = jump && jump.t0 !== null && clock - jump.t0 > JUMP_S / 2 ? jump.to : jump?.from ?? beats[active]!;
+    const from = jump && jump.t0 !== null && clock - jump.t0 > jumpS() / 2 ? jump.to : jump?.from ?? beats[active]!;
     jump = { from, to: beats[to]!, t0: null, asked: clock, fromY: from === jump?.to ? scrollY : jump?.fromY ?? scrollY,
       seq,
       // What is on screen now; leaving the city drops its variants from the plan before the morph starts.
       fromKey: from === beats[active] && shown ? slots.keys[shown[frame.morph > 0.5 ? 1 : 0]] ?? null : null,
     };
+    builds!.prioritize(beats[to]!.key);
     main.style.transition = `opacity ${JUMP_FADE_S}s ease`;
     main.style.opacity = "0";
     clearTimeout(jumpTimer);
@@ -780,6 +805,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       lenis!.scrollTo(y, { immediate: true, force: true });
       land();
       if (!jump?.seq) main.style.opacity = "1";
+      // The reveal overlaps the morph unless `calm` asks for it after.
+      else if (jumpMode !== "calm") void revealCopy(jump!.to);
     }, JUMP_FADE_S * 1000);
   }
   // Keyboard focus in a far beat jumps there instantly; a running smooth scroll would drag it away.
@@ -876,7 +903,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
 
   // ---- timeline jump: the dots morph straight from the beat left to the one picked while the copy cuts under a fade ----
   let jump: { from: BeatInfo; to: BeatInfo; t0: number | null; asked: number; fromY: number; seq: boolean; fromKey: string | null } | null = null;
+
   let jumpTimer = 0;
+  let jumpMode: "fast" | "calm" | "cut" = "fast";
+  const jumpS = () => (jumpMode === "calm" ? JUMP_S : jumpMode === "cut" ? JUMP_CUT_S : JUMP_FAST_S);
   let stylePair = "";
   let styleK = Math.floor(Math.random() * ROTATION.length);
   let styleN = 0;
@@ -1582,8 +1612,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         pilotWant = false;
         pilot.take();
       }
-      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > JUMP_S)) {
-        if (jump.seq) void revealCopy(jump.to);
+      if (jump && (jump.t0 === null ? time - jump.asked > JUMP_WAIT_S : time - jump.t0 > jumpS())) {
+        if (jump.seq && jumpMode === "calm") void revealCopy(jump.to);
         jump = null;
       }
       // Landing on the arriving beat starts a new pair; a style still playing into it would be cut mid-sweep.
@@ -1701,7 +1731,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         fillSide(sideB, kb, ub, offB);
         onSides = [ka.index, kb.index, ba.index, bb.index];
         if (jump && jump.t0 === null && ua !== ub) jump.t0 = time;
-        const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / JUMP_S) : 0;
+        const jt = jump?.t0 != null ? Math.min(1, (time - jump.t0) / jumpS()) : 0;
         frame.morph = ua === ub ? 0 : jump ? smooth(jt) : settled ? dWant : pt;
         frame.print = jump?.t0 != null && ua !== ub ? Math.max(1e-3, jt) : 0;
         if (styled) frame.morph = styled.e;
@@ -1768,6 +1798,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         if (ids !== peersTag) canvas.dataset.skyPeers = peersTag = ids;
       } else frame.peers = undefined;
       frame.fireworks = fireworksFrame(time);
+      frame.bikes = bikesPin ? BIKES_LEVELS[bikesPin] : undefined;
       frame.fly = flyFrame(flyOn ? flySide : null, flySide, time, dt);
       if (!heliNow && heliBeat && flyW < 0.3 && heliF.vis > 0.5 && !pilot.engaged()) heliNow = heliOnPreset();
 
@@ -1820,7 +1851,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       frame.alt = altCache;
       frame.pulse = activeDef.pulse?.(time) ?? 0;
       // Scroll-placed points (skyline, page dust) glide from where the jump left with the morph, not with the cut.
-      const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / JUMP_S)) : 1;
+      const je = jump ? (jump.t0 === null ? 0 : Math.min(1, (time - jump.t0) / jumpS())) : 1;
       frame.scroll = (jump ? jump.fromY + (y - jump.fromY) * smooth(je) : styled ? styled.ya + (styled.yb - styled.ya) * styled.e : y) * k;
       frame.ends = jump ? [jump.fromY * k, y * k] : styled ? [styled.ya * k, styled.yb * k] : undefined;
       engine.frame(frame);
@@ -1873,6 +1904,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const debug = createDebug(pilot.dev);
   // ---- Studio (?debug): one live control per live registry param (STUDIO.md) ----
   let pilotWant = false;
+  let bikesPin = boot.get("bikes");
   let trioSet = boot.get("trio");
   canvas.dataset.morph = Object.keys(MORPH_STYLE).find((k) => MORPH_STYLE[k] === morphPin) ?? "";
   // Fireworks, fly and pilot are watched on the city, so they head there from elsewhere.
@@ -1975,6 +2007,18 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       },
       off: () => (document.querySelector(".two-grid.trio") ? "" : "Two-up layout only: 1024 px and up, without ?layout=one"),
     },
+    jump: {
+      get: () => (jumpMode === "fast" ? null : jumpMode),
+      set(v) {
+        jumpMode = v === "calm" || v === "cut" ? v : "fast";
+      },
+    },
+    bikes: {
+      get: () => bikesPin,
+      set(v) {
+        bikesPin = v && v in BIKES_LEVELS ? v : null;
+      },
+    },
     level: {
       get: () => (levelPin === null ? null : String(levelPin)),
       set(v) {
@@ -1984,6 +2028,32 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       note: () => `level ${level}${levelPin === null ? ", adapting" : ", held"}; ${quality.size}² allocated`,
     },
   };
+  // Timeline targets build queued once idle after load, so the first far jump never waits (owner: 2-3 s lag).
+  const idleOnce = (fn: () => void) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 1500 }) : window.setTimeout(fn, 200));
+  void (async () => {
+    const stops = new Set<string>();
+    for (const a of document.querySelectorAll<HTMLAnchorElement>("nav.timeline a[href^='#']")) {
+      const t = a.hash.length > 1 ? document.getElementById(decodeURIComponent(a.hash.slice(1))) : null;
+      const b = t && beats.find((x) => x.el === t || x.el.contains(t) || t.contains(x.el));
+      if (b && !b.via) stops.add(b.key);
+    }
+    await new Promise<void>((r) => idleOnce(r));
+    const t0 = performance.now();
+    // Workers build them; the main thread only receives each one, so queueing all at once is safe.
+    if (pool.length) {
+      try {
+        const extra = Math.min(2, Math.max(0, (navigator.hardwareConcurrency || 4) - 3));
+        for (let i = 0; i < extra; i++) spawn();
+      } catch {
+        /* the one worker still builds them */
+      }
+      builds!.preLimit = Math.max(1, pool.length);
+    }
+    await Promise.all([...stops].map((key) => builds!.prebuild(key).then(() => {
+      canvas.dataset.prebuilt = String((Number(canvas.dataset.prebuilt) || 0) + 1);
+      canvas.dataset.prebuildMs = String(Math.round(performance.now() - t0));
+    })));
+  })();
   if (debug) void import("./studio-menu").then((m) => m.mountStudio(studio));
   const flyMetres = (): [number, number, number] | null => {
     const m = activeDef?.flight?.metres;
