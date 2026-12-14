@@ -128,12 +128,10 @@ test.describe("fly-by survey tag @real", () => {
     }
   });
 
-  test("pilots can show every building's name, and hide them again", async ({ page }) => {
+  test("the pilot's Building names switch is off by default and remembered", async ({ page }) => {
     test.setTimeout(120_000);
     await onBeat(page, "fly");
     await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: FIRST });
-    // Take the controls while the tour shows a tag: that pose has a landmark in clear view, which a bare tour pose may not.
-    await expect.poll(() => shown(page), { timeout: 80_000, intervals: [100] }).toMatch(NAMES);
     await expect(async () => {
       await page.keyboard.type("fly", { delay: 60 });
       await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
@@ -144,6 +142,22 @@ test.describe("fly-by survey tag @real", () => {
     expect((await geo(page)).tags, "off by default").toEqual([]);
     await names.click();
     await expect(names).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("1");
+    await names.click();
+    await expect(names).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("0");
+  });
+
+  // ?pilot starts at a fixed pose across Michigan Avenue; an egg takeover keeps wherever the tour was, which can hide every landmark.
+  test("pilots can show every building's name, and hide them again", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/?pilot");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await onBeat(page, "fly");
+    await expect.poll(async () => (await geo(page)).t, { timeout: FIRST, intervals: [100] }).toBeGreaterThan(0);
+    await page.waitForTimeout(1000);
+    expect((await geo(page)).tags, "off by default").toEqual([]);
+    await page.keyboard.press("n");
     expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("1");
     await expect.poll(async () => (await geo(page)).tags.length, { timeout: 20_000, intervals: [100] }).toBeGreaterThan(0);
     let most = 0, clash = 0;
@@ -160,7 +174,7 @@ test.describe("fly-by survey tag @real", () => {
     }
     expect(clash, "overlapping name boxes").toBe(0);
     await page.keyboard.press("n");
-    await expect(names).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("0");
     await expect.poll(async () => (await geo(page)).tags.length, { timeout: 3000, intervals: [100] }).toBe(0);
     expect(most).toBeGreaterThan(0);
   });
