@@ -126,7 +126,7 @@ test.describe("studio menu @both", () => {
 
   test("pilot takes the camera during a fireworks watch", async ({ page }) => {
     test.setTimeout(150_000);
-    await open(page, "/?debug&pilot&fireworks=now");
+    await open(page, "/?debug&fireworks=now");
     await page.evaluate(() => document.querySelector('article.beat[data-camera="fly"]')!.scrollIntoView({ block: "start" }));
     await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: FIRST });
     // The boot show runs before the city flight exists; the watch shot proves the camera is on it.
