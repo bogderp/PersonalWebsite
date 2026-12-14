@@ -143,9 +143,9 @@ const PIER_BUILDINGS: { name: string; h: number; glass?: boolean; dome?: boolean
 ];
 /** Centennial Wheel hub in plan metres (centre of its OSM outline); rim radius, hub height, axle half-depth, leg spread in metres. */
 export const WHEEL_PLAN = [1684.5, 1080] as const;
-/** The ship's anchor at the pier's east end; H is the seen height, enlarged from about 4 m so it reads from the fly-by. */
+/** The ship's anchor at the pier's east end; H is the seen height. Scenery, kept dim and small (owner). */
 // North is the midpoint of the pier's east-end span (OSM 1053–1144).
-const ANCHOR = { c: [2405, 1098.5] as Pt, H: 9 };
+const ANCHOR = { c: [2405, 1098.5] as Pt, H: 6 };
 const WHEEL = { r: 30.5, hub: 32.5, halfDepth: 2.5, foot: 20 };
 const PIER_SHARE = 0.045;
 /** Museum anchors (plan m): the Field's main block between its porticos; Shedd rotunda and Adler dome from OSM
@@ -923,7 +923,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     const [ae, an] = ANCHOR.c as [number, number];
     const wd = ANCHOR.H * (VM / WM) * 0.9;
     const at = (x: number, y: number, d = 0.06, bright = 1, hue = 0.02) =>
-      put(ae + (r() - 0.5) * d * wd, an + x * wd, y * ANCHOR.H, hue, bright);
+      put(ae + (r() - 0.5) * d * wd, an + x * wd, y * ANCHOR.H, hue, bright * 0.5);
     const q = r();
     if (q < 0.08) return at((r() * 2 - 1) * 0.42, r() * 0.05, 0.5, 0.5, 0.08);
     if (q < 0.2) {
@@ -949,7 +949,7 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
     return (Math.floor(t * 6) % 2 ? at(px, py + Math.sin(a) * 0.035, 0.05) : at(px + Math.cos(a) * 0.025, py + Math.sin(a) * 0.035, 0.015));
   };
   const pierPoint = () => {
-    if (r() < 0.06) return anchorPoint();
+    if (r() < 0.035) return anchorPoint();
     const q = r();
     if (q < 0.5) {
       const side = r() < 0.5 ? -1 : 1;
