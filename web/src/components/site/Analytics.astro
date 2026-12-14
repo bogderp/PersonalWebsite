@@ -3,11 +3,15 @@
 interface Props {
   src: string;
   id: string;
+  recorder?: boolean;
 }
-const { src, id } = Astro.props;
+const { src, id, recorder = false } = Astro.props;
+// Replays are opt-in per build; analytics.ts injects the recorder after its Do Not Track check.
+const recorderSrc = recorder ? src.replace(/script\.js$/, "recorder.js") : undefined;
 ---
 
-<script is:inline defer src={src} data-website-id={id} data-do-not-track="true"></script>
+<!-- Umami 3 posts to <script dir>/api/send (/u/api/send, a 404) unless host-url is set. -->
+<script is:inline defer src={src} data-website-id={id} data-host-url="/" data-do-not-track="true" data-recorder={recorderSrc}></script>
 <script>
   import("../../lib/analytics").then((m) => m.initAnalytics());
 </script>

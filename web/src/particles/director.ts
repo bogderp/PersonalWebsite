@@ -91,6 +91,8 @@ const FLY_NEAR = 0.4;
 const FLY_DIM = 0.3;
 /** Portrait screens fly this much farther back along the line of sight; a narrow frame needs more city around the landmark. */
 const FLY_BACK_PORTRAIT = 1.8;
+/** Pull-back when the copy leaves tablets a narrow or thin free area, so a swinging camera keeps each stop inside it. */
+const FLY_BACK_TIGHT = 5;
 
 interface BeatInfo {
   el: HTMLElement;
@@ -817,9 +819,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const turn = (v: View, idx: number) => (v.swing ? Math.sin(spinT[idx]! * 0.22) * v.swing : v.spin * spinT[idx]! + spinHeld[idx]!) + drags[idx]!.yaw;
   let yawShownAt = 0;
   canvas.dataset.yaw = "0";
+  let dragSignal = true;
   const input = createInput({
     signal: listeners.signal,
     canDrag: () => dragOn(active),
+    onUse: () => dragSignal && ((dragSignal = false), document.dispatchEvent(new Event("story:drag"))),
     inRegion: (x, y) => {
       const r = stageRegion[deckOf[active] ?? -1] ?? gridRegion[active] ?? dragRegion;
       return x >= r[0]! && x <= r[2]! && y >= r[1]! && y <= r[3]!;
@@ -1024,7 +1028,9 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     fireworksBook(flight, time - flyT0);
     let pull = flightPose(flight, time - flyT0, eyeL, aimL);
     if (pilot.pose(dt, activeDef.flight?.metres, eyeL, aimL)) pull = 0;
-    const back = portrait ? FLY_BACK_PORTRAIT : 1;
+    stripK += (stripTarget() - stripK) * damp(4, dt);
+    backK += (backTarget() - backK) * damp(4, dt);
+    const back = backK;
     const eyeBack = 1 + (back - 1) * pull;
     for (let c = 0; c < 3; c++) eyeL[c] = aimL[c]! + (eyeL[c]! - aimL[c]!) * eyeBack;
     const route = flight.route.join(",");
@@ -1068,8 +1074,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     const free = Number.isFinite(viewTop) ? clamp01((scrollY - (viewTop - vh)) / vh) : 0;
     lensK += ((pilot.engaged() ? 0 : 1) - lensK) * damp(4, dt);
     const shift = lensK * w * (1 - smooth(free));
-    fly.lens[0] = regionNdc[0]! * shift;
-    fly.lens[1] = regionNdc[1]! * shift;
+    fly.lens[0] = stripLens(0, stripK) * shift;
+    fly.lens[1] = stripLens(1, stripK) * shift;
     // Fog and point size follow the pull-back, so the far city stays lit and its dots stay visible.
     fly.ref = CAM_Z + (FLY_REF * Math.sqrt(back) * s.scale - CAM_Z) * w;
     fly.fog = 1 + (FLY_FOG * back * s.scale - 1) * w;
@@ -1091,6 +1097,25 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const DESK: Metrics = { post: 46, run: 44, rise: 40, lead: 36 };
   const PHONE: Metrics = { post: 34, run: 30, rise: 30, lead: 26 };
   const UI_SEL = ".site-header, nav.timeline, .studio-tab, .studio-sheet, .cheat-btn, .see";
+  const NO_BOUNDS: Bounds = { l: -1e5, t: -1e5, r: 1e5, b: 1e5 };
+  let bounds: Bounds = NO_BOUNDS;
+  let boundsAt = -Infinity;
+  let stripK = 0;
+  let backK = portrait ? FLY_BACK_PORTRAIT : 1;
+  /** Phones keep their fixed pull-back; wider screens ease from 1 (free side 600 px) to FLY_BACK_TIGHT (80 px). */
+  const backTarget = () => {
+    const base = portrait ? FLY_BACK_PORTRAIT : 1;
+    const m = Math.min(bounds.r - bounds.l, bounds.b - bounds.t);
+    if (mobile || m > 1e4) return base;
+    return Math.max(base, 1 + (FLY_BACK_TIGHT - 1) * Math.pow(Math.min(1, Math.max(0, (600 - m) / 520)), 1.6));
+  };
+  /** 1 when the copy is stacked and the free strip under it is under ~200 px tall, easing out to 0 by 260. */
+  const stripTarget = () => (bounds.l < cw * 0.25 && bounds.b - bounds.t < 260 && bounds.b > bounds.t ? Math.min(1, (260 - (bounds.b - bounds.t)) / 60) : 0);
+  /** Lens axis i: the art's region, easing to the strip's centre as stripK rises. */
+  const stripLens = (i: 0 | 1, k: number) => {
+    const to = i ? (ch / 2 - (bounds.t + bounds.b) / 2) / (ch / 2) : ((bounds.l + bounds.r) / 2 - cw / 2) / (cw / 2);
+    return regionNdc[i]! + (to - regionNdc[i]!) * k;
+  };
   type Label = NonNullable<FlightSpec["landmarks"][number]["label"]>;
   interface Proj { n: number; x: Float32Array; y: Float32Array; on: Uint8Array; seen: Uint8Array }
   interface Live { life: Life; view: BannerView | null; tag: Tag | null; anchor: Anchor; k: number }
@@ -1127,7 +1152,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   /** The camera the route will have at flight time t (portrait pull-back and side included), left in `peek`. */
   function peekAt(s: Side, t: number) {
     const pull = flightPoseAhead(flight!, t, peek.eye, peek.aim);
-    const eb = 1 + ((portrait ? FLY_BACK_PORTRAIT : 1) - 1) * pull;
+    const eb = 1 + (backK - 1) * pull;
     for (let c = 0; c < 3; c++) {
       peek.eye[c] = peek.aim[c]! + (peek.eye[c]! - peek.aim[c]!) * eb;
       peek.up[c] = s.rot[3 + c]!;
@@ -1159,6 +1184,11 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     if (flight !== bookedFor) {
       hideTags();
       bookedFor = flight;
+    }
+    // The camera's strip lens and pull-back read these bounds, active or not.
+    if (t - boundsAt > 0.25 || t < boundsAt) {
+      boundsAt = t;
+      bounds = bannerBounds();
     }
     if (t - uiAt > 0.5 || t < uiAt) {
       uiAt = t;

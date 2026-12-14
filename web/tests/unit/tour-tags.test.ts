@@ -245,6 +245,9 @@ describe("tag life", () => {
 describe("along real tours", () => {
   const widths = [
     { cw: 1440, ch: 900, lens: [0.48, 0], back: 1, bounds: { l: 740, t: 80, r: 1424, b: 836 }, m: M, away: 1 as const },
+    { cw: 1024, ch: 768, lens: [0.48, 0], back: 1.5, bounds: { l: 552, t: 76, r: 1008, b: 704 }, m: M, away: 1 as const },
+    // Tablet portrait: the stacked copy leaves one strip; the camera aims there and pulls back (director stripLens).
+    { cw: 768, ch: 900, lens: [0, -0.77], back: 5, bounds: { l: 16, t: 758, r: 752, b: 836 }, m: M, away: 1 as const },
     { cw: 375, ch: 812, lens: [0, -0.36], back: 1.8, bounds: { l: 16, t: 390, r: 359, b: 748 }, m: { post: 34, run: 30, rise: 30, lead: 26 }, away: 1 as const },
   ];
   const labelled = FLIGHT.landmarks.filter((l) => l.label);
@@ -254,6 +257,7 @@ describe("along real tours", () => {
       const e: V3 = [0, 0, 0], a: V3 = [0, 0, 0], view = new Float32Array(16), px = new Float32Array(2);
       const plan = { l: W.bounds.l + 8, t: W.bounds.t + 8, r: W.bounds.r - 8, b: W.bounds.b - 8 };
       let frames = 0, multi = 0, bad = 0, over = 0, opened = 0;
+      const got1 = new Set<string>(), seenStops = new Set<string>();
       const short: string[] = [];
       for (const seed of [1, 2, 3, 4, 5, 6]) {
         const f: Flight = startFlight(FLIGHT, [0, FLIGHT.cruise, 0], [0, 0, 0], mulberry(seed));
@@ -312,11 +316,16 @@ describe("along real tours", () => {
             if (life.st !== "pending" && next.tag) drawn.push(next.tag);
           }
           frames++;
+          const pk = presented && labelled.some((l) => l.key === presented) ? `${seed}:${presented}@${flightStop(f, t)!.t0}` : "";
+          if (pk && lives.get(presented!)?.life.st === "open") got1.add(pk);
+          if (pk) seenStops.add(pk);
           if (drawn.length >= 2) multi++;
           if (!clean(drawn)) { bad++; if (0) console.log(seed, t.toFixed(2), [...lives.values()].filter((l) => l.life.st !== "pending").map((l) => `${l.life.st} ${[...lives.entries()].find(([, v]) => v === l)![0]} ${JSON.stringify(l.tag && [l.tag.bx | 0, l.tag.by | 0, l.tag.path.map(Math.round)])}`)); }
           if ([...lives.values()].filter((l) => l.life.st === "open").length > tagCap(W.cw)) over++;
         }
       }
+      // The rest are stops where towers hide the whole pass; the tablet strip is the tightest.
+      expect(got1.size / seenStops.size, `${got1.size}/${seenStops.size} presented stops tagged`).toBeGreaterThanOrEqual(W.cw === 768 ? 0.85 : 0.95);
       expect(opened).toBeGreaterThan(20);
       expect(multi, `${multi}/${frames} frames with 2+ tags`).toBeGreaterThan(0);
       expect(bad, "frames with overlapping tags").toBe(0);

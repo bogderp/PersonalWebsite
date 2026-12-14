@@ -16,7 +16,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
     <a href={contact.linkedin}>LinkedIn</a>.
   </p>
 
-  <form id="contact" method="post" action="/api/contact">
+  <form id="contact" class="rr-block" method="post" action="/api/contact">
     <div class="field">
       <label for="contact-name">Name</label>
       <input id="contact-name" name="name" type="text" autocomplete="name" maxlength="100" required />
