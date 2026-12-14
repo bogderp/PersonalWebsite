@@ -2,18 +2,22 @@
   "name": "web",
   "private": true,
   "type": "module",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "version": "0.0.0",
   "engines": {
     "node": ">=26"
   },
   "scripts": {
-    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-contact.mjs",
+    "dev": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-contact.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview --ignore-lock --host 127.0.0.1 --port ${E2E_PORT:-4321}",
-    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
+    "check": "cross-env ASTRO_TELEMETRY_DISABLED=1 astro check",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:quarantine": "cross-env E2E_QUARANTINE=1 playwright test",
+    "gate:ci": "node scripts/gate-ci.mjs",
     "data:roots": "node scripts/build-roots-data.mjs",
     "budget": "node scripts/check-budget.mjs",
     "report:chunks": "node scripts/chunk-report.mjs",
@@ -33,6 +37,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@lhci/cli": "^0.17.0",
     "@playwright/test": "^1.65.2",
+    "cross-env": "^10.1.0",
     "jsdom": "^31.0.1",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3",
