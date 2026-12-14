@@ -16,9 +16,9 @@ uniform float uBikes;
 vec3 modeBike(vec4 t, vec4 x, float id, float u, inout float hue, inout float bright) {
   float len = max(length(x.xz), 1e-3);
   float part = floor(x.y * 1e4 + 0.5);
-  float sp = ${SPEED} * (0.7 + 0.6 * hash3(vec3(t.x, x.x, t.z)));
+  float sp = ${SPEED} * (0.7 + 0.6 * hash3(vec3(x.x, x.z, 1.0)));
   float key = hash1(floor(u * 997.0));
-  float back = max(part - 1.0, 0.0) * ${(BIKE_TRAIL_M * WM).toFixed(5)} / len;
+  float back = (part > 1.5 && part < 4.5 ? part - 1.0 : 0.0) * ${(BIKE_TRAIL_M * WM).toFixed(5)} / len;
   float s = fract(u + uTime * sp / len - back);
   float keep = step(key, uBikes);
   vec3 jersey = vec3(1.0, 0.18, 0.5);
@@ -28,10 +28,10 @@ vec3 modeBike(vec4 t, vec4 x, float id, float u, inout float hue, inout float br
   else if (c < 3.0) jersey = vec3(1.0, 0.45, 0.05);
   else if (c < 4.0) jersey = vec3(0.55, 1.0, 0.2);
   else if (c < 5.0) jersey = vec3(1.0, 1.0, 1.0);
-  gTint = vec4(part < 0.5 ? jersey : part < 1.5 ? vec3(0.7, 0.82, 1.0) : jersey, 1.0);
-  bright *= edge(s, 0.1, 0.9) * keep * (part < 0.5 ? 1.0 : part < 1.5 ? 0.7 : 0.55 / part);
+  gTint = vec4(part > 5.5 ? vec3(1.0, 0.1, 0.05) : part > 4.5 ? vec3(1.0, 0.98, 0.85) : part < 0.5 ? jersey : part < 1.5 ? vec3(0.7, 0.82, 1.0) : jersey, 1.0);
+  bright *= edge(s, 0.1, 0.9) * keep * (part < 0.5 || part > 4.5 ? 1.0 : part < 1.5 ? 0.7 : 0.55 / part);
   gFade = keep;
-  gGlow = part < 1.5 ? 0.6 * keep : 0.0;
+  gGlow = part < 1.5 || part > 4.5 ? 0.6 * keep : 0.0;
   gSnap = 1.0;
   return t.xyz + vec3(x.x, 0.0, x.z) * s;
 }`;

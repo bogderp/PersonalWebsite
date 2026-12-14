@@ -2099,13 +2099,14 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   }
 
   // ---- park cover, the Lakefront Trail and its cyclists (chicago-green.ts) ----
+  // Park cover counts as filler, so landmark detail variants still find donors.
+  const rest = w.i;
   buildGreen({
     n, r, w, put, shoreE, hash,
     blocked: (e, nn) => onWater(e, nn) || inPoi(e, nn) || occupied.some(([oe, on, orad]) => Math.hypot(e - oe, nn - on) < orad),
   });
 
   // ---- everything else by weight ----
-  const rest = w.i;
   while (!w.full) prims[pick(cdf, r)]!.sample();
 
   // ---- detail variant: far filler points re-sample the route's landmarks; every other index stays put, so the morph only moves those ----
