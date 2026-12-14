@@ -197,7 +197,7 @@ const WEST_LOOP = { e: -1700, n: [-760, 420] as [number, number] };
 const DETAIL_SHARE = 0.1;
 const DETAIL_FAR_M = 900;
 // Most donors stay put, split across the route's landmarks: a 3-stop variant once emptied whole districts (owner).
-const DETAIL_DONOR_CAP = 0.3;
+const DETAIL_DONOR_CAP = 0.35;
 /** Point count the detail share is measured against (the 320² budget), so full-detail builds add the same per landmark. */
 const DETAIL_REF_N = 320 * 320;
 /** Fireworks: share of points, and the reference star reach R (plan metres, enlarged to read from the tour). */
@@ -916,27 +916,36 @@ function build(n: number, ctx: { seed?: number; data?: ArrayBuffer; detail?: num
   // Rim, spokes, hub and gondolas turn (MODE.ROTATE about the hub); the legs stand still.
   const [hubX, hubY] = planToWorld(we, wn, WHEEL.hub);
   const spin = (e: number, nn: number, h: number, hue: number, bright: number, u = 0, pivot = 0) => put(e, nn, h, hue, bright, MODE.ROTATE, u, hubX, hubY, pivot);
-  const anchorPoint = () => {
+  // USS Chicago's stockless anchor (owner photos): paddle flukes up, shank to a shackle, chain hanging left.
+  // Its plane runs north-south; x is across the plane, d the east-west thickness.
+  const anchorPoint = (): void => {
     const [ae, an] = ANCHOR.c as [number, number];
     const wd = ANCHOR.H * (VM / WM) * 0.9;
-    const at = (x: number, y: number, bright = 1, hue = 0.02) => put(ae + x * wd, an + (r() - 0.5) * 1.2, y * ANCHOR.H, hue, bright);
+    const at = (x: number, y: number, d = 0.06, bright = 1, hue = 0.02) =>
+      put(ae + (r() - 0.5) * d * wd, an + x * wd, y * ANCHOR.H, hue, bright);
     const q = r();
-    if (q < 0.3) return at((r() - 0.5) * 0.03, 0.08 + r() * 0.84);
-    if (q < 0.42) return at((r() * 2 - 1) * 0.3, 0.82 + (r() - 0.5) * 0.03);
-    if (q < 0.55) {
+    if (q < 0.08) return at((r() * 2 - 1) * 0.42, r() * 0.05, 0.5, 0.5, 0.08);
+    if (q < 0.2) {
+      const x = (r() * 2 - 1) * 0.26;
+      return at(x, 0.05 + r() * (0.13 - 0.07 * (x / 0.26) ** 2), 0.12);
+    }
+    if (q < 0.6) {
+      for (;;) {
+        const s = r() < 0.5 ? -1 : 1, t = r(), u = r() * 2 - 1;
+        if (t > 0.7 && t < 0.8 && Math.abs(u) < 0.22) continue;
+        const w = 0.08 * (t < 0.82 ? 1 : Math.sqrt(1 - ((t - 0.82) / 0.18) ** 2));
+        return at(s * (0.2 + 0.04 * t) + u * w, 0.15 + 0.51 * t, 0.07);
+      }
+    }
+    if (q < 0.78) return at((r() - 0.5) * 0.07, 0.12 + r() * 0.72, 0.07);
+    if (q < 0.88) {
       const a = r() * Math.PI * 2;
-      return at(Math.cos(a) * 0.06, 0.96 + Math.sin(a) * 0.06);
+      return at(Math.cos(a) * 0.055, 0.9 + Math.sin(a) * 0.09, 0.04);
     }
-    if (q < 0.85) {
-      const t = r() * 2 - 1;
-      return at(t * 0.45, 0.06 + 0.24 * t * t);
-    }
-    if (q < 0.95) {
-      const s = r() < 0.5 ? -1 : 1;
-      const x = 0.36 + 0.16 * r();
-      return at(s * x, 0.27 + 0.07 * r() * (1 - (x - 0.36) / 0.16));
-    }
-    return at((r() * 2 - 1) * 0.2, 0, 0.5, 0.08);
+    if (q < 0.92) return at((r() * 2 - 1) * 0.08, 0.97, 0.04);
+    const t = r(), a = r() * Math.PI * 2;
+    const [px, py] = [-0.05 - 0.06 * t, 0.92 - 0.38 * t];
+    return (Math.floor(t * 6) % 2 ? at(px, py + Math.sin(a) * 0.035, 0.05) : at(px + Math.cos(a) * 0.025, py + Math.sin(a) * 0.035, 0.015));
   };
   const pierPoint = () => {
     if (r() < 0.06) return anchorPoint();
