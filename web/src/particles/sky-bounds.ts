@@ -20,3 +20,22 @@ export function pushBack(e: number, n: number, h: number, dt: number, out: [numb
   out[2] = Math.min(B.ceiling, Math.max(0, hh > B.softCeiling ? hh - ease(hh - B.softCeiling, d) : hh));
   return out;
 }
+
+/** First point along the sight line p + t·d (t ≥ 0) clear of the soft zone; p itself when already in or the line misses.
+ *  Unlike pushBack's per-axis clamp, sliding along the view keeps whatever the camera frames in frame. */
+export function enterAlong(e: number, n: number, h: number, d: readonly [number, number, number], out: [number, number, number] = [0, 0, 0]): [number, number, number] {
+  const p = [e, n, h], lo = [B.e[0] + B.soft, B.n[0] + B.soft, 2], hi = [B.e[1] - B.soft, B.n[1] - B.soft, B.softCeiling];
+  let t0 = 0, t1 = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]!) < 1e-9) {
+      if (p[i]! < lo[i]! || p[i]! > hi[i]!) t0 = Infinity;
+      continue;
+    }
+    const a = (lo[i]! - p[i]!) / d[i]!, b = (hi[i]! - p[i]!) / d[i]!;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+  }
+  const t = Number.isFinite(t0) && t0 <= t1 ? t0 : 0;
+  for (let i = 0; i < 3; i++) out[i] = p[i]! + d[i]! * t;
+  return out;
+}
