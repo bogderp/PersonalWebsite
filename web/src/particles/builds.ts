@@ -63,6 +63,8 @@ export class BuildCache {
   private wanted: string[] = [];
   // Background prebuilds: kept across plans, built after the plan's own keys.
   private extra: string[] = [];
+  // The key a clicked jump needs: built before everything else, kept afterwards.
+  private urgent: string | null = null;
   private stopped = false;
 
   constructor(
@@ -74,7 +76,7 @@ export class BuildCache {
   /** Keys in priority order; anything cached but not listed is dropped. */
   plan(keys: string[]): void {
     this.wanted = keys;
-    const keep = new Set([...keys, ...this.extra]);
+    const keep = new Set([...keys, ...this.extra, ...(this.urgent ? [this.urgent] : [])]);
     for (const k of this.cpu.keys()) if (!keep.has(k)) this.cpu.delete(k);
     this.pump();
   }
@@ -87,6 +89,14 @@ export class BuildCache {
       const poll = () => (this.cpu.has(key) || this.stopped ? done() : setTimeout(poll, 50));
       poll();
     });
+  }
+
+  /** Builds `key` ahead of the plan and the prebuilds. */
+  prioritize(key: string): void {
+    if (this.cpu.has(key)) return;
+    this.urgent = key;
+    if (!this.extra.includes(key)) this.extra.push(key);
+    this.plan(this.wanted);
   }
 
   isBuilding(key: string): boolean {
@@ -104,14 +114,18 @@ export class BuildCache {
 
   private pump(): void {
     if (this.stopped) return;
-    for (const key of [...this.wanted, ...this.extra]) {
-      if (this.inflight.size >= this.max) return;
+    const order = [...(this.urgent ? [this.urgent] : []), ...this.wanted, ...this.extra];
+    for (const key of order) {
+      // Prebuilds take one slot, so a click never queues behind two of them.
+      const pre = key !== this.urgent && !this.wanted.includes(key);
+      if (this.inflight.size >= (pre ? 1 : this.max)) continue;
       if (this.cpu.has(key) || this.inflight.has(key)) continue;
       this.inflight.add(key);
       this.build(key)
         .catch(() => this.fallback())
         .then((f) => {
           this.inflight.delete(key);
+          if (this.urgent === key) this.urgent = null;
           if (this.wanted.includes(key) || this.extra.includes(key)) this.cpu.set(key, f);
           this.pump();
         });
