@@ -393,3 +393,34 @@ Phase 4 writes this section. It will cover the `site-prod` stack on port 8080, c
 the PHP tree aside, installing `bogdan.pozderca.com.conf` with `/keybase.txt` and
 `/lowly-worm/` copied to `/var/www/pozderca-static/`, keeping PHP-FPM running, and the
 final PostgreSQL dump before it is stopped.
+
+### Short deploy notifications (owner steps)
+
+Watchtower's report cannot read image labels or set the title per outcome, so the commit
+subject comes from CI and Watchtower only needs to say "live" or "FAILED".
+
+1. Optional, for "Staging live" with sha and commit subject: add the GitHub Actions secrets
+   `PUSHOVER_TOKEN` and `PUSHOVER_USER`. Unset, the CI step does nothing.
+2. In the Portainer `watchtower` stack add to `environment` (drop the old
+   `WATCHTOWER_NOTIFICATION_*` template/report lines if any; keep `WATCHTOWER_NOTIFICATION_URL`):
+
+   ```yaml
+         - WATCHTOWER_NOTIFICATION_REPORT=true
+         - WATCHTOWER_NO_STARTUP_MESSAGE=true
+         - WATCHTOWER_NOTIFICATIONS_HOSTNAME=soap
+         - |
+           WATCHTOWER_NOTIFICATION_TEMPLATE=
+           {{- with .Report -}}
+           {{- if .Failed -}}
+           Deploy FAILED:{{range .Failed}} {{slice .ImageName 21}}{{end}}
+           {{- else if .Updated -}}
+           Live:{{range .Updated}} {{slice .ImageName 21}}{{end}}
+           {{- end -}}
+           {{- end -}}
+   ```
+
+   That is option (a): a one-line "Live: web:staging api:staging" or "Deploy FAILED: ..." from
+   Watchtower. For option (b), failure only (use with the CI push above), delete the
+   `{{- else if .Updated -}}` and `Live:` lines. An empty render sends nothing.
+3. Redeploy the watchtower stack. `21` is the length of `ghcr.io/bogderp/site-`.
+

@@ -229,3 +229,16 @@ jobs:
           [ -n "$TOKEN" ] || { echo "::warning::WATCHTOWER_TOKEN unset, staging waits for the schedule"; exit 0; }
           curl -fsS --max-time 600 -X POST -H "Authorization: Bearer $TOKEN" \
             "https://soap.pozderca.com/hooks/watchtower?image=ghcr.io/bogderp/site-web:staging,ghcr.io/bogderp/site-api:staging"
+      # The step above blocks until Watchtower has swapped the containers, so reaching here means live.
+      - name: Notify staging live
+        if: github.ref_name == 'staging'
+        env:
+          PUSHOVER_TOKEN: ${{ secrets.PUSHOVER_TOKEN }}
+          PUSHOVER_USER: ${{ secrets.PUSHOVER_USER }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          [ -n "$PUSHOVER_TOKEN" ] && [ -n "$PUSHOVER_USER" ] || exit 0
+          curl -fsS --max-time 20 https://api.pushover.net/1/messages.json \
+            --form-string token="$PUSHOVER_TOKEN" --form-string user="$PUSHOVER_USER" \
+            --form-string title="Staging live" \
+            --form-string message="${GITHUB_SHA::7} $(printf %s "$SUBJECT" | head -n1)"
