@@ -33,6 +33,8 @@ export interface FrameInput {
   morph: number;
   /** 1 while morphing between fly-by detail variants: moved points swap place unseen instead of flying. */
   jump?: number;
+  /** True for one frame: every point lands on its target without travelling. */
+  snap?: boolean;
   /** 0..1 through a timeline jump's drop-and-print transition; 0 = off. */
   print?: number;
   /** Scroll transition style (shader styled()); 0 = the legacy drift. */
@@ -625,7 +627,7 @@ export class Engine {
     const { steps, h } = substeps(f.dt);
     this.stepped = steps * h;
     for (let s = 0; s < steps; s++) {
-      gl.uniform1i(this.u(p, "uSnapRow"), s === 0 ? this.snapRow : NO_ROW);
+      gl.uniform1i(this.u(p, "uSnapRow"), s === 0 ? (f.snap ? 0 : this.snapRow) : NO_ROW);
       this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
     }
     if (steps && this.snapRow !== NO_ROW) {

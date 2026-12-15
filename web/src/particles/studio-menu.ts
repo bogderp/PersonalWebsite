@@ -2,6 +2,7 @@ import "./studio.css";
 import { watchReadout, type ReadRow } from "./debug";
 import { clashes, queryOf, stack } from "./debug-params";
 import { PARAMS, SECTIONS, type BootParam, type LiveParam, type ParamDef } from "./debug-registry";
+import { DUST_RANGE, NAME_RANGE, SKY_RANGE, rebalance, type Locked, type ShareKey, type Shares } from "./formations/open-split";
 import type { Studio } from "./studio";
 
 const OPEN = "studio-open";
@@ -10,6 +11,8 @@ const SIDE = "studio-side";
 const POLL_MS = 500;
 /** A value set this small (with its default) reads better as buttons than as a dropdown. */
 const SEGMENTS = 6;
+
+const SPLIT_KEYS = new Set<string>(["skyshare", "nameshare", "dustshare"]);
 
 let bound: Studio | null = null;
 
@@ -199,6 +202,57 @@ export async function mountStudio(studio: Studio, o: { go?: (url: string) => voi
     return row;
   };
 
+  /** Skyline, name and dust sliders that always sum to 100%; one lock pins a slider while the others trade. */
+  const splitRow = () => {
+    const parts: { k: ShareKey; key: LiveParam["name"]; label: string; r: { def: number; min: number; max: number; step: number } }[] = [
+      { k: "sky", key: "skyshare", label: "skyline", r: SKY_RANGE },
+      { k: "name", key: "nameshare", label: "name", r: NAME_RANGE },
+      { k: "dust", key: "dustshare", label: "dust", r: DUST_RANGE },
+    ];
+    let locked: Locked = null;
+    const shares = (): Shares => {
+      const sky = Number(bound!.skyshare.get() ?? SKY_RANGE.def);
+      const name = Number(bound!.nameshare.get() ?? NAME_RANGE.def);
+      return { sky, name, dust: Math.max(0, Math.round((1 - sky - name) * 100) / 100) };
+    };
+    const group = el("div", "studio-split", { title: "Share of the opening screen's dots; the three always sum to 100%" });
+    const paint: (() => void)[] = [];
+    for (const { k, key, label: text, r } of parts) {
+      const id = `studio-${key}`;
+      const row = el("div", "studio-split-row");
+      const input = el("input", "studio-range", { type: "range", id, min: String(r.min), max: String(r.max), step: String(r.step), value: String(r.def) });
+      input.dataset.param = key;
+      const pct = el("output", "studio-pct");
+      pct.setAttribute("for", id);
+      const lock = el("button", "studio-lock", { type: "button", textContent: "Lock" });
+      lock.dataset.lock = k;
+      lock.setAttribute("aria-label", `Lock ${text}`);
+      lock.setAttribute("aria-pressed", "false");
+      const show = () => {
+        const cur = shares();
+        if (document.activeElement !== input) input.value = String(cur[k]);
+        pct.textContent = `${Math.round(cur[k] * 100)}%`;
+        input.disabled = locked === k;
+        lock.setAttribute("aria-pressed", String(locked === k));
+      };
+      paint.push(show);
+      input.addEventListener("input", () => {
+        const next = rebalance(shares(), k, Number(input.value), locked);
+        for (const q of parts) apply(q.key, next[q.k] === q.r.def ? null : String(next[q.k]));
+        input.value = String(next[k]);
+        for (const f of paint) f();
+      });
+      lock.addEventListener("click", () => {
+        locked = locked === k ? null : k;
+        for (const f of paint) f();
+      });
+      row.append(el("label", "studio-name", { htmlFor: id, textContent: text }), input, pct, lock);
+      group.append(row);
+    }
+    syncs.push(() => paint.forEach((f) => f()));
+    return group;
+  };
+
   const bootRow = (p: BootParam) => {
     const cur = query().get(p.name);
     const key = p.name;
@@ -236,7 +290,8 @@ export async function mountStudio(studio: Studio, o: { go?: (url: string) => voi
   };
   for (const s of SECTIONS) {
     const live = PARAMS.filter((p): p is LiveParam => isLive(p) && p.section === s);
-    if (live.length) body.append(section(s, ...live.map(liveRow)));
+    const kids = live.flatMap((p) => (p.name === "skyshare" ? [splitRow()] : SPLIT_KEYS.has(p.name) ? [] : [liveRow(p)]));
+    if (kids.length) body.append(section(s, ...kids));
   }
 
   // The engine readout: fixed label and value tracks so ticking numbers never shift their neighbours.

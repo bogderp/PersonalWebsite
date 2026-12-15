@@ -115,6 +115,24 @@ describe("studio menu", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("locks one split slider at a time and rebalances the others", async () => {
+    const f = fakeStudio();
+    await mountStudio(f.studio, { go });
+    const lock = (k: string) => document.querySelector<HTMLButtonElement>(`[data-lock="${k}"]`)!;
+    lock("dust").click();
+    lock("name").click();
+    expect([lock("dust"), lock("name")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    lock("name").click();
+    lock("dust").click();
+    const sky = field("skyshare") as unknown as HTMLInputElement;
+    sky.value = "0.45";
+    sky.dispatchEvent(new Event("input"));
+    expect(f.vals.get("skyshare")).toBe("0.45");
+    expect(f.vals.get("dustshare")).toBeNull();
+    expect(f.vals.get("nameshare")).toBe("0.45");
+    expect(location.search).toMatch(/skyshare=0.45/);
+  });
+
   it("reloads for a boot-only param, as before", async () => {
     await mountStudio(fakeStudio().studio, { go });
     pick("dots", "512");
