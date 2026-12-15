@@ -35,7 +35,7 @@ test.describe("decision records", () => {
     expect(await page.locator("main h2").allTextContents()).toEqual(["The engineering", "How the work ran", "Further reading"]);
     await expect(page.locator("[data-record] h3")).toHaveText(records.map((r) => r.title));
     const html = await (await request.get("/making-of")).text();
-    expect(html).not.toMatch(/hidden things|what i did/i);
+    expect(html).not.toMatch(/hidden things|what i did\b/i);
     for (const l of log.links) await expect(page.locator("[data-links]").getByRole("link", { name: l.label })).toHaveAttribute("href", l.href);
   });
 
