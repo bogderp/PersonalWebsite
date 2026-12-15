@@ -1,6 +1,5 @@
-// Which easter eggs this visitor has triggered (found) and which spoilers they chose to read (revealed).
+// Which easter eggs this visitor has triggered. Never opens a spoiler: those unlock only by on-page confirm.
 export const FOUND_KEY = "eggs-found";
-export const REVEALED_KEY = "eggs-revealed";
 type Store = Pick<Storage, "getItem" | "setItem">;
 
 // The page's ids are neutral so they don't name a trigger; progress saved under the old ids still counts.
@@ -36,8 +35,4 @@ function add(key: string, id: string, s: Store | null): void {
 }
 
 export const markFound = (id: string, s: Store | null = local()): void => add(FOUND_KEY, id, s);
-export const markRevealed = (id: string, s: Store | null = local()): void => add(REVEALED_KEY, id, s);
-const has = (key: string, id: string, s: Store | null) => keys(id).some((k) => readSet(key, s).has(k));
-export const isFound = (id: string, s: Store | null = local()): boolean => has(FOUND_KEY, id, s);
-/** Found or chosen: the only two ways a spoiler opens, and each covers one egg. */
-export const isOpen = (id: string, s: Store | null = local()): boolean => isFound(id, s) || has(REVEALED_KEY, id, s);
+export const isFound = (id: string, s: Store | null = local()): boolean => keys(id).some((k) => readSet(FOUND_KEY, s).has(k));

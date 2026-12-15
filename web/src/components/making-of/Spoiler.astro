@@ -20,6 +20,7 @@ const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n
     <button type="button" class="reveal" data-egg-reveal hidden aria-label="Spoiler. Tap to reveal">
       <span aria-hidden="true">Spoiler. Tap to reveal</span>
     </button>
+    <button type="button" class="hide" data-egg-hide hidden>Hide again</button>
   </div>
 </div>
 
@@ -81,8 +82,24 @@ const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n
     border-radius: 1.2em;
     background: rgb(8 8 12 / 0.78);
   }
-  .reveal[hidden] {
+  .reveal[hidden],
+  .hide[hidden] {
     display: none;
+  }
+  .hide {
+    margin-top: 8px;
+    min-height: 44px;
+    padding: 0 0.9em;
+    border: 1px solid var(--muted);
+    border-radius: 1.2em;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
+  .hide:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
   }
   .reveal:focus-visible {
     outline: 2px solid var(--c1);

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { initKonami } from "../../src/scenes/konami";
 import { initEggs } from "../../src/lib/egg-spoilers";
-import { FOUND_KEY, REVEALED_KEY, isFound, isOpen, markFound, markRevealed, readSet } from "../../src/lib/eggs";
+import { FOUND_KEY, isFound, markFound, readSet } from "../../src/lib/eggs";
 
 const memory = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
@@ -10,17 +10,13 @@ const memory = (init: Record<string, string> = {}) => {
 };
 
 describe("eggs store", () => {
-  it("records found and revealed separately", () => {
+  it("records found eggs", () => {
     const s = memory();
     markFound("pilot", s);
-    markRevealed("konami", s);
     expect(isFound("pilot", s)).toBe(true);
     expect(isFound("konami", s)).toBe(false);
-    expect(isOpen("pilot", s) && isOpen("konami", s)).toBe(true);
     expect([...readSet(FOUND_KEY, s)]).toEqual(["pilot"]);
-    expect([...readSet(REVEALED_KEY, s)]).toEqual(["konami"]);
   });
-  it("opens nothing it was not told about", () => expect(isOpen("pilot", memory())).toBe(false));
   it("does not duplicate and survives corrupt storage", () => {
     const s = memory({ [FOUND_KEY]: "{oops" });
     markFound("pilot", s);
@@ -29,16 +25,15 @@ describe("eggs store", () => {
   });
   it("is a no-op without storage", () => {
     expect(() => markFound("pilot", null)).not.toThrow();
-    expect(isOpen("pilot", null)).toBe(false);
+    expect(isFound("pilot", null)).toBe(false);
   });
 });
 
 describe("neutral ids", () => {
-  it("honours progress saved under the old ids, found or revealed", () => {
+  it("honours found progress saved under the old ids", () => {
     const s = memory();
     markFound("konami", s);
-    markRevealed("pilot", s);
-    expect([isFound("e-3", s), isOpen("e-1", s), isOpen("e-2", s)]).toEqual([true, true, false]);
+    expect([isFound("e-3", s), isFound("e-1", s)]).toEqual([true, false]);
   });
 });
 
@@ -48,7 +43,8 @@ describe("per-egg reveal", () => {
       .map(
         (id) => `<li data-egg="${id}" data-state="locked">
           <div data-egg-body aria-hidden="true" inert>filler</div>
-          <button data-egg-reveal hidden>reveal</button></li>`,
+          <button data-egg-reveal hidden>reveal</button>
+          <button data-egg-hide hidden>hide</button></li>`,
       )
       .join("") + `<dialog data-egg-dialog><p data-egg-ask></p></dialog><p data-egg-status></p>`;
     const dialog = document.querySelector<HTMLDialogElement>("dialog")!;
@@ -71,19 +67,35 @@ describe("per-egg reveal", () => {
     expect(body("pilot").textContent).not.toContain("secret");
   });
 
-  it("opens a found egg unblurred and keeps the other locked", async () => {
-    localStorage.setItem(FOUND_KEY, '["pilot"]');
+  it("keeps every egg locked on load even when found or revealed, old ids included", async () => {
+    for (const k of [FOUND_KEY, "eggs-revealed"]) localStorage.setItem(k, '["pilot","konami","e-1","e-2"]');
     page();
     initEggs(document, load);
     await settle();
-    expect(body("pilot").getAttribute("data-state")).toBe("open");
-    expect(body("pilot").textContent).toContain("secret pilot");
-    expect(body("konami").getAttribute("data-state")).toBe("locked");
-    expect(body("konami").textContent).not.toContain("secret");
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).not.toHaveBeenCalled();
+    for (const id of ["pilot", "konami"]) {
+      expect(body(id).getAttribute("data-state")).toBe("locked");
+      expect(body(id).textContent).not.toContain("secret");
+    }
   });
 
-  it("asks first, then reveals only the confirmed egg and remembers it as revealed", async () => {
+  it("re-locks an opened egg with Hide again and drops its text", async () => {
+    const dialog = page();
+    initEggs(document, load);
+    document.querySelector<HTMLButtonElement>("[data-egg=pilot] [data-egg-reveal]")!.click();
+    dialog.returnValue = "show";
+    dialog.dispatchEvent(new Event("close"));
+    await settle();
+    expect(body("pilot").getAttribute("data-state")).toBe("open");
+    document.querySelector<HTMLButtonElement>("[data-egg=pilot] [data-egg-hide]")!.click();
+    expect(body("pilot").getAttribute("data-state")).toBe("locked");
+    expect(body("pilot").textContent).not.toContain("secret");
+    expect(body("pilot").textContent).toContain("filler");
+    expect(body("pilot").querySelector("[data-egg-body]")!.hasAttribute("inert")).toBe(true);
+    expect(body("pilot").querySelector<HTMLElement>("[data-egg-reveal]")!.hidden).toBe(false);
+  });
+
+  it("asks first, then reveals only the confirmed egg and stores nothing", async () => {
     const dialog = page();
     initEggs(document, load);
     document.querySelector<HTMLButtonElement>("[data-egg=konami] [data-egg-reveal]")!.click();
@@ -95,8 +107,7 @@ describe("per-egg reveal", () => {
     await settle();
     expect(body("konami").textContent).toContain("secret konami");
     expect(body("pilot").textContent).not.toContain("secret");
-    expect([...readSet(REVEALED_KEY)]).toEqual(["konami"]);
-    expect(isFound("konami")).toBe(false);
+    expect(localStorage.length).toBe(0);
   });
 
   it("keeps the egg hidden when the visitor declines", async () => {
@@ -107,17 +118,17 @@ describe("per-egg reveal", () => {
     dialog.dispatchEvent(new Event("close"));
     await settle();
     expect(load).not.toHaveBeenCalled();
-    expect(readSet(REVEALED_KEY).size).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
-  it("does not remember a reveal that failed to load", async () => {
+  it("does not open when the body fails to load", async () => {
     const dialog = page();
     initEggs(document, async () => Promise.reject(new Error("offline")));
     document.querySelector<HTMLButtonElement>("[data-egg=pilot] [data-egg-reveal]")!.click();
     dialog.returnValue = "show";
     dialog.dispatchEvent(new Event("close"));
     await settle();
-    expect(readSet(REVEALED_KEY).size).toBe(0);
+    expect(body("pilot").getAttribute("data-state")).toBe("locked");
     expect(document.querySelector("[data-egg-status]")!.textContent).toContain("would not load");
   });
 });
