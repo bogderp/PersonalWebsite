@@ -2333,6 +2333,8 @@ export const TOWER_PLAN: [number, number, number][] = [
   [-674.6, -364.4, 77], [398.3, 1867.0, 59], [111.3, 767.2, 57], [870.5, 582.2, 60], [518.3, 362.8, 39],
   [-570.7, -188.4, 48], [425.2, 375.1, 42], [-657.0, -499.4, 63], [392.6, 317.9, 76], [395.5, -1665.6, 50],
 ];
+/** Midpoint of Navy Pier's length and breadth (plan e, n), over Festival Hall. */
+const PIER_MID = [1960, 1085] as const;
 const LANDMARK_PLAN = { willis: TOWER_PLAN[0]!, hancock: TOWER_PLAN[1]!, trump: TOWER_PLAN[2]! };
 
 /** Towers the camera must not sit in, as [plan e, plan n, radius, roof] in metres, with a little clearance; a test checks the data. */
@@ -2356,7 +2358,7 @@ const SCREENS: [number, number, number, number][] = [
 // Heights in metres: [plan e, plan n, aim height, eye height, pass offset]; `face` = the side worth seeing.
 // Tag anchors (plan e, n, h; a bare height stands over the roof point): the roof centre for the T, then points on the
 // building's mass, highest first, for elbow and side leaders. A test checks each sits on the landmark's own dots.
-const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1] } as const satisfies Record<string, [number, number]>;
+const BEARING = { n: [1, 0], s: [-1, 0], e: [0, 1], w: [0, -1], wsw: [-0.423, -0.906] } as const satisfies Record<string, [number, number]>;
 type PlanPt = [number, number, number];
 interface Tagged { name: string; roof: number | PlanPt; body: (number | PlanPt)[]; sub?: string }
 const flyBy = (key: string, e: number, nn: number, aimM: number, eyeM: number, reachM: number, tag: Tagged, face?: { from: keyof typeof BEARING; arc: number; passes: Pass[] }) => {
@@ -2388,8 +2390,9 @@ export const FLIGHT: FlightSpec = {
   landmarks: [
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
-    // Tagged on the headhouse, framed from the south with the wheel in view; the free passes swung through the thin wheel.
-    flyBy("wheel", 1610, WHEEL_PLAN[1], 28, 150, 330, { name: "Navy Pier", roof: [1543, 1118, 18], body: [[1572, 1048, 12]] }, { from: "s", arc: 45, passes: FRONT }),
+    // The whole pier (OSM 1496-2425 east, ~930 m): framed from the west-south-west so its length rakes into depth and fits portrait too.
+    // Tag on Festival Hall's south roof edge, mid-length (interior roof dots are too sparse for the anchor test).
+    flyBy("wheel", PIER_MID[0] - 40, PIER_MID[1], 12, 480, 2200, { name: "Navy Pier", roof: [1987, 1033, 20], body: [[2070, 1034.5, 20], [1960, 1132, 20]] }, { from: "wsw", arc: 15, passes: FRONT }),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),
