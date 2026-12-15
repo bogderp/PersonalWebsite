@@ -120,4 +120,20 @@ describe("BuildCache", () => {
     await tick();
     expect(calls).toBe(2);
   });
+  it("refresh keeps the old buffer cached, coalesces mid-build refreshes and drops the stale result", async () => {
+    let calls = 0;
+    const c = new BuildCache(async () => ({ ...f(), pos: new Float32Array([++calls, 0, 0, 0]) }), f);
+    c.plan(["a"]);
+    await tick();
+    const old = c.cpu.get("a");
+    c.refresh("a");
+    c.refresh("a");
+    expect(c.cpu.get("a")).toBe(old);
+    expect(c.isStale("a")).toBe(true);
+    await tick();
+    await tick();
+    expect(c.isStale("a")).toBe(false);
+    expect(c.cpu.get("a")!.pos[0]).toBe(3);
+    expect(calls).toBe(3);
+  });
 });

@@ -1695,6 +1695,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const waitRoute = jump && bb.key === flyBeat?.key && time - jump.asked < ROUTE_WAIT_S && routeKey();
       const keyB = vs?.side === "B" ? viaKey(vf!) : settled && !allDetail ? dB || entryKey(ba) : waitRoute ? routeKey() : entryKey(bb);
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
+      for (const k of refreshing) {
+        if (!slots.keys.includes(k)) refreshing.delete(k);
+        else if (!builds!.isStale(k) && slots.reupload(k, builds!.cpu)) {
+          refreshing.delete(k);
+          snapName = true;
+        }
+      }
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
       const snapped = snapName && freshSlot >= 0 && beats.some((b) => b.id === "name" && b.key === slots.keys[freshSlot]);
@@ -1928,13 +1935,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   openShare.sky = num(boot.get("skyshare"));
   openShare.name = num(boot.get("nameshare"));
   // Drops the cached name so plan() rebuilds it; the frame loop re-uploads what it finds missing.
+  // Name keys whose rebuilt buffer is still to be swapped in; the old one stays on screen meanwhile.
+  const refreshing = new Set<string>();
   const rebuildName = () => {
     for (const b of beats) {
       if (b.id !== "name") continue;
-      builds!.invalidate(b.key);
-      slots.release(b.key);
+      if (slots.keys.includes(b.key) && builds!.cpu.has(b.key)) {
+        refreshing.add(b.key);
+        builds!.refresh(b.key);
+      } else {
+        builds!.invalidate(b.key);
+        slots.release(b.key);
+        snapName = true;
+      }
     }
-    snapName = true;
     plan();
   };
   // The menu sets all three shares in a row; one rebuild covers them.
