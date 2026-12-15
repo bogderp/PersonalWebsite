@@ -18,6 +18,49 @@
   initEggs();
 </script>
 
+<style is:global>
+  /* Inline spoilers: the dots are a background on a wrapping inline box; the fill text is generated, so it is no text. */
+  .isp-lock {
+    cursor: pointer;
+    border-radius: 3px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+    background:
+      radial-gradient(circle, var(--c2) 1.5px, transparent 1.9px) 2px 50% / 20px 100% repeat-x,
+      radial-gradient(circle, var(--c1) 1.3px, transparent 1.7px) 0 50% / 5px 100% repeat-x;
+    user-select: none;
+  }
+  .isp-lock::before {
+    content: attr(data-fill);
+    color: transparent;
+  }
+  .isp-lock:focus-visible,
+  .isp-hide:focus-visible {
+    outline: 2px solid var(--c1);
+    outline-offset: 2px;
+  }
+  .isp-text:focus {
+    outline: 0;
+  }
+  .isp-hide {
+    margin-left: 0.2em;
+    padding: 0 0.3em;
+    color: var(--muted);
+    font-size: 0.8em;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .isp-lock {
+      background: none;
+      filter: blur(5px);
+    }
+    .isp-lock::before {
+      color: currentColor;
+    }
+  }
+</style>
+
 <style>
   .visually-hidden {
     position: absolute;

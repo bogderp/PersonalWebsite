@@ -1,6 +1,6 @@
 ---
 import Prose from "../ui/Prose.astro";
-import { renderMarkdown } from "../../lib/markdown";
+import { renderSpoilerMarkdown } from "../../lib/inline-spoilers";
 import { FORK, svgPath } from "../../particles/static";
 
 interface Props {
@@ -16,7 +16,7 @@ const { node } = FORK;
   <div class="copy">
     <p class="t-label kicker">How this site was built</p>
     <h1 class="t-title line">How this site is engineered</h1>
-    <div class="intro" data-intro><Prose html={renderMarkdown(intro)} /></div>
+    <div class="intro" data-intro><Prose html={renderSpoilerMarkdown(intro, "intro", "build-log intro")} /></div>
   </div>
   <div class="art" data-mk-art="fork">
     <svg viewBox="-5.2 -2.6 10.4 5.2" aria-hidden="true" focusable="false">

@@ -8,6 +8,41 @@ export const loadBody: Loader = async (id) => {
   return ((await r.json()) as { html: string }).html;
 };
 
+export const loadSpan: Loader = async (id) => {
+  const r = await fetch(`/making-of/spans/${encodeURIComponent(id)}.json`);
+  if (!r.ok) throw new Error(`span ${id}: ${r.status}`);
+  return ((await r.json()) as { html: string }).html;
+};
+
+const SPAN_ASK = "Spoiler: this exposes an easter egg and how to find it";
+const locks = new WeakMap<HTMLElement, Node[]>();
+
+/** Swaps one inline span's dots for its words; the lock is kept so the span can be hidden again. */
+export function showSpan(span: HTMLElement, html: string): void {
+  locks.set(span, [...span.childNodes]);
+  const text = document.createElement("span");
+  text.className = "isp-text";
+  text.tabIndex = -1;
+  text.innerHTML = html;
+  const hide = document.createElement("span");
+  hide.className = "isp-hide";
+  hide.setAttribute("role", "button");
+  hide.tabIndex = 0;
+  hide.setAttribute("aria-label", "Hide spoiler again");
+  hide.textContent = "hide";
+  span.replaceChildren(text, " ", hide);
+  span.dataset.state = "open";
+  text.focus();
+}
+
+export function hideSpan(span: HTMLElement): void {
+  const kept = locks.get(span);
+  if (!kept) return;
+  span.replaceChildren(...kept);
+  span.dataset.state = "locked";
+  span.querySelector<HTMLElement>("[data-isp-lock]")?.focus();
+}
+
 /**
  * Redraws a locked entry's filler as rows of dots, one run per filler word, so the shape is the text's and
  * the words are the filler's. Returns a cleanup; the CSS blur stays in place without JS or with reduced motion.
@@ -105,10 +140,30 @@ export async function openEgg(li: HTMLElement, load: Loader = loadBody): Promise
 }
 
 /** Every entry starts locked, whatever storage says; only an on-page confirm opens one, for this view. */
-export function initEggs(root: ParentNode = document, load: Loader = loadBody): void {
+export function initEggs(root: ParentNode = document, load: Loader = loadBody, loadWords: Loader = loadSpan): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-egg-dialog]");
   const items = [...root.querySelectorAll<HTMLElement>("[data-egg]")];
   let asking: HTMLElement | null = null;
+  // Every span starts locked, whatever storage says; the hide control exists only while a span is open.
+  for (const span of dialog ? root.querySelectorAll<HTMLElement>("[data-isp]") : []) {
+    const act = (target: EventTarget | null) => {
+      if (span.dataset.state === "open") {
+        if ((target as HTMLElement).closest(".isp-hide")) hideSpan(span);
+        return;
+      }
+      asking = span;
+      dialog!.querySelector("[data-egg-ask]")!.textContent = SPAN_ASK;
+      dialog!.returnValue = "";
+      dialog!.showModal();
+    };
+    span.addEventListener("click", (e) => act(e.target));
+    span.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement).getAttribute("role") === "button") {
+        e.preventDefault();
+        act(e.target);
+      }
+    });
+  }
   for (const li of items) {
     arm(li);
     const btn = li.querySelector<HTMLButtonElement>("[data-egg-reveal]");
@@ -127,6 +182,15 @@ export function initEggs(root: ParentNode = document, load: Loader = loadBody): 
     const li = asking;
     asking = null;
     if (dialog.returnValue !== "show" || !li) return;
+    if (li.dataset.isp) {
+      void loadWords(li.dataset.isp).then(
+        (html) => showSpan(li, html),
+        () => {
+          if (status) status.textContent = "That one would not load. Try again in a moment.";
+        },
+      );
+      return;
+    }
     void openEgg(li, load).then((ok) => {
       if (ok) li.querySelector<HTMLElement>("[data-egg-body]")?.focus();
       else if (status) status.textContent = "That one would not load. Try again in a moment.";

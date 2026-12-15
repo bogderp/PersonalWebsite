@@ -94,6 +94,80 @@ stories:
     before: The plan gave two parallel tasks the same shared stylesheet.
     after: Pre-flight flagged the overlap before any code was written, and I ruled that one task owns the file and the other asks it for changes.
     outcome: No merge conflicts in that wave.
+records:
+  - id: sample-start
+    title: A sample first chapter
+    formation: fork
+    body: |
+      Placeholder chapter text. The sample has !!sp violet walrus lantern sp!! hidden mid-sentence and a second one, !!sp copper kettle orbit sp!!, in the same paragraph.
+
+      A later paragraph with a third span: !!sp quiet maple harbor sp!! ends it.
+  - id: dot-budget
+    title: A sample chapter on the dot budget
+    formation: dot-budget
+    body: |
+      Placeholder chapter text about how many dots there are.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+  - id: camera
+    title: A sample chapter on the map
+    formation: city
+    body: |
+      Placeholder chapter text about the map.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+  - id: last-layer
+    title: A sample chapter on the camera
+    formation: sky
+    body: |
+      Placeholder chapter text about the camera.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+  - id: privacy
+    title: A sample chapter on the layers
+    formation: ship
+    body: |
+      Placeholder chapter text about the last layer.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+  - id: deploy
+    title: A sample chapter on the deploy
+    formation: ship
+    body: |
+      Placeholder chapter text about shipping.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+  - id: the-fleet
+    title: A sample chapter on the fleet
+    formation: fleet
+    body: |
+      Placeholder chapter text about the agents.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
+
+      Placeholder paragraph with enough words to give the chapter some height on the page, so that a scroll through it takes more than a few wheel steps and the diagram boundaries sit well apart.
 features:
   - id: sample-map
     title: A sample map made of dots

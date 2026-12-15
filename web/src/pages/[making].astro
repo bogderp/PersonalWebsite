@@ -17,7 +17,7 @@ import Ship from "../components/making-of/Ship.astro";
 import Fleet from "../components/making-of/Fleet.astro";
 import OsmCredit from "../components/site/OsmCredit.astro";
 import { usesFormation } from "../lib/build-log";
-import { renderMarkdown } from "../lib/markdown";
+import { renderSpoilerMarkdown, stripSpans } from "../lib/inline-spoilers";
 
 // A dynamic route is the only way to build /making-of conditionally: a set without a build log yields no path.
 export async function getStaticPaths() {
@@ -28,7 +28,7 @@ const site = (await getEntry("site", "site"))!.data;
 const log = (await getEntry("buildLog", "build-log"))!.data;
 const story = (await getEntry("story", "story"))?.data;
 const credit = usesFormation(story, "chicago");
-const description = log.intro.trim().split(/(?<=\.)\s/)[0]!;
+const description = stripSpans(log.intro, "build-log intro").trim().split(/(?<=\.)\s/)[0]!;
 // Decision records replace the figures and stories; a log without them keeps the older layout.
 const records = log.records.length > 0;
 // The static fallback for a formation sits after the first chapter that asks for it; art ids are the data-mk-art hooks.
@@ -69,7 +69,7 @@ const chapters = log.records.map((r) => {
     <>
     <div class="grid-page head">
       <h1 class="t-title title">How this site was built</h1>
-      <div class="col-text" data-intro><Prose html={renderMarkdown(log.intro)} /></div>
+      <div class="col-text" data-intro><Prose html={renderSpoilerMarkdown(log.intro, "intro", "build-log intro")} /></div>
     </div>
     <Section id="figures" heading="By the numbers">
       <Figures figures={log.figures} />
