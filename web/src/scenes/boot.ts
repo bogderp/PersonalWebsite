@@ -1,7 +1,5 @@
 import { loadChunk } from "../lib/chunk";
-import { loadDirector, prefetchNameBeat } from "../particles/loaders";
-import type { StoryApi, StoryOptions } from "../particles/types";
-import { warmGl } from "../particles/warm-gl";
+import { loadDirector, prefetchNameBeat, warmGl, type StoryApi, type StoryOptions } from "../particles/loaders";
 import { readyMs } from "../particles/testhooks";
 
 // Lazy so the first load stays small; only the ask beat needs it.

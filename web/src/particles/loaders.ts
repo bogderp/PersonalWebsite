@@ -1,4 +1,7 @@
-// Tiny so eager scripts reach the lazy chunks without pulling in the barrel (Engine, shaders).
+// Eager entry for page scripts: tiny, reaches the lazy chunks without pulling in the barrel (Engine, shaders).
+// Also carries the other eager-safe pieces (warmGl, story types).
+export { warmGl } from "./warm-gl";
+export type { StoryApi, StoryOptions } from "./types";
 import { skylineUrl } from "./formations/skyline-src";
 
 export const loadDirector = () => import("./director");

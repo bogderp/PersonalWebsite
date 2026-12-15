@@ -1,5 +1,5 @@
 import { z } from "astro/zod";
-import { FORMATIONS, type FormationId } from "../particles/ids";
+import { FORMATIONS, type FormationId } from "../particles/static";
 import { contrast } from "../lib/story";
 import { THEME } from "../lib/theme";
 

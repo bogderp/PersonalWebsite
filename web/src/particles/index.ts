@@ -1,4 +1,4 @@
-// Public entry for the particle library; consumers import from here, not from internal files.
+// Runtime entry for the particle library. Other entries: loaders (eager), static (build-time), dev, testhooks.
 export { Engine, substeps, type FrameInput, type Side } from "./engine";
 export { placeholder } from "./formations/placeholder";
 export { GROUND, GROUND_HEX } from "./ground";

@@ -1,4 +1,5 @@
-// Test-only hooks. Inert unless a spec sets window.__e2e before load or passes ?seed=.
+// Dev/test entry: hooks inert unless a spec sets window.__e2e before load or passes ?seed=.
+// Boot imports readyMs from here; never re-export through index.
 declare global {
   interface Window {
     __e2e?: { readyMs?: number; frames?: number };
