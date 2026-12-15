@@ -2391,8 +2391,8 @@ export const FLIGHT: FlightSpec = {
     flyBy("fountain", FOUNTAIN.center[0]!, FOUNTAIN.center[1]!, 30, 230, 500, { name: "Buckingham Fountain", roof: (FOUNTAIN.jetM * FX * WM) / VM, body: [8] }),
     flyBy("park", (BEAN.center[0]! + PRITZKER.stage[0]!) / 2, (BEAN.center[1]! + PRITZKER.stage[1]!) / 2, 20, 260, 540, { name: "Millennium Park", roof: [PRITZKER.stage[0]!, PRITZKER.stage[1]! + 13, 22], body: [[430, 116, 9], [BEAN.center[0]!, BEAN.center[1]!, 5]] }),
     // The whole pier (OSM 1496-2425 east, ~930 m): framed from the west-south-west so its length rakes into depth and fits portrait too.
-    // Tag anchors mid-pier on Festival Hall's roof; the aim sits at the pier's midpoint.
-    flyBy("wheel", PIER_MID[0] - 40, PIER_MID[1], 12, 480, 2200, { name: "Navy Pier", roof: [PIER_MID[0], PIER_MID[1], 20], body: [[1960, 1132, 20], [1990, 1034, 20], [2080, 1136, 20]] }, { from: "wsw", arc: 15, passes: FRONT }),
+    // Tag on Festival Hall's south roof edge, mid-length (interior roof dots are too sparse for the anchor test).
+    flyBy("wheel", PIER_MID[0] - 40, PIER_MID[1], 12, 480, 2200, { name: "Navy Pier", roof: [1987, 1033, 20], body: [[2070, 1034.5, 20], [1960, 1132, 20]] }, { from: "wsw", arc: 15, passes: FRONT }),
     flyBy("willis", LANDMARK_PLAN.willis[0], LANDMARK_PLAN.willis[1], 330, 400, 600, tower(0, "Willis Tower")),
     flyBy("hancock", LANDMARK_PLAN.hancock[0], LANDMARK_PLAN.hancock[1], 280, 340, 560, tower(1, "John Hancock Center")),
     flyBy("trump", LANDMARK_PLAN.trump[0], LANDMARK_PLAN.trump[1], 260, 320, 540, tower(2, "Trump Tower")),
