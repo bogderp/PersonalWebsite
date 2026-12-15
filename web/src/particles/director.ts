@@ -528,7 +528,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     builds!.plan(keys);
   }
 
-  const slots = new GpuSlots((slot, f) => engine.setFormation(slot, f));
+  // The slot uploaded this frame; a rebuilt name there snaps instead of morphing from the old split.
+  let freshSlot = -1;
+  let snapName = false;
+  const slots = new GpuSlots((slot, f) => {
+    freshSlot = slot;
+    engine.setFormation(slot, f);
+  });
   const prevRot = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   const deltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   const prevCells = Array.from({ length: GPU_SLOTS }, () => new Float32Array(27));
@@ -1562,6 +1568,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     try {
       frameNo++;
       slots.begin(frameNo);
+      freshSlot = -1;
       const rawDt = (now - last) / 1000;
       last = now;
       const dt = Math.min(rawDt, 1 / 20) * slow;
@@ -1690,6 +1697,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
+      const snapped = snapName && freshSlot >= 0 && beats.some((b) => b.id === "name" && b.key === slots.keys[freshSlot]);
+      if (snapped) snapName = false;
       const dNow = (dWant ? dB : dA) || [keyB, keyA].find((k) => k.includes("--d")) || "";
       if (canvas.dataset.detail !== dNow) canvas.dataset.detail = dNow;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
@@ -1706,6 +1715,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         ka = fb;
       }
       styled = null;
+      // Only at rest on the name; mid-scroll the dots are busy with a real morph.
+      frame.snap = snapped && ua === freshSlot && !jump && pt < 0.01;
       if (ua >= 0) {
         announce(ka);
         announce(kb);
@@ -1923,11 +1934,18 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       builds!.invalidate(b.key);
       slots.release(b.key);
     }
+    snapName = true;
     plan();
   };
-  const shareNote = () => {
-    const s = openSplit({ sky: openShare.sky, name: openShare.name });
-    return `${s.sky.toFixed(2)} skyline, ${s.name.toFixed(2)} name, ${s.dust.toFixed(2)} dust (${Math.round(s.dust * 100)}%)`;
+  // The menu sets all three shares in a row; one rebuild covers them.
+  let rebuildQueued = false;
+  const queueRebuild = () => {
+    if (rebuildQueued) return;
+    rebuildQueued = true;
+    queueMicrotask(() => {
+      rebuildQueued = false;
+      rebuildName();
+    });
   };
   canvas.dataset.morph = Object.keys(MORPH_STYLE).find((k) => MORPH_STYLE[k] === morphPin) ?? "";
   // Fireworks, fly and pilot are watched on the city, so they head there from elsewhere.
@@ -2034,17 +2052,20 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       get: () => (openShare.sky === undefined ? null : String(openShare.sky)),
       set(v) {
         openShare.sky = num(v);
-        rebuildName();
+        queueRebuild();
       },
-      note: shareNote,
     },
     nameshare: {
       get: () => (openShare.name === undefined ? null : String(openShare.name)),
       set(v) {
         openShare.name = num(v);
-        rebuildName();
+        queueRebuild();
       },
-      note: shareNote,
+    },
+    // Derived: the menu sets sky and name; dust only reports what is left.
+    dustshare: {
+      get: () => (openShare.sky === undefined && openShare.name === undefined ? null : String(Math.round(openSplit(openShare).dust * 100) / 100)),
+      set: () => queueRebuild(),
     },
     jump: {
       get: () => (jumpMode === "fast" ? null : jumpMode),
