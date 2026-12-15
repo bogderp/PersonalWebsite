@@ -33,11 +33,20 @@ describe("eggs store", () => {
   });
 });
 
+describe("neutral ids", () => {
+  it("honours progress saved under the old ids, found or revealed", () => {
+    const s = memory();
+    markFound("konami", s);
+    markRevealed("pilot", s);
+    expect([isFound("e-3", s), isOpen("e-1", s), isOpen("e-2", s)]).toEqual([true, true, false]);
+  });
+});
+
 describe("per-egg reveal", () => {
   const page = () => {
     document.body.innerHTML = ["pilot", "konami"]
       .map(
-        (id) => `<li data-egg="${id}" data-teaser="t-${id}" data-state="locked">
+        (id) => `<li data-egg="${id}" data-state="locked">
           <div data-egg-body aria-hidden="true" inert>filler</div>
           <button data-egg-reveal hidden>reveal</button></li>`,
       )

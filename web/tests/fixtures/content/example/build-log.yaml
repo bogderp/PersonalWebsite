@@ -105,13 +105,11 @@ features:
       Placeholder copy for a second write-up, with a sentence on what moves in the scene.
 eggs:
   - id: pilot
-    teaser: Sample riddle about a sample machine
     body: |
       Placeholder spoiler text for the first sample egg. In real content this says how the egg is triggered and what it does.
 
       A second paragraph of placeholder text.
   - id: konami
-    teaser: Sample riddle about a sample code
     body: |
       Placeholder spoiler text for the second sample egg.
 human: |

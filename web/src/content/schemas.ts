@@ -193,10 +193,10 @@ export const buildLogSchema = z.object({
   /** Visible write-ups of what the scene contains. */
   features: z.array(z.object({ id, title: text, body: text })).max(6).superRefine(unique("feature")).default([]),
   /**
-   * `teaser` is the only visible text, a riddle with no trigger. `feat` (what was built) and `body` (how to
-   * find it) stay out of the page and its scripts until the visitor reveals them, feat first.
+   * Nothing about an egg is visible until the visitor confirms: ids are neutral and there is no riddle. `feat`
+   * (what was built) and `body` (how to find it) stay out of the page and its scripts, feat first.
    */
-  eggs: z.array(z.object({ id, teaser: text, feat: text.optional(), body: text })).max(12).superRefine(unique("egg")).default([]),
+  eggs: z.array(z.object({ id, feat: text.optional(), body: text })).max(12).superRefine(unique("egg")).default([]),
   /** Only the older layout shows it. */
   human: text.optional(),
   links: z.array(z.object({ label: text, href: hrefSchema })),

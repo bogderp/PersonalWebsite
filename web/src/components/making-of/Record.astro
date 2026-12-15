@@ -15,7 +15,7 @@ const egg = r.egg ? eggs.find((e) => e.id === r.egg) : undefined;
 <article class="record" id={r.id} data-record={r.id} aria-labelledby={`${r.id}-title`}>
   <h3 class="t-subhead" id={`${r.id}-title`}>{r.title}</h3>
   <Prose html={renderMarkdown(r.body)} />
-  {egg && <Spoiler id={egg.id} teaser={egg.teaser} length={(egg.feat ?? "").length + egg.body.length} />}
+  {egg && <Spoiler id={egg.id} length={(egg.feat ?? "").length + egg.body.length} />}
   {r.receipts.length > 0 && (
     <p class="t-small receipts">
       {r.receipts.map((x) => <a href={x.href}>{x.label}</a>)}

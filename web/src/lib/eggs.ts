@@ -3,6 +3,10 @@ export const FOUND_KEY = "eggs-found";
 export const REVEALED_KEY = "eggs-revealed";
 type Store = Pick<Storage, "getItem" | "setItem">;
 
+// The page's ids are neutral so they don't name a trigger; progress saved under the old ids still counts.
+const OLD_IDS: Record<string, string[]> = { "e-1": ["pilot"], "e-2": ["sky"], "e-3": ["konami"] };
+const keys = (id: string) => [id, ...(OLD_IDS[id] ?? [])];
+
 const local = (): Store | null => {
   try {
     return localStorage;
@@ -33,6 +37,7 @@ function add(key: string, id: string, s: Store | null): void {
 
 export const markFound = (id: string, s: Store | null = local()): void => add(FOUND_KEY, id, s);
 export const markRevealed = (id: string, s: Store | null = local()): void => add(REVEALED_KEY, id, s);
-export const isFound = (id: string, s: Store | null = local()): boolean => readSet(FOUND_KEY, s).has(id);
+const has = (key: string, id: string, s: Store | null) => keys(id).some((k) => readSet(key, s).has(k));
+export const isFound = (id: string, s: Store | null = local()): boolean => has(FOUND_KEY, id, s);
 /** Found or chosen: the only two ways a spoiler opens, and each covers one egg. */
-export const isOpen = (id: string, s: Store | null = local()): boolean => isFound(id, s) || readSet(REVEALED_KEY, s).has(id);
+export const isOpen = (id: string, s: Store | null = local()): boolean => isFound(id, s) || has(REVEALED_KEY, id, s);

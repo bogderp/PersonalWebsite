@@ -7,7 +7,7 @@ import { parse } from "yaml";
 const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
 const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
 const doc = (existsSync(logFile) ? parse(readFileSync(logFile, "utf8")) : {}) as {
-  eggs?: { id: string; teaser: string; feat?: string; body: string }[];
+  eggs?: { id: string; feat?: string; body: string }[];
   records?: { egg?: string }[];
 };
 // Only eggs a chapter carries are on the page.
@@ -26,9 +26,13 @@ const entry = (page: import("@playwright/test").Page, id: string) => page.locato
 const blur = (page: import("@playwright/test").Page, id: string) =>
   entry(page, id).locator("[data-egg-body]").evaluate((el) => getComputedStyle(el).filter);
 
+const WARNING = "Spoiler: this exposes an easter egg and how to find it.";
+// Words that name a censored egg or its trigger; none may be readable on the page before a confirm.
+const TRIGGERS = /konami|helicopter|\bheli\b|multiplayer|gamepad|game controller|gyro|\btilt|up,? up,? down|\bpilot(?!s?\b)|\bflyable|\bcheat/i;
+
 test.beforeEach(async ({ context }) => context.clearCookies());
 
-test("locked passages show only the riddle; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
+test("locked passages show only the neutral warning; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
   const html = await (await request.get("/making-of")).text();
   for (const e of eggs) for (const s of secrets(e)) expect(html).not.toContain(s);
   await page.goto("/making-of");
@@ -39,7 +43,9 @@ test("locked passages show only the riddle; neither the feat nor the how-to is i
   }
   for (const e of eggs) {
     const li = entry(page, e.id);
-    await expect(li.getByText(e.teaser)).toBeVisible();
+    await expect(li.getByText(WARNING)).toBeVisible();
+    expect(await li.innerText()).not.toMatch(TRIGGERS);
+    expect(await li.evaluate((el) => el.outerHTML)).not.toMatch(TRIGGERS);
     const body = li.locator("[data-egg-body]");
     await expect(body).toHaveAttribute("aria-hidden", "true");
     await expect(body).toHaveAttribute("inert", "");
@@ -123,4 +129,24 @@ test("axe is clean with the dialog open @both", async ({ page }) => {
   await page.goto("/making-of");
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test("the page names no trigger: ids, labels, alt text, titles and meta carry no hint @both", async ({ page, request }) => {
+  const html = await (await request.get("/making-of")).text();
+  const visible = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
+  expect(visible.match(TRIGGERS)?.[0]).toBeUndefined();
+  for (const e of eggs) expect(e.id).not.toMatch(/pilot|sky|konami|heli|game|cheat|arcade/i);
+  await page.goto("/making-of");
+  const attrs = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-egg], [data-egg] *")].flatMap((el) => [...el.attributes].map((a) => `${a.name}=${a.value}`)),
+  );
+  expect(attrs.join("\n")).not.toMatch(TRIGGERS);
+  const chapters = await page.locator("[data-record]").evaluateAll((els) => els.map((el) => `${(el as HTMLElement).dataset.record} ${el.querySelector("h3")?.textContent}`));
+  expect(chapters.join("\n")).not.toMatch(TRIGGERS);
+});
+
+test("the locked sky diagram draws no craft: its static fallback is only the skyline and a light @both", async ({ page }) => {
+  await page.goto("/making-of");
+  const paths = await page.locator('[data-mk-art="sky"] path').count();
+  expect(paths).toBe(2);
 });
