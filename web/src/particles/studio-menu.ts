@@ -118,7 +118,7 @@ export async function mountStudio(studio: Studio, o: { go?: (url: string) => voi
     const row = el("div", "studio-row", { title: p.description });
     const id = `studio-${key}`;
     const note = el("small", "studio-hint");
-    let ctl: HTMLSelectElement | HTMLButtonElement | HTMLFieldSetElement;
+    let ctl: HTMLSelectElement | HTMLButtonElement | HTMLFieldSetElement | HTMLInputElement;
     let field: HTMLElement;
     const fixed = typeof p.values === "object" ? p.values : null;
     if (p.values === "flag") {
@@ -131,6 +131,15 @@ export async function mountStudio(studio: Studio, o: { go?: (url: string) => voi
         const on = bound![key].get() !== null;
         b.setAttribute("aria-pressed", String(on));
         state.textContent = on ? "On" : "Off";
+      });
+    } else if (p.values === "range" && p.range) {
+      const r = p.range;
+      const input = el("input", "studio-range", { type: "range", id, min: String(r.min), max: String(r.max), step: String(r.step), value: String(r.def) });
+      input.addEventListener("input", () => apply(key, Number(input.value) === r.def ? null : input.value));
+      ctl = field = input;
+      // Not while dragging: a poll must not move the thumb under the pointer.
+      syncs.push(() => {
+        if (document.activeElement !== input) input.value = bound![key].get() ?? String(r.def);
       });
     } else if (fixed && fixed.length + 1 <= SEGMENTS && fixed.every((v) => v.length <= 6)) {
       const set = el("fieldset", "studio-seg");

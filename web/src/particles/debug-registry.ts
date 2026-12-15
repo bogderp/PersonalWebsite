@@ -3,6 +3,7 @@
 import { INTROS } from "./intro";
 import { FORCE_VALUES } from "./fireworks";
 import { LEVELS } from "./quality";
+import { NAME_RANGE, SKY_RANGE } from "./formations/open-split";
 import type { LiveKey } from "./studio";
 
 export const SECTIONS = ["Fireworks", "Tour & camera", "Story & transitions", "Layout", "Quality", "Debug", "Dev page (/dev)"] as const;
@@ -10,8 +11,8 @@ export type Section = (typeof SECTIONS)[number];
 
 interface Base {
   name: string;
-  /** Choices; "flag" = present or not; "text" = free value; "landmarks" = filled at run time by the live control. */
-  values: readonly string[] | "flag" | "text" | "landmarks";
+  /** Choices; "flag" = present or not; "text" = free value; "landmarks" = filled at run time by the live control; "range" = a slider (`range`). */
+  values: readonly string[] | "flag" | "text" | "landmarks" | "range";
   /** Option text per value, when the raw value says little. */
   labels?: readonly string[];
   description: string;
@@ -25,6 +26,7 @@ export interface LiveParam extends Base {
   name: LiveKey;
   live: true;
   again?: string;
+  range?: { min: number; max: number; step: number; def: number };
   bootOnly?: never;
 }
 
@@ -46,6 +48,8 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "morph", values: ["print", "siphon", "scan", "traces", "lattice", "reels"], description: "Pin one scroll transition; default rotates", section: "Story & transitions", live: true },
   { name: "intro", values: INTROS, description: "Landing animation, replayed in place; default random (Santa in December)", section: "Story & transitions", live: true, again: "Replay" },
   { name: "jump", values: ["fast", "calm", "cut"], description: "Timeline jump: fast morph with the copy overlapping (default), the old calm 2.6 s morph then copy, or a cut with no morph", section: "Story & transitions", live: true },
+  { name: "skyshare", values: "range", range: SKY_RANGE, description: "Share of the opening screen's dots in the skyline; default 0.30", section: "Layout", live: true },
+  { name: "nameshare", values: "range", range: NAME_RANGE, description: "Share of the opening screen's dots in the name, capped so the skyline keeps its share; dust is the rest; default 0.60", section: "Layout", live: true },
   { name: "bikes", values: ["off", "light", "busy"], description: "Lakefront Trail cyclists in the fly-by: how many of the built riders show; default in between", section: "Tour & camera", live: true },
   { name: "trio", values: ["stage", "stairs", "spot", "row"], description: "Spike: arrangement of the three-model slots (default stairs)", section: "Layout", live: true },
   { name: "layout", values: ["one"], description: "One beat per screen instead of the two-up desktop layout", section: "Layout", bootOnly: "Regroups the beat articles before the director reads them; every per-beat cache is sized from that list" },
