@@ -396,13 +396,13 @@ final PostgreSQL dump before it is stopped.
 
 ### Short deploy notifications (owner steps)
 
-Watchtower's report cannot read image labels or set the title per outcome, so the commit
-subject comes from CI and Watchtower only needs to say "live" or "FAILED".
+CI sends "Staging deployed" with the sha and commit subject once the containers are swapped;
+Watchtower only reports failures, since its report has no commit info and a fixed title.
 
-1. Optional, for "Staging live" with sha and commit subject: add the GitHub Actions secrets
-   `PUSHOVER_TOKEN` and `PUSHOVER_USER`. Unset, the CI step does nothing.
-2. In the Portainer `watchtower` stack add to `environment` (drop the old
-   `WATCHTOWER_NOTIFICATION_*` template/report lines if any; keep `WATCHTOWER_NOTIFICATION_URL`):
+1. Add the GitHub Actions secrets `PUSHOVER_TOKEN` and `PUSHOVER_USER` (same values as in
+   `WATCHTOWER_NOTIFICATION_URL`). Unset, the CI step does nothing.
+2. In the Portainer `watchtower` stack add to `environment` (drop any old
+   `WATCHTOWER_NOTIFICATION_*` template/report lines; keep `WATCHTOWER_NOTIFICATION_URL`):
 
    ```yaml
          - WATCHTOWER_NOTIFICATION_REPORT=true
@@ -412,15 +412,12 @@ subject comes from CI and Watchtower only needs to say "live" or "FAILED".
            WATCHTOWER_NOTIFICATION_TEMPLATE=
            {{- with .Report -}}
            {{- if .Failed -}}
-           Deploy FAILED:{{range .Failed}} {{slice .ImageName 21}}{{end}}
-           {{- else if .Updated -}}
-           Live:{{range .Updated}} {{slice .ImageName 21}}{{end}}
+           Deploy FAILED:{{range .Failed}} {{.ImageName}}{{end}}
            {{- end -}}
            {{- end -}}
    ```
 
-   That is option (a): a one-line "Live: web:staging api:staging" or "Deploy FAILED: ..." from
-   Watchtower. For option (b), failure only (use with the CI push above), delete the
-   `{{- else if .Updated -}}` and `Live:` lines. An empty render sends nothing.
-3. Redeploy the watchtower stack. `21` is the length of `ghcr.io/bogderp/site-`.
-
+   An empty render sends nothing, so successful updates of any watched container
+   (staging, changedetection, authelia, rustdesk) stay silent. Full image names, because
+   `slice` would break on short names like `redis:7-alpine`.
+3. Redeploy the watchtower stack.
