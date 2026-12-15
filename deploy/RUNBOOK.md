@@ -401,15 +401,14 @@ Watchtower only reports failures, since its report has no commit info and a fixe
 
 1. Add the GitHub Actions secrets `PUSHOVER_TOKEN` and `PUSHOVER_USER` (same values as in
    `WATCHTOWER_NOTIFICATION_URL`). Unset, the CI step does nothing.
-2. In the Portainer `watchtower` stack add to `environment` (drop any old
+2. In the Portainer `watchtower` stack add under `environment` (map style, like the rest of that stack; drop any old
    `WATCHTOWER_NOTIFICATION_*` template/report lines; keep `WATCHTOWER_NOTIFICATION_URL`):
 
    ```yaml
-         - WATCHTOWER_NOTIFICATION_REPORT=true
-         - WATCHTOWER_NO_STARTUP_MESSAGE=true
-         - WATCHTOWER_NOTIFICATIONS_HOSTNAME=soap
-         - |
-           WATCHTOWER_NOTIFICATION_TEMPLATE=
+         WATCHTOWER_NOTIFICATION_REPORT: "true"
+         WATCHTOWER_NO_STARTUP_MESSAGE: "true"
+         WATCHTOWER_NOTIFICATIONS_HOSTNAME: soap
+         WATCHTOWER_NOTIFICATION_TEMPLATE: |
            {{- with .Report -}}
            {{- if .Failed -}}
            Deploy FAILED:{{range .Failed}} {{.ImageName}}{{end}}
