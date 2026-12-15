@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { buildLogSchema, type BuildLog } from "../../src/content/schemas";
 import { lintBuildLog, usesFormation } from "../../src/lib/build-log";
+import { readPrivate, resolveSpoilers } from "../../src/lib/spoiler-private";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const load = (p: string) => parse(readFileSync(`${repo}${p}`, "utf8"));
@@ -21,7 +22,7 @@ describe("build log content", () => {
   });
 
   it.skipIf(!existsSync(`${repo}content/real/build-log.yaml`))("accepts the real build log and it lints clean", () => {
-    const log = buildLogSchema.parse(load("content/real/build-log.yaml"));
+    const log = buildLogSchema.parse(resolveSpoilers(load("content/real/build-log.yaml"), readPrivate(`${repo}content/real`)));
     expect(lintBuildLog(log)).toEqual([]);
   });
 });

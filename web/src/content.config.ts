@@ -1,5 +1,7 @@
 import { defineCollection } from "astro:content";
 import { file, glob } from "astro/loaders";
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "yaml";
 import {
   agentsSchema,
   archiveSchema,
@@ -12,7 +14,8 @@ import {
   storySchema,
   workSchema,
 } from "./content/schemas";
-import { contentSetBase } from "./lib/content-dir";
+import { contentSetBase, contentSetDir } from "./lib/content-dir";
+import { readPrivate, resolveSpoilers } from "./lib/spoiler-private";
 
 const dir = contentSetBase();
 // eggs.yaml sits beside the sets.
@@ -49,8 +52,20 @@ const work = defineCollection({
   schema: workSchema,
 });
 // A set without build-log.yaml yields an empty collection: no /making-of page, no footer link.
+// Ids in the yaml become words from spoilers.private.yaml here, so the committed file never holds them.
 const buildLog = defineCollection({
-  loader: glob({ pattern: "build-log.yaml", base: dir }),
+  loader: {
+    name: "build-log",
+    load: async ({ store, parseData, watcher }) => {
+      const file = `${contentSetDir()}/build-log.yaml`;
+      store.clear();
+      if (!existsSync(file)) return;
+      const priv = readPrivate(contentSetDir());
+      const data = resolveSpoilers(parse(readFileSync(file, "utf8")), priv);
+      store.set({ id: "build-log", data: await parseData({ id: "build-log", data }), filePath: `${dir}/build-log.yaml` });
+      watcher?.add(`${contentSetDir()}/spoilers.private.yaml`);
+    },
+  },
   schema: buildLogSchema,
 });
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
