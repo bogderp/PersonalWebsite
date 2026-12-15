@@ -31,9 +31,11 @@ async function lit(page: Page): Promise<number> {
 
 async function ready(page: Page) {
   await page.goto("/making-of");
+  // A log without records renders no art, so the engine never boots and data-gl stays unset.
+  test.skip((await page.locator("[data-mk-art]").count()) === 0, "this build log has no records");
+  test.skip((await page.locator(LAYER_7).count()) === 0, "this build log has no Layer 7");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: 20_000 }).toMatch(/^(on|off)$/);
   test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
-  test.skip((await page.locator(LAYER_7).count()) === 0, "this build log has no Layer 7");
   await page.mouse.move(10, 450);
 }
 
