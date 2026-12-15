@@ -1,22 +1,23 @@
 ---
 interface Props {
   id: string;
-  teaser: string;
   /** Length of the passage it hides, so the blur has the shape of the real text. */
   length: number;
 }
-const { id, teaser, length } = Astro.props;
+const { id, length } = Astro.props;
 
+// The only visible text of a censored passage: no riddle, no heading that hints.
+const WARNING = "Spoiler: this exposes an easter egg and how to find it.";
 // Same-length stand-in, so the blur has the shape of the passage and none of its words.
 const FILL = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ";
 const filler = (n: number) => FILL.repeat(Math.ceil(n / FILL.length)).slice(0, n).trim();
 ---
 
-<div class="secret" data-egg={id} data-teaser={teaser} data-state="locked">
-  <p class="riddle">{teaser}</p>
+<div class="secret" data-egg={id} data-state="locked">
+  <p class="riddle">{WARNING}</p>
   <div class="spoiler">
     <div class="body" data-egg-body tabindex="-1" aria-hidden="true" inert>{filler(Math.min(length, 1400))}</div>
-    <button type="button" class="reveal" data-egg-reveal hidden aria-label={`Spoiler. Tap to reveal: ${teaser}`}>
+    <button type="button" class="reveal" data-egg-reveal hidden aria-label="Spoiler. Tap to reveal">
       <span aria-hidden="true">Spoiler. Tap to reveal</span>
     </button>
   </div>

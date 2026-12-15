@@ -70,7 +70,7 @@ test.describe("decision records", () => {
   test("draws one fallback diagram per formation, in reading order @both", async ({ page }) => {
     await page.goto("/making-of");
     const tops = await page.evaluate(() =>
-      ["#dot-budget", "[data-layer=city]", "#camera", "[data-layer=sky]", "#sky", "[data-layer=ship]", "#privacy", "#deploy", "[data-layer=fleet]", "#the-fleet"].map(
+      ["#dot-budget", "[data-layer=city]", "#camera", "[data-layer=sky]", "#last-layer", "[data-layer=ship]", "#privacy", "#deploy", "[data-layer=fleet]", "#the-fleet"].map(
         (s) => document.querySelector(s)?.getBoundingClientRect().top ?? NaN,
       ),
     );
