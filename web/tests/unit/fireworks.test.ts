@@ -20,7 +20,7 @@ import { mulberry } from "../../src/particles/rand";
 const wall: { anchor: number } = { anchor: 0 };
 
 describe("show schedule", () => {
-  it("starts a show every 8 minutes on the wall clock, numbered by period", () => {
+  it("starts a programme every 8 minutes on the wall clock, numbered by period", () => {
     expect(SHOW_PERIOD_S).toBe(480);
     for (const n of [0, 1, 7, 3_700_000]) {
       const s = showAt(n * 480 + 1, wall);
@@ -30,16 +30,41 @@ describe("show schedule", () => {
     }
   });
 
-  it("is idle between shows and 'soon' within the lead", () => {
-    expect(showAt(480 * 5 + 200, wall).phase).toBe("idle");
-    expect(showAt(480 * 5 + 479 - SHOW_LEAD_S, wall).phase).toBe("idle");
-    const soon = showAt(480 * 6 - SHOW_LEAD_S + 1, wall);
-    expect(soon.phase).toBe("soon");
-    expect(soon.n).toBe(6);
-    expect(soon.t).toBeCloseTo(-SHOW_LEAD_S + 1, 6);
+  it("never leaves more than 3 s of empty sky, inside a period or across the boundary", () => {
+    const P = SHOW_PERIOD_S;
+    for (let n = 0; n < 300; n++) {
+      const iv = [...showScript(n).map((s) => [s.t, shellEnd(s)] as const)].sort((a, b) => a[0] - b[0]);
+      let covered = iv[0]![1];
+      for (const [t0, t1] of iv) {
+        expect(t0 - covered, `show ${n} gap before ${t0.toFixed(1)}`).toBeLessThanOrEqual(3);
+        covered = Math.max(covered, t1);
+      }
+      expect(covered, `show ${n} burns out inside its period`).toBeLessThanOrEqual(P);
+      expect(P - covered + showScript(n + 1)[0]!.t, `boundary after show ${n}`).toBeLessThanOrEqual(3);
+    }
   });
 
-  it("runs 60 to 90 s: open, middle, a 10 to 15 s finale, then a coda", () => {
+  it("builds to exactly one finale per period", () => {
+    let finales = 0;
+    let prev = "";
+    for (let t = 0; t < 5 * SHOW_PERIOD_S; t += 0.5) {
+      const ph = showAt(t, wall).phase;
+      if (ph === "finale" && prev !== "finale") finales++;
+      prev = ph;
+    }
+    expect(finales).toBe(5);
+  });
+
+  it("is 'soon' only in a forced show's lead", () => {
+    expect(showAt(-5, wall).phase).toBe("soon");
+    expect(showAt(SHOW_PERIOD_S * 6 - 1, wall).phase).toBe("middle");
+  });
+
+  it("plays nothing when off", () => {
+    for (const t of [0, 40, 1000]) expect(showAt(t, { anchor: 5, off: true }).phase).toBe("idle");
+  });
+
+  it("runs 60 to 90 s up to the coda: open, middle, a 10 to 15 s finale, then a coda", () => {
     const at = (t: number) => showAt(480 * 9 + t, wall);
     expect(at(5).phase).toBe("open");
     expect(at(30).phase).toBe("middle");
@@ -50,7 +75,7 @@ describe("show schedule", () => {
     const end = at(0).end;
     expect(end).toBeGreaterThanOrEqual(60);
     expect(end).toBeLessThanOrEqual(90);
-    expect(at(end + 0.5).phase).toBe("idle");
+    expect(at(end + 0.5).phase).toBe("middle");
   });
 
   it("forces a show to start one lead from now, or into its finale", () => {
@@ -58,7 +83,7 @@ describe("show schedule", () => {
     const c = forcedClock("now", now)!;
     expect(showAt(now, c).phase).toBe("soon");
     expect(showAt(now + SHOW_LEAD_S, c).t).toBeCloseTo(0, 6);
-    expect(showAt(now + SHOW_LEAD_S + 480, c).phase).toBe("open");
+    expect(showAt(now + SHOW_LEAD_S + SHOW_PERIOD_S, c).phase).toBe("open");
     const f = forcedClock("finale", now)!;
     const s = showAt(now, f);
     expect(s.phase).toBe("middle");
@@ -102,7 +127,7 @@ describe("show script", () => {
   });
 
   it("ends on hanging willows or brocades after the finale", () => {
-    const coda = inWin(CODA_AT, 999);
+    const coda = inWin(CODA_AT, CODA_AT + 2);
     expect(coda.length).toBeGreaterThanOrEqual(2);
     for (const s of coda) expect(["willow", "brocade"]).toContain(s.kind);
   });
@@ -182,7 +207,7 @@ describe("slot uniforms", () => {
     let empty = 0;
     for (let k = 0; k < FW_SLOTS; k++) if (out[k * 16 + 1] === 0) empty++;
     expect(empty).toBeGreaterThan(0);
-    packSlots(sc, 400, out);
+    packSlots(sc, SHOW_PERIOD_S + 1, out);
     for (let k = 0; k < FW_SLOTS; k++) expect(out[k * 16 + 1]).toBe(0);
   });
 });
