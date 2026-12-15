@@ -72,7 +72,7 @@ test("a locked body is drawn as dots in the shape of its filler lines, with the 
   await off.close();
 });
 
-test("confirming reveals only that egg and remembers it as revealed, not found @both", async ({ page }) => {
+test("confirming reveals only that egg for this page view and stores nothing @both", async ({ page }) => {
   await page.goto("/making-of");
   const dialog = page.getByRole("dialog");
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
@@ -99,21 +99,43 @@ test("confirming reveals only that egg and remembers it as revealed, not found @
   await expect.poll(() => blur(page, a.id)).toBe("none");
   await expect(entry(page, b.id)).toHaveAttribute("data-state", "locked");
   expect(await entry(page, b.id).locator("[data-egg-body]").innerText()).not.toContain(secret(b));
-  expect(await page.evaluate(() => [localStorage.getItem("eggs-revealed"), localStorage.getItem("eggs-found")])).toEqual([JSON.stringify([a.id]), null]);
+  expect(await page.evaluate(() => [localStorage.getItem("eggs-revealed"), localStorage.getItem("eggs-found")])).toEqual([null, null]);
 
   await page.reload();
-  await expect(entry(page, a.id)).toHaveAttribute("data-state", "open");
-  await expect(entry(page, b.id)).toHaveAttribute("data-state", "locked");
+  await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");
 });
 
-test("an egg the visitor found renders unblurred and the others stay locked @both", async ({ page }) => {
-  await page.addInitScript((id) => localStorage.setItem("eggs-found", JSON.stringify([id])), b.id);
+test("found or revealed state under new and old ids never opens a spoiler on load @both", async ({ page }) => {
+  await page.addInitScript(() => {
+    const ids = ["e-1", "e-2", "e-3", "pilot", "sky", "konami"];
+    localStorage.setItem("eggs-found", JSON.stringify(ids));
+    localStorage.setItem("eggs-revealed", JSON.stringify(ids));
+  });
   await page.goto("/making-of");
-  await expect(entry(page, b.id)).toHaveAttribute("data-state", "open");
-  await expect(entry(page, b.id).locator("[data-egg-body]")).toContainText(secret(b));
-  await expect.poll(() => blur(page, b.id)).toBe("none");
-  await expect(entry(page, b.id).getByRole("button", { name: /reveal/i })).toHaveCount(0);
-  await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");
+  await page.waitForLoadState("networkidle");
+  for (const e of eggs) {
+    await expect(entry(page, e.id)).toHaveAttribute("data-state", "locked");
+    await expect(entry(page, e.id).getByRole("button", { name: /reveal/i })).toBeVisible();
+    for (const s of secrets(e)) expect(await entry(page, e.id).innerText()).not.toContain(s);
+    for (const s of secrets(e)) expect(await entry(page, e.id).evaluate((el) => el.textContent)).not.toContain(s);
+  }
+});
+
+test("Hide again re-locks an opened passage and it stays hidden after reload @both", async ({ page }) => {
+  await page.goto("/making-of");
+  const li = entry(page, a.id);
+  await expect(li.getByRole("button", { name: /hide again/i })).toBeHidden();
+  await li.getByRole("button", { name: /reveal/i }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Show", exact: true }).click();
+  await expect(li).toHaveAttribute("data-state", "open");
+  await li.getByRole("button", { name: /hide again/i }).click();
+  await expect(li).toHaveAttribute("data-state", "locked");
+  await expect(li.getByRole("button", { name: /hide again/i })).toBeHidden();
+  await expect(li.getByRole("button", { name: /reveal/i })).toBeVisible();
+  for (const s of secrets(a)) expect(await li.evaluate((el) => el.textContent)).not.toContain(s);
+  await expect(li.locator("[data-egg-body]")).toHaveAttribute("inert", "");
+  await page.reload();
+  await expect(li).toHaveAttribute("data-state", "locked");
 });
 
 test("reduced motion keeps the plain blur, without dots or its transition @both", async ({ page }) => {

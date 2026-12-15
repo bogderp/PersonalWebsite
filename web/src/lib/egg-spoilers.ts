@@ -1,5 +1,4 @@
-// Client side of the making-of egg spoilers: bodies arrive only on reveal, one egg at a time.
-import { isOpen, markRevealed } from "./eggs";
+// Client side of the making-of egg spoilers: bodies arrive only on an on-page confirm, one egg at a time.
 
 export type Loader = (id: string) => Promise<string>;
 
@@ -60,16 +59,40 @@ export function dotify(body: HTMLElement): () => void {
 }
 
 const undot = new WeakMap<HTMLElement, () => void>();
+const filler = new WeakMap<HTMLElement, string>();
+
+function arm(li: HTMLElement): void {
+  const body = li.querySelector<HTMLElement>("[data-egg-body]");
+  if (body && typeof ResizeObserver !== "undefined" && !matchMedia("(prefers-reduced-motion: reduce)").matches) undot.set(body, dotify(body));
+}
 
 /** Swaps one entry's filler for its real text; every other entry is left alone. */
 export function showEgg(li: HTMLElement, html: string): void {
   const body = li.querySelector<HTMLElement>("[data-egg-body]")!;
   undot.get(body)?.();
+  undot.delete(body);
+  if (!filler.has(body)) filler.set(body, body.textContent ?? "");
   body.innerHTML = html;
   body.removeAttribute("aria-hidden");
   body.removeAttribute("inert");
   li.dataset.state = "open";
-  li.querySelector("[data-egg-reveal]")?.remove();
+  li.querySelector<HTMLElement>("[data-egg-reveal]")!.hidden = true;
+  li.querySelector<HTMLElement>("[data-egg-hide]")!.hidden = false;
+}
+
+/** Drops the real text from the DOM and puts the filler back. */
+export function hideEgg(li: HTMLElement): void {
+  const body = li.querySelector<HTMLElement>("[data-egg-body]")!;
+  body.textContent = filler.get(body) ?? "";
+  body.setAttribute("aria-hidden", "true");
+  body.setAttribute("inert", "");
+  li.dataset.state = "locked";
+  const hide = li.querySelector<HTMLElement>("[data-egg-hide]")!;
+  const reveal = li.querySelector<HTMLElement>("[data-egg-reveal]")!;
+  hide.hidden = true;
+  reveal.hidden = false;
+  arm(li);
+  reveal.focus();
 }
 
 export async function openEgg(li: HTMLElement, load: Loader = loadBody): Promise<boolean> {
@@ -81,18 +104,13 @@ export async function openEgg(li: HTMLElement, load: Loader = loadBody): Promise
   }
 }
 
-/** Opens what the visitor already found or chose, and arms the rest of the entries for a confirmed reveal. */
+/** Every entry starts locked, whatever storage says; only an on-page confirm opens one, for this view. */
 export function initEggs(root: ParentNode = document, load: Loader = loadBody): void {
   const dialog = root.querySelector<HTMLDialogElement>("[data-egg-dialog]");
   const items = [...root.querySelectorAll<HTMLElement>("[data-egg]")];
   let asking: HTMLElement | null = null;
   for (const li of items) {
-    if (isOpen(li.dataset.egg!)) {
-      void openEgg(li, load);
-      continue;
-    }
-    const body = li.querySelector<HTMLElement>("[data-egg-body]");
-    if (body && typeof ResizeObserver !== "undefined" && !matchMedia("(prefers-reduced-motion: reduce)").matches) undot.set(body, dotify(body));
+    arm(li);
     const btn = li.querySelector<HTMLButtonElement>("[data-egg-reveal]");
     if (!btn || !dialog) continue;
     btn.hidden = false;
@@ -101,6 +119,7 @@ export function initEggs(root: ParentNode = document, load: Loader = loadBody): 
       dialog.querySelector("[data-egg-ask]")!.textContent = "This spoils a secret. Show it?";
       dialog.showModal();
     });
+    li.querySelector("[data-egg-hide]")?.addEventListener("click", () => hideEgg(li));
   }
   if (!dialog) return;
   const status = root.querySelector<HTMLElement>("[data-egg-status]");
@@ -109,10 +128,8 @@ export function initEggs(root: ParentNode = document, load: Loader = loadBody): 
     asking = null;
     if (dialog.returnValue !== "show" || !li) return;
     void openEgg(li, load).then((ok) => {
-      if (ok) {
-        markRevealed(li.dataset.egg!);
-        li.querySelector<HTMLElement>("[data-egg-body]")?.focus();
-      } else if (status) status.textContent = "That one would not load. Try again in a moment.";
+      if (ok) li.querySelector<HTMLElement>("[data-egg-body]")?.focus();
+      else if (status) status.textContent = "That one would not load. Try again in a moment.";
     });
   });
 }
