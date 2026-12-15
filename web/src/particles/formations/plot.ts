@@ -42,9 +42,9 @@ export function emit(w: Writer, r: Rand, at: Pt[], count: number, bright: number
   }
 }
 
-/** Faint ambient dots over the view box, so spare points read as background, not a second shape. */
+/** Faint ambient dots, Gaussian about the view centre so the field has no edge to read as a box. */
 export function haze(w: Writer, r: Rand, vw: number, vh: number): void {
-  while (!w.full) w.put((r() - 0.5) * vw * 1.4, (r() - 0.5) * vh * 1.4, gauss(r) * 0.3, r(), 0.04 + r() * r() * 0.12, MODE.STATIC);
+  while (!w.full) w.put(gauss(r) * vw * 0.38, gauss(r) * vh * 0.38, gauss(r) * 0.3, r(), 0.025 + r() * r() * 0.075, MODE.STATIC);
 }
 
 /** Evenly spaced stations along a polyline, so a hand-built path reads as one dotted stroke. */
