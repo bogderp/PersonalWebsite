@@ -1,7 +1,7 @@
 // How the opening screen splits its dot pool; dust is whatever the name and skyline leave.
 export const SHARE_RANGE = { min: 0, max: 1, step: 0.01 } as const;
-export const SKY_RANGE = { ...SHARE_RANGE, def: 0.3 } as const;
-export const NAME_RANGE = { ...SHARE_RANGE, def: 0.6 } as const;
+export const SKY_RANGE = { ...SHARE_RANGE, def: 0.6 } as const;
+export const NAME_RANGE = { ...SHARE_RANGE, def: 0.3 } as const;
 export const DUST_RANGE = { ...SHARE_RANGE, def: 0.1 } as const;
 
 export interface OpenSplit {

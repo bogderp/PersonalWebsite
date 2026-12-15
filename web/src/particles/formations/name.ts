@@ -24,7 +24,7 @@ const DUST_KEEP = FIELD_SHARE / DUST_RANGE.def;
 export const name: FormationDef = {
   thread: "main",
   data: skylineUrl,
-  view: { w: VIEW_W, h: 4.4, spin: 0, tilt: 0, pitch: 0, drag: true, swing: 0.3 },
+  view: { w: VIEW_W, h: 4.4, spin: 0, tilt: 0, pitch: 0, drag: false, swing: 0.3 },
   build(n, ctx) {
     const seed = ctx.seed ?? SEED;
     const w = new Writer(n);

@@ -5,9 +5,9 @@ const start: Shares = { sky: 0.3, name: 0.6, dust: 0.1 };
 const cents = (s: Shares) => Math.round((s.sky + s.name + s.dust) * 100);
 
 describe("opening split", () => {
-  it("defaults to 60% name, 30% skyline, 10% dust", () => {
+  it("defaults to 60% skyline, 30% name, 10% dust", () => {
     const s = openSplit();
-    expect([s.name, s.sky]).toEqual([0.6, 0.3]);
+    expect([s.name, s.sky]).toEqual([0.3, 0.6]);
     expect(s.dust).toBeCloseTo(0.1);
   });
 

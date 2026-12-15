@@ -109,7 +109,7 @@ describe("name", () => {
     const pts: { x: number; y: number; g: number }[] = [];
     for (let i = 0; i < N; i++)
       if (f.aux[i * 4]! >= 1 && Math.floor(f.aux[i * 4 + 3]!) === MODE.STATIC) pts.push({ x: f.pos[i * 4]!, y: f.pos[i * 4 + 1]!, g: f.aux[i * 4]! - 1 });
-    expect(pts.length).toBeGreaterThan(N * 0.5);
+    expect(pts.length).toBeGreaterThan(N * 0.25);
     const top = pts.filter((p) => p.y > 0.3);
     const low = pts.filter((p) => p.y < -0.3);
     expect(Math.max(...top.map((p) => p.g))).toBeLessThan(Math.min(...low.map((p) => p.g)));
