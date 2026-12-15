@@ -1,5 +1,5 @@
-// Dev page driver (/dev/particles, built only with DEV_PAGES=1): renders one formation with the real
-// engine. Params: f, camera, dispersion, focus, size, still=1, clock=fixed, full=1, hover=x,y (world).
+// Dev entry: /dev/* pages only (DEV_PAGES=1); renders one formation with the real engine.
+// Params: f, camera, dispersion, focus, size, still=1, clock=fixed, full=1, hover=x,y (world).
 import { Engine, type FrameInput, type Side } from "./engine";
 import { placeholder } from "./formations/placeholder";
 import { isSoftwareRenderer, probeRenderer } from "./gl";

@@ -19,7 +19,45 @@ function violations(file: string, src: string): string[] {
     .map((s) => `${file}: ${s}`);
 }
 
+const SRC = resolve(import.meta.dirname, "../../src");
+// The only modules outside code may import; each has a header saying who it is for.
+const ENTRIES = ["index", "loaders", "static", "dev", "testhooks"];
+
+function outsideFiles(dir: string): string[] {
+  return files(dir).filter((f) => !(f + sep).startsWith(ROOT + sep));
+}
+
+// Any specifier that resolves into src/particles but not to an entry module.
+function deepImports(file: string, src: string): string[] {
+  return [...src.matchAll(SPEC)]
+    .map((m) => m[1]!)
+    .filter((s) => s.startsWith("."))
+    .filter((s) => {
+      const abs = resolve(dirname(file), s);
+      if (abs !== ROOT && !abs.startsWith(ROOT + sep)) return false;
+      const rel = abs.slice(ROOT.length + 1).replace(/\.(ts|js)$/, "");
+      return rel !== "" && !ENTRIES.includes(rel);
+    })
+    .map((s) => `${file}: ${s}`);
+}
+
 describe("particles library boundary", () => {
+  it("outside code imports only the documented entries", () => {
+    expect(outsideFiles(SRC).flatMap((f) => deepImports(f, readFileSync(f, "utf8")))).toEqual([]);
+  });
+  it("flags deep imports into the library but allows entries", () => {
+    const f = join(SRC, "scenes/x.ts");
+    for (const src of [
+      'import { a } from "../particles/ground";',
+      'import type { T } from "../particles/types";',
+      'const m = await import("../particles/director");',
+      'export * from "../particles/formations/sky";',
+      'import "../particles/warm-gl";',
+    ])
+      expect(deepImports(f, src), src).toHaveLength(1);
+    expect(deepImports(f, 'import { a } from "../particles"; import("../particles/loaders"); import "../particles/static";')).toEqual([]);
+    expect(deepImports(f, 'import "../lib/theme"; import("../particles/dev");')).toEqual([]);
+  });
   it("imports nothing from outside src/particles (relative paths, astro:*)", () => {
     expect(files(ROOT).flatMap((f) => violations(f, readFileSync(f, "utf8")))).toEqual([]);
   });
