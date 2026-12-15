@@ -1,5 +1,6 @@
 // Navy Pier show: a script per show number, played on FW_SLOTS GPU launch slots (modes/firework.ts).
-// Shows start on wall-clock multiples of SHOW_PERIOD_S, so every visitor sees the same show at once.
+// Programmes start on wall-clock multiples of SHOW_PERIOD_S, so every visitor sees the same sky.
+// Shells never stop: each period opens, runs a middle, builds to one finale and a coda, then carries on.
 import { mulberry, type Rand } from "./rand";
 
 export const FW_SLOTS = 16;
@@ -13,6 +14,10 @@ export const SHOW_LEAD_S = 12;
 export const OPEN_END = 13;
 export const FINALE_AT = 58;
 export const CODA_AT = 71;
+/** The coda's last shell has burned out; the finale watch ends here. */
+export const SHOW_END = 84;
+/** The closing shell burns out this long before the next period's first shell. */
+export const CLOSE_GAP = 0.5;
 
 export const KINDS = ["peony", "chrysanthemum", "willow", "brocade", "palm", "crossette", "ring", "strobe", "crackle"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -148,7 +153,7 @@ function slots() {
 
 const memo = new Map<number, Shell[]>();
 
-/** Show `n`'s script: opening volleys, a middle that plays every kind, the finale, then hanging willows. */
+/** Period `n`'s script: opening volleys, a middle playing every kind, the finale, hanging willows, then middle to the period's end. */
 export function showScript(n: number): Shell[] {
   const hit = memo.get(n);
   if (hit) return hit;
@@ -158,6 +163,8 @@ export function showScript(n: number): Shell[] {
   const at = (t: number, kind: Kind, finale = false, from?: number, to?: number) => {
     const s = shell(kind, r, finale);
     s.t = t;
+    // Everything burns out inside the period, so consecutive scripts never share a slot.
+    if (shellEnd(s) > SHOW_PERIOD_S) return null;
     return fire(s, r, out, from, to) ? s : null;
   };
   // Opening: a lone shell, two answers, then a matched salvo.
@@ -188,6 +195,15 @@ export function showScript(n: number): Shell[] {
     t += 0.55 - 0.3 * k + 0.15 * r();
   }
   for (const [dt, kind] of [[0.3, "willow"], [0.9, "brocade"], [1.6, "willow"]] as const) at(CODA_AT + dt, kind, false, FW_SLOTS - 3, FW_SLOTS);
+  for (let t = CODA_AT + 3; t < SHOW_PERIOD_S - 8; t += 1.3 + 1.4 * r()) {
+    if (!deck.length) deck = [...KINDS].sort(() => r() - 0.5);
+    const kind = deck.pop()!;
+    at(t, kind);
+    if (r() < 0.3) at(t + 0.2, kind);
+  }
+  const last = shell("willow", r, false);
+  last.t = SHOW_PERIOD_S - CLOSE_GAP - (shellEnd(last) - last.t);
+  fire(last, r, out);
   memo.set(n, out);
   if (memo.size > 4) memo.delete(memo.keys().next().value!);
   return out;
@@ -198,7 +214,7 @@ export function soloScript(kind: Kind): Shell[] {
   const r = mulberry(KINDS.indexOf(kind) + 7);
   const out: Shell[] = [];
   const fire = slots();
-  for (let t = 0.2; t < 75; t += 3) {
+  for (let t = 0.2; t < SHOW_PERIOD_S - 12; t += 3) {
     const s = shell(kind, r, false);
     s.t = t;
     fire(s, r, out);
@@ -212,6 +228,8 @@ export type Phase = "idle" | "soon" | "open" | "middle" | "finale" | "coda";
 export interface ShowClock {
   anchor: number;
   solo?: Kind;
+  /** No shells at all (`?fireworks=off`). */
+  off?: boolean;
 }
 
 export interface ShowState {
@@ -219,7 +237,7 @@ export interface ShowState {
   /** Seconds since the show started (negative in the lead). */
   t: number;
   phase: Phase;
-  /** Show time when the last star burns out. */
+  /** Programme time when the finale and coda are over. */
   end: number;
   script: Shell[];
 }
@@ -228,12 +246,12 @@ const scriptOf = (n: number, c: ShowClock) => (c.solo ? soloScript(c.solo) : sho
 
 export function showAt(clock: number, c: ShowClock): ShowState {
   const rel = clock - c.anchor;
-  const n = Math.floor((rel + SHOW_LEAD_S) / SHOW_PERIOD_S);
+  if (c.off) return { n: -1, t: rel, phase: "idle", end: 0, script: [] };
+  // Before the anchor (a forced show's lead) the first programme is "soon".
+  const n = Math.max(0, Math.floor(rel / SHOW_PERIOD_S));
   const t = rel - n * SHOW_PERIOD_S;
-  const script = scriptOf(n, c);
-  const end = script.reduce((m, s) => Math.max(m, shellEnd(s)), 0);
-  const phase: Phase = t < 0 ? "soon" : t >= end ? "idle" : t < OPEN_END ? "open" : t < FINALE_AT ? "middle" : t < CODA_AT ? "finale" : "coda";
-  return { n, t, phase, end, script };
+  const phase: Phase = t < 0 ? "soon" : t < OPEN_END ? "open" : t < FINALE_AT ? "middle" : t < CODA_AT ? "finale" : t < SHOW_END ? "coda" : "middle";
+  return { n, t, phase, end: SHOW_END, script: scriptOf(n, c) };
 }
 
 /** `?fireworks=` values: now (a show one lead away), finale (the lead before its finale), or a kind on repeat. */
