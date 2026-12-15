@@ -40,6 +40,8 @@ export interface BuildCtx {
   focus?: number;
   /** Fly-by detail variant: 1-based landmark indices whose monuments get extra points. */
   detail?: number[];
+  /** Opening screen pool shares (Studio knobs); omitted keys use the defaults. */
+  split?: { sky?: number | undefined; name?: number | undefined };
   /** Every fly-by landmark in full detail at once (512² budget). */
   full?: boolean;
   /** Two-up layout: several of this formation's models drawn side by side in one grid. */

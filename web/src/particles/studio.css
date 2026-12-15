@@ -498,3 +498,10 @@ html[data-piloting="touch"] .studio {
     transition: none !important;
   }
 }
+
+.studio-range {
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  accent-color: var(--fg);
+}

@@ -3,6 +3,7 @@ import { gauss, mulberry } from "../rand";
 import type { FormationDef } from "../types";
 import { pageDust } from "./dust";
 import { MODE, Writer } from "../writer";
+import { openSplit } from "./open-split";
 import { skyBuildings } from "./sky-buildings";
 import { SKY_PACKED, skylineUrl, unpackSkyline } from "./skyline-src";
 
@@ -12,7 +13,6 @@ const LINES = ["Bogdan", "Pozderca"];
 const FONT_PX = 160;
 const LINE = 0.92; // h1 line-height
 const VIEW_W = 12;
-const SKY = 0.3; // share of points in the skyline
 // The draw intro paints the skyline in this many runs (owner: 10-15; fewer reads faster).
 const SKY_CHUNKS = 12;
 // Skyline height over half its width, from tests/unit/skyline-data.test.ts.
@@ -67,8 +67,9 @@ export const name: FormationDef = {
     };
     const s = VIEW_W / frameW;
     const sky = !ctx.data ? new Int16Array(0) : SKY_PACKED ? unpackSkyline(ctx.data) : new Int16Array(ctx.data);
-    const skyN = sky.length ? Math.floor(n * SKY) : 0;
-    const nameN = Math.floor(n * 0.6);
+    const split = openSplit(ctx.split);
+    const skyN = sky.length ? Math.floor(n * split.sky) : 0;
+    const nameN = Math.floor(n * split.name);
     for (let k = 0; k < nameN; k++) {
       const j = Math.floor(r() * (on.length / 2)) * 2;
       const px = on[j]! + (r() * 2 - 1) * 1.6;

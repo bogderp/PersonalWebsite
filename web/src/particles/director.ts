@@ -1,6 +1,7 @@
 // Scroll-driven story director: one rAF loop drives Lenis, the engine, the timeline and the
 // builds. Layout is read on resize only, never in the frame loop.
 import { SKY_COPIES } from "./sky-protocol";
+import { openSplit } from "./formations/open-split";
 import { createDebug } from "./debug";
 import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
@@ -293,6 +294,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let lenis: Lenis | null = null;
   let ro: ResizeObserver | null = null;
   let nameShown = false;
+  const openShare: { sky?: number | undefined; name?: number | undefined } = {};
   // Must precede teardown(): the early reduced-motion and abort exits call it before the sky section.
   let sky: Sky | null = null;
 
@@ -412,7 +414,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     else retry.delete(b.key);
     const focus = beatFocus(b.el);
     const group = b.el.dataset.group as BuildCtx["group"];
-    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(group ? { group } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}) };
+    const ctx: BuildCtx = { font, ...(focus ? { focus } : {}), ...(group ? { group } : {}), ...(detail ? { detail } : {}), ...(allDetail ? { full: true } : {}), ...(b.id === "name" ? { split: { sky: openShare.sky, name: openShare.name } } : {}) };
     if (b.id === "name") {
       await document.fonts.ready;
       // A height-neutral font swap leaves the cached h1 box stale.
@@ -1911,6 +1913,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let pilotWant = false;
   let bikesPin = boot.get("bikes");
   let trioSet = boot.get("trio");
+  const num = (v: string | null | undefined) => (v != null && v !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  openShare.sky = num(boot.get("skyshare"));
+  openShare.name = num(boot.get("nameshare"));
+  // Drops the cached name so plan() rebuilds it; the frame loop re-uploads what it finds missing.
+  const rebuildName = () => {
+    for (const b of beats) {
+      if (b.id !== "name") continue;
+      builds!.invalidate(b.key);
+      slots.release(b.key);
+    }
+    plan();
+  };
+  const shareNote = () => {
+    const s = openSplit({ sky: openShare.sky, name: openShare.name });
+    return `${s.sky.toFixed(2)} skyline, ${s.name.toFixed(2)} name, ${s.dust.toFixed(2)} dust (${Math.round(s.dust * 100)}%)`;
+  };
   canvas.dataset.morph = Object.keys(MORPH_STYLE).find((k) => MORPH_STYLE[k] === morphPin) ?? "";
   // Fireworks, fly and pilot are watched on the city, so they head there from elsewhere.
   const toCity = () => {
@@ -2011,6 +2029,22 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         plan();
       },
       off: () => (document.querySelector(".two-grid.trio") ? "" : "Two-up layout only: 1024 px and up, without ?layout=one"),
+    },
+    skyshare: {
+      get: () => (openShare.sky === undefined ? null : String(openShare.sky)),
+      set(v) {
+        openShare.sky = num(v);
+        rebuildName();
+      },
+      note: shareNote,
+    },
+    nameshare: {
+      get: () => (openShare.name === undefined ? null : String(openShare.name)),
+      set(v) {
+        openShare.name = num(v);
+        rebuildName();
+      },
+      note: shareNote,
     },
     jump: {
       get: () => (jumpMode === "fast" ? null : jumpMode),
