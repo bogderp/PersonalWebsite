@@ -28,6 +28,17 @@ export class GpuSlots {
     if (s >= 0) this.keys[s] = null;
   }
 
+  /** Overwrites the slot already holding `key` with its rebuilt buffer; false if it is not resident or one upload is spent. */
+  reupload(key: string, cpu: ReadonlyMap<string, Formation>): boolean {
+    const at = this.keys.indexOf(key);
+    const f = cpu.get(key);
+    if (at < 0 || !f || this.uploaded) return false;
+    this.upload(at, f);
+    this.uploaded = true;
+    this.seen[at] = -10;
+    return true;
+  }
+
   /** Slot holding `key`, uploading it if its CPU buffer is ready; -1 if not resident yet. Never evicts a key in `keep`. */
   slotFor(key: string, cpu: ReadonlyMap<string, Formation>, keep: readonly (string | null)[]): number {
     const at = this.keys.indexOf(key);
@@ -66,6 +77,9 @@ export class BuildCache {
   // The key a clicked jump needs: built before everything else, kept afterwards.
   private urgent: string | null = null;
   private stopped = false;
+  // Keys being rebuilt while their old buffer stays served; `redo` marks a refresh that landed mid-build.
+  private stale = new Set<string>();
+  private redo = new Set<string>();
   /** Prebuilds in flight at once; the plan's own builds keep `max`. */
   preLimit = 1;
 
@@ -110,6 +124,17 @@ export class BuildCache {
     this.cpu.delete(key);
   }
 
+  /** Rebuilds `key` keeping the old buffer cached until the new one lands; refreshes during a build coalesce. */
+  refresh(key: string): void {
+    this.stale.add(key);
+    if (this.inflight.has(key)) this.redo.add(key);
+    this.pump();
+  }
+
+  isStale(key: string): boolean {
+    return this.stale.has(key);
+  }
+
   stop(): void {
     this.stopped = true;
   }
@@ -121,13 +146,16 @@ export class BuildCache {
       // Prebuilds take one slot, so a click never queues behind two of them.
       const pre = key !== this.urgent && !this.wanted.includes(key);
       if (this.inflight.size >= (pre ? this.preLimit : this.max)) continue;
-      if (this.cpu.has(key) || this.inflight.has(key)) continue;
+      if ((this.cpu.has(key) && !this.stale.has(key)) || this.inflight.has(key)) continue;
       this.inflight.add(key);
       this.build(key)
         .catch(() => this.fallback())
         .then((f) => {
           this.inflight.delete(key);
           if (this.urgent === key) this.urgent = null;
+          // A refresh landed mid-build: this result is out of date, build again.
+          if (this.redo.delete(key)) return this.pump();
+          this.stale.delete(key);
           if (this.wanted.includes(key) || this.extra.includes(key)) this.cpu.set(key, f);
           this.pump();
         });

@@ -25,7 +25,11 @@ export const name: FormationDef = {
   data: skylineUrl,
   view: { w: VIEW_W, h: 4.4, spin: 0, tilt: 0, pitch: 0, drag: true, swing: 0.3 },
   build(n, ctx) {
-    const r = mulberry(ctx.seed ?? SEED);
+    // One stream per group, fixed draws per sample: resizing a group appends or drops its tail only.
+    const seed = ctx.seed ?? SEED;
+    const rn = mulberry(seed);
+    const rs = mulberry(seed + 0x9e3779b9);
+    const rd = mulberry(seed + 0x3c6ef372);
     const w = new Writer(n);
     const cv = document.createElement("canvas");
     const c = cv.getContext("2d", { willReadFrequently: true })!;
@@ -71,24 +75,24 @@ export const name: FormationDef = {
     const skyN = sky.length ? Math.floor(n * split.sky) : 0;
     const nameN = Math.floor(n * split.name);
     for (let k = 0; k < nameN; k++) {
-      const j = Math.floor(r() * (on.length / 2)) * 2;
-      const px = on[j]! + (r() * 2 - 1) * 1.6;
-      const py = on[j + 1]! + (r() * 2 - 1) * 1.6;
+      const j = Math.floor(rn() * (on.length / 2)) * 2;
+      const px = on[j]! + (rn() * 2 - 1) * 1.6;
+      const py = on[j + 1]! + (rn() * 2 - 1) * 1.6;
       const t = 0.75 * (px / frameW) + 0.25 * (py / frameH);
       // aux x = 1 + glyph order (mode 0 ignores aux), read only by the intro.
-      w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(r) * 0.05, t * 0.94 + r() * 0.06, 0.2 + r() * 0.45, MODE.STATIC, 0, 1 + glyphAt(on[j]!, on[j + 1]!) / glyphs);
+      w.put((px - frameW / 2) * s, -(py - frameH / 2) * s, gauss(rn) * 0.05, t * 0.94 + rn() * 0.06, 0.2 + rn() * 0.45, MODE.STATIC, 0, 1 + glyphAt(on[j]!, on[j + 1]!) / glyphs);
     }
     // The shader spans these across the viewport bottom: x in -1..1, y 0..1 of the skyline height.
     // aux y = building draw order, z = building top, read only by the draw intro.
-    const bs = skyN ? skyBuildings(sky, r, SKY_CHUNKS) : null;
+    const bs = skyN ? skyBuildings(sky, rs, SKY_CHUNKS) : null;
     for (let k = 0; k < skyN; k++) {
-      const j = Math.floor(r() * (sky.length / 3)) * 3;
+      const j = Math.floor(rs() * (sky.length / 3)) * 3;
       const x = sky[j]! / 32767;
       const y = sky[j + 1]! / 32767;
       const b = bs!.of(x);
-      w.put(x, y, gauss(r) * 0.15, (x + 1) / 2, 0.32 + r() * 0.4, MODE.SKY, 0, SKY_RATIO, bs!.order[b]!, bs!.top[b]!);
+      w.put(x, y, gauss(rs) * 0.15, (x + 1) / 2, 0.32 + rs() * 0.4, MODE.SKY, 0, SKY_RATIO, bs!.order[b]!, bs!.top[b]!);
     }
-    pageDust(w, r, n - w.i);
+    pageDust(w, rd, n - w.i);
     return w.finish();
   },
 };
