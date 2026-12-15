@@ -32,7 +32,7 @@ test.describe("decision records", () => {
     await page.goto("/making-of");
     await expect(page).toHaveTitle(/^How this site was built/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("How this site is engineered");
-    expect(await page.locator("main h2").allTextContents()).toEqual(["The making", "How the work ran", "Further reading"]);
+    expect(await page.locator("main h2").allTextContents()).toEqual(["The engineering", "How the work ran", "Further reading"]);
     await expect(page.locator("[data-record] h3")).toHaveText(records.map((r) => r.title));
     const html = await (await request.get("/making-of")).text();
     expect(html).not.toMatch(/hidden things|what i did/i);
