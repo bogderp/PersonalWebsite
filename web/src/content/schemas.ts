@@ -2,6 +2,7 @@ import { z } from "astro/zod";
 import { FORMATIONS, type FormationId } from "../particles/static";
 import { contrast } from "../lib/story";
 import { THEME } from "../lib/theme";
+import { fieldsOf, splitSpans } from "../lib/inline-spoilers";
 
 const id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "id must be kebab-case");
 // Kept as strings; coercing to Date would shift months across timezones.
@@ -200,6 +201,14 @@ export const buildLogSchema = z.object({
   /** Only the older layout shows it. */
   human: text.optional(),
   links: z.array(z.object({ label: text, href: hrefSchema })),
+}).superRefine((log, ctx) => {
+  for (const f of fieldsOf(log)) {
+    try {
+      splitSpans(f.text, f.where);
+    } catch (e) {
+      ctx.addIssue({ code: "custom", message: (e as Error).message });
+    }
+  }
 });
 
 export const eggSchema = z.object({ id, name: text });

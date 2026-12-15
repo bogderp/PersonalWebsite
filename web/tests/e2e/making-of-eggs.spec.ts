@@ -14,7 +14,7 @@ const doc = (existsSync(logFile) ? parse(readFileSync(logFile, "utf8")) : {}) as
 const placed = new Set((doc.records ?? []).map((r) => r.egg));
 const eggs = (doc.eggs ?? []).filter((e) => placed.has(e.id));
 
-test.skip(eggs.length < 2, "this content set places fewer than two eggs in chapters");
+const eggTest = eggs.length < 2 ? test.skip : test;
 
 const [a, b] = eggs as [(typeof eggs)[number], (typeof eggs)[number]];
 const phrase = (s: string) => s.trim().split(/\s+/).slice(0, 6).join(" ");
@@ -32,7 +32,7 @@ const TRIGGERS = /konami|helicopter|\bheli\b|multiplayer|gamepad|game controller
 
 test.beforeEach(async ({ context }) => context.clearCookies());
 
-test("locked passages show only the neutral warning; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
+eggTest("locked passages show only the neutral warning; neither the feat nor the how-to is in the page or its scripts @both", async ({ page, request }) => {
   const html = await (await request.get("/making-of")).text();
   for (const e of eggs) for (const s of secrets(e)) expect(html).not.toContain(s);
   await page.goto("/making-of");
@@ -54,7 +54,7 @@ test("locked passages show only the neutral warning; neither the feat nor the ho
   }
 });
 
-test("a locked body is drawn as dots in the shape of its filler lines, with the blur only as fallback @both", async ({ page, browser }) => {
+eggTest("a locked body is drawn as dots in the shape of its filler lines, with the blur only as fallback @both", async ({ page, browser }) => {
   await page.goto("/making-of");
   const li = entry(page, a.id);
   await expect(li.locator("canvas[data-egg-dots]")).toHaveCount(1);
@@ -72,7 +72,7 @@ test("a locked body is drawn as dots in the shape of its filler lines, with the 
   await off.close();
 });
 
-test("confirming reveals only that egg for this page view and stores nothing @both", async ({ page }) => {
+eggTest("confirming reveals only that egg for this page view and stores nothing @both", async ({ page }) => {
   await page.goto("/making-of");
   const dialog = page.getByRole("dialog");
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
@@ -105,7 +105,7 @@ test("confirming reveals only that egg for this page view and stores nothing @bo
   await expect(entry(page, a.id)).toHaveAttribute("data-state", "locked");
 });
 
-test("found or revealed state under new and old ids never opens a spoiler on load @both", async ({ page }) => {
+eggTest("found or revealed state under new and old ids never opens a spoiler on load @both", async ({ page }) => {
   await page.addInitScript(() => {
     const ids = ["e-1", "e-2", "e-3", "pilot", "sky", "konami"];
     localStorage.setItem("eggs-found", JSON.stringify(ids));
@@ -121,7 +121,7 @@ test("found or revealed state under new and old ids never opens a spoiler on loa
   }
 });
 
-test("Hide again re-locks an opened passage and it stays hidden after reload @both", async ({ page }) => {
+eggTest("Hide again re-locks an opened passage and it stays hidden after reload @both", async ({ page }) => {
   await page.goto("/making-of");
   const li = entry(page, a.id);
   await expect(li.getByRole("button", { name: /hide again/i })).toBeHidden();
@@ -138,7 +138,7 @@ test("Hide again re-locks an opened passage and it stays hidden after reload @bo
   await expect(li).toHaveAttribute("data-state", "locked");
 });
 
-test("reduced motion keeps the plain blur, without dots or its transition @both", async ({ page }) => {
+eggTest("reduced motion keeps the plain blur, without dots or its transition @both", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/making-of");
   await expect(page.locator("canvas[data-egg-dots]")).toHaveCount(0);
@@ -147,13 +147,13 @@ test("reduced motion keeps the plain blur, without dots or its transition @both"
   expect(t).toBe("0s");
 });
 
-test("axe is clean with the dialog open @both", async ({ page }) => {
+eggTest("axe is clean with the dialog open @both", async ({ page }) => {
   await page.goto("/making-of");
   await entry(page, a.id).getByRole("button", { name: /reveal/i }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("the page names no trigger: ids, labels, alt text, titles and meta carry no hint @both", async ({ page, request }) => {
+eggTest("the page names no trigger: ids, labels, alt text, titles and meta carry no hint @both", async ({ page, request }) => {
   const html = await (await request.get("/making-of")).text();
   const visible = html.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<style[\s\S]*?<\/style>/g, "");
   expect(visible.match(TRIGGERS)?.[0]).toBeUndefined();
@@ -167,8 +167,99 @@ test("the page names no trigger: ids, labels, alt text, titles and meta carry no
   expect(chapters.join("\n")).not.toMatch(TRIGGERS);
 });
 
-test("the locked sky diagram draws no craft: its static fallback is only the skyline and a light @both", async ({ page }) => {
+eggTest("the locked sky diagram draws no craft: its static fallback is only the skyline and a light @both", async ({ page }) => {
   await page.goto("/making-of");
   const paths = await page.locator('[data-mk-art="sky"] path').count();
   expect(paths).toBe(2);
+});
+
+// Inline `!!sp … sp!!` spans, in page order: the intro, then each record's title and body.
+type Doc = { intro?: string; records?: { title: string; body: string }[] };
+const logDoc = doc as Doc;
+const MARKED = /!!sp([\s\S]*?)sp!!/g;
+const words = [logDoc.intro ?? "", ...(logDoc.records ?? []).flatMap((r) => [r.title, r.body])].flatMap((t) =>
+  [...t.matchAll(MARKED)].map((m) => m[1]!.trim().replace(/\s+/g, " ")),
+);
+const spanTest = words.length === 0 ? test.skip : test;
+const lock = (page: import("@playwright/test").Page, n: number) => page.locator("[data-isp]").nth(n).locator("[data-isp-lock]");
+const norm = (s: string) => s.replace(/\s+/g, " ");
+
+spanTest("inline spans: marked words are in no HTML, script or visible text before a confirm @both", async ({ page, request }) => {
+  const html = await (await request.get("/making-of")).text();
+  expect(html).not.toMatch(/!!sp|sp!!/);
+  for (const w of words) expect(norm(html)).not.toContain(w);
+  await page.goto("/making-of");
+  await page.waitForLoadState("networkidle");
+  for (const src of await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => n.endsWith(".js")))) {
+    const js = norm(await (await request.get(src)).text());
+    for (const w of words) expect(js, src).not.toContain(w);
+  }
+  await expect(page.locator("[data-isp]")).toHaveCount(words.length);
+  for (let i = 0; i < words.length; i++) {
+    const span = page.locator("[data-isp]").nth(i);
+    await expect(span).toHaveAttribute("data-state", "locked");
+    await expect(lock(page, i)).toHaveAttribute("role", "button");
+    await expect(lock(page, i)).toHaveAttribute("aria-label", "Spoiler, activate to reveal");
+    expect(await span.evaluate((el) => el.textContent)).toBe("");
+    expect(await lock(page, i).evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("radial-gradient");
+  }
+  expect(norm(await page.locator("main").innerText())).not.toMatch(new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")));
+});
+
+spanTest("inline spans: a confirm opens only that span, for this view, and stores nothing @both", async ({ page }) => {
+  await page.goto("/making-of");
+  await lock(page, 0).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Spoiler: this exposes an easter egg and how to find it");
+  await dialog.getByRole("button", { name: "Show", exact: true }).click();
+  const first = page.locator("[data-isp]").first();
+  await expect(first).toHaveAttribute("data-state", "open");
+  await expect(first.locator(".isp-text")).toHaveText(words[0]!.replace(/\*+/g, ""));
+  for (let i = 1; i < words.length; i++) {
+    await expect(page.locator("[data-isp]").nth(i)).toHaveAttribute("data-state", "locked");
+    expect(norm(await page.locator("[data-isp]").nth(i).innerText())).not.toContain(words[i]!);
+  }
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  await first.getByRole("button", { name: "Hide spoiler again" }).click();
+  await expect(first).toHaveAttribute("data-state", "locked");
+  expect(norm(await first.evaluate((el) => el.textContent ?? ""))).not.toContain(words[0]!);
+  await page.reload();
+  await expect(page.locator("[data-isp][data-state=open]")).toHaveCount(0);
+});
+
+spanTest("inline spans: cancel and Escape keep a span locked @both", async ({ page }) => {
+  await page.goto("/making-of");
+  const dialog = page.getByRole("dialog");
+  await lock(page, 0).click();
+  await dialog.getByRole("button", { name: "Keep hidden" }).click();
+  await expect(page.locator("[data-isp]").first()).toHaveAttribute("data-state", "locked");
+  await lock(page, 0).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("[data-isp]").first()).toHaveAttribute("data-state", "locked");
+  expect(norm(await page.locator("[data-isp]").first().evaluate((el) => el.textContent ?? ""))).not.toContain(words[0]!);
+});
+
+spanTest("inline spans: the keyboard focuses, opens and hides a span, with a visible focus style @both", async ({ page }) => {
+  await page.goto("/making-of");
+  await lock(page, 0).focus();
+  await expect(lock(page, 0)).toBeFocused();
+  expect(await lock(page, 0).evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Enter");
+  const first = page.locator("[data-isp]").first();
+  await expect(first).toHaveAttribute("data-state", "open");
+  await page.locator("[data-isp]").first().locator(".isp-hide").focus();
+  await page.keyboard.press("Space");
+  await expect(first).toHaveAttribute("data-state", "locked");
+  await expect(lock(page, 0)).toBeFocused();
+});
+
+spanTest("inline spans: reduced motion gives a plain blur and no visible text @both", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/making-of");
+  expect(await lock(page, 0).evaluate((el) => getComputedStyle(el).filter)).toContain("blur");
+  expect(await lock(page, 0).evaluate((el) => getComputedStyle(el).backgroundImage)).toBe("none");
 });
