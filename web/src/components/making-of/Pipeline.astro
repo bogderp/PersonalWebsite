@@ -23,6 +23,8 @@ const VX = 50;
 const vy = (i: number) => 40 + i * 70;
 const VH = vy(last) + 60;
 const VB = 250;
+// The arrow stops right of the last stage's label, not on it.
+const LX = 150;
 const vmid = (vy(0) + vy(last - 1)) / 2;
 ---
 
@@ -59,8 +61,8 @@ const vmid = (vy(0) + vy(last - 1)) / 2;
     )}
     <g data-fold>
       <path class="brace" stroke="var(--c2)" d={`M ${VB - 12} ${vy(0)} H ${VB} V ${vy(last - 1)} H ${VB - 12}`}></path>
-      <path class="grow" stroke="var(--c1)" d={`M ${VB} ${vy(last - 1)} C ${VB} ${vy(last)} ${VB - 40} ${vy(last)} ${VX + 24} ${vy(last)}`}></path>
-      <path class="grow" stroke="var(--c1)" d={`M ${VX + 34} ${vy(last) - 7} L ${VX + 24} ${vy(last)} L ${VX + 34} ${vy(last) + 7}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${VB} ${vy(last - 1)} C ${VB} ${vy(last)} ${VB - 20} ${vy(last)} ${VX + LX} ${vy(last)}`}></path>
+      <path class="grow" stroke="var(--c1)" d={`M ${VX + LX + 10} ${vy(last) - 7} L ${VX + LX} ${vy(last)} L ${VX + LX + 10} ${vy(last) + 7}`}></path>
       <text x={VB + 12} y={vmid - 10} class="note">streamlined</text>
       <text x={VB + 12} y={vmid + 10} class="note">into the</text>
       <text x={VB + 12} y={vmid + 30} class="note">design cycle</text>
