@@ -31,7 +31,7 @@ test.describe("decision records", () => {
   test("renders the cold open, the chapters, the pipeline and the links in order, with no hidden-things section and no recap @both", async ({ page, request }) => {
     await page.goto("/making-of");
     await expect(page).toHaveTitle(/^How this site was built/);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Agents typed the code. I architected.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("How this site is engineered");
     expect(await page.locator("main h2").allTextContents()).toEqual(["The making", "How the work ran", "Further reading"]);
     await expect(page.locator("[data-record] h3")).toHaveText(records.map((r) => r.title));
     const html = await (await request.get("/making-of")).text();
