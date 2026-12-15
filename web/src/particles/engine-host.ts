@@ -19,7 +19,8 @@ export interface EngineLike {
   readonly timed: boolean;
   readonly worldPerPx: number;
   setFraction(frac: number): void;
-  setFormation(slot: number, f: Formation): void;
+  /** `changed` marks texels whose target differs from the slot's last upload: they land on the next step instead of travelling. */
+  setFormation(slot: number, f: Formation, changed?: Uint8Array): void;
   resize(w: number, h: number, dpr: number): void;
   frame(f: FrameInput): void;
   destroy(): void;
@@ -63,7 +64,7 @@ export function remoteEngine(
         return VIEW_H / cssH;
       },
       setFraction: (frac) => !dead && post({ op: "fraction", frac }),
-      setFormation: (slot, f) => !dead && post({ op: "formation", slot, f }),
+      setFormation: (slot, f, changed) => !dead && post({ op: "formation", slot, f, changed }),
       resize(w, h, dpr) {
         cssH = h;
         if (!dead) post({ op: "resize", w, h, dpr });

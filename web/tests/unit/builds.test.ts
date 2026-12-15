@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BuildCache, GPU_SLOTS, GpuSlots } from "../../src/particles/builds";
+import { BuildCache, changedDots, GPU_SLOTS, GpuSlots } from "../../src/particles/builds";
 import type { Formation } from "../../src/particles/types";
 
 const f = (): Formation => ({ pos: new Float32Array(4), aux: new Float32Array(4) });
@@ -64,6 +64,26 @@ describe("GpuSlots", () => {
     });
     slots.begin(1);
     expect(slots.slotFor("a", new Map(), [])).toBe(-1);
+  });
+  it("flags only reupload as replacing the resident buffer", () => {
+    const seen: [string, boolean][] = [];
+    const slots = new GpuSlots((_s, _f, k, replaced) => seen.push([k, replaced]));
+    const cpu = cpuOf("a");
+    slots.begin(1);
+    slots.slotFor("a", cpu, []);
+    slots.begin(2);
+    slots.reupload("a", cpu);
+    expect(seen).toEqual([["a", false], ["a", true]]);
+  });
+});
+
+describe("changedDots", () => {
+  it("marks dots whose pos or aux differ", () => {
+    const a: Formation = { pos: new Float32Array(12), aux: new Float32Array(12) };
+    const b: Formation = { pos: a.pos.slice(), aux: a.aux.slice() };
+    b.pos[5] = 1;
+    b.aux[11] = 2;
+    expect([...changedDots(a, b)]).toEqual([0, 255, 255]);
   });
 });
 

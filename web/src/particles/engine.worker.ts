@@ -6,7 +6,7 @@ import type { Formation } from "./types";
 export type EngineCall =
   | { op: "init"; canvas: OffscreenCanvas; size: number; simulate: boolean }
   | { op: "fraction"; frac: number }
-  | { op: "formation"; slot: number; f: Formation }
+  | { op: "formation"; slot: number; f: Formation; changed?: Uint8Array | undefined }
   | { op: "resize"; w: number; h: number; dpr: number }
   | { op: "frame"; f: FrameInput; seq: number }
   | { op: "destroy" }
@@ -89,7 +89,7 @@ scope.onmessage = ({ data: m }) => {
       case "fraction":
         return engine?.setFraction(m.frac);
       case "formation":
-        return engine?.setFormation(m.slot, m.f);
+        return engine?.setFormation(m.slot, m.f, m.changed);
       case "resize":
         return engine?.resize(m.w, m.h, m.dpr);
       case "test": {

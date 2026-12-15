@@ -254,6 +254,8 @@ export class Engine {
   private snapRow = NO_ROW;
   private fadeRow = NO_ROW;
   private fadeT0 = -1;
+  /** Texels of `slot` whose target a rebuild changed; they land in place on the next step it is drawn. */
+  private snapMask: { slot: number; tex: WebGLTexture } | null = null;
   private onLost = (e: Event) => {
     e.preventDefault();
     this.destroy("lost");
@@ -348,7 +350,7 @@ export class Engine {
     this.rows = rows;
   }
 
-  setFormation(slot: number, f: Formation) {
+  setFormation(slot: number, f: Formation, changed?: Uint8Array) {
     this.live();
     const gl = this.gl;
     const old = this.targets[slot];
@@ -357,6 +359,20 @@ export class Engine {
       gl.deleteTexture(old.aux);
     }
     this.targets[slot] = { pos: this.tex(f.pos), aux: this.tex(f.aux) };
+    if (this.snapMask && (changed || this.snapMask.slot === slot)) {
+      gl.deleteTexture(this.snapMask.tex);
+      this.snapMask = null;
+    }
+    if (changed && this.simulated) {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, this.size, this.size, 0, gl.RED, gl.UNSIGNED_BYTE, changed);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      this.snapMask = { slot, tex: t };
+    }
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -479,6 +495,7 @@ export class Engine {
       gl.deleteTexture(t.aux);
     }
     if (this.lTable) gl.deleteTexture(this.lTable);
+    if (this.snapMask) gl.deleteTexture(this.snapMask.tex);
     for (const s of this.state) {
       gl.deleteTexture(s.pos);
       gl.deleteTexture(s.vel);
@@ -626,9 +643,21 @@ export class Engine {
     gl.uniform1f(this.u(p, "uRadius"), Math.max(0.75, Math.min(1.25, this.viewH * this.aspect * 0.06)));
     const { steps, h } = substeps(f.dt);
     this.stepped = steps * h;
+    // Off screen the mask is dropped: the slot's next appearance morphs in anyway.
+    const mask = this.snapMask && (f.a.index === this.snapMask.slot || f.b.index === this.snapMask.slot) ? this.snapMask : null;
+    if (mask) {
+      gl.activeTexture(gl.TEXTURE7);
+      gl.bindTexture(gl.TEXTURE_2D, mask.tex);
+      gl.uniform1i(this.u(p, "uSnapMask"), 7);
+    }
     for (let s = 0; s < steps; s++) {
       gl.uniform1i(this.u(p, "uSnapRow"), s === 0 ? (f.snap ? 0 : this.snapRow) : NO_ROW);
+      gl.uniform1i(this.u(p, "uSnapOn"), s === 0 && mask ? 1 : 0);
       this.simStep(f, h, f.time - steps * h + h * (s + 1), s === 0);
+    }
+    if (steps && this.snapMask) {
+      gl.deleteTexture(this.snapMask.tex);
+      this.snapMask = null;
     }
     if (steps && this.snapRow !== NO_ROW) {
       this.snapRow = NO_ROW;
