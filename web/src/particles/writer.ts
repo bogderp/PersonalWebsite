@@ -60,8 +60,9 @@ export class Writer {
     this.aux[o + 3] = mode + Math.min(0.999, Math.max(0, u));
     this.i++;
   }
-  finish(): Formation {
-    this.levelField();
+  /** `level` false keeps the field's own keep odds (a formation whose dust count is a live setting). */
+  finish(level = true): Formation {
+    if (level) this.levelField();
     // Shuffle so per-particle stagger and dust are spread across the whole texture.
     const r = mulberry(99);
     const { pos, aux } = this;
@@ -100,4 +101,4 @@ export class Writer {
   }
 }
 
-const FIELD_SHARE = 0.07;
+export const FIELD_SHARE = 0.07;

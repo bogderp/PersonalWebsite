@@ -6,7 +6,7 @@ import { createDebug } from "./debug";
 import Lenis, { type VirtualScrollData } from "lenis";
 import { createPager, pagerStops } from "./pager";
 import type { BuildReply, BuildRequest } from "./build.worker";
-import { BuildCache, GPU_SLOTS, GpuSlots } from "./builds";
+import { BuildCache, changedDots, GPU_SLOTS, GpuSlots } from "./builds";
 import type { FlyView, FrameInput, PeerDraw, Side } from "./engine";
 import type { Sky } from "./sky-net";
 import { remoteEngine, type EngineLike } from "./engine-host";
@@ -528,12 +528,13 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     builds!.plan(keys);
   }
 
-  // The slot uploaded this frame; a rebuilt name there snaps instead of morphing from the old split.
-  let freshSlot = -1;
-  let snapName = false;
-  const slots = new GpuSlots((slot, f) => {
-    freshSlot = slot;
-    engine.setFormation(slot, f);
+  // The name buffer on each slot: a Studio rebuild marks only the dots whose target changed, and those land in place.
+  const nameBufs = new Map<number, Formation>();
+  const slots = new GpuSlots((slot, f, key, replaced) => {
+    const prev = nameBufs.get(slot);
+    nameBufs.delete(slot);
+    if (beats.some((b) => b.id === "name" && b.key === key)) nameBufs.set(slot, f);
+    engine.setFormation(slot, f, replaced && prev ? changedDots(prev, f) : undefined);
   });
   const prevRot = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
   const deltas = Array.from({ length: GPU_SLOTS }, () => new Float32Array(9));
@@ -1568,7 +1569,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     try {
       frameNo++;
       slots.begin(frameNo);
-      freshSlot = -1;
       const rawDt = (now - last) / 1000;
       last = now;
       const dt = Math.min(rawDt, 1 / 20) * slow;
@@ -1697,15 +1697,10 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const keep = [keyA, keyB, ba.key, ...(shown ? [slots.keys[shown[0]]!, slots.keys[shown[1]]!] : [])];
       for (const k of refreshing) {
         if (!slots.keys.includes(k)) refreshing.delete(k);
-        else if (!builds!.isStale(k) && slots.reupload(k, builds!.cpu)) {
-          refreshing.delete(k);
-          snapName = true;
-        }
+        else if (!builds!.isStale(k) && slots.reupload(k, builds!.cpu)) refreshing.delete(k);
       }
       const sa = slots.slotFor(keyA, builds!.cpu, keep);
       const sb = slots.slotFor(keyB, builds!.cpu, keep);
-      const snapped = snapName && freshSlot >= 0 && beats.some((b) => b.id === "name" && b.key === slots.keys[freshSlot]);
-      if (snapped) snapName = false;
       const dNow = (dWant ? dB : dA) || [keyB, keyA].find((k) => k.includes("--d")) || "";
       if (canvas.dataset.detail !== dNow) canvas.dataset.detail = dNow;
       // A side whose target is not on the GPU yet holds the other formation instead of blanking.
@@ -1722,8 +1717,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
         ka = fb;
       }
       styled = null;
-      // Only at rest on the name; mid-scroll the dots are busy with a real morph.
-      frame.snap = snapped && ua === freshSlot && !jump && pt < 0.01;
       if (ua >= 0) {
         announce(ka);
         announce(kb);
@@ -1946,7 +1939,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       } else {
         builds!.invalidate(b.key);
         slots.release(b.key);
-        snapName = true;
       }
     }
     plan();

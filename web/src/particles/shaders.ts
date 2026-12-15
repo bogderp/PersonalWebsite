@@ -422,6 +422,9 @@ uniform highp sampler2D uPos, uVel;
 uniform int uSize;
 // Rows from here on were hidden and unsimulated; they land on their targets this step.
 uniform int uSnapRow;
+// A rebuilt formation's changed texels (1 in uSnapMask) land on their targets this step; the rest stay put.
+uniform int uSnapOn;
+uniform highp sampler2D uSnapMask;
 uniform float uDt, uTurb;
 uniform int uDispersion;
 uniform mat3 uDeltaA, uDeltaB, uCellDA[3], uCellDB[3];
@@ -502,7 +505,8 @@ void main() {
   V.xyz = mix(mix(dA * V.xyz, dB * V.xyz, T.w), V.xyz, gDust);
   if (gDust > 0.99 && abs(T.y - P.y) > uField.y * 1.5) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   bool fresh = c.y >= uSnapRow;
-  if (uJump * gMove > 0.5 || gSnap > 0.5 || fresh) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
+  bool landed = uSnapOn == 1 && texelFetch(uSnapMask, c, 0).r > 0.5;
+  if (uJump * gMove > 0.5 || gSnap > 0.5 || fresh || landed) { P.xyz = T.xyz; V.xyz = vec3(0.0); }
   // Exact paths; intros (1) keep velocity so the speed tint flares, printers and styles (2) carry none.
   if (gPrint > 0.5) {
     oPos = vec4(T.xyz, floor(hA * 1023.0) * 1024.0 + floor(hB * 1023.0));
@@ -518,6 +522,8 @@ void main() {
 
   float k = 26.0 * (0.6 + 0.8 * h);
   if (uDispersion == 2) k *= 0.1;
+  // Landed dots start where the idle swirl holds their neighbours (spring = curl), so they don't visibly settle.
+  if (landed && uTurb > 0.05) P.xyz += curl(T.xyz * 0.28 + vec3(0.0, 0.0, uTime * 0.07)) * uTurb / k;
   vec3 acc = (T.xyz - P.xyz) * k - V.xyz * (2.0 * sqrt(k) * 0.62);
 
   // transit turbulence peaks mid-morph so shapes dissolve through a current

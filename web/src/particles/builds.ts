@@ -15,7 +15,8 @@ export class GpuSlots {
   private frame = 0;
   private uploaded = false;
 
-  constructor(private upload: (slot: number, f: Formation) => void) {}
+  /** `replaced` is true when `reupload` swaps a rebuilt buffer into the slot already holding `key`. */
+  constructor(private upload: (slot: number, f: Formation, key: string, replaced: boolean) => void) {}
 
   begin(frame: number): void {
     this.frame = frame;
@@ -33,7 +34,7 @@ export class GpuSlots {
     const at = this.keys.indexOf(key);
     const f = cpu.get(key);
     if (at < 0 || !f || this.uploaded) return false;
-    this.upload(at, f);
+    this.upload(at, f, key, true);
     this.uploaded = true;
     this.seen[at] = -10;
     return true;
@@ -58,13 +59,29 @@ export class GpuSlots {
       if (pick < 0 || this.used[s]! < this.used[pick]!) pick = s;
     }
     if (pick < 0) return -1;
-    this.upload(pick, f);
+    this.upload(pick, f, key, false);
     this.uploaded = true;
     this.keys[pick] = key;
     this.used[pick] = this.frame;
     this.seen[pick] = -10;
     return pick;
   }
+}
+
+/** 255 per dot whose target (pos or aux) differs between two buffers of one formation, else 0. */
+export function changedDots(a: Formation, b: Formation): Uint8Array {
+  const n = b.pos.length / 4;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    for (let c = 0; c < 4; c++) {
+      if (a.pos[o + c] !== b.pos[o + c] || a.aux[o + c] !== b.aux[o + c]) {
+        out[i] = 255;
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /** CPU formation buffers: built once per key, kept only for keys the current plan wants. */
