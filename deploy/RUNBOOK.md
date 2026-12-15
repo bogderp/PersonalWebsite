@@ -393,3 +393,31 @@ Phase 4 writes this section. It will cover the `site-prod` stack on port 8080, c
 the PHP tree aside, installing `bogdan.pozderca.com.conf` with `/keybase.txt` and
 `/lowly-worm/` copied to `/var/www/pozderca-static/`, keeping PHP-FPM running, and the
 final PostgreSQL dump before it is stopped.
+
+### Short deploy notifications (owner steps)
+
+CI sends "Staging deployed" with the sha and commit subject once the containers are swapped;
+Watchtower only reports failures, since its report has no commit info and a fixed title.
+
+1. Add the GitHub Actions secrets `PUSHOVER_TOKEN` and `PUSHOVER_USER` (same values as in
+   `WATCHTOWER_NOTIFICATION_URL`). Unset, the CI step does nothing.
+2. In the Portainer `watchtower` stack add to `environment` (drop any old
+   `WATCHTOWER_NOTIFICATION_*` template/report lines; keep `WATCHTOWER_NOTIFICATION_URL`):
+
+   ```yaml
+         - WATCHTOWER_NOTIFICATION_REPORT=true
+         - WATCHTOWER_NO_STARTUP_MESSAGE=true
+         - WATCHTOWER_NOTIFICATIONS_HOSTNAME=soap
+         - |
+           WATCHTOWER_NOTIFICATION_TEMPLATE=
+           {{- with .Report -}}
+           {{- if .Failed -}}
+           Deploy FAILED:{{range .Failed}} {{.ImageName}}{{end}}
+           {{- end -}}
+           {{- end -}}
+   ```
+
+   An empty render sends nothing, so successful updates of any watched container
+   (staging, changedetection, authelia, rustdesk) stay silent. Full image names, because
+   `slice` would break on short names like `redis:7-alpine`.
+3. Redeploy the watchtower stack.
