@@ -17,7 +17,7 @@ test.describe("fireworks show @real", () => {
     await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
     const seen = new Set<string>();
     // At the vantage before the show opens, and never off it until the finale and coda are over.
-    for (let s = await state(page); s.phase !== "idle" || !seen.has("coda"); s = await state(page)) {
+    for (let s = await state(page); !seen.has("coda") || s.phase !== "middle"; s = await state(page)) {
       seen.add(s.phase);
       expect(s.shot, `phase ${s.phase}`).toMatch(/^fireworks:watch/);
       await page.waitForTimeout(150);
