@@ -2,14 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
+import { loadBuildLog } from "./helpers/build-log";
 import { jsResources } from "./helpers/motion";
 
 const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
 const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
 const storyFile = fileURLToPath(new URL(`${dir}/story.yaml`, import.meta.url));
 const has = existsSync(logFile);
-const log = (has ? parse(readFileSync(logFile, "utf8")) : {}) as {
+const log = loadBuildLog<{
   figures: { label: string; value: number; how: string }[];
   stages: { title: string }[];
   stories: { kind: string }[];
@@ -17,7 +17,7 @@ const log = (has ? parse(readFileSync(logFile, "utf8")) : {}) as {
   features?: unknown[];
   eggs?: { id: string; feat?: string; body: string }[];
   links: { label: string; href: string }[];
-};
+}>();
 const chicago = existsSync(storyFile) && /formation:\s*chicago\b/.test(readFileSync(storyFile, "utf8"));
 const records = log.records ?? [];
 // Diagram boxes the page draws, in reading order; each is a formation with a dotted SVG fallback.

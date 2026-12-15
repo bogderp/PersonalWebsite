@@ -1,15 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
+import { loadBuildLog } from "./helpers/build-log";
 
-const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
-const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
-const doc = (existsSync(logFile) ? parse(readFileSync(logFile, "utf8")) : {}) as {
+const doc = loadBuildLog<{
   eggs?: { id: string; feat?: string; body: string }[];
   records?: { egg?: string }[];
-};
+}>();
 // Only eggs a chapter carries are on the page.
 const placed = new Set((doc.records ?? []).map((r) => r.egg));
 const eggs = (doc.eggs ?? []).filter((e) => placed.has(e.id));
