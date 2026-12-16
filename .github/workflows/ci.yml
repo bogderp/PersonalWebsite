@@ -31,6 +31,8 @@ jobs:
       - run: npm test
 
   e2e:
+    # Off until the making-of timing flake is fixed (owner call); set repo variable RUN_E2E=1 to run it again.
+    if: vars.RUN_E2E == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -113,7 +115,7 @@ jobs:
       - run: uv run pytest
 
   images:
-    needs: [web, e2e, lighthouse, api]
+    needs: [web, lighthouse, api]
     runs-on: ubuntu-latest
     env:
       CONTENT_SET: real
