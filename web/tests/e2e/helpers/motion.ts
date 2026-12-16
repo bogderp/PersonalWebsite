@@ -41,3 +41,24 @@ export async function layoutShift(page: Page): Promise<number> {
       }),
   );
 }
+
+/**
+ * making-of's morph state after holding still for `ms` and at least 12 frames past its 1.25 s dwell + morph
+ * clock: the springs step at most 1/20 s a frame (0.5 s settle = 10 frames), so they trail the wall below 20 fps.
+ */
+export async function morphAfter(page: Page, ms: number): Promise<string | undefined> {
+  return page.evaluate(
+    (ms) =>
+      new Promise<string | undefined>((resolve) => {
+        const start = performance.now();
+        let late = 0;
+        const tick = (now: number) => {
+          if (now - start > 1_250) late++;
+          if (now - start >= ms && late >= 12) return resolve(document.documentElement.dataset.mkMorph);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+}
