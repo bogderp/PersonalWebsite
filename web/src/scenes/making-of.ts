@@ -245,7 +245,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   let from = { slot: slotOf(want) ?? DUST, key: want };
   let to = from;
   let p = 1;
-  let since = SETTLE_S;
+  let since = 0;
 
   let t = 0;
   let last = performance.now();
@@ -264,12 +264,12 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const tick = (now: number) => {
     if (!live) return;
-    // Springs step at most 1/20 s a frame to stay stable; dwell and morph run on the wall, so under 20 fps
-    // (software GL) the morph still keeps its clock instead of playing in slow motion.
+    // Springs step at most 1/20 s a frame to stay stable; intro, dwell and morph run on the wall (as director.ts),
+    // so under 20 fps (software GL) they keep their clock instead of playing in slow motion.
     const wall = Math.max(0, (now - last) / 1000);
     const dt = Math.min(wall, 1 / 20);
     last = now;
-    t += dt;
+    t += wall;
     const line = innerHeight * LINE;
     const at = pickSection(docBottoms.map((y) => y - scrollY), cur, line, innerHeight * BAND);
     cur = at;
@@ -290,8 +290,8 @@ async function start(reduce: MediaQueryList): Promise<void> {
       since = 0;
     }
     p = Math.min(1, p + wall / MORPH_S);
-    if (p >= 1) since += dt;
-    const settled = p >= 1 && since >= SETTLE_S && t >= FORM_S;
+    if (p >= 1 && t >= FORM_S) since += dt;
+    const settled = p >= 1 && since >= SETTLE_S;
     place(a, from.slot);
     const box = place(b, to.slot);
     // e2e reads where the model is drawn.
