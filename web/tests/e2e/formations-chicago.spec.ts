@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "./fixtures";
+import { expect, type Page, READY, test } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -9,13 +9,12 @@ import { stubStatus } from "./helpers/api";
 import { domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
 
-const FIRST = 60_000;
 const dir = join(process.env.CONTENT_DIR ?? "../content", process.env.CONTENT_SET ?? "example");
 const contact = flattenStory(storySchema.parse(parse(readFileSync(join(dir, "story.yaml"), "utf8")))).find(
   (f) => f.beat.action === "contact",
 )!;
 const canvas = (page: Page) => page.locator("canvas#particles");
-const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
 
 test.describe("chicago formation @both", () => {
   test.beforeEach(async ({ page }) => {

@@ -14,15 +14,7 @@ const files = (dir: string): string[] =>
     if (statSync(p).isDirectory()) return f === "hardware" ? [] : files(p);
     return p.endsWith(".ts") ? [p] : [];
   });
-// Specs still to convert (s36 rework, shrinking per batch); must end empty.
-const PENDING = new Set(
-  "contact engine-fallback engine fast-path formations-career formations-chicago formations-hello formations-now formations-off helpers/api helpers/loads helpers/motion interaction perf-scroll perf rotate sky static story studio"
-    .split(" ")
-    .map((n) => (n.startsWith("helpers/") ? `${n}.ts` : `${n}.spec.ts`)),
-);
-const gating = files(root)
-  .map((p) => ({ name: relative(root, p), src: readFileSync(p, "utf8") }))
-  .filter((f) => !PENDING.has(f.name));
+const gating = files(root).map((p) => ({ name: relative(root, p), src: readFileSync(p, "utf8") }));
 
 const lines = (src: string, re: RegExp) => src.split("\n").flatMap((l, i) => (re.test(l) ? [`${i + 1}: ${l.trim()}`] : []));
 
@@ -39,6 +31,10 @@ describe("gating e2e never waits on the machine's speed", () => {
     it(`${name}: the only explicit timeout is READY (a readiness signal)`, () => {
       const bad = lines(src, /timeout\s*[:=]\s*[\w_]+/i).filter((l) => [...l.matchAll(/timeout\s*[:=]\s*([\w_]+)/gi)].some(([, v]) => v !== "READY"));
       expect(bad).toEqual([]);
+    });
+
+    it(`${name}: the page clock is installed through installClock, which keeps the real performance entries`, () => {
+      expect(name === "fixtures.ts" ? [] : lines(src, /clock\.install\(/)).toEqual([]);
     });
 
     it(`${name}: no per-test time budget; the config's test timeout is the one hang detector`, () => {

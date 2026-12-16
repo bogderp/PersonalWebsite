@@ -1,4 +1,4 @@
-import { expect, holdClock, READY, runUntil, test, type Page } from "./fixtures";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 
 // Fixed routes (seed picks the stop plan), each 500 frames of the page clock; a failure names its seed.
@@ -51,7 +51,7 @@ async function boot(page: Page, url: string) {
   await stubStatus(page);
   // A faster tour, so many named stops come round in fewer frames.
   await page.addInitScript(() => addEventListener("particles:ready", (e) => (e as CustomEvent<{ slow(f: number): void }>).detail.slow(2.5)));
-  await page.clock.install();
+  await installClock(page);
   await page.goto(url);
   await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
   await holdClock(page);

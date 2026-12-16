@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, holdClock, READY, runUntil, test, type Page } from "./fixtures";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
@@ -71,7 +71,7 @@ test.describe("story director @both", () => {
 
   test("a far timeline jump morphs the dots and cuts to the target instead of scrolling", async ({ page }) => {
     await recordLoads(page);
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/");
     await ready(page);
     await settled(page);
@@ -140,7 +140,7 @@ test.describe("story director @both", () => {
     // The shared helper stretches the watchdog; this test is the one that proves the real 8 s.
     await page.addInitScript(() => delete (window as unknown as { __e2e?: object }).__e2e);
     const asked = new Promise<void>((r) => page.route("**/director*.js", () => r()));
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/");
     await asked;
     await holdClock(page);
@@ -156,7 +156,7 @@ test.describe("story director @both", () => {
   test("reduced motion loads no engine and shows posters", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/");
     // Past every boot timer (idle start, warm-up, watchdog): nothing may have asked for the engine.
     await page.clock.runFor(15_000);
@@ -187,7 +187,7 @@ test.describe("story director @both", () => {
       await gate;
       await route.continue();
     });
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/");
     await asked;
     await page.emulateMedia({ reducedMotion: "reduce" });

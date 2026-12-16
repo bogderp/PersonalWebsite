@@ -17,8 +17,17 @@ async function throttle(context: BrowserContext, page: Page) {
 export const READY = 0;
 
 /**
+ * page.clock.install(), keeping the real `performance` as `window.__perf`: the fake one has no resource or
+ * navigation entries, so specs that read them (jsResources) would pass on an empty list.
+ */
+export async function installClock(page: Page): Promise<void> {
+  await page.addInitScript(() => ((window as unknown as { __perf: Performance }).__perf = performance));
+  await page.clock.install();
+}
+
+/**
  * Stops the page's clock where it is: rAF, timers and performance.now then move only on `page.clock.runFor`.
- * Needs `page.clock.install()` before `goto`. Engine workers keep real time; they draw what the page sends.
+ * Needs `installClock(page)` before `goto`. Engine workers keep real time; they draw what the page sends.
  */
 export async function holdClock(page: Page): Promise<void> {
   // The clock still flows until paused, so a slow page can pass the target first; aim further ahead then.

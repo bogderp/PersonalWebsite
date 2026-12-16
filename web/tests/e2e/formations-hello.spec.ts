@@ -1,8 +1,6 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, type Page, READY, test } from "./fixtures";
 import { afterFrames, stubStatus } from "./helpers/api";
-import { SETTLE, SETTLE_TEST } from "./settle";
 
-const FIRST = 60_000;
 
 // Screenshot of the canvas alone (all other elements hidden), as {x,y} of its brightest pixels.
 async function brightest(page: Page) {
@@ -51,26 +49,25 @@ test.describe("hello formations @both", () => {
 
   test("the name forms over the h1", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     await afterFrames(page, 60);
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", "0");
     // The h1 is hidden while the dots draw the name, so the canvas must hold it.
-    await expect.poll(() => page.locator("h1").evaluate((e) => getComputedStyle(e).opacity), { timeout: 20_000 }).toBe("0");
+    await expect.poll(() => page.locator("h1").evaluate((e) => getComputedStyle(e).opacity), { timeout: READY }).toBe("0");
     // Polled, not a fixed wait: under CPU drawing the dots are still gathering a second after the h1 hides.
     await expect.poll(async () => {
       const { max, pts } = await brightest(page);
       return max > 0 && pts.length > 20 ? insideH1(page, pts) : 0;
-    }, { timeout: 15_000, intervals: [250] }).toBeGreaterThanOrEqual(0.9);
+    }, { timeout: READY, intervals: [250] }).toBeGreaterThanOrEqual(0.9);
   });
 
   test("roots loads its data once", async ({ page }) => {
-    test.setTimeout(SETTLE_TEST);
     const bins: string[] = [];
     page.on("request", (r) => {
       if (/roots[^/]*\.bin(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) bins.push(r.url());
     });
     await page.goto("/dev/particles?f=roots&still=1&clock=fixed");
-    await expect(page.locator("canvas")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
+    await expect(page.locator("canvas")).toHaveAttribute("data-settled", "1", { timeout: READY });
     await expect(page.locator("canvas")).not.toHaveAttribute("data-fallback", "1");
     expect(bins).toHaveLength(1);
   });

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./fixtures";
+import { expect, READY, test } from "./fixtures";
 
 const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/;
 const FILL = { name: "Ada Example", email: "ada@example.com", message: "Hello, this is a long enough note." };
@@ -82,8 +82,11 @@ for (const { path } of PAGES) {
     });
 
     test("keeps focus on the send button while sending", async ({ page }) => {
+      // The reply waits until the in-flight state is checked, so a slow page can't miss it.
+      let reply!: () => void;
+      const sent = new Promise<void>((r) => (reply = r));
       await page.route("**/api/contact", async (route) => {
-        await new Promise((r) => setTimeout(r, 300));
+        await sent;
         return route.fulfill({ json: { status: "sent" } });
       });
       await page.goto(path);
@@ -93,6 +96,7 @@ for (const { path } of PAGES) {
       await page.keyboard.press("Enter");
       await expect(send).toHaveAttribute("aria-disabled", "true");
       await expect(send).toBeFocused();
+      reply();
       await expect(page.locator("form#contact [data-status]")).toHaveText(/Thanks/);
       await expect(send).not.toHaveAttribute("aria-disabled", "true");
     });
@@ -119,7 +123,7 @@ for (const { path } of PAGES) {
       await page.goto(path);
       // On phones the form waits behind a button once the city draws, which can land mid-test.
       if (path === "/") {
-        await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: 60_000 });
+        await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
         const reveal = page.getByRole("button", { name: "Write me a message" });
         if (await reveal.isVisible()) await reveal.click();
       }

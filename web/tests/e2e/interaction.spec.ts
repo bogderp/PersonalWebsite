@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "./fixtures";
+import { expect, type Page, READY, test } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
-import { stubStatus } from "./helpers/api";
-import { SETTLE, SETTLE_TEST } from "./settle";
+import { afterFrames, stubStatus } from "./helpers/api";
 
 const set = process.env.CONTENT_SET ?? "example";
 const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/`, import.meta.url));
@@ -14,7 +13,6 @@ const story = storySchema.parse(parse(readFileSync(dir + "story.yaml", "utf8")))
 const drag = flattenStory(story).find((f) => f.beat.formation === "chicago" && (!f.beat.camera || f.beat.camera === "overview"))!;
 const act = drag.act.id;
 const beatId = drag.anchor;
-const FIRST = 60_000;
 
 const canvas = (page: Page) => page.locator("canvas#particles");
 const yaw = async (page: Page) => {
@@ -27,10 +25,10 @@ const scrolled = (page: Page) => page.evaluate(() => scrollY);
 async function openAct(page: Page) {
   await stubStatus(page);
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
   await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), beatId);
   await expect(page.locator(`nav.timeline a.act-link[href="#${act}"]`).first()).toHaveAttribute("aria-current", "step");
-  await page.waitForTimeout(600);
+  await afterFrames(page, 20);
 }
 
 async function swipe(page: Page, from: [number, number], to: [number, number]) {
@@ -41,10 +39,10 @@ async function swipe(page: Page, from: [number, number], to: [number, number]) {
   for (let i = 1; i <= steps; i++) {
     const p: [number, number] = [from[0] + ((to[0] - from[0]) * i) / steps, from[1] + ((to[1] - from[1]) * i) / steps];
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(p) });
-    await page.waitForTimeout(16);
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForTimeout(500);
+  // The director applies the gesture on its next frames.
+  await afterFrames(page, 10);
 }
 
 test.describe("desktop pointers @both", () => {
@@ -68,7 +66,6 @@ test.describe("desktop pointers @both", () => {
     const y0 = await scrolled(page);
     await page.mouse.move(width * 0.7, height / 2);
     await page.mouse.wheel(120, 0);
-    await page.waitForTimeout(300);
     await expect.poll(() => yaw(page)).not.toBe(before);
     expect(await scrolled(page)).toBe(y0);
   });
@@ -86,7 +83,7 @@ test.describe("desktop pointers @both", () => {
     const first = ((await body.textContent()) ?? "").trim().split(/\s+/)[0]!;
     expect(picked.length).toBeGreaterThan(0);
     expect(picked.startsWith(first.slice(0, 2))).toBe(true);
-    await page.waitForTimeout(400);
+    await afterFrames(page, 10);
     expect(await yaw(page)).toBe(before);
   });
 });
@@ -115,9 +112,8 @@ test.describe("touch @both", () => {
   });
 });
 
-test.describe("dev page", () => {
-  test.setTimeout(SETTLE_TEST);
-  const sim = (page: Page) => expect(canvas(page)).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
+test.describe("dev page @both", () => {
+  const sim = (page: Page) => expect(canvas(page)).toHaveAttribute("data-settled", "1", { timeout: READY });
   const state = (page: Page) =>
     page.evaluate(() => {
       const e = (window as unknown as { __dev: { engine: { readState(): Float32Array; count: number } } }).__dev.engine;
@@ -154,7 +150,8 @@ test.describe("dev page", () => {
     await page.mouse.down();
     await page.mouse.move(520, 300, { steps: 10 });
     await page.mouse.up();
-    await page.waitForTimeout(400);
+    // A settled still stops its loop; step it so the drag would land if the view allowed it.
+    await page.evaluate(() => (window as unknown as { __dev: { run(f: number, dt: number): void } }).__dev.run(10, 1 / 60));
     expect(await yaw(page)).toBe(0);
   });
 
@@ -191,10 +188,10 @@ test.describe("director hooks @both", () => {
     });
     await stubStatus(page);
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __loads: string[] }).__loads.length)).toBeGreaterThan(0);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight * 0.5));
-    await page.waitForTimeout(1500);
+    await afterFrames(page, 60);
     const loads = await page.evaluate(() => (window as unknown as { __loads: string[] }).__loads);
     expect(new Set(loads).size).toBe(loads.length);
 

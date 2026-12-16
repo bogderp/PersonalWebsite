@@ -1,10 +1,9 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, type Page, READY, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 
-const FIRST = 60_000;
 const canvas = (page: Page) => page.locator("canvas#particles");
 const isPhone = (page: Page) => page.viewportSize()!.width < 768;
-const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
 
 // The director's screen index for a hash: grouped beats (duo/trio) share one screen on desktop.
 const beatAt = (page: Page, hash: string) =>
@@ -33,13 +32,12 @@ test.describe("fast path @both", () => {
     const last = await lastScreen(page);
     expect(await beatAt(page, hash)).toBe(last);
     await contact.click();
-    await expect(canvas(page)).toHaveAttribute("data-beat", String(last), { timeout: 30_000 });
-    await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: 30_000 });
+    await expect(canvas(page)).toHaveAttribute("data-beat", String(last), { timeout: READY });
+    await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: READY });
     await expect(page.locator(`article.beat[id="${hash}"]`)).toBeInViewport();
   });
 
   test("every rail link lands on its beat and the director settles there", async ({ page }) => {
-    test.setTimeout(240_000);
     await page.goto("/");
     await ready(page);
     await openRail(page);
@@ -55,8 +53,8 @@ test.describe("fast path @both", () => {
       if (isPhone(page) && !(await page.locator("#story-sheet").isVisible())) await openRail(page);
       await link.click({ force: !isPhone(page) });
       const want = await beatAt(page, h);
-      await expect(canvas(page), `#${h}`).toHaveAttribute("data-beat", String(want), { timeout: 30_000 });
-      await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: 30_000 });
+      await expect(canvas(page), `#${h}`).toHaveAttribute("data-beat", String(want), { timeout: READY });
+      await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: READY });
     }
   });
 

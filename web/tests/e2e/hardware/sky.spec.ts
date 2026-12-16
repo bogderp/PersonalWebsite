@@ -1,15 +1,14 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "./fixtures";
+import { type Browser, type BrowserContext, expect, type Page, READY, test } from "../fixtures";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { storySchema } from "../../src/content/schemas";
-import { flattenStory } from "../../src/lib/story";
-import { stubStatus } from "./helpers/api";
+import { storySchema } from "../../../src/content/schemas";
+import { flattenStory } from "../../../src/lib/story";
+import { stubStatus } from "../helpers/api";
 
-// Needs the sky room API behind the preview proxy; run via the multiplayer spike.
+// Live multiplayer on real sockets and real time; needs the sky room API behind the preview (non-gating).
 test.skip(!process.env.SKY_E2E, "set SKY_E2E=1 with a sky API behind the preview");
 
-const FIRST = 60_000;
 const dir = join(process.env.CONTENT_DIR ?? "../content", process.env.CONTENT_SET ?? "example");
 const contact = flattenStory(storySchema.parse(parse(readFileSync(join(dir, "story.yaml"), "utf8")))).find(
   (f) => f.beat.action === "contact",
@@ -103,7 +102,7 @@ async function open(ctx: BrowserContext, hash: string): Promise<Page> {
   const page = await ctx.newPage();
   await stubStatus(page);
   await page.goto(`/#${hash}`);
-  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
   return page;
 }
 
@@ -121,8 +120,8 @@ async function board(page: Page) {
 
 async function fly(ctx: BrowserContext): Promise<Page> {
   const page = await open(ctx, contact.anchor);
-  await expect(page.locator("canvas#particles")).toHaveAttribute("data-flight", /.+/, { timeout: FIRST });
-  await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: FIRST });
+  await expect(page.locator("canvas#particles")).toHaveAttribute("data-flight", /.+/, { timeout: READY });
+  await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: READY });
   await page.bringToFront();
   await board(page);
   return page;
@@ -358,7 +357,7 @@ test.describe("sky multiplayer @real", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await stubStatus(page);
     await page.goto(`/#${contact.anchor}`);
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     await page.waitForTimeout(4000);
     expect(await page.evaluate(() => (window as unknown as { __ws: number }).__ws)).toBe(0);
     expect(probes, "the client did probe the API").toBeGreaterThan(0);

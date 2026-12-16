@@ -1,26 +1,29 @@
-import { expect, test, type Page } from "./fixtures";
-import { stubStatus } from "./helpers/api";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
+import { afterFrames, stubStatus } from "./helpers/api";
 import { instrumentFrames, readFrames, resetFrames } from "./helpers/frames";
 
-const FIRST = 60_000;
-
+// Frame-loop contracts on the page clock: every frame below is a page-clock frame, so the counts hold at any speed.
+// Frame cost in milliseconds is a hardware test (hardware/perf-scroll.spec.ts).
 async function start(page: Page) {
   await stubStatus(page);
+  // Before the probe, so the probe wraps the page clock's rAF and counts the frames the director runs.
+  await installClock(page);
   await instrumentFrames(page);
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
+  await holdClock(page);
   const size = page.viewportSize()!;
   await page.mouse.move(size.width / 2, size.height / 2);
-  // Let first builds and uploads settle so the counters see scroll, not boot.
-  await page.waitForTimeout(2500);
+  // First builds and uploads land before the counters start, so they see scroll, not boot.
+  await page.clock.runFor(2_500);
 }
 
 async function wheel(page: Page, total: number, step = 120) {
   for (let d = 0; d < total; d += step) {
     await page.mouse.wheel(0, Math.min(step, total - d));
-    await page.waitForTimeout(16);
+    await page.clock.runFor(16);
   }
-  await page.waitForTimeout(800);
+  await page.clock.runFor(800);
 }
 
 test.describe("scroll frame cost @both", () => {
@@ -34,10 +37,21 @@ test.describe("scroll frame cost @both", () => {
     expect(f.layoutReads).toBe(0);
   });
 
+  // Real clock: a build reply lands between page frames as it would for a visitor; a held clock bunches them.
   test("uploads happen only when a formation loads", async ({ page }) => {
-    await start(page);
+    await stubStatus(page);
+    await instrumentFrames(page);
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
+    const size = page.viewportSize()!;
+    await page.mouse.move(size.width / 2, size.height / 2);
+    await afterFrames(page, 150);
     await resetFrames(page);
-    await wheel(page, page.viewportSize()!.height * 3);
+    for (let d = 0; d < size.height * 3; d += 120) {
+      await page.mouse.wheel(0, 120);
+      await afterFrames(page, 1);
+    }
+    await afterFrames(page, 50);
     const f = await readFrames(page);
     expect(f.uploads).toBe(f.loads * 2);
     expect(f.loads).toBeLessThanOrEqual(f.frames);
@@ -52,17 +66,20 @@ test.describe("scroll frame cost @both", () => {
       const b = beats[2]!.getBoundingClientRect().top + scrollY;
       scrollTo(0, a + (b - a - innerHeight * 0.95) * 0.3);
     });
-    await page.waitForTimeout(1500);
+    await page.clock.runFor(1_500);
+    // The ask beat's status line clears data-pending when its fetch lands, real async the frames must not count.
+    await runUntil(page, async () => (await page.locator("main [data-pending]").count()) === 0);
     const y0 = await page.evaluate(() => scrollY);
     await resetFrames(page);
     // scrollTo, not wheel: the pager turns any wheel into a whole-beat jump that legitimately rewrites aria-current.
     for (let i = 1; i <= 6; i++) {
       await page.evaluate((y) => scrollTo(0, y), y0 + i * 10);
-      await page.waitForTimeout(32);
+      await page.clock.runFor(32);
     }
-    await page.waitForTimeout(800);
+    await page.clock.runFor(800);
     const f = await readFrames(page);
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(y0);
+    expect(f.frames).toBeGreaterThan(20);
     expect(f.mutations).toBe(0);
   });
 
@@ -70,14 +87,11 @@ test.describe("scroll frame cost @both", () => {
     await start(page);
     const level = await page.locator("canvas#particles").getAttribute("data-level");
     await resetFrames(page);
-    // Headless ignores a CDP freeze for rAF, so a 5 s stall stands in: the next frame sees the same gap.
-    await page.evaluate(() => {
-      const end = performance.now() + 5000;
-      while (performance.now() < end);
-    });
-    await page.waitForTimeout(600);
+    // A 5 s jump of the page clock with no frame in between: the next frame sees the whole gap, as after a hidden tab.
+    await page.clock.fastForward(5_000);
+    await page.clock.runFor(600);
     const f = await readFrames(page);
-    expect(f.maxGapMs, "the freeze must have produced a real gap").toBeGreaterThan(1000);
+    expect(f.maxGapMs, "the jump must have produced a real gap").toBeGreaterThan(1000);
     expect(f.maxSimDt).toBeLessThanOrEqual(1 / 20 + 1e-6);
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-level", level!);
   });
@@ -87,28 +101,13 @@ test.describe("scroll frame cost @both", () => {
     await expect(page.locator("canvas#particles")).toHaveAttribute("data-engine", "worker");
     await resetFrames(page);
     type Probe = { maxDt: number; maxSimDt: number; send(m: { stallMs: number }): void };
+    const probe = () => page.evaluate(() => ({ ...(window as unknown as { __particlesProbe: Probe }).__particlesProbe }));
+    // The worker busy-waits 1.5 s of real time while the page posts frames; the first few queue up behind it.
     await page.evaluate(() => (window as unknown as { __particlesProbe: Probe }).__particlesProbe.send({ stallMs: 1500 }));
-    await page.waitForTimeout(2200);
-    const w = await page.evaluate(() => ({ ...(window as unknown as { __particlesProbe: Probe }).__particlesProbe }));
-    expect(w.maxDt, "frames posted during the stall must fold into one").toBeGreaterThan(0.5);
+    await page.clock.runFor(1_000);
+    await expect.poll(async () => (await probe()).maxDt, { message: "frames posted during the stall fold into one", timeout: READY }).toBeGreaterThan(1 / 20);
+    const w = await probe();
     expect(w.maxSimDt).toBeGreaterThan(0);
     expect(w.maxSimDt).toBeLessThanOrEqual(1 / 20 + 1e-6);
-  });
-
-  test("report frame cost", async ({ page }, info) => {
-    await start(page);
-    await page.waitForTimeout(3000);
-    await resetFrames(page);
-    await wheel(page, page.viewportSize()!.height * 3);
-    const f = await readFrames(page);
-    const renderer = await page.locator("canvas#particles").getAttribute("data-renderer");
-    const line = `${info.project.name} ${renderer}: ${JSON.stringify(f)}`;
-    console.log(line);
-    await info.attach("frame-cost", { body: line, contentType: "text/plain" });
-    expect(f.frames).toBeGreaterThan(20);
-    // Software GL (CI) renders in the CPU, so its numbers are recorded, not asserted.
-    test.skip(renderer !== "hardware", `software renderer: ${line}`);
-    expect(f.loafMax).toBeLessThanOrEqual(200);
-    expect(f.tickMsMedian).toBeLessThanOrEqual(4);
   });
 });

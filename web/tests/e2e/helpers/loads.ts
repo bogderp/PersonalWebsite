@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, READY, type Page } from "../fixtures";
 
 export interface Load {
   id: string;
@@ -17,7 +17,7 @@ export async function trackLoads(page: Page): Promise<void> {
 export const loads = (page: Page): Promise<Load[]> => page.evaluate(() => (window as unknown as { __loads: Load[] }).__loads.slice());
 
 /** Waits until every build key has loaded, then checks none loaded twice. */
-export async function expectLoadedOnce(page: Page, keys: string[], timeout = 60_000): Promise<void> {
+export async function expectLoadedOnce(page: Page, keys: string[], timeout = READY): Promise<void> {
   await expect
     .poll(async () => (await loads(page)).map((l) => l.buildKey), { timeout, message: `formation:load for ${keys.join(", ")}` })
     .toEqual(expect.arrayContaining(keys));

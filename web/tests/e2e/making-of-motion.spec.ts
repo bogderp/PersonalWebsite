@@ -1,11 +1,11 @@
-import { expect, holdClock, READY, runUntil, test, type Page } from "./fixtures";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { built, LAYER_7, lit, mkState } from "./helpers/making-of";
 
 // The fixed model's motion on the page's clock: the text scrolls, the model morphs on its own clock (owner).
 // Frame-rate behaviour (dwell, morph, settle at 1-60 fps, the 40 px walk) is unit-tested in making-of-clock.test.ts.
 
 async function ready(page: Page) {
-  await page.clock.install();
+  await installClock(page);
   await page.goto("/making-of");
   // A log without records renders no art, so the engine never boots and data-gl stays unset.
   test.skip((await page.locator("[data-mk-art]").count()) === 0, "this build log has no records");

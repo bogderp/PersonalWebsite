@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "./fixtures";
+import { expect, READY, test, type Page } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema, type Story } from "../../src/content/schemas";
 import { ABOUT_SECTIONS } from "../../src/lib/about";
@@ -58,7 +58,7 @@ test.describe("story home @both", () => {
 
   test("two-up and deck layouts keep every beat exactly once", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: 30_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: READY });
     const seen = await page
       .locator("article[data-beat]:not([data-group])")
       .evaluateAll((e) => e.map((b) => Number((b as HTMLElement).dataset.beat)).sort((x, y) => x - y));
@@ -66,30 +66,39 @@ test.describe("story home @both", () => {
   });
 
   test("the name is the only h1; the LCP is prerendered copy in the first beat", async ({ page }) => {
+    const server = await (await page.request.get("/")).text();
     await page.goto("/");
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toHaveCount(1);
     await expect(h1).toHaveText(site.name);
     // The h1 is hidden from frame 1 while the dots write the name (4f6f278), so it can't be the LCP.
-    // The copy paints once the director settles, so a loaded CI box has no candidate before then.
-    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: 60_000 });
-    await page.waitForTimeout(1500);
+    // The copy paints once the director settles: boot done, then two painted frames, at any machine speed.
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: READY });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const lcp = await page.evaluate(
-      () =>
-        new Promise<{ first: boolean; tag: string }>((res) => {
+      (html) =>
+        new Promise<{ first: boolean; tag: string; prerendered: boolean }>((res) => {
           const seen: { element?: Element }[] = [];
-          new PerformanceObserver((l) => seen.push(...(l.getEntries() as unknown as { element?: Element }[]))).observe({
-            type: "largest-contentful-paint",
-            buffered: true,
-          });
-          // A candidate the page later removes (a swapped poster) reports no element.
-          setTimeout(() => {
+          const po = new PerformanceObserver((l) => seen.push(...(l.getEntries() as unknown as { element?: Element }[])));
+          po.observe({ type: "largest-contentful-paint", buffered: true });
+          // Buffered entries reach the observer within a frame; a candidate the page later removes reports no element.
+          requestAnimationFrame(() => {
+            seen.push(...(po.takeRecords() as unknown as { element?: Element }[]));
             const el = seen.findLast((e) => e.element)?.element;
-            res({ first: !!el && el.closest("article.beat") === document.querySelector("article.beat"), tag: el?.tagName ?? `none of ${seen.length}` });
-          }, 300);
+            const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+            const text = norm(el?.textContent);
+            const src = norm(new DOMParser().parseFromString(html, "text/html").body.textContent);
+            res({
+              first: !!el && el.closest("article.beat") === document.querySelector("article.beat"),
+              tag: el?.tagName ?? `none of ${seen.length}`,
+              prerendered: text.length > 0 && src.includes(text),
+            });
+          });
         }),
+      server,
     );
     expect(lcp.first, lcp.tag).toBe(true);
+    expect(lcp.prerendered, "the LCP text is in the server HTML").toBe(true);
   });
 
   test("the stacked name fits its column", async ({ page }) => {
@@ -177,7 +186,9 @@ test.describe("story home @both", () => {
     await bare.close();
     await page.setViewportSize(size);
     await page.goto("/");
-    await page.waitForTimeout(3000);
+    // After boot (data-gl settles on or off) and a painted frame, whatever the machine's speed.
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /on|off/, { timeout: READY });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     expect(await rects(page)).toEqual(before);
   });
 
@@ -277,8 +288,8 @@ test.describe("story home @both", () => {
     const posters: string[] = [];
     page.on("request", (r) => r.url().includes("/posters/") && posters.push(r.url()));
     await page.goto("/");
-    await page.waitForFunction(() => document.documentElement.dataset.gl === "on", null, { timeout: 30_000 });
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.documentElement.dataset.gl === "on", null, { timeout: READY });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     expect(await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")))).toEqual(["eager"]);
     // Two-up cells drop their posters (the grid shows the model), so count what the page holds.
     expect(await page.locator("figure.poster > template").count()).toBe((await page.locator("figure.poster").count()) - 1);
@@ -288,7 +299,7 @@ test.describe("story home @both", () => {
   test("posters below the first screen load lazily once WebGL is off", async ({ page }) => {
     await page.route("**/director*.js", (r) => r.abort());
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 20_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: READY });
     const modes = await page.locator("figure.poster img").evaluateAll((i) => i.map((x) => x.getAttribute("loading")));
     expect(modes[0]).toBe("eager");
     expect(modes).toHaveLength(flat.length);

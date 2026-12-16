@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "../fixtures";
 import { keyOf, LAYER_7, lit, mkState } from "../helpers/making-of";
-import { morphAfter } from "../helpers/motion";
+import { morphAfter } from "./motion";
 
 // Real-time smoothness on a real GPU; the timing it checks is unit-tested in making-of-clock.test.ts.
 async function ready(page: Page) {

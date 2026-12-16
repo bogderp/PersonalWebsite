@@ -1,4 +1,4 @@
-import { expect, holdClock, READY, runUntil, test, type Page } from "./fixtures";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 
 const canvas = (page: Page) => page.locator("canvas#particles");
@@ -9,7 +9,7 @@ test.describe("fireworks show @real", () => {
     await stubStatus(page);
     // Triple speed: the whole show plays in fewer page frames. The show's schedule is unit-tested (fireworks.test.ts).
     await page.addInitScript(() => addEventListener("particles:ready", (e) => (e as CustomEvent<{ slow(f: number): void }>).detail.slow(3)));
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/?fireworks=now");
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     await holdClock(page);

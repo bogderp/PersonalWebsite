@@ -1,13 +1,14 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { afterFrames, stubStatus } from "./helpers/api";
 
-const FIRST = 60_000;
 const canvas = (page: Page) => page.locator("canvas#particles");
 
+// "At once" is checked on the page clock: the change must show within a second of page time, at any machine speed.
 async function open(page: Page, url: string) {
   await stubStatus(page);
+  await installClock(page);
   await page.goto(url);
-  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
   await page.getByRole("button", { name: "Studio", exact: true }).click();
   await expect(page.locator("#studio-panel")).toBeVisible();
 }
@@ -20,7 +21,7 @@ async function watchLoads(page: Page) {
   return async () => {
     expect(loads, "document loads").toBe(0);
     expect(await page.evaluate(() => (window as unknown as { __same?: number }).__same)).toBe(1);
-    expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(1);
+    expect(await page.evaluate(() => ((window as unknown as { __perf?: Performance }).__perf ?? performance).getEntriesByType("navigation").length)).toBe(1);
   };
 }
 
@@ -59,7 +60,7 @@ test.describe("studio collision @both", () => {
       await stubStatus(page);
       await page.addInitScript(() => localStorage.setItem("site-unlock", "1"));
       await page.goto("/?debug");
-      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
       await page.evaluate((b) => document.querySelector(`article[data-beat="${b}"]`)!.scrollIntoView({ block: "start" }), beat);
       await afterFrames(page, 30);
       await expect(page.locator(".cheat-btn")).toBeVisible();
@@ -101,53 +102,55 @@ test.describe("studio collision @both", () => {
 test.describe("studio menu @both", () => {
 
   test("a fireworks kind change applies at once without a navigation", async ({ page }) => {
-    test.setTimeout(150_000);
     await open(page, "/?debug");
     const same = await watchLoads(page);
+    await holdClock(page);
     await page.locator('[data-param="fireworks"]').selectOption("willow");
     await expect(page).toHaveURL(/[?&]fireworks=willow/);
-    // One lead away: the tour heads to the vantage and the clock says the show is coming.
-    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(soon|open)$/, { timeout: 10_000 });
-    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
+    // A live force starts the show at once (fireworks.test.ts): within a second of page time it is on.
+    await page.clock.runFor(1_000);
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(soon|open|middle|finale)$/);
+    await runUntil(page, async () => /^fireworks:watch/.test((await canvas(page).getAttribute("data-shot")) ?? ""));
     await same();
   });
 
   test("a fly pick during a fireworks watch goes to the landmark at once", async ({ page }) => {
-    test.setTimeout(150_000);
     await open(page, "/?debug&fireworks=now");
     const fly = page.locator('[data-param="fly"]');
-    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: FIRST });
+    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: READY });
     await page.evaluate(() => document.querySelector('article.beat[data-camera="fly"]')!.scrollIntoView({ block: "start" }));
-    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
-    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: READY });
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: READY });
     const lm = await fly.locator("option").nth(2).getAttribute("value");
+    await holdClock(page);
     await fly.selectOption(lm!);
-    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`), { timeout: 10_000 });
+    await page.clock.runFor(1_000);
+    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`));
   });
 
   test("pilot takes the camera during a fireworks watch", async ({ page }) => {
-    test.setTimeout(150_000);
     await open(page, "/?debug&fireworks=now");
     await page.evaluate(() => document.querySelector('article.beat[data-camera="fly"]')!.scrollIntoView({ block: "start" }));
-    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-fireworks", /^(open|middle)$/, { timeout: READY });
     // The boot show runs before the city flight exists; the watch shot proves the camera is on it.
-    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-shot", /^fireworks:watch/, { timeout: READY });
     const pilot = page.locator('[data-param="pilot"]');
+    await holdClock(page);
     await pilot.click();
     await expect(pilot).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas(page)).toHaveAttribute("data-eye", /,/, { timeout: 10_000 });
+    await page.clock.runFor(1_000);
+    await expect(canvas(page)).toHaveAttribute("data-eye", /,/);
   });
 
   test("a morph pin and an intro replay apply without a navigation", async ({ page }) => {
-    test.setTimeout(150_000);
     await open(page, "/?debug&layout=one");
     const same = await watchLoads(page);
     await page.locator('[data-param="morph"]').selectOption("traces");
     await expect(page).toHaveURL(/[?&]morph=traces/);
     await expect(canvas(page)).toHaveAttribute("data-morph", "traces");
     await page.evaluate(() => document.querySelectorAll("article.beat")[1]!.scrollIntoView({ block: "start" }));
-    await expect(canvas(page)).toHaveAttribute("data-beat", "1", { timeout: 30_000 });
-    await expect(canvas(page)).toHaveAttribute("data-style", "6", { timeout: 30_000 });
+    await expect(canvas(page)).toHaveAttribute("data-beat", "1", { timeout: READY });
+    await expect(canvas(page)).toHaveAttribute("data-style", "6", { timeout: READY });
     await page.locator('[data-param="intro"]').selectOption("rain");
     await expect(canvas(page)).toHaveAttribute("data-intro", "rain");
     await expect(page).toHaveURL(/[?&]intro=rain/);
@@ -171,22 +174,23 @@ test.describe("studio menu @both", () => {
   });
 
   test("fly sends the tour to a landmark and pilot takes and hands back the camera, live", async ({ page }) => {
-    test.setTimeout(150_000);
     await open(page, "/?debug");
     const same = await watchLoads(page);
     const fly = page.locator('[data-param="fly"]');
-    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: FIRST });
+    await expect(fly.locator("option")).not.toHaveCount(1, { timeout: READY });
     const lm = await fly.locator("option").nth(2).getAttribute("value");
     await fly.selectOption(lm!);
-    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`), { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-shot", new RegExp(`^${lm}:`), { timeout: READY });
     const pilot = page.locator('[data-param="pilot"]');
+    await holdClock(page);
     await pilot.click();
     await expect(pilot).toHaveAttribute("aria-pressed", "true");
     // Set only while a dev pilot flies, so it proves the camera is hand-flown now.
-    await expect(canvas(page)).toHaveAttribute("data-eye", /,/, { timeout: 10_000 });
+    await page.clock.runFor(1_000);
+    await expect(canvas(page)).toHaveAttribute("data-eye", /,/);
     await pilot.click();
-    // The hand-back glide advances per drawn frame, so it takes seconds when the page draws on the CPU.
-    await expect(pilot).toHaveAttribute("aria-pressed", "false", { timeout: 30_000 });
+    // The hand-back glide plays out on page frames; it ends however slowly they are drawn.
+    await runUntil(page, async () => (await pilot.getAttribute("aria-pressed")) === "false");
     await same();
   });
 

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./fixtures";
+import { expect, installClock, test } from "./fixtures";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -71,7 +71,7 @@ test.describe("every route @both", () => {
 
     test("/ loads no engine chunk with JS off", async ({ page }) => {
       await page.goto("/");
-      await page.waitForTimeout(1000);
+      await page.waitForLoadState("load");
       expect((await jsResources(page)).filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
       await expect(page.locator("html")).not.toHaveAttribute("data-gl", /.*/);
     });
@@ -81,8 +81,10 @@ test.describe("every route @both", () => {
   test("/ ships one external module script and loads no engine chunk under reduced motion", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
+    await installClock(page);
     await page.goto("/");
-    await page.waitForTimeout(1500);
+    // Past every boot timer (idle start, warm-up, watchdog): nothing may have asked for the engine.
+    await page.clock.runFor(15_000);
     await expect(page.locator("script[src]")).toHaveCount(1);
     expect(await page.locator("script:not([src])").count()).toBeLessThanOrEqual(4);
     const loaded = await jsResources(page);

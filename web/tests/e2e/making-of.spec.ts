@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, holdClock, READY, runUntil, test } from "./fixtures";
+import { expect, holdClock, installClock, READY, runUntil, test } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadBuildLog } from "./helpers/build-log";
@@ -115,7 +115,7 @@ test.describe("decision records", () => {
   });
 
   test("scroll picks the diagram and the morph finishes on the clock; small scrolls at a boundary never flip it @both", async ({ page }) => {
-    await page.clock.install();
+    await installClock(page);
     await page.goto("/making-of");
     await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
     test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
