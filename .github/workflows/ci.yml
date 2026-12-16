@@ -31,7 +31,7 @@ jobs:
       - run: npm test
 
   e2e:
-    # Off until the making-of timing flake is fixed (owner call); set repo variable RUN_E2E=1 to run it again.
+    # Repo variable RUN_E2E=1 runs it and gates the deploy; unset skips it (owner switch for flaky spells).
     if: vars.RUN_E2E == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -115,7 +115,9 @@ jobs:
       - run: uv run pytest
 
   images:
-    needs: [web, lighthouse, api]
+    needs: [web, e2e, lighthouse, api]
+    # Runs when e2e is switched off (skipped), but a failed e2e still blocks the deploy.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     env:
       CONTENT_SET: real
