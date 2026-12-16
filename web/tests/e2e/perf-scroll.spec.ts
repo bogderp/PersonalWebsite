@@ -1,6 +1,7 @@
 import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { afterFrames, stubStatus } from "./helpers/api";
 import { instrumentFrames, readFrames, resetFrames } from "./helpers/frames";
+import { FORMATIONS } from "../../src/particles/ids";
 
 // Frame-loop contracts on the page clock: every frame below is a page-clock frame, so the counts hold at any speed.
 // Frame cost in milliseconds is a hardware test (hardware/perf-scroll.spec.ts).
@@ -42,6 +43,30 @@ test.describe("scroll frame cost @both", () => {
     await wheel(page, vh * 3);
     const f = await readFrames(page);
     expect(f.frames).toBeGreaterThan(20);
+    expect(f.layoutReads, f.readSites.join("\n")).toBe(0);
+  });
+
+  test("a formation that lands mid-scroll is placed without reading layout", async ({ page }) => {
+    // Hold every formation chunk but the name's, so their defs land during the wheel on any machine.
+    const ids = Object.keys(FORMATIONS).filter((id) => id !== "name" && id !== "placeholder").join("|");
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const held = new Set<string>();
+    await page.route(new RegExp(`/_astro/(${ids})\\.[\\w-]+\\.js$`), async (route) => {
+      held.add(route.request().url());
+      await gate;
+      await route.continue();
+    });
+    await start(page);
+    expect(held.size, "the page asked for a formation before scrolling").toBeGreaterThan(0);
+    await resetFrames(page);
+    const vh = page.viewportSize()!.height;
+    await wheel(page, vh);
+    release();
+    // Returns once the modules ran and the microtasks after them drained, so the director has marked its places dirty.
+    await page.evaluate((us) => Promise.all(us.map((u) => import(u))).then(() => 0), [...held]);
+    await wheel(page, vh);
+    const f = await readFrames(page);
     expect(f.layoutReads, f.readSites.join("\n")).toBe(0);
   });
 
