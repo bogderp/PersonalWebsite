@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 
 export interface Frames {
   layoutReads: number;
+  /** Call sites of the first in-frame layout reads, so a failure names its cause. */
+  readSites: string[];
   uploads: number;
   loads: number;
   mutations: number;
@@ -17,6 +19,7 @@ export interface Frames {
 
 interface Probe {
   layoutReads: number;
+  readSites: string[];
   uploads: number;
   loads: number;
   mutations: number;
@@ -38,12 +41,13 @@ export async function instrumentFrames(page: Page): Promise<void> {
     const worker = { uploads: 0, maxDt: 0, maxSimDt: 0 };
     (window as unknown as { __particlesProbe: typeof worker }).__particlesProbe = worker;
     const p: Probe = {
-      layoutReads: 0, uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
+      layoutReads: 0, readSites: [], uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
       reset() {
         mo?.takeRecords();
         this.layoutReads = this.uploads = this.loads = this.mutations = this.frames = 0;
         this.loaf = [];
         this.tick = [];
+        this.readSites = [];
         this.maxSimDt = 0;
         this.maxGapMs = 0;
         worker.uploads = worker.maxDt = worker.maxSimDt = 0;
@@ -53,7 +57,7 @@ export async function instrumentFrames(page: Page): Promise<void> {
         const s = [...this.tick].sort((a, b) => a - b);
         const l = [...this.loaf].sort((a, b) => a - b);
         return {
-          layoutReads: this.layoutReads, uploads: this.uploads + worker.uploads, loads: this.loads, mutations: this.mutations,
+          layoutReads: this.layoutReads, readSites: this.readSites, uploads: this.uploads + worker.uploads, loads: this.loads, mutations: this.mutations,
           frames: this.frames,
           loafP95: l[Math.floor(l.length * 0.95)] ?? 0,
           loafMax: l.at(-1) ?? 0,
@@ -97,7 +101,9 @@ export async function instrumentFrames(page: Page): Promise<void> {
       };
     };
     const read = () => {
-      p.layoutReads += inRaf ? 1 : 0;
+      if (!inRaf) return;
+      p.layoutReads++;
+      if (p.readSites.length < 8) p.readSites.push((new Error().stack ?? "").split("\n").slice(3, 7).join(" < "));
     };
     wrap(Element.prototype, "getBoundingClientRect", read);
     wrap(Range.prototype, "getBoundingClientRect", read);

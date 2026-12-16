@@ -42,7 +42,7 @@ test.describe("scroll frame cost @both", () => {
     await wheel(page, vh * 3);
     const f = await readFrames(page);
     expect(f.frames).toBeGreaterThan(20);
-    expect(f.layoutReads).toBe(0);
+    expect(f.layoutReads, f.readSites.join("\n")).toBe(0);
   });
 
   // Real clock: a build reply lands between page frames as it would for a visitor; a held clock bunches them.
