@@ -16,6 +16,14 @@ async function start(page: Page) {
   await page.mouse.move(size.width / 2, size.height / 2);
   // First builds and uploads land before the counters start, so they see scroll, not boot.
   await page.clock.runFor(2_500);
+  // Late real async work (fonts, builds that regroup the page) re-lays out once when it lands; wait for a quiet page.
+  await page.evaluate(() => document.fonts.ready);
+  await runUntil(page, async () => {
+    await resetFrames(page);
+    await page.clock.runFor(500);
+    const f = await readFrames(page);
+    return f.layoutReads === 0 && f.mutations === 0;
+  });
 }
 
 async function wheel(page: Page, total: number, step = 120) {

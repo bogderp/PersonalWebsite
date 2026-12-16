@@ -11,8 +11,8 @@ async function throttle(context: BrowserContext, page: Page) {
 }
 
 /**
- * Timeout for a wait on a readiness signal (engine boot, a worker build, the network): none of its own, so a slow
- * machine waits longer instead of failing; the config's test timeout still catches a hang. Guarded by e2e-guard.test.ts.
+ * Marks a wait on a readiness signal (engine boot, a worker build, the network): no deadline of its own, so a slow
+ * machine waits longer instead of failing; the config's test timeout catches a hang. Guarded by e2e-guard.test.ts.
  */
 export const READY = 0;
 

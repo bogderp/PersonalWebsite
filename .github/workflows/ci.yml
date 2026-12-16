@@ -34,7 +34,9 @@ jobs:
     # Repo variable RUN_E2E=1 runs it and gates the deploy; unset skips it (owner switch for flaky spells).
     if: vars.RUN_E2E == '1'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Budget: a shard runs in ~6-8 min. Specs never wait on wall time (e2e-guard.test.ts), so a shard nearing
+    # this cap means a spec regressed to real-time waiting, not a slow runner. Hardware specs never run here.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

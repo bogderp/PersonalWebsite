@@ -96,7 +96,7 @@ test.describe("ask beat dim @both", () => {
   }
 
   test("the ask camera quiets the field behind its copy", async ({ page }) => {
-    const base = `/dev/particles?f=agents&still=1&clock=fixed`;
+    const base = `/dev/particles?f=agents&still=1&clock=fixed&size=64`;
     const plain = await ink(page, base);
     const asked = await ink(page, `${base}&camera=ask`);
     expect(asked, `ask ${asked} vs plain ${plain}`).toBeLessThan(plain * 0.75);

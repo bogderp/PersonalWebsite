@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // Gating e2e may not depend on machine speed: a slow runner takes longer, never fails. Time that matters to an
-// assertion passes on the page clock (page.clock.runFor); real async work (boot, builds, network) is awaited on a
-// readiness signal with `timeout: READY`. No spec names a duration: the config's expect and test timeouts are the
-// only hang detectors, sized from the 6x-throttled software-GL proof run, not from any animation's length.
+// assertion passes on the page clock (page.clock.runFor); real async work (boot, builds, network) is awaited on its
+// outcome (`timeout: READY` marks such waits). No spec names a duration: the config's test timeout is the only
+// hang detector.
 const root = fileURLToPath(new URL("../e2e/", import.meta.url));
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => {

@@ -1,7 +1,7 @@
 import { expect, type Page, READY, test } from "./fixtures";
 import { pointFrag } from "../../src/particles/shaders";
 
-const URL = "/dev/particles?f=placeholder&still=1&clock=fixed";
+const URL = "/dev/particles?f=placeholder&still=1&clock=fixed&size=64";
 
 // The dev page keeps its drawing buffer, so the canvas can be sampled after the frame.
 async function centreBox(page: Page) {
@@ -88,7 +88,7 @@ test("a browser that prefers light still gets the dark ground @both", async ({ p
 });
 
 test("every mode compiles and each dispersion stays bounded and returns @both", async ({ page }) => {
-  await page.goto("/dev/particles?f=modes&still=1&clock=fixed");
+  await page.goto("/dev/particles?f=modes&still=1&clock=fixed&size=64");
   await expect(page.locator("#particles")).toHaveAttribute("data-sim", "gpu", { timeout: READY });
   await expect(page.locator("#particles")).toHaveAttribute("data-settled", "1", { timeout: READY });
   const dev = (d: number, frames: number) =>
@@ -170,7 +170,7 @@ void main() { vCol = vec3(1.0); vA = 1.0; vRad = uRad; gl_Position = vec4(0.0, 0
 });
 
 test("an unknown formation id is reported, not silently replaced @both", async ({ page }) => {
-  await page.goto("/dev/particles?f=nope&still=1&clock=fixed");
+  await page.goto("/dev/particles?f=nope&still=1&clock=fixed&size=64");
   await expect(page.locator("#dev-notice")).toContainText('Unknown formation "nope"', { timeout: READY });
   await expect(page.locator("#particles")).toHaveAttribute("data-unknown-formation", "nope", { timeout: READY });
 });

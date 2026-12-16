@@ -121,7 +121,7 @@ test.describe("dev page @both", () => {
     });
 
   test("hover makes a ripple that never scatters", async ({ page }) => {
-    const url = "/dev/particles?f=placeholder&still=1&clock=fixed";
+    const url = "/dev/particles?f=placeholder&still=1&clock=fixed&size=64";
     await page.goto(url);
     await sim(page);
     const calm = await state(page);
@@ -144,7 +144,7 @@ test.describe("dev page @both", () => {
   });
 
   test("no drag on beats whose view disallows it", async ({ page }) => {
-    await page.goto("/dev/particles?f=modes&still=1&clock=fixed");
+    await page.goto("/dev/particles?f=modes&still=1&clock=fixed&size=64");
     await sim(page);
     await page.mouse.move(300, 300);
     await page.mouse.down();
@@ -172,7 +172,7 @@ test.describe("dev page @both", () => {
         return s;
       });
     };
-    const base = "/dev/particles?f=modes&still=1&clock=fixed";
+    const base = "/dev/particles?f=modes&still=1&clock=fixed&size=64";
     const full = await total(`${base}&camera=plain`);
     const dimmed = await total(`${base}&camera=dimmed`);
     expect(dimmed).toBeLessThan(full * 0.8);

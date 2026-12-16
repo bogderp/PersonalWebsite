@@ -16,7 +16,6 @@ import { fountainU } from "./modes/fountain";
 // 4 s simulated at the fixed step: long enough for morphs and the intro to settle for posters.
 const STILL_FRAMES = 480;
 const FIXED_DT = 1 / 120;
-const STILL_BATCH = 59;
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const DISPERSIONS = ["flow", "ripple", "scatter", "orbit"] as const;
 const PAIRS = ["#ff7a59", "#8a6bff"];
@@ -149,7 +148,8 @@ export async function start(): Promise<void> {
     small: Math.min(innerWidth, innerHeight) < 700,
     coarse: matchMedia("(pointer: coarse)").matches,
   });
-  const size = q.get("size") === "192" ? 192 : q.get("size") === "320" ? 320 : quality.size;
+  // size=64 is for e2e: a software-GL sim pass costs per texel, and the checks need shape, not density.
+  const size = q.get("size") === "64" ? 64 : q.get("size") === "192" ? 192 : q.get("size") === "320" ? 320 : quality.size;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let engine: Engine;
@@ -288,9 +288,9 @@ export async function start(): Promise<void> {
     canvas.dataset.frames = String(++n);
   };
   const tick = (now: number) => {
-    // A fixed-clock still steps its sim undrawn in batches and draws only the last of each: the settled frame is
+    // A fixed-clock still steps its sim undrawn and draws only the last step: the settled frame is
     // identical, but software GL no longer pays a full draw per step (480 draws took ~60 s on CI).
-    if (still && fixed && !reduced) for (let k = 0; k < STILL_BATCH && n < STILL_FRAMES - 1; k++) advance(FIXED_DT, false);
+    if (still && fixed && !reduced) while (n < STILL_FRAMES - 1) advance(FIXED_DT, false);
     advance(reduced ? 0 : fixed ? FIXED_DT : Math.min((now - last) / 1000, 1 / 20));
     last = now;
     if (still && n >= STILL_FRAMES) canvas.dataset.settled = "1";

@@ -66,7 +66,7 @@ test.describe("hello formations @both", () => {
     page.on("request", (r) => {
       if (/roots[^/]*\.bin(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) bins.push(r.url());
     });
-    await page.goto("/dev/particles?f=roots&still=1&clock=fixed");
+    await page.goto("/dev/particles?f=roots&still=1&clock=fixed&size=64");
     await expect(page.locator("canvas")).toHaveAttribute("data-settled", "1", { timeout: READY });
     await expect(page.locator("canvas")).not.toHaveAttribute("data-fallback", "1");
     expect(bins).toHaveLength(1);

@@ -25,10 +25,11 @@ const hardware = process.env.E2E_HARDWARE === "1";
 export default defineConfig({
   testDir: hardware ? "tests/e2e/hardware" : "tests/e2e",
   ...(hardware ? {} : { testIgnore: "**/hardware/**" }),
-  // The only two deadlines, both hang detectors (specs may name none: tests/unit/e2e-guard.test.ts). Specs advance
-  // time on the page clock and wait on readiness signals, so these bound a hang, never an animation.
+  // The one deadline, a hang detector (specs may name none: tests/unit/e2e-guard.test.ts). Specs advance time on the
+  // page clock and every expect waits on an outcome with no deadline of its own: at 6x CPU throttle a director frame
+  // took over 5 s while builds ran, so any per-assertion number would be a guess at the machine's speed.
   timeout: 180_000,
-  expect: { timeout: 30_000 },
+  expect: { timeout: 0 },
   fullyParallel: true,
   forbidOnly: ci,
   // One retry on CI only; the list reporter's summary prints the flaky count and names.
