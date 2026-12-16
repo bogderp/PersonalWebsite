@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 import { domIndex } from "./helpers/beats";
 import { cellPivots } from "../../src/particles/cells";

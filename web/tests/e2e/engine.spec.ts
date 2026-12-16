@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { pointFrag } from "../../src/particles/shaders";
 import { SETTLE, SETTLE_TEST } from "./settle";
 

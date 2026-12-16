@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 const contentDir = process.env.CONTENT_DIR ?? "../content";
 const set = process.env.CONTENT_SET ?? "example";

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { buildKey, flattenStory } from "../../src/lib/story";

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 import { instrumentFrames, readFrames, resetFrames } from "./helpers/frames";
 

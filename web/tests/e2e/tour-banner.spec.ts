@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { afterFrames, simFrames, stubStatus } from "./helpers/api";
 
 const FIRST = 60_000;

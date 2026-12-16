@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, holdClock, READY, runUntil, test } from "./fixtures";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadBuildLog } from "./helpers/build-log";
-import { jsResources, morphAfter } from "./helpers/motion";
+import { built, mkState } from "./helpers/making-of";
+import { jsResources } from "./helpers/motion";
 
 const dir = `../../${process.env.CONTENT_DIR ?? "../content"}/${process.env.CONTENT_SET ?? "example"}`;
 const logFile = fileURLToPath(new URL(`${dir}/build-log.yaml`, import.meta.url));
@@ -110,40 +111,43 @@ test.describe("decision records", () => {
 
   test("with motion the page starts its own canvas or falls back cleanly @both", async ({ page }) => {
     await page.goto("/making-of");
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: 20_000 }).toMatch(/^(on|off)$/);
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: READY }).toMatch(/^(on|off)$/);
   });
 
   test("scroll picks the diagram and the morph finishes on the clock; small scrolls at a boundary never flip it @both", async ({ page }) => {
+    await page.clock.install();
     await page.goto("/making-of");
-    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: 20_000 }).toMatch(/^(on|off)$/);
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
     test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
-    const state = () => page.evaluate(() => ({ active: document.documentElement.dataset.mkActive, morph: document.documentElement.dataset.mkMorph }));
-    // Wait for the city diagram to be built, then park its section's top just below the 40% line.
-    await expect.poll(async () => {
-      await page.evaluate(() => {
-        const top = document.querySelector('[data-layer="city"]')!.getBoundingClientRect().top + scrollY;
-        scrollTo(0, top - innerHeight * 0.4 - 120);
-      });
-      await page.waitForTimeout(2000);
-      return (await state()).active;
-    }, { timeout: 20_000 }).not.toBe("city");
-    // The intro forms the first model over 2.6 s, then its springs settle; a cold software GPU stalls the first frames.
-    await expect.poll(async () => (await state()).morph, { timeout: 20_000 }).toBe("settled");
+    await holdClock(page);
+    // Park the city section's top just below the 40% line; the model above it forms and settles first.
+    await page.evaluate(() => {
+      const top = document.querySelector('[data-layer="city"]')!.getBoundingClientRect().top + scrollY;
+      scrollTo(0, top - innerHeight * 0.4 - 120);
+    });
+    await runUntil(page, async () => (await mkState(page)).morph === "settled" && (await built(page)).includes("city"));
+    expect((await mkState(page)).active).not.toBe("city");
     const seen: string[] = [];
+    // scrollBy, not the wheel: the input is the scroll position, stepped between frames of the held clock.
     const step = async (dy: number) => {
-      await page.mouse.wheel(0, dy);
-      await page.waitForTimeout(60);
-      const s = await state();
+      await page.evaluate((d) => scrollBy(0, d), dy);
+      await page.clock.runFor(64);
+      const s = await mkState(page);
       expect(["settled", "forming"]).toContain(s.morph);
       if (seen.at(-1) !== s.active) seen.push(s.active!);
+    };
+    // Held still past dwell, the 1.1 s morph and the settle.
+    const hold = async () => {
+      await page.clock.runFor(2_500);
+      return (await mkState(page)).morph;
     };
     for (let i = 0; i < 8; i++) await step(40);
     for (let i = 0; i < 4; i++) await step(-40);
     // Nothing settles from scrolling alone: held still, the morph completes within its clock.
-    expect(await morphAfter(page, 2_500)).toBe("settled");
+    expect(await hold()).toBe("settled");
     expect(seen.slice(1)).toEqual(["city"]);
     for (let i = 0; i < 6; i++) await step(-40);
-    expect(await morphAfter(page, 2_500)).toBe("settled");
+    expect(await hold()).toBe("settled");
     expect(seen.length).toBe(3);
     expect(seen[2]).toBe(seen[0]);
   });

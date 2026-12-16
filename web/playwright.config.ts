@@ -19,11 +19,16 @@ const gpu = args ? { launchOptions: { args } } : {};
 // runs, run alone with `npm run e2e:quarantine`.
 const quarantine = process.env.E2E_QUARANTINE === "1";
 const grep = quarantine ? /@quarantine/ : real ? /@real|@both/ : /@both/;
+// tests/e2e/hardware: smoothness, perf and long real-time walks for a real GPU. Never gating; E2E_HARDWARE=1 runs only them.
+const hardware = process.env.E2E_HARDWARE === "1";
 
 export default defineConfig({
-  testDir: "tests/e2e",
-  // Still-mode tests wait on 480 sim frames under 60 s expects; CI draws ~10x slower than a laptop.
-  timeout: 90_000,
+  testDir: hardware ? "tests/e2e/hardware" : "tests/e2e",
+  ...(hardware ? {} : { testIgnore: "**/hardware/**" }),
+  // The only two deadlines, both hang detectors (specs may name none: tests/unit/e2e-guard.test.ts). Specs advance
+  // time on the page clock and wait on readiness signals, so these bound a hang, never an animation.
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
   fullyParallel: true,
   forbidOnly: ci,
   // One retry on CI only; the list reporter's summary prints the flaky count and names.
