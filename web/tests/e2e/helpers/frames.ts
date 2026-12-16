@@ -4,6 +4,8 @@ export interface Frames {
   layoutReads: number;
   /** Call sites of the first in-frame layout reads, so a failure names its cause. */
   readSites: string[];
+  /** The first DOM writes seen, as `tag.class[attr]`. */
+  writes: string[];
   uploads: number;
   loads: number;
   mutations: number;
@@ -20,6 +22,8 @@ export interface Frames {
 interface Probe {
   layoutReads: number;
   readSites: string[];
+  /** The first DOM writes seen, as `tag.class[attr]`. */
+  writes: string[];
   uploads: number;
   loads: number;
   mutations: number;
@@ -41,23 +45,24 @@ export async function instrumentFrames(page: Page): Promise<void> {
     const worker = { uploads: 0, maxDt: 0, maxSimDt: 0 };
     (window as unknown as { __particlesProbe: typeof worker }).__particlesProbe = worker;
     const p: Probe = {
-      layoutReads: 0, readSites: [], uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
+      layoutReads: 0, readSites: [], writes: [], uploads: 0, loads: 0, mutations: 0, frames: 0, loaf: [], tick: [], maxSimDt: 0, maxGapMs: 0,
       reset() {
         mo?.takeRecords();
         this.layoutReads = this.uploads = this.loads = this.mutations = this.frames = 0;
         this.loaf = [];
         this.tick = [];
         this.readSites = [];
+        this.writes = [];
         this.maxSimDt = 0;
         this.maxGapMs = 0;
         worker.uploads = worker.maxDt = worker.maxSimDt = 0;
       },
       read() {
-        this.mutations += mo?.takeRecords().length ?? 0;
+        note(mo?.takeRecords() ?? []);
         const s = [...this.tick].sort((a, b) => a - b);
         const l = [...this.loaf].sort((a, b) => a - b);
         return {
-          layoutReads: this.layoutReads, readSites: this.readSites, uploads: this.uploads + worker.uploads, loads: this.loads, mutations: this.mutations,
+          layoutReads: this.layoutReads, readSites: this.readSites, writes: this.writes, uploads: this.uploads + worker.uploads, loads: this.loads, mutations: this.mutations,
           frames: this.frames,
           loafP95: l[Math.floor(l.length * 0.95)] ?? 0,
           loafMax: l.at(-1) ?? 0,
@@ -67,6 +72,13 @@ export async function instrumentFrames(page: Page): Promise<void> {
       },
     };
     (window as unknown as { __frames: Probe }).__frames = p;
+    const note = (rs: MutationRecord[]) => {
+      p.mutations += rs.length;
+      for (const r of rs) {
+        const el = r.target as Element;
+        if (p.writes.length < 8) p.writes.push(`${el.tagName?.toLowerCase()}.${String(el.className ?? "").split(" ")[0]}[${r.attributeName}]`);
+      }
+    };
     let inRaf = false;
     let frameUploads = 0;
     let frameDt = 0;
@@ -151,7 +163,7 @@ export async function instrumentFrames(page: Page): Promise<void> {
     };
 
     document.addEventListener("DOMContentLoaded", () => {
-      mo = new MutationObserver((r) => (p.mutations += r.length));
+      mo = new MutationObserver(note);
       for (const sel of ["main", "nav.timeline"]) {
         const el = document.querySelector(sel);
         if (el) mo.observe(el, { attributes: true, subtree: true });

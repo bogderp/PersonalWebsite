@@ -27,6 +27,28 @@ async function start(page: Page) {
   });
 }
 
+const chunk = new RegExp(
+  `/_astro/(${Object.keys(FORMATIONS).filter((id) => id !== "name" && id !== "placeholder").join("|")})\\.[\\w-]+\\.js$`,
+);
+
+/** Formation chunks the page asked for; while `held`, new ones wait for `release`, so no def lands mid-measure. */
+async function formationGate(page: Page) {
+  const asked = new Set<string>();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const g = { asked, held: false, release };
+  await page.route(chunk, async (route) => {
+    asked.add(route.request().url());
+    if (g.held) await gate;
+    await route.continue();
+  });
+  return g;
+}
+
+/** Returns once every chunk asked for so far has run, so the director already knows those defs. */
+const landAsked = (page: Page, asked: Set<string>) =>
+  page.evaluate((us) => Promise.all(us.map((u) => import(u))).then(() => 0), [...asked]);
+
 async function wheel(page: Page, total: number, step = 120) {
   for (let d = 0; d < total; d += step) {
     await page.mouse.wheel(0, Math.min(step, total - d));
@@ -48,23 +70,15 @@ test.describe("scroll frame cost @both", () => {
 
   test("a formation that lands mid-scroll is placed without reading layout", async ({ page }) => {
     // Hold every formation chunk but the name's, so their defs land during the wheel on any machine.
-    const ids = Object.keys(FORMATIONS).filter((id) => id !== "name" && id !== "placeholder").join("|");
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const held = new Set<string>();
-    await page.route(new RegExp(`/_astro/(${ids})\\.[\\w-]+\\.js$`), async (route) => {
-      held.add(route.request().url());
-      await gate;
-      await route.continue();
-    });
+    const g = await formationGate(page);
+    g.held = true;
     await start(page);
-    expect(held.size, "the page asked for a formation before scrolling").toBeGreaterThan(0);
+    expect(g.asked.size, "the page asked for a formation before scrolling").toBeGreaterThan(0);
     await resetFrames(page);
     const vh = page.viewportSize()!.height;
     await wheel(page, vh);
-    release();
-    // Returns once the modules ran and the microtasks after them drained, so the director has marked its places dirty.
-    await page.evaluate((us) => Promise.all(us.map((u) => import(u))).then(() => 0), [...held]);
+    g.release();
+    await landAsked(page, g.asked);
     await wheel(page, vh);
     const f = await readFrames(page);
     expect(f.layoutReads, f.readSites.join("\n")).toBe(0);
@@ -91,6 +105,8 @@ test.describe("scroll frame cost @both", () => {
   });
 
   test("steady scroll inside a beat writes no DOM", async ({ page }) => {
+    // A def landing marks its beat draggable once; that is a state change, not a frame's write.
+    const g = await formationGate(page);
     await start(page);
     // Park a quarter of the way into the second beat: past the previous morph, before the next.
     await page.evaluate(() => {
@@ -102,6 +118,9 @@ test.describe("scroll frame cost @both", () => {
     await page.clock.runFor(1_500);
     // The ask beat's status line clears data-pending when its fetch lands, real async the frames must not count.
     await runUntil(page, async () => (await page.locator("main [data-pending]").count()) === 0);
+    await landAsked(page, g.asked);
+    await page.clock.runFor(100);
+    g.held = true;
     const y0 = await page.evaluate(() => scrollY);
     await resetFrames(page);
     // scrollTo, not wheel: the pager turns any wheel into a whole-beat jump that legitimately rewrites aria-current.
@@ -113,7 +132,8 @@ test.describe("scroll frame cost @both", () => {
     const f = await readFrames(page);
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(y0);
     expect(f.frames).toBeGreaterThan(20);
-    expect(f.mutations).toBe(0);
+    expect(f.mutations, f.writes.join("\n")).toBe(0);
+    g.release();
   });
 
   test("nothing integrates a hidden-tab gap", async ({ page }) => {
