@@ -37,7 +37,7 @@ async function ready(page: Page) {
   test.skip((await page.locator(LAYER_7).count()) === 0, "this build log has no Layer 7");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: 20_000 }).toMatch(/^(on|off)$/);
   test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
-  // The intro forms the first model over 2.6 s of spring time; a cold software GPU stalls the first frames.
+  // The intro forms the first model over 2.6 s, then its springs settle; a cold software GPU stalls the first frames.
   await expect.poll(async () => (await state(page)).morph, { timeout: 20_000 }).toBe("settled");
   await page.mouse.move(10, 450);
 }

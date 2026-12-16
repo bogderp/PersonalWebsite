@@ -127,7 +127,7 @@ test.describe("decision records", () => {
       await page.waitForTimeout(2000);
       return (await state()).active;
     }, { timeout: 20_000 }).not.toBe("city");
-    // The intro forms the first model over 2.6 s of spring time; a cold software GPU stalls the first frames.
+    // The intro forms the first model over 2.6 s, then its springs settle; a cold software GPU stalls the first frames.
     await expect.poll(async () => (await state()).morph, { timeout: 20_000 }).toBe("settled");
     const seen: string[] = [];
     const step = async (dy: number) => {
