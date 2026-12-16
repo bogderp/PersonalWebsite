@@ -16,7 +16,7 @@ const ART: Record<string, FormationId[]> = {
 const I3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const FORM_S = 2.6;
 const MORPH_S = 1.1;
-// Springs still travel after the clock ends; "settled" waits for them.
+// Springs still travel after the clock ends; "settled" waits for them in sim time, which trails the wall below 20 fps.
 const SETTLE_S = 0.5;
 // A section must hold the line this long before it retargets, so a fling skips what it passes.
 const DWELL_S = 0.15;
@@ -264,14 +264,17 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const tick = (now: number) => {
     if (!live) return;
-    const dt = Math.min((now - last) / 1000, 1 / 20);
+    // Springs step at most 1/20 s a frame to stay stable; dwell and morph run on the wall, so under 20 fps
+    // (software GL) the morph still keeps its clock instead of playing in slow motion.
+    const wall = Math.max(0, (now - last) / 1000);
+    const dt = Math.min(wall, 1 / 20);
     last = now;
     t += dt;
     const line = innerHeight * LINE;
     const at = pickSection(docBottoms.map((y) => y - scrollY), cur, line, innerHeight * BAND);
     cur = at;
     if (at !== held) [held, heldFor] = [at, 0];
-    heldFor += dt;
+    heldFor += wall;
     if (heldFor >= DWELL_S) want = sections[held]?.want ?? null;
     const slot = slotOf(want);
     if (slot === undefined) void build(idOf(want)!);
@@ -286,9 +289,9 @@ async function start(reduce: MediaQueryList): Promise<void> {
       }
       since = 0;
     }
-    p = Math.min(1, p + dt / MORPH_S);
+    p = Math.min(1, p + wall / MORPH_S);
     if (p >= 1) since += dt;
-    const settled = p >= 1 && since >= SETTLE_S;
+    const settled = p >= 1 && since >= SETTLE_S && t >= FORM_S;
     place(a, from.slot);
     const box = place(b, to.slot);
     // e2e reads where the model is drawn.

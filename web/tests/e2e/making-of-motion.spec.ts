@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
+import { morphAfter } from "./helpers/motion";
 
 // The fixed model's motion on a real GPU: the text scrolls, the model morphs on its own clock (owner).
 const KEY: Record<string, string> = { "dot-budget": "budget", "dot-budget-full": "budget" };
@@ -36,6 +37,8 @@ async function ready(page: Page) {
   test.skip((await page.locator(LAYER_7).count()) === 0, "this build log has no Layer 7");
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: 20_000 }).toMatch(/^(on|off)$/);
   test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
+  // The intro forms the first model over 2.6 s of spring time; a cold software GPU stalls the first frames.
+  await expect.poll(async () => (await state(page)).morph, { timeout: 20_000 }).toBe("settled");
   await page.mouse.move(10, 450);
 }
 
@@ -47,7 +50,7 @@ test.describe("making-of motion", () => {
     // Layer 7 starts just under the 40% reading line, so the chapter above has left it: Layer 7 is what's read.
     await page.locator(LAYER_7).first().evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.42));
     // Past the dwell, the 1.1 s morph and its settle.
-    await page.waitForTimeout(2_500);
+    expect(await morphAfter(page, 2_500)).toBe("settled");
     expect(await lit(page), "dots drawn where Layer 7 is shown").toBeGreaterThan(0.01);
     expect((await state(page)).active).toBe("ship");
   });
@@ -63,28 +66,36 @@ test.describe("making-of motion", () => {
     const all = new Set((await page.locator("main [data-formation]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.formation!))).map(keyOf));
     // At rest, the model must be one the reader can see the text for, fully formed and drawn.
     const rest = async () => {
-      await page.waitForTimeout(1_900);
+      const morph = await morphAfter(page, 1_900);
+      expect(morph, `held at ${await page.evaluate(() => scrollY)}`).toBe("settled");
       const s = await state(page);
       const near = (await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>("main [data-formation]")]
           .filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > -60 && r.top < innerHeight * 0.75; })
           .map((e) => e.dataset.formation!),
       )).map(keyOf);
-      expect(s.morph, `held at ${await page.evaluate(() => scrollY)}`).toBe("settled");
       if (s.active !== "none") {
         expect(near).toContain(s.active);
         expect(await lit(page), `${s.active} drawn`).toBeGreaterThan(0.004);
         seen.add(s.active!);
       }
     };
+    const tried = new Set<string>();
     const every = Math.round(await page.evaluate(() => (innerWidth < 1024 ? 1.2 : 0.55) * innerHeight) / 40);
     for (const dir of [1, -1]) {
       for (let i = 0; ; i++) {
         await page.mouse.wheel(0, 40 * dir);
         await page.waitForTimeout(50);
         const y = await page.evaluate(() => scrollY);
+        // A section whose middle half holds the reading line, so a chapter shorter than the rest stride is still read.
+        const under = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main [data-formation]")].find((e) => {
+          const r = e.getBoundingClientRect();
+          return r.top + r.height / 4 <= innerHeight * 0.4 && r.bottom - r.height / 4 > innerHeight * 0.4;
+        })?.dataset.formation);
         // About a screen between rests; phone chapters run taller.
-        if (i % every === every - 1) await rest();
+        const fresh = !!under && !tried.has(keyOf(under));
+        if (fresh) tried.add(keyOf(under));
+        if (i % every === every - 1 || fresh) await rest();
         if ((dir > 0 && y >= end) || (dir < 0 && y <= 0)) break;
       }
       await rest();
