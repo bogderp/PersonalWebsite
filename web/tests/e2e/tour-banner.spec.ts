@@ -1,10 +1,10 @@
-import { expect, test, type Page } from "./fixtures";
-import { afterFrames, simFrames, stubStatus } from "./helpers/api";
+import { expect, holdClock, READY, runUntil, test, type Page } from "./fixtures";
+import { stubStatus } from "./helpers/api";
 
-const FIRST = 60_000;
-// Fixed routes (seed picks the stop plan) replace 70 s of wall clock; a failure names its seed.
+// Fixed routes (seed picks the stop plan), each 500 frames of the page clock; a failure names its seed.
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const FRAMES_PER_SEED = 500;
+const FRAME_MS = 16;
 // Mirrors the fly-by landmarks' labels in formations/chicago.ts.
 const NAMES = /^(Buckingham Fountain|Millennium Park|Navy Pier|Willis Tower|John Hancock Center|Trump Tower|Field Museum|Shedd Aquarium|Adler Planetarium|Marina City|Wrigley Building|Tribune Tower|Lake Point Tower|Merchandise Mart|Art Institute|Soldier Field)$/;
 // The one documented exception: towers stand between the camera and the whole building for the whole pass.
@@ -46,38 +46,50 @@ async function onBeat(page: Page, camera: "fly" | "overview") {
   await page.evaluate((c) => document.querySelector(`article.beat[data-camera="${c}"]`)!.scrollIntoView({ block: "start" }), camera);
 }
 
-test.describe("fly-by survey tag @real", () => {
-  test.beforeEach(async ({ page }) => {
-    await stubStatus(page);
-    // A faster tour, so many named stops come round within the test's time.
-    await page.addInitScript(() => addEventListener("particles:ready", (e) => (e as CustomEvent<{ slow(f: number): void }>).detail.slow(2.5)));
-    await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
-  });
+// The tour runs on the page clock (runFor), so a slow runner sees the same frames as a fast one, only later.
+async function boot(page: Page, url: string) {
+  await stubStatus(page);
+  // A faster tour, so many named stops come round in fewer frames.
+  await page.addInitScript(() => addEventListener("particles:ready", (e) => (e as CustomEvent<{ slow(f: number): void }>).detail.slow(2.5)));
+  await page.clock.install();
+  await page.goto(url);
+  await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
+  await holdClock(page);
+}
 
-  test("tags every landmark in view, clear of each other, the copy and the header", async ({ page }) => {
-    test.setTimeout(SEEDS.length * 150_000);
-    let frames = 0, multi = 0, holds = 0, clash = 0, arrivedFrames = 0;
-    const names = new Set<string>();
-    for (const seed of SEEDS) {
-      await page.goto(`/?seed=${seed}`);
-      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+/** Types the pilot egg's word until the heli is hand-flown; the egg reads keys only once its beat is up. */
+async function fly(page: Page) {
+  await runUntil(page, async () => (await page.locator("html").getAttribute("data-egg-here")) === "pilot");
+  await runUntil(page, async () => {
+    await page.keyboard.type("fly");
+    await page.clock.runFor(100);
+    return (await page.locator("html").getAttribute("data-flying")) === "";
+  });
+}
+
+test.describe("fly-by survey tag @real", () => {
+  // Per-seed tests feed one tally; the last test checks the tour as a whole.
+  test.describe.configure({ mode: "serial" });
+  const tally = { frames: 0, multi: 0, holds: 0, clash: 0, arrivedFrames: 0, names: new Set<string>(), roomy: true };
+
+  for (const seed of SEEDS)
+    test(`tags every landmark in view, clear of each other, the copy and the header: seed ${seed}`, async ({ page }) => {
+      await boot(page, `/?seed=${seed}`);
       await onBeat(page, "fly");
-      await expect(page.locator("canvas#particles")).toHaveAttribute("data-flight", /.+/, { timeout: FIRST });
-      const f0 = await simFrames(page);
-      // Sampled on sim frames, so a slow renderer sees the same stretch of tour as a fast one.
-      while ((await simFrames(page)) - f0 < FRAMES_PER_SEED) {
+      await runUntil(page, async () => !!(await page.locator("canvas#particles").getAttribute("data-flight")));
+      tally.roomy = (await page.evaluate(() => innerWidth)) !== 768;
+      for (let f = 0; f < FRAMES_PER_SEED; f += 4) {
         const g = await geo(page);
-        frames++;
-        if (g.tags.length >= 2) multi++;
+        tally.frames++;
+        if (g.tags.length >= 2) tally.multi++;
         // The intro zoom is unlabelled: nothing until the camera reaches the first stop.
         if (g.arrived !== "1") expect(g.tags.map((x) => x.name), `seed ${seed}: no tags before the first arrival`).toEqual([]);
-        else arrivedFrames++;
+        else tally.arrivedFrames++;
         // No tags while the shot is the fireworks watch.
         if (g.shot.startsWith("fireworks")) expect(g.tags.map((x) => x.name), "no tags on the watch").toEqual([]);
         for (const x of g.tags) {
           expect(x.name).toMatch(NAMES);
-          names.add(x.name);
+          tally.names.add(x.name);
           expect(inside(x.foot, g), `seed ${seed}: ${x.key} foot in view`).toBe(true);
           expect(over(x.foot, g.copy), `seed ${seed}: ${x.key} foot clear of the copy`).toBe(false);
           if (x.phase !== "post") {
@@ -85,76 +97,70 @@ test.describe("fly-by survey tag @real", () => {
             expect(over(x.box, g.copy), `seed ${seed}: ${x.key} box clear of the copy`).toBe(false);
             expect(over(x.box, g.header), `seed ${seed}: ${x.key} box clear of the header`).toBe(false);
           }
-          if (x.phase === "hold") holds++;
+          if (x.phase === "hold") tally.holds++;
         }
         const boxes = g.tags.filter((x) => x.phase !== "post");
-        if (boxes.some((a, i) => boxes.some((b, j) => i < j && over(a.box, b.box)))) clash++;
-        await afterFrames(page, 4);
+        expect(boxes.some((a, i) => boxes.some((b, j) => i < j && over(a.box, b.box))), `seed ${seed}: overlapping tag boxes`).toBe(false);
+        await page.clock.runFor(4 * FRAME_MS);
       }
-    }
+    });
+
+  test("tags every landmark in view: across the seeds", () => {
+    test.skip(tally.frames === 0, "the per-seed tests did not run in this worker");
     // At tablet width the form leaves one strip clear, so only a lone tag fits.
-    const roomy = (await page.evaluate(() => innerWidth)) !== 768;
-    if (roomy) {
-      expect(holds).toBeGreaterThan(10);
-      expect(multi, "frames with 2+ tags").toBeGreaterThan(0);
+    if (tally.roomy) {
+      expect(tally.holds).toBeGreaterThan(10);
+      expect(tally.multi, "frames with 2+ tags").toBeGreaterThan(0);
+      expect(tally.names.size).toBeGreaterThan(3);
     }
-    expect(clash, "frames with overlapping tag boxes").toBe(0);
-    expect(arrivedFrames, "frames after the first arrival").toBeGreaterThan(50);
-    expect(frames).toBeGreaterThan(0);
-    if (roomy) expect(names.size).toBeGreaterThan(3);
+    expect(tally.arrivedFrames, "frames after the first arrival").toBeGreaterThan(50);
   });
 
   test("leaves with the beat and never shows on another one", async ({ page }) => {
+    await boot(page, "/");
     await onBeat(page, "fly");
-    await expect.poll(() => shown(page), { timeout: 80_000, intervals: [100] }).toMatch(NAMES);
+    await runUntil(page, async () => NAMES.test(await shown(page)));
     await onBeat(page, "overview");
-    await expect.poll(() => shown(page), { timeout: 1500, intervals: [50] }).toBe("");
+    await page.clock.runFor(1_500);
+    expect(await shown(page)).toBe("");
     for (let i = 0; i < 20; i++) {
+      await page.clock.runFor(15 * FRAME_MS);
       expect(await shown(page)).toBe("");
-      await afterFrames(page, 15);
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     for (let i = 0; i < 8; i++) {
+      await page.clock.runFor(15 * FRAME_MS);
       expect(await shown(page)).toBe("");
-      await afterFrames(page, 15);
     }
   });
 
   test("hides while the helicopter is hand-flown", async ({ page }) => {
+    await boot(page, "/");
     await onBeat(page, "fly");
-    await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: FIRST });
-    await expect.poll(() => shown(page), { timeout: 80_000, intervals: [100] }).toMatch(NAMES);
-    await expect(async () => {
-      await page.keyboard.type("fly", { delay: 60 });
-      await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
-    }).toPass({ timeout: 30_000 });
+    await runUntil(page, async () => NAMES.test(await shown(page)));
+    await fly(page);
     // Typed fly keeps touring (tags and all) until the first input.
     await page.keyboard.press("w");
-    await expect.poll(() => shown(page), { timeout: 3000, intervals: [50] }).toBe("");
+    await page.clock.runFor(3_000);
+    expect(await shown(page)).toBe("");
     for (let i = 0; i < 40; i++) {
+      await page.clock.runFor(15 * FRAME_MS);
       expect(await shown(page)).toBe("");
-      await afterFrames(page, 15);
     }
   });
 
   test("pilots can show every building's name, and hide them again", async ({ page }) => {
-    test.setTimeout(120_000);
     // Seeds 1 and 2 start the heli where no landmark is in view at 375 px (a product edge, not a flake).
-    await page.goto("/?seed=3");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await boot(page, "/?seed=3");
     await onBeat(page, "fly");
-    await expect(page.locator("html")).toHaveAttribute("data-egg-here", "pilot", { timeout: FIRST });
-    await expect(async () => {
-      await page.keyboard.type("fly", { delay: 60 });
-      await expect(page.locator("html")).toHaveAttribute("data-flying", "", { timeout: 1500 });
-    }).toPass({ timeout: 30_000 });
+    await fly(page);
     await expect(page.locator("button.pilot-names")).toHaveCount(0);
     await page.keyboard.press("w");
-    await afterFrames(page, 60);
+    await page.clock.runFor(60 * FRAME_MS);
     expect((await geo(page)).tags, "off by default").toEqual([]);
     await page.keyboard.press("n");
     expect(await page.evaluate(() => sessionStorage.getItem("pilot-names"))).toBe("1");
-    await expect.poll(async () => (await geo(page)).tags.length, { timeout: 20_000, intervals: [100] }).toBeGreaterThan(0);
+    await runUntil(page, async () => (await geo(page)).tags.length > 0);
     let most = 0, clash = 0;
     for (let i = 0; i < 40; i++) {
       const g = await geo(page);
@@ -165,11 +171,12 @@ test.describe("fly-by survey tag @real", () => {
       }
       const boxes = g.tags.filter((x) => x.phase !== "post");
       if (boxes.some((a, i) => boxes.some((b, j) => i < j && over(a.box, b.box)))) clash++;
-      await afterFrames(page, 6);
+      await page.clock.runFor(6 * FRAME_MS);
     }
     expect(clash, "overlapping name boxes").toBe(0);
     await page.keyboard.press("n");
-    await expect.poll(async () => (await geo(page)).tags.length, { timeout: 3000, intervals: [100] }).toBe(0);
+    await page.clock.runFor(3_000);
+    expect((await geo(page)).tags).toHaveLength(0);
     expect(most).toBeGreaterThan(0);
   });
 });

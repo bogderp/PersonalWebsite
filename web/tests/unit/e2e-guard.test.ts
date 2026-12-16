@@ -16,7 +16,7 @@ const files = (dir: string): string[] =>
   });
 // Specs still to convert (s36 rework, shrinking per batch); must end empty.
 const PENDING = new Set(
-  "contact engine-fallback engine fast-path fireworks formations-career formations-chicago formations-hello formations-now formations-off helpers/api helpers/loads helpers/motion interaction perf-scroll perf rotate sky static story studio tour-banner"
+  "contact engine-fallback engine fast-path formations-career formations-chicago formations-hello formations-now formations-off helpers/api helpers/loads helpers/motion interaction perf-scroll perf rotate sky static story studio"
     .split(" ")
     .map((n) => (n.startsWith("helpers/") ? `${n}.ts` : `${n}.spec.ts`)),
 );
