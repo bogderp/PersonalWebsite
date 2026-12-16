@@ -1,13 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, READY, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 
-const FIRST = 60_000;
 const OFF = ["games", "snowboard", "music"] as const;
 
 async function toBeat(page: Page, id: string) {
   const beat = page.locator(`article.beat[data-formation="${id}"]`).first();
   await beat.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY));
-  await expect.poll(() => beat.evaluate((el) => Math.abs(el.getBoundingClientRect().top)), { timeout: 8000 }).toBeLessThanOrEqual(4);
+  await expect.poll(() => beat.evaluate((el) => Math.abs(el.getBoundingClientRect().top)), { timeout: READY }).toBeLessThanOrEqual(4);
 }
 
 test.describe("off the clock formations @both", () => {
@@ -29,13 +28,12 @@ test.describe("off the clock formations @both", () => {
       await page.locator("article.beat").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.formation ?? ""))
     ).filter((f) => (OFF as readonly string[]).includes(f));
     test.skip(IDS.length === 0, "content has no off-the-clock beats");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     for (const id of IDS) {
       await toBeat(page, id);
       await expect
-        .poll(() => page.evaluate(() => (window as unknown as { __builds: string[] }).__builds), { timeout: FIRST })
+        .poll(() => page.evaluate(() => (window as unknown as { __builds: string[] }).__builds), { timeout: READY })
         .toContain(id);
-      await page.waitForTimeout(200);
     }
     expect(errors).toEqual([]);
     await expect(page.locator("html")).toHaveAttribute("data-gl", "on");

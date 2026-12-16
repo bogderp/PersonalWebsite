@@ -85,6 +85,62 @@ export function stageRegion(vw: number, vh: number, copyRight: number, colRight:
   return { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5, low: true };
 }
 
+export interface Shown {
+  slot: number;
+  key: string | null;
+}
+
+/**
+ * The model's timing, stepped once per frame with that frame's wall seconds, so a test can feed it any frame rate.
+ * Intro, dwell and morph run on the wall; the settle runs on sim time (capped steps), as the springs do.
+ */
+export class MorphClock {
+  from: Shown;
+  to: Shown;
+  /** Morph progress from `from` to `to`, 0..1. */
+  p = 1;
+  /** Wall seconds since the first frame. */
+  t = 0;
+  /** Sim seconds since the morph and intro ended. */
+  since = 0;
+  /** The section under the line; it becomes `want` once it has stayed DWELL_S. */
+  held: number;
+  heldFor = DWELL_S;
+  want: string | null;
+
+  constructor(cur: number, want: string | null, slotOf: (want: string | null) => number) {
+    this.held = cur;
+    this.want = want;
+    this.from = this.to = { slot: slotOf(want), key: want };
+  }
+
+  /** `slotOf` is undefined while a diagram still builds; the step then names it in `missing` and keeps the current target. */
+  step(wall: number, at: number, wantOf: (section: number) => string | null, slotOf: (want: string | null) => number | undefined) {
+    const dt = Math.min(wall, 1 / 20);
+    this.t += wall;
+    if (at !== this.held) [this.held, this.heldFor] = [at, 0];
+    this.heldFor += wall;
+    if (this.heldFor >= DWELL_S) this.want = wantOf(this.held);
+    const slot = slotOf(this.want);
+    let missing: string | null | undefined;
+    if (slot === undefined) missing = this.want;
+    else if (slot !== this.to.slot) {
+      if (slot === this.from.slot && this.p < 1) {
+        // Back to where it came from: run the same morph in reverse rather than start a new one.
+        [this.from, this.to, this.p] = [this.to, this.from, 1 - this.p];
+      } else {
+        // Mid-morph, the half it is nearer becomes the start; the springs carry the dots on without a jump.
+        if (this.p >= 0.5) [this.from, this.p] = [this.to, 0];
+        this.to = { slot, key: this.want };
+      }
+      this.since = 0;
+    }
+    this.p = Math.min(1, this.p + wall / MORPH_S);
+    if (this.p >= 1 && this.t >= FORM_S) this.since += dt;
+    return { dt, settled: this.p >= 1 && this.since >= SETTLE_S, missing };
+  }
+}
+
 const rgb = (hex: string) => {
   const v = parseInt(hex.trim().slice(1), 16) || 0;
   return new Float32Array([((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]);
@@ -156,6 +212,8 @@ async function start(reduce: MediaQueryList): Promise<void> {
         defs[slot] = def;
         engine.setFormation(slot, def.build(n, {}));
         slots.set(id, slot);
+        // e2e waits on this, not on time, before scrolling to a diagram.
+        root.dataset.mkBuilt = [...slots.keys()].join(" ");
       });
       building.set(id, b);
     }
@@ -230,11 +288,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   };
 
   let cur = pickSection(docBottoms.map((y) => y - scrollY), -1, innerHeight * LINE, 0);
-  // `held` is the section under the line; it becomes `want` once it has stayed DWELL_S.
-  let held = cur;
-  let heldFor = DWELL_S;
-  let want = sections[cur]?.want ?? null;
-  const first = idOf(want);
+  const first = idOf(sections[cur]?.want ?? null);
   if (first) await build(first);
   void (async () => {
     for (const ids of Object.values(ART)) for (const id of ids) {
@@ -242,12 +296,8 @@ async function start(reduce: MediaQueryList): Promise<void> {
       if (live) await build(id);
     }
   })();
-  let from = { slot: slotOf(want) ?? DUST, key: want };
-  let to = from;
-  let p = 1;
-  let since = 0;
+  const clock = new MorphClock(cur, sections[cur]?.want ?? null, (w) => slotOf(w) ?? DUST);
 
-  let t = 0;
   let last = performance.now();
   const stop = () => {
     live = false;
@@ -264,44 +314,22 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const tick = (now: number) => {
     if (!live) return;
-    // Springs step at most 1/20 s a frame to stay stable; intro, dwell and morph run on the wall (as director.ts),
-    // so under 20 fps (software GL) they keep their clock instead of playing in slow motion.
     const wall = Math.max(0, (now - last) / 1000);
-    const dt = Math.min(wall, 1 / 20);
     last = now;
-    t += wall;
-    const line = innerHeight * LINE;
-    const at = pickSection(docBottoms.map((y) => y - scrollY), cur, line, innerHeight * BAND);
-    cur = at;
-    if (at !== held) [held, heldFor] = [at, 0];
-    heldFor += wall;
-    if (heldFor >= DWELL_S) want = sections[held]?.want ?? null;
-    const slot = slotOf(want);
-    if (slot === undefined) void build(idOf(want)!);
-    else if (slot !== to.slot) {
-      if (slot === from.slot && p < 1) {
-        // Back to where it came from: run the same morph in reverse rather than start a new one.
-        [from, to, p] = [to, from, 1 - p];
-      } else {
-        // Mid-morph, the half it is nearer becomes the start; the springs carry the dots on without a jump.
-        if (p >= 0.5) [from, p] = [to, 0];
-        to = { slot, key: want };
-      }
-      since = 0;
-    }
-    p = Math.min(1, p + wall / MORPH_S);
-    if (p >= 1 && t >= FORM_S) since += dt;
-    const settled = p >= 1 && since >= SETTLE_S;
+    cur = pickSection(docBottoms.map((y) => y - scrollY), cur, innerHeight * LINE, innerHeight * BAND);
+    const s = clock.step(wall, cur, (i) => sections[i]?.want ?? null, slotOf);
+    if (s.missing !== undefined) void build(idOf(s.missing)!);
+    const { from, to } = clock;
     place(a, from.slot);
     const box = place(b, to.slot);
     // e2e reads where the model is drawn.
     if (box) root.dataset.mkStage = `${Math.round(region.x - box.w / 2)},${Math.round(region.y - box.h / 2)},${Math.round(box.w)},${Math.round(box.h)}`;
     root.dataset.mkActive = to.key ?? "none";
-    root.dataset.mkMorph = settled ? "settled" : "forming";
-    frame.morph = ease(p);
-    frame.time = t;
-    frame.dt = dt;
-    frame.intro = Math.min(1, t / FORM_S);
+    root.dataset.mkMorph = s.settled ? "settled" : "forming";
+    frame.morph = ease(clock.p);
+    frame.time = clock.t;
+    frame.dt = s.dt;
+    frame.intro = Math.min(1, clock.t / FORM_S);
     try {
       engine.frame(frame);
     } catch {

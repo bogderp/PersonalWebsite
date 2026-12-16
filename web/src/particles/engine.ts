@@ -418,6 +418,16 @@ export class Engine {
     }
   }
 
+  /** Simulates one frame without drawing it, so a still (dev still=1) reaches its settled state at compute cost only. */
+  step(f: FrameInput) {
+    remapTrio(f);
+    this.live();
+    this.stepped = 0;
+    if (!this.targets[f.a.index] || !this.targets[f.b.index] || !this.simulated || !this.simProg || f.dt <= 0) return;
+    this.gl.bindVertexArray(this.vao);
+    this.simulate(f);
+  }
+
   private render(f: FrameInput) {
     const gl = this.gl;
     const ta = this.targets[f.a.index];

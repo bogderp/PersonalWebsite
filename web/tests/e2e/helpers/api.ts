@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, READY, type Page } from "../fixtures";
 
 export const statusBody = {
   status: "ok",
@@ -35,5 +35,5 @@ export const simFrames = (page: Page): Promise<number> =>
 /** Resolves once the director has run `n` more frames. */
 export async function afterFrames(page: Page, n: number): Promise<void> {
   const f0 = await simFrames(page);
-  await expect.poll(async () => (await simFrames(page)) - f0, { timeout: 60_000, intervals: [50] }).toBeGreaterThanOrEqual(n);
+  await expect.poll(async () => (await simFrames(page)) - f0, { timeout: READY, intervals: [50] }).toBeGreaterThanOrEqual(n);
 }

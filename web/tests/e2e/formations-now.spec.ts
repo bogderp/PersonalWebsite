@@ -1,15 +1,13 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, READY, test } from "./fixtures";
 import { afterFrames, stubStatus } from "./helpers/api";
 import { beatAt, domIndex } from "./helpers/beats";
 import { expectLoadedOnce, trackLoads } from "./helpers/loads";
-import { SETTLE, SETTLE_TEST } from "./settle";
 
-const FIRST = 60_000;
-const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
 
 async function toBeat(beat: Locator) {
   await beat.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY));
-  await expect.poll(() => beat.evaluate((el) => Math.abs(el.getBoundingClientRect().top)), { timeout: 8000 }).toBeLessThanOrEqual(4);
+  await expect.poll(() => beat.evaluate((el) => Math.abs(el.getBoundingClientRect().top)), { timeout: READY }).toBeLessThanOrEqual(4);
 }
 
 async function expectClickable(page: Page, link: Locator, href: RegExp) {
@@ -34,10 +32,10 @@ test.describe("now and how I work formations @both", () => {
     await ready(page);
     const beat = page.locator("article.beat:has(.ask-invite)");
     await toBeat(beat);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: FIRST });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: READY });
     const camera = await beat.getAttribute("data-camera");
-    if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera, { timeout: FIRST });
-    await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true", { timeout: FIRST });
+    if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera, { timeout: READY });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true", { timeout: READY });
     await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/);
   });
 
@@ -79,12 +77,10 @@ test.describe("now and how I work formations @both", () => {
 });
 
 test.describe("ask beat dim @both", () => {
-  test.setTimeout(SETTLE_TEST);
-
   // Particles' distance from the cleared ground, summed over the canvas.
   async function ink(page: Page, url: string) {
     await page.goto(url);
-    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: SETTLE });
+    await expect(page.locator("canvas#particles")).toHaveAttribute("data-settled", "1", { timeout: READY });
     return page.evaluate(() => {
       const src = document.querySelector<HTMLCanvasElement>("#particles")!;
       const c = document.createElement("canvas");
@@ -100,7 +96,7 @@ test.describe("ask beat dim @both", () => {
   }
 
   test("the ask camera quiets the field behind its copy", async ({ page }) => {
-    const base = `/dev/particles?f=agents&still=1&clock=fixed`;
+    const base = `/dev/particles?f=agents&still=1&clock=fixed&size=64`;
     const plain = await ink(page, base);
     const asked = await ink(page, `${base}&camera=ask`);
     expect(asked, `ask ${asked} vs plain ${plain}`).toBeLessThan(plain * 0.75);

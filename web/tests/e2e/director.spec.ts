@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, holdClock, installClock, type Page, READY, runUntil, test } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { flattenStory } from "../../src/lib/story";
@@ -15,14 +15,13 @@ const flat = flattenStory(story);
 const firstBeat = (id: string) => flat.find((f) => f.act.id === id && f.beatIndex === 0)!.index;
 const canvasBeat = (page: Page, id: string) => domIndex(beatAt(page, firstBeat(id)));
 const actId = (id: string) => (story.acts.some((a) => a.id === id) ? id : story.acts.at(-1)!.id);
-const FIRST = 60_000;
 
 const canvas = (page: Page) => page.locator("canvas#particles");
-const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+const ready = (page: Page) => expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
 // "on" can land while the first formations still build and upload; jump checks start once the opening beat is up.
 async function settled(page: Page) {
   const first = flat[0]!.beat.formation;
-  await page.waitForFunction((id) => (window as unknown as { __loaded?: string[] }).__loaded?.includes(id), first, { timeout: FIRST });
+  await page.waitForFunction((id) => (window as unknown as { __loaded?: string[] }).__loaded?.includes(id), first, { timeout: READY });
 }
 const recordLoads = (page: Page) =>
   page.addInitScript(() => {
@@ -66,15 +65,17 @@ test.describe("story director @both", () => {
     await ready(page);
     const id = actId("msu");
     await page.evaluate((i) => scrollTo(0, document.getElementById(i)!.getBoundingClientRect().top + scrollY), id);
-    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: FIRST });
-    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: FIRST });
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: READY });
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: READY });
   });
 
   test("a far timeline jump morphs the dots and cuts to the target instead of scrolling", async ({ page }) => {
     await recordLoads(page);
+    await installClock(page);
     await page.goto("/");
     await ready(page);
     await settled(page);
+    await holdClock(page);
     const id = story.acts.at(-1)!.id;
     const link = await actLink(page, id);
     // Every frame's scrollY and canvas jump state from the click until the jump lands, recorded in the page.
@@ -91,10 +92,14 @@ test.describe("story director @both", () => {
     });
     const start = await page.evaluate(() => Math.round(scrollY));
     await link.click();
-    await expect
-      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 15_000 })
-      .toBeLessThanOrEqual(2);
-    await expect(canvas(page)).toHaveAttribute("data-jump", "", { timeout: 15_000 });
+    // The jump plays on the page clock at 60 fps whatever the machine; the target's build is real async work.
+    await runUntil(
+      page,
+      async () =>
+        (await page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top))) <= 2 &&
+        (await canvas(page).getAttribute("data-jump")) === "",
+      50,
+    );
     const rec = await page.evaluate(() => {
       const w = window as unknown as { __rec: { y: number; jump: string }[]; __on: boolean };
       w.__on = false;
@@ -110,15 +115,15 @@ test.describe("story director @both", () => {
     expect(morph.size, `jump states: ${[...new Set(rec.map((r) => r.jump))].join(" ")}`).toBeGreaterThan(3);
     // The copy reveals in afterwards.
     await expect(page.locator(`section#${id} .beat-copy`).first()).toBeVisible();
-    await expect(page.locator("html")).not.toHaveAttribute("data-reveal", /line|type/, { timeout: 15_000 });
+    await runUntil(page, async () => !/line|type/.test((await page.locator("html").getAttribute("data-reveal")) ?? ""));
   });
 
   test("a deep link starts on that beat", async ({ page }) => {
     const id = actId("chicago");
     await page.goto(`/#${id}`);
     await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: FIRST });
-    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-beat", await canvasBeat(page, id), { timeout: READY });
+    await expect(page.locator(`nav.timeline a.act-link[href="#${id}"]`).first()).toHaveAttribute("aria-current", "step", { timeout: READY });
   });
 
   test("posters stay hidden while pending and show when the engine fails", async ({ page }) => {
@@ -126,7 +131,7 @@ test.describe("story director @both", () => {
     page.on("pageerror", (e) => errors.push(e));
     await page.route("**/director*.js", (r) => r.abort());
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 20_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: READY });
     for (const p of await page.locator("figure.poster").all()) await expect(p).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -134,21 +139,27 @@ test.describe("story director @both", () => {
   test("a stalled engine gives up after 8 s", async ({ page }) => {
     // The shared helper stretches the watchdog; this test is the one that proves the real 8 s.
     await page.addInitScript(() => delete (window as unknown as { __e2e?: object }).__e2e);
-    await page.route("**/director*.js", () => {});
+    const asked = new Promise<void>((r) => page.route("**/director*.js", () => r()));
+    await installClock(page);
     await page.goto("/");
-    await page.waitForTimeout(1500);
+    await asked;
+    await holdClock(page);
+    await page.clock.runFor(1_500);
     await expect(page.locator("html")).toHaveAttribute("data-gl", "pending");
     await expect(page.locator("figure.poster").first()).toBeHidden();
-    // idle start (up to 2 s) + 1 s warm-up + 8 s watchdog
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: 12_000 });
+    // idle start (up to 2 s) + 1 s warm-up + 8 s watchdog, on the page's clock
+    await page.clock.runFor(11_000);
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off");
     await expect(page.locator("figure.poster").first()).toBeVisible();
   });
 
   test("reduced motion loads no engine and shows posters", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
+    await installClock(page);
     await page.goto("/");
-    await page.waitForTimeout(2500);
+    // Past every boot timer (idle start, warm-up, watchdog): nothing may have asked for the engine.
+    await page.clock.runFor(15_000);
     const js = await jsResources(page);
     expect(js.filter((p) => /director|engine|lenis|build\.worker/.test(p))).toEqual([]);
     await expect(canvas(page)).toHaveCount(0);
@@ -161,23 +172,30 @@ test.describe("story director @both", () => {
     await page.goto("/");
     await ready(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "off", { timeout: READY });
     await expect(canvas(page)).toHaveCount(0);
     await expect(page.locator("figure.poster").first()).toBeVisible();
   });
 
   test("reduced motion turned on while the engine chunk loads never starts it", async ({ page }) => {
     let release!: () => void;
+    let held!: () => void;
     const gate = new Promise<void>((r) => (release = r));
+    const asked = new Promise<void>((r) => (held = r));
     await page.route(/(director|engine)[^/]*\.js(\?.*)?$/, async (route) => {
+      held();
       await gate;
       await route.continue();
     });
+    await installClock(page);
     await page.goto("/");
-    await page.waitForTimeout(1500);
+    await asked;
     await page.emulateMedia({ reducedMotion: "reduce" });
+    const loaded = page.waitForResponse(/(director|engine)[^/]*\.js(\?.*)?$/);
     release();
-    await page.waitForTimeout(2500);
+    await loaded;
+    // The chunk has run its start; past every boot timer the story must still be off.
+    await page.clock.runFor(15_000);
     await expect(page.locator("html")).not.toHaveAttribute("data-gl", "on");
     await expect(canvas(page)).toHaveCount(0);
   });
@@ -189,7 +207,7 @@ test.describe("story director @both", () => {
     await settled(page);
     const id = story.acts.at(-1)!.id;
     await (await actLink(page, id)).click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: 8000 }).toBe(id);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id), { timeout: READY }).toBe(id);
   });
 
   test("keyboard focus in a far beat stays visible", async ({ page }) => {
@@ -204,7 +222,6 @@ test.describe("story director @both", () => {
             const r = a.getBoundingClientRect();
             return r.top >= 0 && r.bottom <= innerHeight;
           }),
-        { timeout: 1000 },
       )
       .toBe(true);
   });
@@ -213,10 +230,10 @@ test.describe("story director @both", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await ready(page);
-    await expect(canvas(page)).toHaveAttribute("data-layout", "desktop", { timeout: FIRST });
+    await expect(canvas(page)).toHaveAttribute("data-layout", "desktop", { timeout: READY });
     for (const [w, layout] of [[767, "mobile"], [1024, "desktop"]] as const) {
       await page.setViewportSize({ width: w, height: 900 });
-      await expect(canvas(page)).toHaveAttribute("data-layout", layout, { timeout: FIRST });
+      await expect(canvas(page)).toHaveAttribute("data-layout", layout, { timeout: READY });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   });
@@ -233,11 +250,11 @@ test.describe("story director @both", () => {
       );
     };
     await goto();
-    await expect(page.locator("p.api-status")).toContainText("available", { timeout: FIRST });
+    await expect(page.locator("p.api-status")).toContainText("available", { timeout: READY });
     await page.unroute("**/api/status");
     await page.route("**/api/status", (r) => r.abort());
     await goto();
-    await expect(page.locator("p.api-status")).toContainText("offline", { timeout: FIRST });
+    await expect(page.locator("p.api-status")).toContainText("offline", { timeout: READY });
   });
 
   test("setPalette and setDispersion change the frame without reloading", async ({ page }) => {
@@ -267,7 +284,7 @@ test.describe("story director @both", () => {
     await (await actLink(page, id)).click();
     await expect(page.locator("#story-sheet")).toBeHidden();
     await expect
-      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: 8000 })
+      .poll(() => page.locator(`section#${id}`).evaluate((s) => Math.abs(s.getBoundingClientRect().top)), { timeout: READY })
       .toBeLessThanOrEqual(2);
   });
 
@@ -284,7 +301,7 @@ test.describe("story director @both", () => {
     await to(beatAt(page, at));
     await expect(canvas(page)).toHaveAttribute("data-beat", here);
     const turn = (i: number) => page.evaluate((n) => (window as unknown as { __particles: { turnOf(i: number): number } }).__particles.turnOf(n), i);
-    await expect.poll(() => turn(Number(here)), { timeout: 30_000 }).toBeGreaterThan(0.4);
+    await expect.poll(() => turn(Number(here)), { timeout: READY }).toBeGreaterThan(0.4);
     const before = await turn(Number(here));
     const dy = await beatAt(page, at + 1).evaluate((el) => el.getBoundingClientRect().top);
     // A quick scroll leaves the style playing the old beat; it must not snap back to zero meanwhile.

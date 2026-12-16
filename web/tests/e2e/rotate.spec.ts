@@ -1,9 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
-import { stubStatus } from "./helpers/api";
+import { expect, type Page, READY, test } from "./fixtures";
+import { afterFrames, stubStatus } from "./helpers/api";
 import { domIndex } from "./helpers/beats";
 import { cellPivots } from "../../src/particles/cells";
 
-const FIRST = 60_000;
 const canvas = (page: Page) => page.locator("canvas#particles");
 type Api = { turnOf(i: number, cell?: number): number };
 // A model's own drag: its yaw less the shared spin every model of the screen carries.
@@ -26,13 +25,13 @@ test.describe("two-up drag @both", () => {
     test(`dragging one model of a ${c.name} turns only that model`, async ({ page }) => {
       await stubStatus(page);
       await page.goto("/");
-      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+      await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
       const screen = page.locator(c.sel);
       await screen.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY));
       const beat = Number(await domIndex(screen));
       await expect(canvas(page)).toHaveAttribute("data-beat", String(beat));
       await expect(screen).toHaveAttribute("data-draggable", "1");
-      await page.waitForTimeout(600);
+      await afterFrames(page, 20);
       const box = (await screen.locator(".two-grid").boundingBox())!;
       const pivots = cellPivots(c.group);
       const [gx, gy] = pivots[c.cell]!;

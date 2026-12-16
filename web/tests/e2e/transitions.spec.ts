@@ -1,4 +1,4 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./fixtures";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { serveDist } from "./helpers/cdn";

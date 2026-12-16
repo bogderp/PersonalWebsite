@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, READY, test } from "./fixtures";
 import { parse } from "yaml";
 import { storySchema } from "../../src/content/schemas";
 import { buildKey, flattenStory } from "../../src/lib/story";
@@ -13,22 +13,19 @@ const dir = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../conten
 const flat = flattenStory(storySchema.parse(parse(readFileSync(dir + "story.yaml", "utf8"))));
 const CAREER = ["helix", "helix-unwind", "network", "network-web", "mosaic", "mosaic-streams"];
 const beats = flat.filter((f) => CAREER.includes(f.beat.formation));
-const FIRST = 60_000;
 
 test.describe("career formations @both", () => {
   test("scrolling through the career beats builds each formation once without errors", async ({ page }) => {
-    test.setTimeout(120_000);
     const errors: Error[] = [];
     page.on("pageerror", (e) => errors.push(e));
     await stubStatus(page);
     await trackLoads(page);
     await page.goto("/");
-    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(page.locator("html")).toHaveAttribute("data-gl", "on", { timeout: READY });
     for (const f of beats) {
       const beat = beatAt(page, f.index);
       await beat.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.1));
-      await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: 15_000 });
-      await page.waitForTimeout(400);
+      await expect(page.locator("canvas#particles")).toHaveAttribute("data-beat", await domIndex(beat), { timeout: READY });
     }
     await expectLoadedOnce(page, [...new Set(beats.map((b) => buildKey(b.beat)))]);
     expect(errors).toEqual([]);

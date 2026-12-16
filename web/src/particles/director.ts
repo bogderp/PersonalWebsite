@@ -546,6 +546,8 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const place: Place[] = beats.map(() => ({ off: new Float32Array(3), scale: 1, trackY: null }));
   let layoutDirty = true;
   let placeDirty = false;
+  // placeBeats runs inside the frame (a formation can land mid-scroll), so it reads boxes from layout().
+  const boxes = new Map<BeatInfo, { grid: DOMRect | undefined; st: DOMRect | undefined; sy: number }>();
   let sizeDirty = false;
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
@@ -608,6 +610,16 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     viewTop = viewEl ? viewEl.getBoundingClientRect().top + scrollY : NaN;
     const r0 = beats[0]?.el.getBoundingClientRect();
     [colL, colR] = r0 ? [r0.left, r0.right] : [0, vw];
+    for (const b of beats) {
+      const deck = decks[deckOf[b.index]!];
+      const st = deck?.stage.getBoundingClientRect();
+      boxes.set(b, {
+        grid: b.el.dataset.group ? b.el.querySelector(".two-grid")?.getBoundingClientRect() : undefined,
+        st,
+        // A deck's stage, measured as it sits when the deck rests at the top of the screen.
+        sy: st ? st.y - deck!.el.getBoundingClientRect().y : 0,
+      });
+    }
     timeline.measure();
     applySize();
     refreshPairs();
@@ -648,11 +660,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const def = (defs.get(b.id)?.def ?? placeholder);
       const view = beatView(b, def, portrait);
       const p = place[b.index]!;
-      const grid = b.el.dataset.group ? b.el.querySelector(".two-grid")?.getBoundingClientRect() : undefined;
-      const deck = decks[deckOf[b.index]!];
-      const st = deck?.stage.getBoundingClientRect();
-      // A deck's stage, measured as it sits when the deck rests at the top of the screen.
-      const sy = st ? st.y - deck!.el.getBoundingClientRect().y : 0;
+      const { grid, st, sy } = boxes.get(b) ?? { grid: undefined, st: undefined, sy: 0 };
       if (st) stageRegion[deckOf[b.index]!]!.set([st.x, sy, st.right, sy + st.height]);
       gridRegion[b.index] = grid ? new Float32Array([grid.x, (vh - grid.height) / 2, grid.right, (vh + grid.height) / 2]) : undefined;
       const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height }

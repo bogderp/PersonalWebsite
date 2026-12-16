@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test.describe("real content set @real", () => {
   test("home has no ask beat or See my work link, and the nav links Work", async ({ page }) => {

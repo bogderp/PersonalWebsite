@@ -148,7 +148,8 @@ export async function start(): Promise<void> {
     small: Math.min(innerWidth, innerHeight) < 700,
     coarse: matchMedia("(pointer: coarse)").matches,
   });
-  const size = q.get("size") === "192" ? 192 : q.get("size") === "320" ? 320 : quality.size;
+  // size=64 is for e2e: a software-GL sim pass costs per texel, and the checks need shape, not density.
+  const size = q.get("size") === "64" ? 64 : q.get("size") === "192" ? 192 : q.get("size") === "320" ? 320 : quality.size;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let engine: Engine;
@@ -255,7 +256,7 @@ export async function start(): Promise<void> {
   let n = 0;
   let last = performance.now();
 
-  const advance = (dt: number) => {
+  const advance = (dt: number, draw = true) => {
     t += dt;
     const v = viewFor(def, innerWidth < innerHeight);
     const m = input.take();
@@ -281,11 +282,15 @@ export async function start(): Promise<void> {
     frame.intro = still || reduced ? 1 : Math.min(1, t / 2.6);
     frame.beat = (t % 6) / 6;
     frame.pulse = def.pulse?.(t) ?? 0.5 + 0.5 * Math.sin(t * 12.566);
-    engine.frame(frame);
+    if (!draw) engine.step(frame);
+    else engine.frame(frame);
     canvas.dispatchEvent(new Event("frame"));
     canvas.dataset.frames = String(++n);
   };
   const tick = (now: number) => {
+    // A fixed-clock still steps its sim undrawn and draws only the last step: the settled frame is
+    // identical, but software GL no longer pays a full draw per step (480 draws took ~60 s on CI).
+    if (still && fixed && !reduced) while (n < STILL_FRAMES - 1) advance(FIXED_DT, false);
     advance(reduced ? 0 : fixed ? FIXED_DT : Math.min((now - last) / 1000, 1 / 20));
     last = now;
     if (still && n >= STILL_FRAMES) canvas.dataset.settled = "1";
@@ -296,7 +301,7 @@ export async function start(): Promise<void> {
     engine,
     run(frames: number, dt: number, d?: 0 | 1 | 2 | 3) {
       if (d !== undefined) frame.dispersion = d;
-      for (let k = 0; k < frames; k++) advance(dt);
+      for (let k = 0; k < frames; k++) advance(dt, k === frames - 1);
     },
   };
   requestAnimationFrame(tick);

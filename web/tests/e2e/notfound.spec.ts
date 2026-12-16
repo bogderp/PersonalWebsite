@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("unknown path serves the 404 page @both", async ({ page }) => {
   const response = await page.goto("/no-such-page");

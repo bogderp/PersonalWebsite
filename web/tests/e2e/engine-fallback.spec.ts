@@ -1,7 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page, READY, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 
-const FIRST = 60_000;
 const gl = (page: Page) => page.locator("html");
 const canvas = (page: Page) => page.locator("canvas#particles");
 
@@ -19,7 +18,7 @@ test.describe("story engine paths @both", () => {
 
   test("runs in a worker where OffscreenCanvas exists", async ({ page }) => {
     await page.goto("/");
-    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: READY });
     await expect(canvas(page)).toHaveAttribute("data-engine", "worker");
   });
 
@@ -28,7 +27,7 @@ test.describe("story engine paths @both", () => {
       delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
     });
     await page.goto("/");
-    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: READY });
     await expect(canvas(page)).toHaveAttribute("data-engine", "main");
     await expect(canvas(page)).toHaveCount(1);
   });
@@ -40,7 +39,7 @@ test.describe("story engine paths @both", () => {
       return route.abort();
     });
     await page.goto("/");
-    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: READY });
     expect(aborted).toBeGreaterThan(0);
     await expect(canvas(page)).toHaveAttribute("data-engine", "main");
     await expect(canvas(page)).toHaveCount(1);
@@ -51,11 +50,11 @@ test.describe("story engine paths @both", () => {
       (window as unknown as { __particlesProbe: Probe }).__particlesProbe = { uploads: 0, maxDt: 0, maxSimDt: 0 };
     });
     await page.goto("/");
-    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: FIRST });
+    await expect(gl(page)).toHaveAttribute("data-gl", "on", { timeout: READY });
     await expect(canvas(page)).toHaveAttribute("data-engine", "worker");
     await page.evaluate(() => (window as unknown as { __particlesProbe: Probe }).__particlesProbe.send!({ lose: true }));
     // loseContext() waits on queued GPU work; on SwiftShader the first draw's pipeline compile queues ~5.5 s of it.
-    await expect(gl(page)).toHaveAttribute("data-gl", "off", { timeout: FIRST });
+    await expect(gl(page)).toHaveAttribute("data-gl", "off", { timeout: READY });
     await expect(canvas(page)).toHaveCount(0);
   });
 });
