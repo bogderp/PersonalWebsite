@@ -547,7 +547,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   let layoutDirty = true;
   let placeDirty = false;
   // placeBeats runs inside the frame (a formation can land mid-scroll), so it reads boxes from layout().
-  const boxes = new Map<BeatInfo, { grid?: DOMRect; st?: DOMRect; sy: number }>();
+  const boxes = new Map<BeatInfo, { grid: DOMRect | undefined; st: DOMRect | undefined; sy: number }>();
   let sizeDirty = false;
   let nameBox: ReturnType<typeof nameRect> = null;
   let tops: number[] = [];
@@ -660,7 +660,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
       const def = (defs.get(b.id)?.def ?? placeholder);
       const view = beatView(b, def, portrait);
       const p = place[b.index]!;
-      const { grid, st, sy } = boxes.get(b) ?? { sy: 0 };
+      const { grid, st, sy } = boxes.get(b) ?? { grid: undefined, st: undefined, sy: 0 };
       if (st) stageRegion[deckOf[b.index]!]!.set([st.x, sy, st.right, sy + st.height]);
       gridRegion[b.index] = grid ? new Float32Array([grid.x, (vh - grid.height) / 2, grid.right, (vh + grid.height) / 2]) : undefined;
       const rg = grid ? { x: grid.x + grid.width / 2, y: vh / 2, w: grid.width, h: grid.height }
