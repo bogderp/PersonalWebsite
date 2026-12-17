@@ -639,6 +639,9 @@ container deploys. A second vCPU is not needed, because the work is network-boun
 Keep the 25 GB disk.** Move to the $12 plan (1 vCPU / 2 GB) with "Downscale anytime"
 ticked so it stays reversible. This is an owner-only action.
 
+**Done (owner, 2026-12-17).** Checked over SSH after the resize: 1,962 MB RAM, no swap
+in use, still 1 vCPU and the 25 GB disk, all eleven containers back up.
+
 ## Delivery stages
 
 One design, two stages on the same endpoint. **lead's call.**
@@ -653,12 +656,35 @@ One design, two stages on the same endpoint. **lead's call.**
 - Server, limits and tracking work do not wait on the spike. Only the thinking-state UI
   waits for the owner's reaction to it.
 
+## Planning and delegation
+
+**Owner:** another agent is trialling Beads (`bd`) as this repo's task tracker, and the
+plan and its delegation should fit it.
+
+What exists today: `bd` 1.4.0, a local `.beads/` (excluded from git), embedded Dolt,
+issue prefix `pw-`, about 20 issues seeded from open items; one of them is the trial's
+own evaluation.
+
+**Lead's calls:**
+
+- Each plan task is written so it becomes one issue unchanged: a title, acceptance
+  criteria, the paths it owns, and explicit "blocked by" links. Stage A is one epic;
+  stage B is a second epic created when its plan is written.
+- Owner-only steps are issues titled "Owner: …", as the existing ones are, so
+  `bd ready` shows him what waits on him.
+- Work a task uncovers is filed as a new issue linked to the task it came from, not
+  added to a markdown list.
+- Beads' docs reserve embedded mode for one process at a time. While the setup stays
+  embedded, only the lead writes to `bd`; workers report and the lead updates. If the
+  trial moves to server mode, workers claim their own issues.
+- The plan document stays the source for task detail; the issue points at its section.
+
 ## Owner-only steps
 
 - [ ] Console: create the `site-ask` workspace, its API key, and the $20 monthly limit.
 - [ ] A separate API key for CI evals.
 - [ ] A Langfuse project (EU, free tier).
-- [ ] Droplet resize to the $12 plan, "Downscale anytime" ticked.
+- [x] Droplet resize to the $12 plan, "Downscale anytime" ticked (2026-12-17).
 
 All automated tests use a faked model client, so code work does not wait on these. Only
 the live eval, the Topics test and deploy do.
