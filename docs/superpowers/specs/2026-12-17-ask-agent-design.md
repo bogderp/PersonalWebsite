@@ -43,7 +43,8 @@ meant to revisit it. **owner**
 | 9 | Visitors expect to wait; about 300 ms more for the dots to become renderable is fine | owner |
 | 10 | On a limit, the home page says the agent is unavailable, "too many conversations", or something cheeky (so many people want to hire him it took the agent down) | owner |
 | 11 | While the agent is thinking, the dots must represent it thinking "in a super sick way": a showpiece, not a spinner (owner item 9) | owner |
-| 12 | Runtime, model, credential, output shape, page ambition, engine change, state, limits, bot defence, tracking, droplet size, status states, labels (sections below) | lead's call |
+| 12 | Chat replies carry no "AI, not Bogdan" label; starting a chat with an agent already says so | owner |
+| 13 | Runtime, model, credential, output shape, page ambition, engine change, state, limits, bot defence, tracking, droplet size, status states, labels (sections below) | lead's call |
 
 ## Goals
 
@@ -334,7 +335,7 @@ builder verifies this first (see "To verify during build").
 | Pre-check classifier call | No at launch; add only if logs show off-topic spend above 20 percent of the daily budget |
 | Deterministic pre-filter | Flag and log only; never refuse on keywords |
 | Output check | Cited doc ids must exist; quoted text must be a verbatim substring; a blocklist only if the owner supplies a list (open question) |
-| Visible label: "AI, not Bogdan", sources on every answer | Yes |
+| Sources on every answer. No per-reply AI label (owner); the chat is introduced once as an agent | Yes |
 | Adversarial evals in CI | Yes, see "Eval bar" |
 
 All **lead's call**. The system prompt is the policy file first, then the export; the
@@ -555,7 +556,7 @@ validated description under a random 128-bit `page_id` for the conversation's 2 
 cannot show attacker text. A fixed label, rendered by the site and not removable, tops
 every page: "Generated for your question, from public notes about Bogdan. Not written
 by him." The visitor's question appears escaped beneath it, with "ask again" and
-"contact Bogdan". Replies carry an "AI, not Bogdan" label. Sharing is deferred; if
+"contact Bogdan". Chat replies carry no AI label (owner: starting a chat with an agent already says so); the chat opens with one line naming it as an agent. The page label stays, because a generated page looks like site content. Sharing is deferred; if
 added later it needs a fixed path, the label, re-validation, and owner removal.
 **lead's call.**
 

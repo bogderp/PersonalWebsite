@@ -24,7 +24,7 @@
 - No raw IP in storage or logs; the visitor key is an HMAC of the IP (the /64 for IPv6), UTC day windows.
 - Every limit fails closed: an unreadable limiter or ledger means `agent_unavailable` and no provider call. SQLite errors are caught in ask code, never an unhandled 500.
 - The tool list sent to the model is byte-identical on every call; changing it invalidates the cache.
-- Every reply carries the label "AI, not Bogdan" and its sources. The site-limit and budget copy never mentions money.
+- Every reply carries its sources. No per-reply AI label (owner); the chat opens with one `chat.intro` line naming it as an agent. The site-limit and budget copy never mentions money.
 - All visitor-facing lines live in `content/<set>/ask-agent.yaml`. Code holds no visitor-facing sentence.
 - The rest of the site works with JavaScript off and with the API down. The agent UI may require JS.
 - Home route budgets: initial JS 5 KB, route total 90 KB gzip. The chat island adds nothing to the home route.
@@ -106,7 +106,7 @@ The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bit
 status: { available, site_limit, unavailable }
 outcomes: { <outcome code>: { line, note? } }   # every code above
 canned: { bot_reply, off_topic_suggest }
-chat: { label, placeholder, privacy_line, thinking, send, new_conversation, retry, ask_again, contact_button, sources }
+chat: { intro, placeholder, privacy_line, thinking, send, new_conversation, retry, ask_again, contact_button, sources }
 contact: { prefill_note, include_conversation }
 page: { label }                                  # reserved for stage B
 ```
@@ -273,7 +273,7 @@ it.each(["example", "real"])("%s file parses and covers every outcome", (set) =>
 it("site_limit is candidate (b)", () => expect(parsed.status.site_limit).toBe(
   "Fully booked. The agent hit its conversation limit for today, which I'm taking as a compliment. Reach out and I'll answer myself."));
 it("status and outcome lines are first person with no exclamation marks", ...);
-it("chat.label is 'AI, not Bogdan'", ...);
+it("chat.intro names the agent once and chat has no label key", ...);
 it("page.label is the fixed stage B label", () => expect(...).toBe(
   "Generated for your question, from public notes about Bogdan. Not written by him."));
 ```
@@ -662,7 +662,7 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 - Title: Build the chat island on /agents
 - Blocked by: Tasks 3, 5, 10
 - Owns: `web/src/ask/chat.ts`, `web/src/ask/view.ts`, `web/src/ask/limits-ui.ts`, `web/src/ask/thinking.ts`, `web/src/components/agents/AgentChat.astro`, `web/src/pages/agents.astro`, `web/tests/unit/ask-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
-- Acceptance: a stubbed stream renders text, source chips and the "AI, not Bogdan" label; each outcome row of the spec behaves as its table says; `page` events change nothing; JS off and API down leave the suggested answers intact.
+- Acceptance: a stubbed stream renders text and source chips, with the `chat.intro` line once at the top and no label on replies; each outcome row of the spec behaves as its table says; `page` events change nothing; JS off and API down leave the suggested answers intact.
 - Falsify: `cd web && npx vitest run tests/unit/ask-chat.test.ts` and `npx playwright test tests/e2e/agents-chat.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -670,7 +670,8 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 ```ts
 it("text deltas are written with textContent, so '<img onerror=x>' stays text");
 it("source events add chips (title, no link); the final sources event replaces them");
-it("the AI label and sources show on every answer");
+it("sources show on every answer and no reply carries an AI label");
+it("the intro line renders once per conversation");
 it("conversation_limit disables input, keeps the thread, offers contact and a new conversation");
 it("visitor_daily_limit disables input and shows the reset note 'Resets tomorrow, UTC.'");
 it("rate_slow_down pauses input for retry_after seconds then re-enables");
