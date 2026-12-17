@@ -507,7 +507,7 @@ Offered at limits, as in the table. No modal component was found in the contact 
 built on the existing form and its `limited` state. Changes to `POST /api/contact`:
 
 - The allowed `return` values widen, or `return` is ignored in JSON mode.
-- An optional `source` enum (`ask` or `form`) is added and recorded in the email so he
+- An optional `source` enum (`chat` or `form`) is added and recorded in the email so he
   sees which messages came from a limit.
 - The contact limiter is unchanged (3 per hour per IP, 50 a day global, shared `hits`
   table), so a limit hit does not unlock unlimited contact requests.

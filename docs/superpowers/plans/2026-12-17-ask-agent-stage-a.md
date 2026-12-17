@@ -306,7 +306,7 @@ it("page.label is the fixed stage B label", () => expect(...).toBe(
 - Test: `api/tests/test_contact.py`
 
 **Interfaces:**
-- Produces: `POST /api/contact` accepts an optional `source` (`ask` or `form`, default `form`); an unknown value answers 422 with `fields: ["source"]`; the email body gets a `Source: <value>` line right after the `From:` line; in JSON mode (`Accept: application/json`) `return` is ignored and never invalid. Form mode is unchanged. The limiter is untouched.
+- Produces: `POST /api/contact` accepts an optional `source` (`chat` or `form`, default `form`); an unknown value answers 422 with `fields: ["source"]`; the email body gets a `Source: <value>` line right after the `From:` line; in JSON mode (`Accept: application/json`) `return` is ignored and never invalid. Form mode is unchanged. The limiter is untouched.
 
 **Issue**
 - Title: Contact API records source and ignores return in JSON mode
