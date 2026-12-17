@@ -15,8 +15,7 @@ log = logging.getLogger("contact")
 
 RETURNS = {"/", "/about"}
 DEFAULT_RETURN = "/about"
-# The web client sends "chat"; the spec says "ask". Both are accepted.
-SOURCES = {"form", "chat", "ask"}
+SOURCES = {"form", "chat"}
 
 
 def client_ip(peer: str, forwarded_for: str | None) -> str:
