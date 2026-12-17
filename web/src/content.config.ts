@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import {
   agentsSchema,
   archiveSchema,
+  askAgentSchema,
   askSchema,
   buildLogSchema,
   eggSchema,
@@ -47,6 +48,10 @@ const experience = defineCollection({
 const archive = defineCollection({ loader: file(`${dir}/archive.yaml`), schema: archiveSchema });
 const projects = defineCollection({ loader: file(`${dir}/projects.yaml`), schema: projectSchema });
 const ask = defineCollection({ loader: file(`${dir}/ask.yaml`), schema: askSchema });
+const askAgent = defineCollection({
+  loader: glob({ pattern: "ask-agent.yaml", base: dir }),
+  schema: askAgentSchema,
+});
 const work = defineCollection({
   loader: glob({ pattern: "**/*.md", base: `${dir}/work` }),
   schema: workSchema,
@@ -70,4 +75,4 @@ const buildLog = defineCollection({
 });
 const eggs = defineCollection({ loader: file(`${root}/eggs.yaml`), schema: eggSchema });
 
-export const collections = { site, story, me, agents, experience, archive, projects, ask, work, eggs, buildLog };
+export const collections = { site, story, me, agents, experience, archive, projects, ask, askAgent, work, eggs, buildLog };

@@ -1,0 +1,70 @@
+# Visitor copy for the ask agent. Code holds no visitor-facing sentence.
+status:
+  # Drafts the owner replaces.
+  available: Ask the agent about my work.
+  # Candidate (b), chosen. Others kept for reference:
+  # (a) "The agent is off the clock. Too many people tried to hire me today, so you get the real one. Reach out."
+  # (c) "Agent unavailable. It talked to so many recruiters today that it needs a lie-down. I'm still reachable."
+  site_limit: "Fully booked. The agent hit its conversation limit for today, which I'm taking as a compliment. Reach out and I'll answer myself."
+  unavailable: The agent is not available right now. I'm still reachable.
+
+outcomes:
+  conversation_limit:
+    line: That is as long as one conversation goes here. A fresh one starts clean, or you can write to Bogdan directly.
+  visitor_daily_limit:
+    line: You have used today's share of questions from this connection. Bogdan would be glad to answer the rest himself.
+    note: Resets tomorrow, UTC.
+  rate_slow_down:
+    line: One moment, a few questions arrived at once. Try again in a few seconds.
+  site_budget_exhausted:
+    line: The assistant has reached its limit for today, which keeps it free for everyone. Bogdan is a message away.
+  off_topic:
+    line: That one is outside what I can help with. I can talk about Bogdan's roles, projects and how he builds software.
+    note: "Here are two things you could ask instead:"
+  rejected_input:
+    line: That message is a bit long for here. Shorter, or a question at a time, works best.
+  agent_unavailable:
+    line: The assistant is not available right now. You can still reach Bogdan directly.
+  bot_suspected:
+    line: Something went wrong with that request. Please try again.
+  page_limit:
+    line: A custom page is limited to one per conversation. Here is the answer in text, and Bogdan can show you more directly.
+  page_budget_exhausted:
+    line: Custom pages have reached today's limit. I can still answer in text.
+  page_invalid:
+    line: I could not build a page for that one, so here is the answer in text.
+  page_expired:
+    line: This page has expired. Asking again will make a new one.
+
+canned:
+  bot_reply: I can talk about Bogdan's roles, projects and how he builds software.
+  off_topic_suggest: What has Bogdan built recently?
+
+terms:
+  version: 1
+  title: Before you ask
+  lines:
+    - You're talking to an AI agent. It answers from my own notes about my work and can get things wrong.
+    - Please don't share anything private. Your questions are saved and used to improve responses.
+    - "Limits: {turns_per_conv} questions per conversation, {convs_per_visitor_day} conversations a day."
+    - It only talks about my work. For anything else, reach out to me directly.
+  contact: Get in touch
+  start: Start
+  stale: The terms changed. Reload to read them.
+
+chat:
+  placeholder: Ask about my work
+  thinking: Reading my notes
+  send: Send
+  new_conversation: New conversation
+  retry: Try again
+  ask_again: Ask again
+  contact_button: Write to Bogdan
+  sources: Sources
+
+contact:
+  prefill_note: Your question is copied here; nothing is sent until you press Send.
+  include_conversation: Include this conversation
+
+page:
+  label: Generated for your question, from public notes about Bogdan. Not written by him.
