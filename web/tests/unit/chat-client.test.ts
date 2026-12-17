@@ -117,37 +117,11 @@ describe("ChatClient.send", () => {
     expect(await collect(client.send("c", "m", meta))).toEqual([{ type: "outcome", outcome: "agent_unavailable" }]);
   });
 
-  it("a 403 bot_suspected re-solves once with a new challenge and retries the same message", async () => {
-    solved.length = 0;
-    const { calls, fetchFn } = fake(
-      json({ outcome: "bot_suspected" }, 403),
-      challenge("fresh"),
-      json({ conversation_id: "c2" }),
-      sse(frame("done", { message_id: "m", refusal: false })),
-    );
+  it("a 403 on send yields a bot_suspected outcome and does not start a conversation", async () => {
+    const { calls, fetchFn } = fake(json({ outcome: "bot_suspected" }, 403));
     const client = new ChatClient(fetchFn, solveFn);
-    client.termsVersion = "v1";
-    const events = await collect(client.send("c1", "same message", meta));
-    expect(events).toEqual([{ type: "done", message_id: "m", refusal: false }]);
-    expect(solved).toEqual(["fresh"]);
-    const first = JSON.parse(String(calls[0]!.init?.body));
-    const retry = JSON.parse(String(calls[3]!.init?.body));
-    expect(first.message).toBe("same message");
-    expect(retry.message).toBe("same message");
-    expect(retry.conversation_id).toBe("c2");
-  });
-
-  it("a second 403 becomes an outcome event, no further retry", async () => {
-    const { calls, fetchFn } = fake(
-      json({ outcome: "bot_suspected" }, 403),
-      challenge(),
-      json({ conversation_id: "c2" }),
-      json({ outcome: "bot_suspected" }, 403),
-    );
-    const client = new ChatClient(fetchFn, solveFn);
-    client.termsVersion = "v1";
     expect(await collect(client.send("c1", "m", meta))).toEqual([{ type: "outcome", outcome: "bot_suspected" }]);
-    expect(calls).toHaveLength(4);
+    expect(calls.map((c) => c.url)).toEqual(["/api/chat"]);
   });
 
   it("posts conversation_id, message, website and elapsed", async () => {
@@ -176,7 +150,7 @@ describe("ChatClient.start", () => {
     expect((err as ChatOutcomeError).body).toEqual({ outcome: "rejected_input", field: "terms_version" });
   });
 
-  it("re-solves once on a 403 bot_suspected, then gives up with a typed error", async () => {
+  it("a 403 bot_suspected on start re-solves once with a new challenge, then gives up with a typed error", async () => {
     const { calls, fetchFn } = fake(
       challenge("a"),
       json({ outcome: "bot_suspected" }, 403),

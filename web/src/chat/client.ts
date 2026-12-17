@@ -86,9 +86,6 @@ async function outcomeOf(res: Response): Promise<OutcomeBody> {
 type Solve = (nonce: string, bits: number, signal?: AbortSignal) => Promise<number>;
 
 export class ChatClient {
-  /** Remembered from start() so send() can re-solve after a 403. */
-  termsVersion = "";
-
   constructor(
     private readonly fetchFn: typeof fetch = (...a) => fetch(...a),
     private readonly solveFn: Solve = solve,
@@ -118,7 +115,6 @@ export class ChatClient {
   }
 
   async start(termsVersion: string, signal: AbortSignal): Promise<string> {
-    this.termsVersion = termsVersion;
     let last: OutcomeBody = { outcome: "agent_unavailable" };
     for (let attempt = 0; attempt < 2; attempt++) {
       const ch = await this.request("/api/chat/challenge", { signal });
@@ -143,27 +139,11 @@ export class ChatClient {
     meta: SendMeta,
     signal?: AbortSignal,
   ): AsyncIterable<ChatEvent> {
-    let id = conversationId;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await this.post("/api/chat", { conversation_id: id, message, ...meta }, signal);
-      const streaming = res.ok && !isJson(res) && res.body;
-      if (streaming) {
-        yield* parseSse(readBody(res.body!));
-        return;
-      }
-      const body = await outcomeOf(res);
-      if (res.status === 403 && body.outcome === "bot_suspected" && attempt === 0 && signal?.aborted !== true) {
-        try {
-          id = await this.start(this.termsVersion, signal ?? new AbortController().signal);
-          continue;
-        } catch (e) {
-          if (!(e instanceof ChatOutcomeError)) throw e;
-          yield { type: "outcome", ...e.body };
-          return;
-        }
-      }
-      yield { type: "outcome", ...body };
+    const res = await this.post("/api/chat", { conversation_id: conversationId, message, ...meta }, signal);
+    if (res.ok && !isJson(res) && res.body) {
+      yield* parseSse(readBody(res.body));
       return;
     }
+    yield { type: "outcome", ...(await outcomeOf(res)) };
   }
 }
