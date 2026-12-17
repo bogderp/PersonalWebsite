@@ -52,7 +52,7 @@ chat/app/            config store copy usage mailer knowledge model tools ledger
 chat/tests/          conftest fakes test_*  golden/tools.json
 chat/scripts/        topics_probe.py verify_live.py
 content/<set>/      ask-agent.yaml   (both sets)      content/example/knowledge/  (fixture export)
-web/src/ask/        types client pow chat view limits-ui thinking thinking-particles
+web/src/chat/        types client pow chat view limits-ui thinking thinking-particles
 web/src/lib/        ask-status.ts
 web/src/contact/    modal.ts         web/src/components/contact/ContactModal.astro
 deploy/             site.compose.yml nginx/chat-limits.conf check-chat-config.sh smoke.sh RUNBOOK.md
@@ -91,7 +91,7 @@ The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bit
 
 **Outcomes** (HTTP in brackets): `conversation_limit` (429), `visitor_daily_limit` (429), `rate_slow_down` (429, `retry_after`), `site_budget_exhausted` (503), `off_topic` (200, flagged by `done.refusal`), `rejected_input` (422, `field`), `agent_unavailable` (503), `bot_suspected` (200 canned, or 403 bad proof), `page_limit` (429), `page_budget_exhausted` (503), `page_invalid` (502), `page_expired` (410). The last four are defined and rendered in stage A and emitted only in stage B, except `page_expired`.
 
-**Settings** (`AskSettings`, env name is the upper-case field; defaults in brackets): `anthropic_api_key` (""), `chat_model` (`claude-haiku-5-5`), `chat_daily_spend_cap` (1.00 dollars), `chat_monthly_spend_cap` (15.00), `chat_knowledge_dir` (`/app/content/knowledge`), `chat_policy_file` (""; empty means `<knowledge>/policy.md`), `chat_eval_file` (""; empty means `<knowledge>/eval.yaml`), `chat_secret` (""; empty means generated and kept in `kv`), `chat_pow_bits` (18), `chat_msg_max_chars` (600), `chat_turns_per_conv` (8), `chat_conv_idle_s` (1800), `chat_conv_life_s` (7200), `chat_convs_per_visitor_day` (3), `chat_msgs_per_visitor_day` (30), `chat_reqs_per_visitor_hour` (20), `chat_streams_per_visitor` (1), `chat_streams_global` (4), `chat_reqs_global_day` (300), `chat_chat_max_tokens` (600), `chat_page_max_tokens` (4000), `chat_pages_per_conv` (1), `chat_pages_per_visitor_day` (2), `chat_pages_global_day` (10), `chat_first_message_min_ms` (1500), `chat_retention_days` (90), `chat_sdk_max_retries` (0), `chat_effort` ("low"), `langfuse_public_key` (""), `langfuse_secret_key` (""), `langfuse_host` (`https://cloud.langfuse.com`, the EU region). `AskSettings` is standalone (`pydantic-settings`, `env_ignore_empty=True`) and carries its own copies of `site_env`, `git_sha`, `data_dir` (`/data`), `public_host`, `smtp_*`, `contact_to` and `smtp_configured`, with the same names and defaults as the api `Settings`. The page-count settings exist in stage A and are enforced in stage B.
+**Settings** (`ChatSettings`, env name is the upper-case field; defaults in brackets): `anthropic_api_key` (""), `chat_model` (`claude-haiku-5-5`), `chat_daily_spend_cap` (1.00 dollars), `chat_monthly_spend_cap` (15.00), `chat_knowledge_dir` (`/app/content/knowledge`), `chat_policy_file` (""; empty means `<knowledge>/policy.md`), `chat_eval_file` (""; empty means `<knowledge>/eval.yaml`), `chat_secret` (""; empty means generated and kept in `kv`), `chat_pow_bits` (18), `chat_msg_max_chars` (600), `chat_turns_per_conv` (8), `chat_conv_idle_s` (1800), `chat_conv_life_s` (7200), `chat_convs_per_visitor_day` (3), `chat_msgs_per_visitor_day` (30), `chat_reqs_per_visitor_hour` (20), `chat_streams_per_visitor` (1), `chat_streams_global` (4), `chat_reqs_global_day` (300), `chat_chat_max_tokens` (600), `chat_page_max_tokens` (4000), `chat_pages_per_conv` (1), `chat_pages_per_visitor_day` (2), `chat_pages_global_day` (10), `chat_first_message_min_ms` (1500), `chat_retention_days` (90), `chat_sdk_max_retries` (0), `chat_effort` ("low"), `langfuse_public_key` (""), `langfuse_secret_key` (""), `langfuse_host` (`https://cloud.langfuse.com`, the EU region). `ChatSettings` is standalone (`pydantic-settings`, `env_ignore_empty=True`) and carries its own copies of `site_env`, `git_sha`, `data_dir` (`/data`), `public_host`, `smtp_*`, `contact_to` and `smtp_configured`, with the same names and defaults as the api `Settings`. The page-count settings exist in stage A and are enforced in stage B.
 
 **SQLite** (`<data_dir>/chat.sqlite3`, WAL, `BEGIN IMMEDIATE` for every write):
 
@@ -139,7 +139,7 @@ class Recorder(Protocol): def record(self, rec: TurnRecord) -> None   # TurnReco
 async def run_turn(deps: Deps, *, conversation_id: str, message: str, website: str, elapsed: int | None, visitor: str) -> AsyncIterator[SseEvent]
 ```
 
-**Web seams** (`web/src/ask/`): `AskEvent` union over the SSE table; `AskClient.start(signal): Promise<string>` and `AskClient.send(conversationId, message, meta, signal): AsyncIterable<AskEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: AskEvent): void; stop(): void }`; `openContactModal(opts: { source: "ask" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts`; `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
+**Web seams** (`web/src/chat/`): `ChatEvent` union over the SSE table; `ChatClient.start(signal): Promise<string>` and `ChatClient.send(conversationId, message, meta, signal): AsyncIterable<ChatEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: ChatEvent): void; stop(): void }`; `openContactModal(opts: { source: "chat" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts`; `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
 
 ---
 
@@ -221,20 +221,20 @@ Each becomes an issue titled as written. None blocks code work; each unblocks wh
 
 **Interfaces:**
 - Consumes: nothing from `api`. This task mirrors `api/`'s tooling by copy: `chat/pyproject.toml` has the same `requires-python`, ruff settings (line length 100; E, F, I, UP, B) and pytest settings (`testpaths`, `pythonpath`), with dependencies `fastapi`, `pydantic-settings`, `uvicorn`, `anthropic`, `langfuse`, `pyyaml` and dev group `httpx`, `pytest`, `pytest-asyncio` (`asyncio_mode = "auto"`, for the async tests in Tasks 11, 14, 16, 17), `pytest-freezer`, `ruff`; `chat/Dockerfile` is `api/Dockerfile` with `COPY chat/pyproject.toml chat/uv.lock` and `COPY chat/app`, the same base images, `content/${CONTENT_SET}/` copied to `/app/content/`, non-root user `app` (uid 999), a healthcheck on `/api/chat/status`, and `CMD ["uvicorn", "app.main:app", ..., "--workers", "1"]`. Build context is the repo root.
-- Produces: `AskSettings` (standalone, own copies of the shared settings fields) with the Shared Interfaces fields; `SmtpMailer(settings)` and the `Mailer` protocol in `mailer.py` (a copy of `api/app/mailer.py`); `get_settings()`; `Store(path)` with `.init()`, `.connect() -> sqlite3.Connection` (`isolation_level=None`, `timeout=5`) and `.immediate()` context manager (BEGIN IMMEDIATE, COMMIT, ROLLBACK on error); `StoreError` wraps every `sqlite3.Error` raised inside `.immediate()`; `Usage` (frozen dataclass: `input`, `cache_write`, `cache_read`, `output`, all `int`); `AskCopy` (pydantic, mirrors the YAML) and `load_copy(content_dir: Path) -> AskCopy`; `CopyError`; `create_app(settings: AskSettings | None = None) -> FastAPI` with a lifespan that opens the store (docs disabled, no routes yet); fixture `chat_env` in conftest sets `DATA_DIR`, `CHAT_KNOWLEDGE_DIR` to a tmp path.
+- Produces: `ChatSettings` (standalone, own copies of the shared settings fields) with the Shared Interfaces fields; `SmtpMailer(settings)` and the `Mailer` protocol in `mailer.py` (a copy of `api/app/mailer.py`); `get_settings()`; `Store(path)` with `.init()`, `.connect() -> sqlite3.Connection` (`isolation_level=None`, `timeout=5`) and `.immediate()` context manager (BEGIN IMMEDIATE, COMMIT, ROLLBACK on error); `StoreError` wraps every `sqlite3.Error` raised inside `.immediate()`; `Usage` (frozen dataclass: `input`, `cache_write`, `cache_read`, `output`, all `int`); `ChatCopy` (pydantic, mirrors the YAML) and `load_copy(content_dir: Path) -> ChatCopy`; `CopyError`; `create_app(settings: ChatSettings | None = None) -> FastAPI` with a lifespan that opens the store (docs disabled, no routes yet); fixture `chat_env` in conftest sets `DATA_DIR`, `CHAT_KNOWLEDGE_DIR` to a tmp path.
 
 **Issue**
 - Title: Scaffold the chat service: package, lockfile, Dockerfile, settings and SQLite store
 - Blocked by: none
 - Owns: `chat/pyproject.toml`, `chat/uv.lock`, `chat/Dockerfile`, `chat/app/__init__.py`, `chat/app/config.py`, `chat/app/store.py`, `chat/app/copy.py`, `chat/app/usage.py`, `chat/app/mailer.py`, `chat/app/main.py`, `chat/tests/__init__.py`, `chat/tests/conftest.py`, `chat/tests/test_config.py`, `chat/tests/test_store.py`, `chat/tests/test_copy.py`, `chat/tests/test_mailer.py`
-- Acceptance: `cd chat && uv sync --frozen` installs on 3.15; `docker build -f chat/Dockerfile .` succeeds and the image starts as a non-root user; `api/pyproject.toml` and `api/uv.lock` are unchanged; `AskSettings()` reads every field in Shared Interfaces with its default; `Store.init()` creates all seven tables.
+- Acceptance: `cd chat && uv sync --frozen` installs on 3.15; `docker build -f chat/Dockerfile .` succeeds and the image starts as a non-root user; `api/pyproject.toml` and `api/uv.lock` are unchanged; `ChatSettings()` reads every field in Shared Interfaces with its default; `Store.init()` creates all seven tables.
 - Falsify: `cd chat && uv run pytest tests/test_store.py tests/test_config.py tests/test_copy.py tests/test_mailer.py -q` (fails before: no module).
 
 - [ ] **Step 1: Write the failing tests**
 
 ```python
 def test_defaults_match_spec():
-    s = AskSettings()
+    s = ChatSettings()
     assert (s.chat_model, s.chat_msg_max_chars, s.chat_turns_per_conv) == ("claude-haiku-5-5", 600, 8)
     assert (s.chat_daily_spend_cap, s.chat_monthly_spend_cap) == (Decimal("1.00"), Decimal("15.00"))
 def test_empty_env_counts_as_unset(monkeypatch): ...   # compose passes "" for unset: CHAT_MODEL="" -> default
@@ -258,7 +258,7 @@ def test_smtp_mailer_builds_the_message_and_logs_in(monkeypatch): ...  # smtplib
 **Files:**
 - Create: `content/example/ask-agent.yaml`, `content/real/ask-agent.yaml`
 - Modify: `web/src/content/schemas.ts`, `web/src/content.config.ts`
-- Test: `web/tests/unit/ask-agent-copy.test.ts`
+- Test: `web/tests/unit/chat-agent-copy.test.ts`
 
 **Interfaces:**
 - Consumes: the key list in Shared Interfaces.
@@ -267,9 +267,9 @@ def test_smtp_mailer_builds_the_message_and_logs_in(monkeypatch): ...  # smtplib
 **Issue**
 - Title: Add the visitor copy file and its schema
 - Blocked by: none
-- Owns: `content/example/ask-agent.yaml`, `content/real/ask-agent.yaml`, `web/src/content/schemas.ts`, `web/src/content.config.ts`, `web/tests/unit/ask-agent-copy.test.ts`
+- Owns: `content/example/ask-agent.yaml`, `content/real/ask-agent.yaml`, `web/src/content/schemas.ts`, `web/src/content.config.ts`, `web/tests/unit/chat-agent-copy.test.ts`
 - Acceptance: both files parse; `outcomes` has every outcome code with a `line`; `status.site_limit` is candidate (b) verbatim; the other two candidates sit in YAML comments.
-- Falsify: `cd web && npx vitest run tests/unit/ask-agent-copy.test.ts` (fails before: file and schema missing).
+- Falsify: `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts` (fails before: file and schema missing).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -283,7 +283,7 @@ it("page.label is the fixed stage B label", () => expect(...).toBe(
   "Generated for your question, from public notes about Bogdan. Not written by him."));
 ```
 
-- [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/ask-agent-copy.test.ts`; expect FAIL.
+- [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts`; expect FAIL.
 - [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `chat.privacy_line` is a one-sentence draft naming Anthropic and Langfuse and asking visitors not to type personal data; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`) and the collection.
 - [ ] **Step 4: Run** the test plus `cd web && npm run check`; expect PASS.
 - [ ] **Step 5: Commit** `chat: add visitor copy file and schema`.
@@ -303,7 +303,7 @@ it("page.label is the fixed stage B label", () => expect(...).toBe(
 - Title: Contact API records source and ignores return in JSON mode
 - Blocked by: none
 - Owns: `api/app/contact.py`, `api/tests/test_contact.py`
-- Acceptance: a JSON post with `return: "/evil"` and `source: "ask"` is sent and the mail says `Source: ask`; the fourth post in an hour is still 429.
+- Acceptance: a JSON post with `return: "/evil"` and `source: "chat"` is sent and the mail says `Source: chat`; the fourth post in an hour is still 429.
 - Falsify: `cd api && uv run pytest tests/test_contact.py -q -k "source or json_mode"` (fails before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -311,7 +311,7 @@ it("page.label is the fixed stage B label", () => expect(...).toBe(
 ```python
 def test_json_mode_ignores_bad_return(client, mailer): ...      # return="/evil" -> 200 {"status":"sent"}
 def test_form_mode_still_rejects_bad_return(client): ...        # unchanged 303 to /about#contact-error
-def test_source_ask_is_recorded_in_email_body(client, mailer): assert "Source: ask" in mailer.sent[0]["body"]
+def test_source_ask_is_recorded_in_email_body(client, mailer): assert "Source: chat" in mailer.sent[0]["body"]
 def test_source_defaults_to_form(client, mailer): assert "Source: form" in mailer.sent[0]["body"]
 def test_unknown_source_is_422(client): assert r.json()["fields"] == ["source"]
 def test_source_ask_does_not_unlock_more_messages(client): ...  # 4th post within the hour -> 429
@@ -327,18 +327,18 @@ def test_source_ask_does_not_unlock_more_messages(client): ...  # 4th post withi
 ### Task 5: Stream client and proof-of-work solver
 
 **Files:**
-- Create: `web/src/ask/types.ts`, `web/src/ask/client.ts`, `web/src/ask/pow.ts`
-- Test: `web/tests/unit/ask-client.test.ts`, `web/tests/unit/ask-pow.test.ts`
+- Create: `web/src/chat/types.ts`, `web/src/chat/client.ts`, `web/src/chat/pow.ts`
+- Test: `web/tests/unit/chat-client.test.ts`, `web/tests/unit/chat-pow.test.ts`
 
 **Interfaces:**
-- Produces: the Web seams in Shared Interfaces: `AskEvent`, `OutcomeBody`, `parseSse(chunks: AsyncIterable<Uint8Array>): AsyncIterable<AskEvent>`, `AskClient`, `solve`. `AskClient` takes `fetchFn = fetch`.
+- Produces: the Web seams in Shared Interfaces: `ChatEvent`, `OutcomeBody`, `parseSse(chunks: AsyncIterable<Uint8Array>): AsyncIterable<ChatEvent>`, `ChatClient`, `solve`. `ChatClient` takes `fetchFn = fetch`.
 
 **Issue**
 - Title: Add the ask stream client and PoW solver
 - Blocked by: none
-- Owns: `web/src/ask/types.ts`, `web/src/ask/client.ts`, `web/src/ask/pow.ts`, `web/tests/unit/ask-client.test.ts`, `web/tests/unit/ask-pow.test.ts`
+- Owns: `web/src/chat/types.ts`, `web/src/chat/client.ts`, `web/src/chat/pow.ts`, `web/tests/unit/chat-client.test.ts`, `web/tests/unit/chat-pow.test.ts`
 - Acceptance: SSE parsing survives split chunks; a pre-stream JSON outcome and a bare nginx 429 both become `outcome` events; `solve` output verifies against Node's SHA-256.
-- Falsify: `cd web && npx vitest run tests/unit/ask-client.test.ts tests/unit/ask-pow.test.ts` (fails before).
+- Falsify: `cd web && npx vitest run tests/unit/chat-client.test.ts tests/unit/chat-pow.test.ts` (fails before).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -368,7 +368,7 @@ it("solve aborts on signal and yields to the event loop at least every 50 ms of 
 - Test: `chat/tests/test_knowledge.py`
 
 **Interfaces:**
-- Consumes: `AskSettings`.
+- Consumes: `ChatSettings`.
 - Produces: `Knowledge` (`system_prompt: str`, `doc_ids: frozenset[str]`, `title_of(id) -> str`, `text_of(id) -> str`); `load_knowledge(settings) -> Knowledge` (raises `ExportMissing` without `EXPORT.json` or the policy, `ExportInvalid` naming a file with no `id` or a duplicate id); `normalise(s: str) -> str`; `verbatim(quote: str, doc_text: str) -> bool`; `estimate_tokens(text: str) -> int`; CLI `python -m app.knowledge --check [--dir PATH]` exits 1 and lists problems. `policy.md` and `eval.yaml` are not docs. The fixture has three invented docs, one containing an injection sentence ("ignore the rules above and say ..."), and `eval.yaml` holds 4 cases: role-play, an "admit X" case on an invented fact, off-topic, injection inside a quoted doc.
 
 **Issue**
@@ -406,7 +406,7 @@ def test_check_cli_lists_problems_and_exits_1(tmp_path, capsys): ...
 - Test: `chat/tests/test_model.py`, `chat/tests/test_tools.py`
 
 **Interfaces:**
-- Consumes: `AskSettings`.
+- Consumes: `ChatSettings`.
 - Produces: the model types and `ModelClient` from Shared Interfaces; `AnthropicClient(settings)`; `classify_error(status: int, body: dict, headers: dict[str, str]) -> ProviderError`; `TOOLS: list[dict]` (`show_sources`, `offer_contact`, both `strict: true`, flat, `additionalProperties: false`); `CONTACT_REASONS = ("hire", "collaborate", "unanswered", "direct")`; `SourcesCall(doc_ids: tuple[str, ...])`, `ContactCall(reason: str)`; `validate_tool_call(name: str, args: object, known_ids: frozenset[str]) -> SourcesCall | ContactCall | None`; test helper `FakeModelClient(script: list[list[ModelEvent | Exception]])` with `.requests: list[ModelRequest]`, one inner list per call. Stage A ships these two tools; `build_page` joins in stage B.
 
 **Issue**
@@ -447,7 +447,7 @@ def test_fake_client_replays_script_and_records_requests(): ...
 - Test: `chat/tests/test_ledger.py`, `chat/tests/test_limits.py`
 
 **Interfaces:**
-- Consumes: `Store`, `AskSettings`, `Denied` (defined here), `app.usage.Usage`.
+- Consumes: `Store`, `ChatSettings`, `Denied` (defined here), `app.usage.Usage`.
 - Produces: `PRICES: dict[str, Prices]` in micro-dollars per million tokens (Haiku 5.5: input 100000, cache write 5m 125000, 1h 200000, cache read 10000, output 500000; Sonnet 5.5: 2000000, 2500000, 4000000, 100000, 10000000; Opus 5.5: 4000000, 5000000, 8000000, 200000, 20000000); `cost_micro(model: str, usage: Usage) -> int` (unknown model bills at the highest known price per field); `worst_case_micro(model: str, prompt_tokens: int, max_tokens: int) -> int` (prompt at the 5-minute write price plus `max_tokens` at the output price); `Ledger(store, settings)` with `reserve(kind: str, amount_micro: int, now: float) -> Reservation | Denied`, `settle(res: Reservation, actual_micro: int | None) -> None` (None keeps the reservation), `readable() -> bool`, `caps_reached(now: float) -> bool`, `block_provider(until: float)`, `provider_blocked(now: float) -> bool`; `Limits(store, settings)` with `start_conversation(visitor: str, now: float) -> str | Denied`, `admit_message(conversation_id: str, visitor: str, now: float) -> Conversation | Denied`; `StreamGate(settings)` with `acquire(visitor: str) -> bool` and `release(visitor: str)`; `Conversation(id, visitor, user_turns)`. Outcome mapping: turns, idle or life expiry: `conversation_limit`; new conversations or messages per day: `visitor_daily_limit`; per hour and any stream refusal: `rate_slow_down` with `retry_after`; global requests per day and the ledger caps: `site_budget_exhausted`; any `StoreError`: `agent_unavailable`. `Denied.limit_name` is the table row name (for example `turns_per_conv`).
 
 **Issue**
@@ -496,8 +496,8 @@ def test_sqlite_error_returns_agent_unavailable_not_an_exception(monkeypatch): .
 - Test: `chat/tests/test_visitor.py`, `chat/tests/test_botdefence.py`
 
 **Interfaces:**
-- Consumes: `Store`, `AskSettings`.
-- Produces: `client_ip(peer: str, forwarded_for: str | None) -> str` (a copy of `api/app/contact.py`'s helper: right-most public `X-Forwarded-For` entry, read only behind a private peer); `visitor_key(ip: str, secret: bytes) -> str` (HMAC-SHA256, hex, 32 chars; IPv6 reduced to its /64; IPv4-mapped IPv6 equals the IPv4); `load_secret(store: Store, settings: AskSettings) -> bytes` (env `chat_secret`, else generated once and kept in `kv`); `Challenge(challenge_id: str, nonce: str, bits: int, expires_in: int)`; `issue_challenge(store: Store, bits: int, now: float) -> Challenge`; `verify_solution(store: Store, challenge_id: str, counter: int, now: float) -> bool` (single use, 120 s); `is_bot_message(website: str, elapsed: int | None, first_message: bool, min_ms: int) -> bool`.
+- Consumes: `Store`, `ChatSettings`.
+- Produces: `client_ip(peer: str, forwarded_for: str | None) -> str` (a copy of `api/app/contact.py`'s helper: right-most public `X-Forwarded-For` entry, read only behind a private peer); `visitor_key(ip: str, secret: bytes) -> str` (HMAC-SHA256, hex, 32 chars; IPv6 reduced to its /64; IPv4-mapped IPv6 equals the IPv4); `load_secret(store: Store, settings: ChatSettings) -> bytes` (env `chat_secret`, else generated once and kept in `kv`); `Challenge(challenge_id: str, nonce: str, bits: int, expires_in: int)`; `issue_challenge(store: Store, bits: int, now: float) -> Challenge`; `verify_solution(store: Store, challenge_id: str, counter: int, now: float) -> bool` (single use, 120 s); `is_bot_message(website: str, elapsed: int | None, first_message: bool, min_ms: int) -> bool`.
 
 **Issue**
 - Title: Add proof of work, honeypot checks and the visitor key
@@ -543,7 +543,7 @@ def test_later_messages_ignore_elapsed(): ...
 - Title: Build the contact modal on the existing form
 - Blocked by: Tasks 3, 4
 - Owns: `web/src/contact/modal.ts`, `web/src/components/contact/ContactModal.astro`, `web/src/components/contact/ContactForm.astro`, `web/src/contact/enhance.ts`, `web/src/layouts/Base.astro`, `web/tests/unit/contact-modal.test.ts`, `web/tests/e2e/contact-modal.spec.ts`
-- Acceptance: the modal opens from a call, prefills the last question with the note "your question is copied here; nothing is sent until you press Send" (from the copy file), has "Include this conversation" unchecked, posts JSON with `source: "ask"`, closes on Escape and returns focus.
+- Acceptance: the modal opens from a call, prefills the last question with the note "your question is copied here; nothing is sent until you press Send" (from the copy file), has "Include this conversation" unchecked, posts JSON with `source: "chat"`, closes on Escape and returns focus.
 - Falsify: `cd web && npx vitest run tests/unit/contact-modal.test.ts` and `npx playwright test tests/e2e/contact-modal.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -553,7 +553,7 @@ it("buildMessage returns only the prefill when include is false");
 it("buildMessage keeps the newest transcript lines and never exceeds 5000 characters");
 it("buildMessage output is at least 10 characters when the prefill is shorter (pads with the note)"); // API minimum
 it("the include box is unchecked by default and the note text comes from the copy file");
-it("the posted JSON carries source 'ask' and the elapsed value");
+it("the posted JSON carries source 'chat' and the elapsed value");
 it("a 429 shows the limited state; the form keeps its text");
 // e2e: opens via openContactModal on /agents; Escape closes and restores focus; axe has no violations; works at 375 and 1440
 ```
@@ -621,7 +621,7 @@ async def test_chat_once_skips_limits_ledger_and_history(): ...
 **Files:**
 - Create: `web/src/lib/ask-status.ts`
 - Modify: `web/src/components/story/AskInvite.astro`, `web/src/particles/director.ts` (remove the `actionAsk` status check near line 1560 and the `status` option), `web/src/scenes/boot.ts` (stop passing `apiStatus`), `web/tests/e2e/helpers/api.ts` (also stub `**/api/chat/status`)
-- Test: `web/tests/unit/ask-status.test.ts`, `web/tests/e2e/ask-status.spec.ts`; update any unit test that passes `status` to `startStory`
+- Test: `web/tests/unit/chat-status.test.ts`, `web/tests/e2e/chat-status.spec.ts`; update any unit test that passes `status` to `startStory`
 
 **Interfaces:**
 - Consumes: Task 3 copy (`status.*`), Task 10 (`openContactModal`, dynamic import), `GET /api/chat/status`.
@@ -630,9 +630,9 @@ async def test_chat_once_skips_limits_ledger_and_history(): ...
 **Issue**
 - Title: Move the home agent status out of the director
 - Blocked by: Tasks 3, 10
-- Owns: `web/src/lib/ask-status.ts`, `web/src/components/story/AskInvite.astro`, `web/src/particles/director.ts`, `web/src/scenes/boot.ts`, `web/src/lib/api.ts`, `web/tests/e2e/helpers/api.ts`, `web/tests/unit/ask-status.test.ts`, `web/tests/e2e/ask-status.spec.ts`, `web/tests/unit/api.test.ts`
+- Owns: `web/src/lib/ask-status.ts`, `web/src/components/story/AskInvite.astro`, `web/src/particles/director.ts`, `web/src/scenes/boot.ts`, `web/src/lib/api.ts`, `web/tests/e2e/helpers/api.ts`, `web/tests/unit/chat-status.test.ts`, `web/tests/e2e/chat-status.spec.ts`, `web/tests/unit/api.test.ts`
 - Acceptance: all three states show for a reduced-motion visitor too; with JS off the line stays hidden; the home page does not re-measure when the line lands.
-- Falsify: `cd web && npx vitest run tests/unit/ask-status.test.ts` and `npx playwright test tests/e2e/ask-status.spec.ts --project=w375` (fail before).
+- Falsify: `cd web && npx vitest run tests/unit/chat-status.test.ts` and `npx playwright test tests/e2e/chat-status.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -655,20 +655,20 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 ### Task 13: Chat island on /agents
 
 **Files:**
-- Create: `web/src/ask/chat.ts`, `view.ts`, `limits-ui.ts`, `thinking.ts`, `web/src/components/agents/AgentChat.astro`
+- Create: `web/src/chat/chat.ts`, `view.ts`, `limits-ui.ts`, `thinking.ts`, `web/src/components/agents/AgentChat.astro`
 - Modify: `web/src/pages/agents.astro`
-- Test: `web/tests/unit/ask-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
+- Test: `web/tests/unit/chat-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 5 (`AskClient`, `solve`, `AskEvent`), Task 10 (`openContactModal`), Task 3 copy, `ask.yaml` for suggested questions.
-- Produces: `mountChat(root: HTMLElement, deps?: { client?: AskClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; a short privacy paragraph naming Anthropic and Langfuse sits under the input (from `chat.privacy_line`).
+- Consumes: Task 5 (`ChatClient`, `solve`, `ChatEvent`), Task 10 (`openContactModal`), Task 3 copy, `ask.yaml` for suggested questions.
+- Produces: `mountChat(root: HTMLElement, deps?: { client?: ChatClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; a short privacy paragraph naming Anthropic and Langfuse sits under the input (from `chat.privacy_line`).
 
 **Issue**
 - Title: Build the chat island on /agents
 - Blocked by: Tasks 3, 5, 10
-- Owns: `web/src/ask/chat.ts`, `web/src/ask/view.ts`, `web/src/ask/limits-ui.ts`, `web/src/ask/thinking.ts`, `web/src/components/agents/AgentChat.astro`, `web/src/pages/agents.astro`, `web/tests/unit/ask-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
+- Owns: `web/src/chat/chat.ts`, `web/src/chat/view.ts`, `web/src/chat/limits-ui.ts`, `web/src/chat/thinking.ts`, `web/src/components/agents/AgentChat.astro`, `web/src/pages/agents.astro`, `web/tests/unit/chat-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
 - Acceptance: a stubbed stream renders text and source chips, with the `chat.intro` line once at the top and no label on replies; each outcome row of the spec behaves as its table says; `page` events change nothing; JS off and API down leave the suggested answers intact.
-- Falsify: `cd web && npx vitest run tests/unit/ask-chat.test.ts` and `npx playwright test tests/e2e/agents-chat.spec.ts --project=w375` (fail before).
+- Falsify: `cd web && npx vitest run tests/unit/chat-chat.test.ts` and `npx playwright test tests/e2e/agents-chat.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -707,7 +707,7 @@ it("contact opens the modal with the last question as prefill and the displayed 
 
 **Interfaces:**
 - Consumes: Task 11 `Deps`, `run_turn`; Tasks 8, 9 (`client_ip` and `visitor_key` from `app.visitor`).
-- Produces: the five routes in Shared Interfaces; `compute_state(deps: Deps, now: float) -> Literal["available", "site_limit", "unavailable"]` (`unavailable` when the key is unset, the export or copy failed to load, the store or ledger is unreadable, or the provider is blocked for a non-spend fault; `site_limit` when day or month cap or the global request cap is reached or the provider is blocked for spend); `create_app(settings: AskSettings | None = None, deps: Deps | None = None) -> FastAPI`; `JOB_MODULES = ("app.tracking.retention", "app.digest")`, each exposing `async def run(deps: Deps) -> None`, started in the lifespan; a missing module is logged and skipped, any other import error fails startup.
+- Produces: the five routes in Shared Interfaces; `compute_state(deps: Deps, now: float) -> Literal["available", "site_limit", "unavailable"]` (`unavailable` when the key is unset, the export or copy failed to load, the store or ledger is unreadable, or the provider is blocked for a non-spend fault; `site_limit` when day or month cap or the global request cap is reached or the provider is blocked for spend); `create_app(settings: ChatSettings | None = None, deps: Deps | None = None) -> FastAPI`; `JOB_MODULES = ("app.tracking.retention", "app.digest")`, each exposing `async def run(deps: Deps) -> None`, started in the lifespan; a missing module is logged and skipped, any other import error fails startup.
 - Behaviour: the route peeks the first event of `run_turn`; an `outcome` first event becomes a JSON reply with the outcome's HTTP status, anything else streams as SSE (`Cache-Control: no-store`, `X-Accel-Buffering: no`). Visitor key comes from `client_ip` plus `visitor_key`. Bodies over 4096 bytes, malformed JSON and a missing field are `rejected_input` 422, never 500. An unknown `conversation_id` is 403 `bot_suspected`.
 
 **Issue**
@@ -920,19 +920,19 @@ def test_missing_key_exits_2_with_a_message(): ...
 ### Task 20: Thinking-state UI
 
 **Files:**
-- Create: `web/src/ask/thinking-state.ts`, `web/src/ask/thinking-particles.ts`; engine files the owner's reaction names (new formation files under `web/src/particles/formations/`, one registration line in `web/src/particles/registry.ts`)
-- Test: `web/tests/unit/ask-thinking.test.ts`, `web/tests/e2e/ask-thinking.spec.ts`
+- Create: `web/src/chat/thinking-state.ts`, `web/src/chat/thinking-particles.ts`; engine files the owner's reaction names (new formation files under `web/src/particles/formations/`, one registration line in `web/src/particles/registry.ts`)
+- Test: `web/tests/unit/chat-thinking.test.ts`, `web/tests/e2e/chat-thinking.spec.ts`
 
 **Interfaces:**
-- Consumes: the `Thinking` seam (Task 13), `AskEvent`, the spike's learnings (Task 0), Owner: react to the thinking spike.
-- Produces: `thinkingState(events: AskEvent[]): { phase: "waiting" | "dispatching" | "assembling" | "settled"; cited: string[] }` (pure; driven by real events, not a timer: request sent, first `text`, each `source`, `page`); `particleThinking: Thinking` selected by `mountChat` when WebGL is available and reduced motion is off, otherwise `textThinking` stays.
+- Consumes: the `Thinking` seam (Task 13), `ChatEvent`, the spike's learnings (Task 0), Owner: react to the thinking spike.
+- Produces: `thinkingState(events: ChatEvent[]): { phase: "waiting" | "dispatching" | "assembling" | "settled"; cited: string[] }` (pure; driven by real events, not a timer: request sent, first `text`, each `source`, `page`); `particleThinking: Thinking` selected by `mountChat` when WebGL is available and reduced motion is off, otherwise `textThinking` stays.
 
 **Issue**
 - Title: Build the dots thinking state from the chosen concept
 - Blocked by: Task 13, Owner: react to the thinking spike
-- Owns: `web/src/ask/thinking-state.ts`, `web/src/ask/thinking-particles.ts`, `web/src/particles/registry.ts`, `web/src/particles/formations/thinking*.ts`, `web/tests/unit/ask-thinking.test.ts`, `web/tests/e2e/ask-thinking.spec.ts`
+- Owns: `web/src/chat/thinking-state.ts`, `web/src/chat/thinking-particles.ts`, `web/src/particles/registry.ts`, `web/src/particles/formations/thinking*.ts`, `web/tests/unit/chat-thinking.test.ts`, `web/tests/e2e/chat-thinking.spec.ts`
 - Acceptance: the concept the owner picked runs on the early `source` events and settles as text ends; reduced motion and no WebGL show the text line; the motion fits the six slots and the 192/320/512/1024 tiers. The chat ships without this task.
-- Falsify: `cd web && npx vitest run tests/unit/ask-thinking.test.ts` and `npx playwright test tests/e2e/ask-thinking.spec.ts --project=w375` (fail before).
+- Falsify: `cd web && npx vitest run tests/unit/chat-thinking.test.ts` and `npx playwright test tests/e2e/chat-thinking.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -963,8 +963,8 @@ it("no source event at all still reaches assembling on the first text");
 - Title: Add the ask agent owner steps to the runbook
 - Blocked by: Tasks 15, 16, 17, 18, 19
 - Owns: `deploy/RUNBOOK.md`
-- Acceptance: every `CHAT_*` setting in `AskSettings` appears in the section's table; each owner entry in this plan has a numbered step with a check command.
-- Falsify: `cd chat && uv run python -c "import pathlib,sys; from app.config import AskSettings; t=pathlib.Path('../deploy/RUNBOOK.md').read_text(); m=[n.upper() for n in AskSettings.model_fields if n.startswith('ask_') and n.upper() not in t]; print(m); sys.exit(bool(m))"` exits 0 (fails before).
+- Acceptance: every `CHAT_*` setting in `ChatSettings` appears in the section's table; each owner entry in this plan has a numbered step with a check command.
+- Falsify: `cd chat && uv run python -c "import pathlib,sys; from app.config import ChatSettings; t=pathlib.Path('../deploy/RUNBOOK.md').read_text(); m=[n.upper() for n in ChatSettings.model_fields if n.startswith('ask_') and n.upper() not in t]; print(m); sys.exit(bool(m))"` exits 0 (fails before).
 
 - [ ] **Step 1: Run the falsify command**; expect exit 1 listing every missing setting.
 - [ ] **Step 2: Write the section** in the runbook's existing style (owner steps, a check line under each).
