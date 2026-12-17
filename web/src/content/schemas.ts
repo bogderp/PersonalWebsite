@@ -65,6 +65,48 @@ export const projectSchema = z.object({
 
 export const askSchema = z.object({ id, question: text, answer: text, order: z.number().int().min(0).optional() });
 
+const outcomeCopy = z.strictObject({ line: text, note: text.optional() });
+
+export const askAgentSchema = z.strictObject({
+  status: z.strictObject({ available: text, site_limit: text, unavailable: text }),
+  outcomes: z.strictObject({
+    conversation_limit: outcomeCopy,
+    visitor_daily_limit: outcomeCopy,
+    rate_slow_down: outcomeCopy,
+    site_budget_exhausted: outcomeCopy,
+    off_topic: outcomeCopy,
+    rejected_input: outcomeCopy,
+    agent_unavailable: outcomeCopy,
+    bot_suspected: outcomeCopy,
+    page_limit: outcomeCopy,
+    page_budget_exhausted: outcomeCopy,
+    page_invalid: outcomeCopy,
+    page_expired: outcomeCopy,
+  }),
+  canned: z.strictObject({ bot_reply: text, off_topic_suggest: text }),
+  terms: z.strictObject({
+    version: z.number().int().min(1),
+    title: text,
+    lines: z.array(text).min(1),
+    contact: text,
+    start: text,
+    stale: text,
+  }),
+  chat: z.strictObject({
+    placeholder: text,
+    thinking: text,
+    send: text,
+    new_conversation: text,
+    retry: text,
+    ask_again: text,
+    contact_button: text,
+    sources: text,
+  }),
+  contact: z.strictObject({ prefill_note: text, include_conversation: text }),
+  page: z.strictObject({ label: text }),
+});
+export type AskAgent = z.infer<typeof askAgentSchema>;
+
 export const workSchema = z.object({
   title: text,
   summary: text,
