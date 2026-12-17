@@ -167,7 +167,7 @@ of the renderer, which is why it waits.
 
 | Option | Verdict |
 | --- | --- |
-| Langfuse Cloud Hobby, EU | **Picked as an add-on** (lead's call). Its Topics feature (public beta since 2026-11-24) summarises each trace, clusters per facet and names clusters; $0, no server memory. |
+| Langfuse Cloud Hobby, US | **Picked as an add-on** (lead's call). Its Topics feature (public beta since 2026-11-24) summarises each trace, clusters per facet and names clusters; $0, no server memory. |
 | Langfuse self-hosted | Rejected. Official minimums total about 7 CPU and 19.5 GiB. |
 | PostHog AI observability | Alternative. Sources disagree on its clustering threshold. |
 | Phoenix, Opik, Helicone | Dropped: no confirmed clustering; Opik has no Python 3.15 classifier; Helicone is in maintenance mode. |
@@ -198,7 +198,7 @@ host nginx (limit_req, limit_conn) -> web container nginx -> chat service (own i
                                                           |-> Anthropic API (workspace key)
                                                           |-> SQLite on the chat volume: conversations,
                                                           |   ledger, counters, turn log
-                                                          |-> Langfuse Cloud EU (masked)
+                                                          |-> Langfuse Cloud US (masked)
 api container: /api/contact, status, eggs, sky (no key, 128 MB, unchanged)
 ```
 
@@ -664,7 +664,7 @@ title, validation results, caption rejections, and the count of clamps applied (
 rising count means the model is being pushed). Kept 90 days with a hard delete job.
 Structured one-line logs go to stdout.
 
-**Langfuse Cloud Hobby, EU.** One trace per conversation, one generation per turn,
+**Langfuse Cloud Hobby, US** (owner's project; EU would only avoid one transfer, and Anthropic is already US). One trace per conversation, one generation per turn,
 `session_id` equal to the conversation id. A page is a `build_page` observation tagged
 `page:yes`, with a short `page_kind` string in the trace output so clusters see that
 rather than the JSON. Emails and phone numbers are masked before export
