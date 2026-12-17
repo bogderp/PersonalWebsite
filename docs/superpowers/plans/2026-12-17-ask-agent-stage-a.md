@@ -24,7 +24,8 @@
 - No raw IP in storage or logs; the visitor key is an HMAC of the IP (the /64 for IPv6), UTC day windows.
 - Every limit fails closed: an unreadable limiter or ledger means `agent_unavailable` and no provider call. SQLite errors are caught in chat code, never an unhandled 500.
 - The tool list sent to the model is byte-identical on every call; changing it invalidates the cache.
-- Every reply carries its sources. No per-reply AI label (owner); the chat opens with one `chat.intro` line naming it as an agent. The site-limit and budget copy never mentions money.
+- Every reply carries its sources. No per-reply AI label (owner); the terms panel names it an agent before the first question, and the input stays unusable until the visitor presses Start. The site-limit and budget copy never mentions money.
+- The terms promise only what the system does: every number in them comes from settings through `GET /api/chat/status`, never from copy text.
 - All visitor-facing lines live in `content/<set>/ask-agent.yaml`. Code holds no visitor-facing sentence.
 - The rest of the site works with JavaScript off and with the API down. The agent UI may require JS.
 - Home route budgets: initial JS 5 KB, route total 90 KB gzip. The chat island adds nothing to the home route.
@@ -70,9 +71,9 @@ Wave 0 (any time, own branch): Task 0, the spike. Wave 1: Tasks 1-5. Wave 2: Tas
 | Route | Request | Reply |
 | --- | --- | --- |
 | `GET /api/chat/challenge` | none | `{challenge_id, nonce, bits, expires_in}` (120) |
-| `POST /api/chat/conversation` | `{challenge_id, counter}` | `{conversation_id}`; bad proof: 403 `{outcome:"bot_suspected"}` |
+| `POST /api/chat/conversation` | `{challenge_id, counter, terms_version}` | `{conversation_id}`; bad proof: 403 `{outcome:"bot_suspected"}`; missing or stale `terms_version`: 422 `{outcome:"rejected_input", field:"terms_version"}` |
 | `POST /api/chat` | `{conversation_id, message, website, elapsed}` | SSE stream, or JSON `{outcome,...}` with the outcome's status when the first event is an `outcome` |
-| `GET /api/chat/status` | none | `{state}`, `Cache-Control: no-store` |
+| `GET /api/chat/status` | none | `{state, limits: {msg_max_chars, turns_per_conv, convs_per_visitor_day}}` (the values of `chat_msg_max_chars`, `chat_turns_per_conv`, `chat_convs_per_visitor_day`), `Cache-Control: no-store` |
 | `GET /api/chat/page/<id>` | none | stage A: always 410 `{outcome:"page_expired"}`, `no-store`, `X-Robots-Tag: noindex` |
 
 The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bits` leading zero bits. Single use. `state` is `available`, `site_limit` or `unavailable`.
@@ -96,7 +97,7 @@ The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bit
 **SQLite** (`<data_dir>/chat.sqlite3`, WAL, `BEGIN IMMEDIATE` for every write):
 
 - `kv(key PK, value)`: `secret`, `last_digest_week`, `provider_block_until`.
-- `conversations(id PK, visitor, created_at, last_at, user_turns)`; `messages(conversation_id, idx, role, content, PK(conversation_id, idx))`, text only, tool calls are not replayed.
+- `conversations(id PK, visitor, created_at, last_at, user_turns, terms_version)` (`terms_version` is the version the visitor accepted at Start); `messages(conversation_id, idx, role, content, PK(conversation_id, idx))`, text only, tool calls are not replayed.
 - `counters(key, window, n, PK(key, window))`: keys `conv:<visitor>`, `msg:<visitor>` windows `YYYY-MM-DD`; `hour:<visitor>` window `YYYY-MM-DDTHH`; `req:global` window `YYYY-MM-DD`.
 - `ledger(id PK, kind, day, month, reserved_micro, settled_micro NULL, created_at)`; `kind` is `chat`, `page` or `digest`. Money is integer micro-dollars.
 - `challenges(id PK, nonce, bits, expires_at, used)`.
@@ -108,7 +109,8 @@ The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bit
 status: { available, site_limit, unavailable }
 outcomes: { <outcome code>: { line, note? } }   # every code above
 canned: { bot_reply, off_topic_suggest }
-chat: { intro, placeholder, privacy_line, thinking, send, new_conversation, retry, ask_again, contact_button, sources }
+terms: { version, lines, start, stale }          # lines hold {msg_max_chars}, {turns_per_conv}, {convs_per_visitor_day}; stale is the "terms changed, reload" line
+chat: { placeholder, thinking, send, new_conversation, retry, ask_again, contact_button, sources }
 contact: { prefill_note, include_conversation }
 page: { label }                                  # reserved for stage B
 ```
@@ -139,7 +141,7 @@ class Recorder(Protocol): def record(self, rec: TurnRecord) -> None   # TurnReco
 async def run_turn(deps: Deps, *, conversation_id: str, message: str, website: str, elapsed: int | None, visitor: str) -> AsyncIterator[SseEvent]
 ```
 
-**Web seams** (`web/src/chat/`): `ChatEvent` union over the SSE table; `ChatClient.start(signal): Promise<string>` and `ChatClient.send(conversationId, message, meta, signal): AsyncIterable<ChatEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: ChatEvent): void; stop(): void }`; `openContactModal(opts: { source: "chat" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts`; `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
+**Web seams** (`web/src/chat/`): `ChatEvent` union over the SSE table; `ChatClient.start(termsVersion, signal): Promise<string>` and `ChatClient.send(conversationId, message, meta, signal): AsyncIterable<ChatEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: ChatEvent): void; stop(): void }`; `openContactModal(opts: { source: "chat" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts`; `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
 
 ---
 
@@ -151,7 +153,7 @@ Each becomes an issue titled as written. None blocks code work; each unblocks wh
 - **Owner: CI eval key.** A separate Console key as repo secret `CHAT_EVAL_API_KEY`, and repo variable `RUN_CHAT_EVAL=1`. Unblocks the live run of Task 17.
 - **Owner: Langfuse project.** Free, EU region, public and secret keys. Unblocks Task 1 and the live half of Task 15.
 - **Owner: decide the export's home and supply it.** Committed under `content/real/knowledge/` (the lead's suggestion) or fetched in CI; the export needs `EXPORT.json`, `policy.md` and `eval.yaml`. Unblocks the deploy-time check going green, Tasks 17 and 19 live runs.
-- **Owner: pick the copy.** Candidate (a), (b) or (c) for the site-limit line, the available and unavailable lines, the privacy line, retention days (open questions 1, 2, 5). Task 3 ships (b) and drafts until then; only the YAML changes.
+- **Owner: pick the copy.** Candidate (a), (b) or (c) for the site-limit line, the available and unavailable lines, the terms copy, retention days and whether Langfuse traces are deleted (open questions 1, 2, 5, 13). Task 3 ships (b) and drafts until then; only the YAML changes. If traces cannot be deleted through Langfuse's API, the terms state no fixed period for Langfuse.
 - **Owner: answer the remaining open questions.** 3 (prefill, default yes), 4 (the $20 ceiling), 7 (a never-say list, enables a blocklist), 12 (unanswered questions into the weekly PR). Defaults in this plan stand until then.
 - **Owner: react to the thinking spike.** Choose (a), (b), (c) or a blend, and say what to push further. Unblocks Task 20.
 - **Owner: deploy `chat` to staging.** After Task 21 and a CI push that publishes `ghcr.io/bogderp/site-chat:staging`: install `chat-limits.conf` before the site blocks, set the Portainer variables, run `deploy/smoke.sh`, run the provider-limit drill (set a tiny workspace limit, watch the 400 form and the home line flip). Blocked by Tasks 18, 19, 21 and the entries above.
@@ -268,7 +270,7 @@ def test_smtp_mailer_builds_the_message_and_logs_in(monkeypatch): ...  # smtplib
 - Title: Add the visitor copy file and its schema
 - Blocked by: none
 - Owns: `content/example/ask-agent.yaml`, `content/real/ask-agent.yaml`, `web/src/content/schemas.ts`, `web/src/content.config.ts`, `web/tests/unit/chat-agent-copy.test.ts`
-- Acceptance: both files parse; `outcomes` has every outcome code with a `line`; `status.site_limit` is candidate (b) verbatim; the other two candidates sit in YAML comments.
+- Acceptance: both files parse; `outcomes` has every outcome code with a `line`; `terms` parses with a version and lines whose placeholders are known; `status.site_limit` is candidate (b) verbatim; the other two candidates sit in YAML comments.
 - Falsify: `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts` (fails before: file and schema missing).
 
 - [ ] **Step 1: Write the failing test**
@@ -278,13 +280,15 @@ it.each(["example", "real"])("%s file parses and covers every outcome", (set) =>
 it("site_limit is candidate (b)", () => expect(parsed.status.site_limit).toBe(
   "Fully booked. The agent hit its conversation limit for today, which I'm taking as a compliment. Reach out and I'll answer myself."));
 it("status and outcome lines are first person with no exclamation marks", ...);
-it("chat.intro names the agent once and chat has no label key", ...);
+it("terms has a version, non-empty lines and start and stale labels; chat has no label key", ...);
+it("every {placeholder} in terms.lines is one of msg_max_chars, turns_per_conv, convs_per_visitor_day", ...);
+it("terms.lines contain no digit, so numbers cannot be typed into copy", ...);
 it("page.label is the fixed stage B label", () => expect(...).toBe(
   "Generated for your question, from public notes about Bogdan. Not written by him."));
 ```
 
 - [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts`; expect FAIL.
-- [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `chat.privacy_line` is a one-sentence draft naming Anthropic and Langfuse and asking visitors not to type personal data; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`) and the collection.
+- [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `terms` is a draft the owner edits, marked as a draft in a YAML comment: `version: 1`; `lines` say it is an AI agent, not him, and can be wrong; questions and answers are stored so he can see what people ask and improve the site; emails and phone numbers are removed first and visitors should not share private details (naming Anthropic and Langfuse as processors); where it is stored and for how long (a placeholder line pending the owner, see Owner: pick the copy); the limits as `{turns_per_conv}`, `{convs_per_visitor_day}` and `{msg_max_chars}`; it only talks about his work, so for anything else reach out to him directly; `start` is the button label; `stale` is "The terms changed. Reload to read them." There is no `chat.privacy_line`, because the terms carry it; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`; `terms.lines` is a non-empty list of strings and `terms.version` an integer) and the collection.
 - [ ] **Step 4: Run** the test plus `cd web && npm run check`; expect PASS.
 - [ ] **Step 5: Commit** `chat: add visitor copy file and schema`.
 
@@ -348,7 +352,7 @@ it("ignores unknown events, including page");
 it("maps a pre-stream JSON body to an outcome event by body, not status");
 it("maps a non-JSON 429 from nginx to rate_slow_down");
 it("a 403 bot_suspected re-solves once with a new challenge and retries the same message");
-it("start() posts the solved challenge and returns the conversation id");
+it("start() posts the solved challenge and terms_version and returns the conversation id");
 it("every request URL starts with /api/chat and sends no credentials");
 it("solve(nonce, bits) yields a counter whose sha256(`${nonce}:${counter}`) has bits leading zero bits"); // via node:crypto
 it("solve aborts on signal and yields to the event loop at least every 50 ms of work");
@@ -660,14 +664,14 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 - Test: `web/tests/unit/chat-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
 
 **Interfaces:**
-- Consumes: Task 5 (`ChatClient`, `solve`, `ChatEvent`), Task 10 (`openContactModal`), Task 3 copy, `ask.yaml` for suggested questions.
-- Produces: `mountChat(root: HTMLElement, deps?: { client?: ChatClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; a short privacy paragraph naming Anthropic and Langfuse sits under the input (from `chat.privacy_line`).
+- Consumes: Task 5 (`ChatClient`, `solve`, `ChatEvent`), Task 10 (`openContactModal`), Task 3 copy (`terms`), `GET /api/chat/status` limits (Task 14), `ask.yaml` for suggested questions.
+- Produces: `mountChat(root: HTMLElement, deps?: { client?: ChatClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; the terms panel (from `terms.lines`, with `{...}` placeholders filled from the `limits` in `GET /api/chat/status`) shows on every load before the input is usable; the input is disabled until the visitor presses `terms.start`, and that click calls `ChatClient.start(terms.version, signal)`. Nothing is stored in the browser. A `rejected_input` with `field: "terms_version"` shows `terms.stale` and the panel again.
 
 **Issue**
 - Title: Build the chat island on /agents
 - Blocked by: Tasks 3, 5, 10
 - Owns: `web/src/chat/chat.ts`, `web/src/chat/view.ts`, `web/src/chat/limits-ui.ts`, `web/src/chat/thinking.ts`, `web/src/components/agents/AgentChat.astro`, `web/src/pages/agents.astro`, `web/tests/unit/chat-chat.test.ts`, `web/tests/e2e/agents-chat.spec.ts`
-- Acceptance: a stubbed stream renders text and source chips, with the `chat.intro` line once at the top and no label on replies; each outcome row of the spec behaves as its table says; `page` events change nothing; JS off and API down leave the suggested answers intact.
+- Acceptance: a stubbed stream renders text and source chips, with the terms panel shown first, the input unusable until Start, and no label on replies; each outcome row of the spec behaves as its table says; `page` events change nothing; JS off and API down leave the suggested answers intact.
 - Falsify: `cd web && npx vitest run tests/unit/chat-chat.test.ts` and `npx playwright test tests/e2e/agents-chat.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -676,7 +680,12 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 it("text deltas are written with textContent, so '<img onerror=x>' stays text");
 it("source events add chips (title, no link); the final sources event replaces them");
 it("sources show on every answer and no reply carries an AI label");
-it("the intro line renders once per conversation");
+it("the terms panel renders before anything else and the input and send are disabled until Start");
+it("pressing Start runs the proof of work and posts terms_version; the input then enables");
+it("the numbers in the terms come from the status limits, and no digit is typed in copy");
+it("the terms show again on every mount; nothing is written to cookies or localStorage");
+it("a 422 rejected_input for terms_version shows terms.stale and the panel again");
+it("if status is unavailable the panel is replaced by the unavailable line and Start is not offered");
 it("conversation_limit disables input, keeps the thread, offers contact and a new conversation");
 it("visitor_daily_limit disables input and shows the reset note 'Resets tomorrow, UTC.'");
 it("rate_slow_down pauses input for retry_after seconds then re-enables");
@@ -686,7 +695,7 @@ it("agent_unavailable shows Retry; after the second failure it also offers conta
 it("done with refusal true shows the decline and two suggested questions from ask.yaml");
 it("a page event is ignored");
 it("the honeypot field 'website' exists, is empty and is not focusable; the first message sends elapsed");
-it("start() runs once per conversation and the island starts only when opened");
+it("start() runs once per conversation, only after Start is pressed");
 it("contact opens the modal with the last question as prefill and the displayed transcript");
 // e2e (routes stubbed, instant bodies): happy path at 375 and 1440; limit modal path; JS-off keeps #ask suggested answers; API down (route abort) shows unavailable with Retry
 ```
@@ -708,13 +717,13 @@ it("contact opens the modal with the last question as prefill and the displayed 
 **Interfaces:**
 - Consumes: Task 11 `Deps`, `run_turn`; Tasks 8, 9 (`client_ip` and `visitor_key` from `app.visitor`).
 - Produces: the five routes in Shared Interfaces; `compute_state(deps: Deps, now: float) -> Literal["available", "site_limit", "unavailable"]` (`unavailable` when the key is unset, the export or copy failed to load, the store or ledger is unreadable, or the provider is blocked for a non-spend fault; `site_limit` when day or month cap or the global request cap is reached or the provider is blocked for spend); `create_app(settings: ChatSettings | None = None, deps: Deps | None = None) -> FastAPI`; `JOB_MODULES = ("app.tracking.retention", "app.digest")`, each exposing `async def run(deps: Deps) -> None`, started in the lifespan; a missing module is logged and skipped, any other import error fails startup.
-- Behaviour: the route peeks the first event of `run_turn`; an `outcome` first event becomes a JSON reply with the outcome's HTTP status, anything else streams as SSE (`Cache-Control: no-store`, `X-Accel-Buffering: no`). Visitor key comes from `client_ip` plus `visitor_key`. Bodies over 4096 bytes, malformed JSON and a missing field are `rejected_input` 422, never 500. An unknown `conversation_id` is 403 `bot_suspected`.
+- Behaviour: the route peeks the first event of `run_turn`; an `outcome` first event becomes a JSON reply with the outcome's HTTP status, anything else streams as SSE (`Cache-Control: no-store`, `X-Accel-Buffering: no`). Visitor key comes from `client_ip` plus `visitor_key`. Bodies over 4096 bytes, malformed JSON and a missing field are `rejected_input` 422, never 500. An unknown `conversation_id` is 403 `bot_suspected`. `POST /api/chat/conversation` without the copy file's current `terms.version` is `rejected_input` 422 with `field: "terms_version"` and creates nothing; otherwise it stores the version on the conversation. The status reply carries `limits` from the settings.
 
 **Issue**
 - Title: Add the chat routes, status and job loader
 - Blocked by: Task 11
 - Owns: `chat/app/router.py`, `chat/app/status.py`, `chat/app/jobs.py`, `chat/app/main.py`, `chat/tests/test_routes.py`, `chat/tests/test_status.py`, `chat/tests/test_jobs.py`
-- Acceptance: the whole flow works through `TestClient` with a faked model: challenge, conversation, SSE reply, JSON limit; the page route is 410 with the right headers; `/api/chat/status` reports each state.
+- Acceptance: the whole flow works through `TestClient` with a faked model: challenge, conversation, SSE reply, JSON limit; the page route is 410 with the right headers; `/api/chat/status` reports each state and the limits; a conversation start needs the current `terms_version`.
 - Falsify: `cd chat && uv run pytest tests/test_routes.py tests/test_status.py tests/test_jobs.py -q` (fails before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -722,12 +731,16 @@ it("contact opens the modal with the last question as prefill and the displayed 
 ```python
 def test_challenge_then_conversation_then_message_streams_sse(client): ...      # content-type text/event-stream, framing
 def test_bad_proof_is_403_bot_suspected(client): ...
+def test_conversation_without_terms_version_is_422_rejected_input_field_terms_version(client): ...
+def test_conversation_with_stale_terms_version_is_422_and_creates_no_row(client): ...
+def test_conversation_stores_the_accepted_terms_version(client): ...
 def test_unknown_conversation_id_is_403_bot_suspected(client): ...
 def test_first_event_outcome_becomes_json_with_its_status(client): ...           # conversation_limit 429, site_budget_exhausted 503
 def test_oversize_body_malformed_json_and_missing_field_are_422_not_500(client): ...
 def test_extra_body_keys_are_ignored_so_history_cannot_be_injected(client): ...
 def test_page_route_is_410_page_expired_no_store_noindex(client): ...
 def test_status_available(client): ...
+def test_status_limits_match_settings_and_change_with_them(client): ...
 def test_status_site_limit_when_day_cap_reached(client): ...
 def test_status_unavailable_without_key_without_export_and_on_store_error(client): ...
 def test_status_is_no_store(client): ...
@@ -750,7 +763,7 @@ def test_job_module_missing_is_skipped_but_other_import_errors_fail(): ...
 - Test: `chat/tests/test_tracking.py`
 
 **Interfaces:**
-- Consumes: `TurnRecord`, `Recorder`, `Store`, the confirmed Langfuse shapes from Task 1.
+- Consumes: `TurnRecord`, `Recorder`, `Store`, the confirmed Langfuse shapes from Task 1. The terms (Task 3) promise only what this task does.
 - Produces: `SqliteTurnLog(store)` writing one `turns` row per record plus a compact stdout JSON line with ids, outcome, cost and latency but no question or answer text; `LangfuseRecorder(settings, client=None)` (one trace per conversation, one generation per turn, `session_id` the conversation id, `model`, `usage_details`, `cost_details`; used only when both Langfuse keys are set); `mask_pii(*, data, **kwargs)` (masks email addresses and phone numbers in strings and nested dicts and lists); `CompositeRecorder`; `build_recorder(settings, store) -> Recorder`; `purge_older_than(store, days: int, now: float) -> int` deleting `turns`, `messages` and `conversations` rows past retention; `async def run(deps)` in `retention.py` (hourly purge at `chat_retention_days`). A recorder never raises into a turn.
 
 **Issue**
@@ -760,6 +773,7 @@ def test_job_module_missing_is_skipped_but_other_import_errors_fail(): ...
 - Acceptance: a turn leaves one row with every column the spec lists, with the page columns null; Langfuse receives masked text; rows older than 90 days are hard deleted.
 - Falsify: `cd chat && uv run pytest tests/test_tracking.py -q` (fails before).
 
+- [ ] **Step 0: Settle trace deletion** before any code. Check Context7 for whether Langfuse's API can delete traces on the Hobby plan. If yes, `retention.py` also deletes traces older than `chat_retention_days` through it, and the tests below add a fake deletion call; the terms may state one period. If no, record that in the commit paragraph and the issue comment, and tell the lead so the terms say no fixed period for Langfuse (Owner: pick the copy).
 - [ ] **Step 1: Write the failing tests** (`FakeLangfuse` records `start_observation` calls)
 
 ```python

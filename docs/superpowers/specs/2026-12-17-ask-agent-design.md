@@ -47,6 +47,8 @@ meant to revisit it. **owner**
 | 13 | Runtime, model, credential, output shape, page ambition, engine change, state, limits, bot defence, tracking, droplet size, status states, labels (sections below) | lead's call |
 | 14 | The agent is its own microservice with its own image (`ghcr.io/bogderp/site-chat`, top-level `chat/`), not a second container from the API image (2026-12-17) | owner |
 | 15 | The service is named `chat` (image `site-chat`, directory `chat/`, routes under `/api/chat`, settings prefixed `CHAT_`), 2026-12-17 | owner |
+| 16 | Visitors see the agent's terms before they can ask anything (2026-12-17) | owner |
+| 17 | How the terms work: a panel with a Start button, shown on every load, copy-file text with numbers from settings, version checked by the server ("Terms before the first question") | lead's call |
 
 ## Goals
 
@@ -223,8 +225,9 @@ The Docker log driver is `json-file`, 10 MB by 3 files, so log lines stay compac
 
 ### Request flow
 
-1. The island opens. The client fetches a challenge, solves it, and posts the solution
-   to start a conversation; the server issues the conversation id.
+1. The island opens and shows the terms. When the visitor presses Start, the client
+   fetches a challenge, solves it, and posts the solution with `terms_version` to start
+   a conversation; the server issues the conversation id.
 2. The client posts a message with the honeypot field `website` (must be empty) and
    `elapsed` (time since the widget opened; at least 1500 ms for the first message).
    A honeypot or timing failure returns a short canned in-topic reply with no model
@@ -355,7 +358,7 @@ builder verifies this first (see "To verify during build").
 | Pre-check classifier call | No at launch; add only if logs show off-topic spend above 20 percent of the daily budget |
 | Deterministic pre-filter | Flag and log only; never refuse on keywords |
 | Output check | Cited doc ids must exist; quoted text must be a verbatim substring; a blocklist only if the owner supplies a list (open question) |
-| Sources on every answer. No per-reply AI label (owner); the chat is introduced once as an agent | Yes |
+| Sources on every answer. No per-reply AI label (owner); the terms panel names it an agent before the first question | Yes |
 | Adversarial evals in CI | Yes, see "Eval bar" |
 
 All **lead's call**. The system prompt is the policy file first, then the export; the
@@ -451,9 +454,9 @@ The builder defines exact field names beyond what is listed here.
 | Route | Purpose |
 | --- | --- |
 | `GET /api/chat/challenge` | Issues a proof-of-work challenge |
-| `POST /api/chat/conversation` | Takes the solved challenge; returns the server-issued conversation id |
+| `POST /api/chat/conversation` | Takes the solved challenge and `terms_version`; returns the server-issued conversation id |
 | `POST /api/chat` | Sends a message; the reply is an SSE stream (exact-match route, buffering off, 120 s read timeout) |
-| `GET /api/chat/status` | Public agent state for the home page; `no-store` |
+| `GET /api/chat/status` | Public agent state for the home page, plus the `limits` the terms quote; `no-store` |
 | `GET /api/chat/page/<id>` | Returns a generated page by opaque id; `no-store`, `noindex`; 410 when expired |
 
 | Event | Fields (minimum) | Notes |
@@ -603,6 +606,41 @@ Lead's calls, each reversible by the owner:
 Lead's pick to spike first: (b) on top of (a). Both depend on the early `source` event.
 The builder sizes the motion against the engine's slot and quality limits.
 
+### Terms before the first question
+
+The owner wants visitors told what the agent's terms are before they ask a single
+question (decision 16). Everything below is **lead's call**.
+
+- **Panel.** `/agents` shows a terms panel and an input that cannot be used yet. A
+  "Start" button accepts the terms; that click runs the proof of work and starts the
+  conversation (`POST /api/chat/conversation`). The panel stands in for any intro line. There is still no per-reply AI label (decision 12).
+- **Every load.** The panel shows on every page load. Nothing is stored in the browser:
+  the site is cookie-free and uses no `localStorage` for this.
+- **Copy.** The copy file holds `terms`: a list of `lines` and a `version`. The start
+  request sends `terms_version`. The server refuses a start without the current version
+  as `rejected_input` (422) with `field: "terms_version"`, an existing outcome, so no new
+  code is needed; the UI answers with a "terms changed, reload" line and shows the panel
+  again. The server stores the version shown on the conversation
+  (`conversations.terms_version`).
+- **Numbers.** Turns per conversation, conversations per day and message length are
+  rendered from the service's settings, delivered in `GET /api/chat/status` as
+  `limits: {msg_max_chars, turns_per_conv, convs_per_visitor_day}`. Copy lines use
+  placeholders such as `{turns_per_conv}`, never typed numbers, so the terms cannot
+  drift from the limits.
+- **Content (draft; the owner edits the copy).** It is an AI agent, not him, and can be
+  wrong. Questions and answers are stored so he can see what people ask and improve the
+  site. Emails and phone numbers are removed first; visitors should not share private
+  details. Where it is stored and for how long (pending the owner's answer below). The
+  limits, from settings. It only talks about his work; for anything else, reach out to
+  him directly.
+- **Privacy line.** The terms cover the sentence the old privacy line carried, so the
+  `chat.privacy_line` key is removed. The terms name Anthropic and Langfuse as
+  processors.
+- **Promise only what the system does.** Retention is the weak point: Langfuse Hobby
+  cannot auto-delete from its UI. Either the retention job also deletes old traces
+  through Langfuse's API (unverified; checking it is the first step of the retention
+  work), or the terms state no fixed period for Langfuse. Open question 13.
+
 ### Where it lives
 
 On the existing `/agents` page, entered from the home page's `AskInvite` ("Ask me
@@ -645,10 +683,9 @@ pages generated. Its cost goes through the ledger. Feeding the knowledge repo's 
 job is a later step that reads that file. Whether unanswered questions should later
 flow straight into that job's pull request is an open question.
 
-**Privacy line** near the input: questions are stored to improve the site and the
-agent, processed by Anthropic and (if used) Langfuse, and visitors should not type
-personal data. A short privacy paragraph names the sub-processors. Langfuse Hobby
-cannot auto-delete, so the deletion promise holds for SQLite only.
+**Privacy.** The terms panel carries the privacy statement (see "Terms before the
+first question"). Langfuse Hobby cannot auto-delete, so a deletion promise holds for
+SQLite only, unless the retention job deletes traces through the Langfuse API.
 
 ### Droplet
 
@@ -756,7 +793,7 @@ the live eval, the Topics test and deploy do.
 1. Visitor text stored at Langfuse in the EU and possibly embedded by a third-party
    model (OpenAI is the only embedding model named in the docs): acceptable?
 2. Retention for visitor text. The design proposes 90 days in SQLite; Langfuse Hobby
-   cannot enforce a deletion date.
+   cannot enforce a deletion date. The terms must say what is true (see 13).
 3. At a limit, prefill the last question into the contact form (editable, client-side
    only)? The lead suggests yes.
 4. The provider workspace's monthly ceiling. The design uses $20 against a $15 ledger
@@ -776,3 +813,7 @@ the live eval, the Topics test and deploy do.
     the public export) or fetched in CI from the private repo?
 12. Should unanswered questions later flow straight into the knowledge repo's weekly
     job pull request, or only appear in the digest he reads?
+13. What do the terms say about retention at Langfuse? If the Langfuse API can delete
+    traces, the retention job deletes them at the same age as SQLite and the terms state
+    one period. If it cannot, the terms state a period for SQLite only and say
+    nothing fixed for Langfuse. The owner also edits the draft terms copy.
