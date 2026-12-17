@@ -2,7 +2,7 @@
 
 Date: 2026-12-17. Branch: `ask-agent`.
 
-This document replaces the `POST /api/ask` bullet and the "Stack variables" list in
+This document replaces the agent endpoint bullet and the "Stack variables" list in
 `2026-12-09-site-rewrite-design.md`. Where the two disagree, this one wins. It is
 self-contained: a builder can plan from it alone.
 
@@ -25,7 +25,7 @@ Two reasons it exists. It is the strongest proof of the site's claim, that he bu
 production AI agents. And the questions visitors ask tell him what to write down and
 what the site should highlight.
 
-The earlier `/api/ask` plan was a rudimentary stream with a spend cap. The owner always
+The earlier `/api/chat` plan was a rudimentary stream with a spend cap. The owner always
 meant to revisit it. **owner**
 
 ## Decision register
@@ -45,6 +45,8 @@ meant to revisit it. **owner**
 | 11 | While the agent is thinking, the dots must represent it thinking "in a super sick way": a showpiece, not a spinner (owner item 9) | owner |
 | 12 | Chat replies carry no "AI, not Bogdan" label; starting a chat with an agent already says so | owner |
 | 13 | Runtime, model, credential, output shape, page ambition, engine change, state, limits, bot defence, tracking, droplet size, status states, labels (sections below) | lead's call |
+| 14 | The agent is its own microservice with its own image (`ghcr.io/bogderp/site-chat`, top-level `chat/`), not a second container from the API image (2026-12-17) | owner |
+| 15 | The service is named `chat` (image `site-chat`, directory `chat/`, routes under `/api/chat`, settings prefixed `CHAT_`), 2026-12-17 | owner |
 
 ## Goals
 
@@ -78,11 +80,11 @@ meant to revisit it. **owner**
 
 | Constraint | Detail |
 | --- | --- |
-| Memory of the existing `api` container | `mem_limit: 128m`. Importing the `anthropic` SDK alone takes 111 MB RSS, against 56 MB for today's `fastapi`, `uvicorn`, `pydantic-settings` base. Adding `langfuse` brings it to 142 MB; Pydantic AI instead of the SDK is 147 MB |
+| Memory of the existing `api` container | `mem_limit: 128m`, which stays; the agent runs in its own service (see "Where it runs"). Importing the `anthropic` SDK alone takes 111 MB RSS, against 56 MB for today's `fastapi`, `uvicorn`, `pydantic-settings` base. Adding `langfuse` brings it to 142 MB; Pydantic AI instead of the SDK is 147 MB |
 | The droplet | Measured over SSH today: 956 MB RAM with about 600 MB already in swap, no out-of-memory kills in 7 days, CPU over 90 percent idle, 25 GB disk 65 percent used with 8.5 GB free. It also runs Portainer, Authelia with Redis, Umami with Postgres, changedetection, a RustDesk server, Watchtower and a PM2 Node app. Only the site's `staging` stack is deployed there today |
 | Python | 3.15 in `python:3.15-slim-trixie`; `anthropic` 2.22.0 installs and imports there |
 | CSP and cookies | CSP is same-origin (`connect-src 'self' wss://$host`); the site is cookie-free |
-| Client IP | Host nginx overwrites `X-Forwarded-For` with the real peer; the API trusts the right-most public entry only when the TCP peer is private. This holds while the web container's port stays bound to loopback |
+| Client IP | Host nginx overwrites `X-Forwarded-For` with the real peer; the API trusts the right-most public entry only when the TCP peer is private. This holds while the web container's port stays bound to loopback. `chat` carries its own copy of the helper |
 | Structured output limits | No recursive schemas, no `oneOf` (use `anyOf`), no length or numeric bounds, `additionalProperties` must be `false`; at most 20 strict tools, 24 optional parameters and 16 union-typed parameters per request; "Schema is too complex" returns 400 |
 | Credential | A Console API key only; subscription credentials are not permitted for a public product |
 | Prompt size | About 10K tokens by the owner's estimate (a real count is unverified); newer tokenizers may add about 30 percent |
@@ -119,9 +121,17 @@ The agent knows only what the public export holds.
 
 ### Where it runs
 
-Inside `api`: no, 128 MB leaves about 17 MB after the SDK import. In its own `ask`
-container with 192-256 MB, from the same image, holding the only copy of the key:
-**picked** (lead's call).
+| Option | Verdict |
+| --- | --- |
+| Inside `api` | Rejected. 128 MB leaves about 17 MB after the SDK import. |
+| A second container from the same `site-api` image with another entry point | Rejected. The API image would carry the Anthropic and Langfuse SDKs and the agent code, and the two containers could not deploy apart. |
+| Its own service and image: top-level `chat/`, `ghcr.io/bogderp/site-chat`, 192-256 MB, the only copy of the key | **Picked** (owner's call, 2026-12-17). |
+
+Trade-offs of the third option: a second CI build and image, and small duplicated
+helpers (client IP, the SQLite limiter pattern, the SMTP mailer, settings), in exchange
+for a lean API image, separate dependencies and lockfile, and deploys that do not
+restart each other. No shared package: three small helpers do not justify a third
+package and a build-order dependency.
 
 ### Conversation state
 
@@ -182,23 +192,33 @@ not stop a funded attacker. All of this is **lead's call**.
 browser (/agents, lazily loaded island)
    |  see "Stream and route contract"
    v
-host nginx (limit_req, limit_conn) -> web container nginx -> ask container
+host nginx (limit_req, limit_conn) -> web container nginx -> chat service (own image)
                                                           |-> Anthropic API (workspace key)
-                                                          |-> SQLite on the ask volume: conversations,
+                                                          |-> SQLite on the chat volume: conversations,
                                                           |   ledger, counters, turn log
                                                           |-> Langfuse Cloud EU (masked)
 api container: /api/contact, status, eggs, sky (no key, 128 MB, unchanged)
 ```
 
-Compose gains an `ask` service (192-256 MB) with its own volume. `ANTHROPIC_API_KEY`
-moves from `api` to `ask`. Environment for `ask`: `ANTHROPIC_API_KEY`, `ASK_MODEL`,
-`ASK_DAILY_SPEND_CAP`, the Langfuse keys, and the existing SMTP and `CONTACT_TO`
+`chat/` mirrors `api/`'s tooling: its own `pyproject.toml` and `uv.lock` (Python 3.15, uv,
+ruff with the same settings), its own `Dockerfile` (same base image as `api`, non-root,
+one uvicorn worker), code in `chat/app/` with entry point `app.main:app`, tests in
+`chat/tests/`. The Anthropic and Langfuse SDKs are dependencies of `chat` only; `api` gains
+nothing. CI lints, tests, builds and pushes `site-chat` like `site-api`, tagged with the
+commit sha and the branch name, and runs the eval against the `chat` package. The contact
+endpoint stays in `api`.
+
+Compose gains an `chat` service (`mem_limit: 256m`, the new image, its own volume, the
+Watchtower label, a healthcheck); `compose.dev.yml` gains a matching one. `chat` is the
+only service given `ANTHROPIC_API_KEY`; the variable and `ASK_DAILY_SPEND_CAP` leave `api`.
+Environment for `chat`: `ANTHROPIC_API_KEY`, `CHAT_MODEL`,
+`CHAT_DAILY_SPEND_CAP`, the Langfuse keys, and the existing SMTP and `CONTACT_TO`
 settings for the digest. **lead's call.**
 
-Both nginx configs already carry an exact-match `/api/ask` block with buffering off
-and a 120 s read timeout. The container block points at `api`; it must point at
-`ask`, and the other ask routes need a prefix match. The host block gains the
-`limit_req` and `limit_conn` below. The container block gains `client_max_body_size 4k`.
+Both nginx configs already carry a placeholder exact-match `/api/ask` block with
+buffering off and a 120 s read timeout, pointing at `api`. Nothing is live on it. It is
+replaced, not kept beside the new blocks, by `/api/chat` exact and `/api/chat/` prefix
+blocks that point at `chat`. The host blocks gain the `limit_req` and `limit_conn` below. The container block gains `client_max_body_size 4k`.
 The Docker log driver is `json-file`, 10 MB by 3 files, so log lines stay compact.
 
 ### Request flow
@@ -223,7 +243,7 @@ The Docker log driver is `json-file`, 10 MB by 3 files, so log lines stay compac
 
 | Setting | Value | Tag |
 | --- | --- | --- |
-| Model | `claude-haiku-5-5`; the id is the `ASK_MODEL` variable | lead's call |
+| Model | `claude-haiku-5-5`; the id is the `CHAT_MODEL` variable | lead's call |
 | Fallback | `claude-sonnet-5-5`, taken only if the eval fails on Haiku (see "Eval bar") | lead's call |
 | Caching | system prompt cached; 5-minute lifetime on Haiku; 1-hour on Sonnet if it ships | lead's call |
 | `max_tokens` | about 600 for the chat call; about 4,000 for the page call | lead's call |
@@ -262,7 +282,7 @@ monthly cost is $3 to $7 on Haiku against $53 to $140 on Sonnet. Opus is not jus
 
 ### Credential and provider caps
 
-Console API key in a new workspace (`site-ask`), never the default workspace and never
+Console API key in a new workspace (`site-chat`), never the default workspace and never
 the Claude Code workspace. A subscription or Claude Code credential is not permitted:
 Anthropic's legal page says developers building products "should use API key
 authentication through Claude Console" and that routing requests "through Free, Pro,
@@ -279,7 +299,7 @@ Provider-side caps, all server-side and holding even if our code is wrong:
 | Workspace rate limits (set well below the organization's) | HTTP 429 with `retry-after` |
 
 Both spend-error forms map to `site_budget_exhausted` and are never retried. The key
-exists only in the `ask` container's environment. Prepaid credits are another ceiling
+exists only in the `chat` container's environment. Prepaid credits are another ceiling
 (minimum purchase $5).
 
 ### Output-only tools
@@ -359,27 +379,27 @@ The live eval uses a separate key from the site's, so its cost is capped separat
 ### Limits
 
 Dollars are scaled for Haiku. All limits fail closed: if the limiter or ledger cannot
-be read, the answer is `agent_unavailable` and no provider call is made. The ask code
+be read, the answer is `agent_unavailable` and no provider call is made. The chat code
 catches SQLite errors itself, because a bare exception would surface as an unhandled
 500. **lead's call** for the whole table.
 
 | # | Limit | Value | Where |
 | --- | --- | --- | --- |
 | 1 | Body size | 4 KB | container nginx |
-| 2 | Message length | 600 characters | ask |
-| 3 | User turns per conversation | 8 | ask |
-| 4 | Conversation idle / lifetime | 30 minutes / 2 hours | ask |
-| 5 | New conversations per visitor per day | 3 (IPv6 per /64, UTC day) | ask |
-| 6 | Messages per visitor per day | 30 | ask |
-| 7 | Requests per minute | `limit_req_zone $binary_remote_addr zone=ask:10m rate=6r/m`, `limit_req zone=ask burst=3 nodelay`, `limit_req_status 429` | host nginx |
-| 8 | Requests per visitor per hour | 20 | ask |
-| 9 | Concurrent streams | 1 per visitor, 4 global; one uvicorn worker (move to SQLite if workers are added); `limit_conn` of 2 per IP at nginx | ask, nginx |
-| 10 | Output tokens | about 600 chat, about 4,000 page | ask |
-| 11 | Global requests per day | 300 | ask |
-| 12 | Global dollars per day | $1 | ask ledger |
-| 13 | Global dollars per month | $15 | ask ledger |
+| 2 | Message length | 600 characters | chat |
+| 3 | User turns per conversation | 8 | chat |
+| 4 | Conversation idle / lifetime | 30 minutes / 2 hours | chat |
+| 5 | New conversations per visitor per day | 3 (IPv6 per /64, UTC day) | chat |
+| 6 | Messages per visitor per day | 30 | chat |
+| 7 | Requests per minute | `limit_req_zone $binary_remote_addr zone=chat:10m rate=6r/m`, `limit_req zone=chat burst=3 nodelay`, `limit_req_status 429` | host nginx |
+| 8 | Requests per visitor per hour | 20 | chat |
+| 9 | Concurrent streams | 1 per visitor, 4 global; one uvicorn worker (move to SQLite if workers are added); `limit_conn` of 2 per IP at nginx | chat, nginx |
+| 10 | Output tokens | about 600 chat, about 4,000 page | chat |
+| 11 | Global requests per day | 300 | chat |
+| 12 | Global dollars per day | $1 | chat ledger |
+| 13 | Global dollars per month | $15 | chat ledger |
 | 14 | Provider workspace per month | $20 | Anthropic Console |
-| 15 | Page generations | 1 per conversation, 2 per visitor per day, 10 global per day, 1 concurrent | ask |
+| 15 | Page generations | 1 per conversation, 2 per visitor per day, 10 global per day, 1 concurrent | chat |
 
 The visitor key is an HMAC of the IP (the /64 for IPv6) under a server secret. Raw IPs
 are never stored. Proof of work: the client finds a counter so that SHA-256 of the
@@ -430,11 +450,11 @@ The builder defines exact field names beyond what is listed here.
 
 | Route | Purpose |
 | --- | --- |
-| `GET /api/ask/challenge` | Issues a proof-of-work challenge |
-| `POST /api/ask/conversation` | Takes the solved challenge; returns the server-issued conversation id |
-| `POST /api/ask` | Sends a message; the reply is an SSE stream (exact-match route, buffering off, 120 s read timeout) |
-| `GET /api/ask/status` | Public agent state for the home page; `no-store` |
-| `GET /api/ask/page/<id>` | Returns a generated page by opaque id; `no-store`, `noindex`; 410 when expired |
+| `GET /api/chat/challenge` | Issues a proof-of-work challenge |
+| `POST /api/chat/conversation` | Takes the solved challenge; returns the server-issued conversation id |
+| `POST /api/chat` | Sends a message; the reply is an SSE stream (exact-match route, buffering off, 120 s read timeout) |
+| `GET /api/chat/status` | Public agent state for the home page; `no-store` |
+| `GET /api/chat/page/<id>` | Returns a generated page by opaque id; `no-store`, `noindex`; 410 when expired |
 
 | Event | Fields (minimum) | Notes |
 | --- | --- | --- |
@@ -455,7 +475,7 @@ The status line under `AskInvite` is set today by the particle director
 (`director.ts:354-356`), because the engine is not started for them, and any 200 from
 `/api/status` shows "available" (`web/src/lib/api.ts:19`). The agent states must reach
 every visitor with JS, so the check moves out of the director into its own small
-script that reads `GET /api/ask/status`. The line keeps reserving its space (it is
+script that reads `GET /api/chat/status`. The line keeps reserving its space (it is
 `visibility: hidden` until the check lands), so the page does not re-measure
 mid-scroll. With JS off the line stays hidden. **lead's call.**
 
@@ -463,7 +483,7 @@ mid-scroll. With JS off the line stays hidden. **lead's call.**
 | --- | --- | --- |
 | `available` | Ledger readable, caps not reached, key set | Plain, short |
 | `site_limit` | Same condition as `site_budget_exhausted` | Cheeky, with a "reach out" link that opens the contact modal |
-| `unavailable` | Fault, unreadable ledger, missing key, or the ask container unreachable | Plain, same link |
+| `unavailable` | Fault, unreadable ledger, missing key, or the chat container unreachable | Plain, same link |
 
 The cheeky line also shows if a bot burned the budget. This is accepted. **lead's
 call.** The link falls back to the existing contact form when JS cannot open the modal.
@@ -551,7 +571,7 @@ rest of the wait is the model's output time, which is not yet measured.
 
 **Privacy and labels.** Pages are private to the visitor. The server holds the
 validated description under a random 128-bit `page_id` for the conversation's 2 hours;
-`GET /api/ask/page/<id>` returns it with `no-store` and `noindex`; an unknown id shows
+`GET /api/chat/page/<id>` returns it with `no-store` and `noindex`; an unknown id shows
 "this page has expired". The URL carries only the id, never content, so a crafted link
 cannot show attacker text. A fixed label, rendered by the site and not removable, tops
 every page: "Generated for your question, from public notes about Bogdan. Not written
@@ -609,7 +629,7 @@ Structured one-line logs go to stdout.
 rather than the JSON. Emails and phone numbers are masked before export
 (`mask_otel_spans`). Hobby gives 50k units a month and 30 days of access; at 30
 conversations a day, units are about 10k a month (an estimate). The SDK adds about 31
-MB to the ask container's import (142 MB total), which fits.
+MB to the chat container's import (142 MB total), which fits; the API image does not carry it.
 
 **First task of the tracking work.** Create a free Langfuse project and test whether
 Topics (a) is available on Hobby and (b) works with an Anthropic model for summary and
@@ -618,9 +638,9 @@ primary view and SQLite the page companion. If no, the SQLite log plus the group
 job is the primary view and Langfuse is optional. Topics wants at least 150 traces to
 be meaningful (minimum 10 for a snapshot).
 
-**Weekly digest.** A job in the `ask` container groups the week's questions with one
+**Weekly digest.** A job in the `chat` container groups the week's questions with one
 model call, writes a markdown digest to its volume, and emails it to the owner through
-the existing mailer settings. Contents: top topics, unanswered questions, limit hits,
+its own SMTP mailer, configured by the same `SMTP_*` and `CONTACT_TO` settings as `api`. Contents: top topics, unanswered questions, limit hits,
 pages generated. Its cost goes through the ledger. Feeding the knowledge repo's weekly
 job is a later step that reads that file. Whether unanswered questions should later
 flow straight into that job's pull request is an open question.
@@ -634,8 +654,8 @@ cannot auto-delete, so the deletion promise holds for SQLite only.
 
 Measured today: 956 MB RAM with about 600 MB already in swap, many other services, but
 no out-of-memory kills in 7 days, CPU over 90 percent idle, 25 GB disk 65 percent used.
-The `ask` container needs 192-256 MB, which the current machine cannot give without
-more swap pressure. **Conclusion (lead's call): 2 GB is required before the `ask`
+The `chat` container needs 192-256 MB, which the current machine cannot give without
+more swap pressure. **Conclusion (lead's call): 2 GB is required before the `chat`
 container deploys. A second vCPU is not needed, because the work is network-bound.
 Keep the 25 GB disk.** Move to the $12 plan (1 vCPU / 2 GB) with "Downscale anytime"
 ticked so it stays reversible. This is an owner-only action.
@@ -649,7 +669,7 @@ One design, two stages on the same endpoint. **lead's call.**
 
 | Stage | Contents |
 | --- | --- |
-| A | `ask` container and compose change; nginx routes and limits; chat island on `/agents`; server-held conversations; ledger and all limits; limit outcomes and messages; contact modal; home status script and states; SQLite log and Langfuse (after the Topics test); eval; weekly digest; the stream contract, with the `page` event reserved |
+| A | `chat` service (own image and CI build) and compose change; nginx routes and limits; chat island on `/agents`; server-held conversations; ledger and all limits; limit outcomes and messages; contact modal; home status script and states; SQLite log and Langfuse (after the Topics test); eval; weekly digest; the stream contract, with the `page` event reserved |
 | B | `build_page` second call; description schema and validation; `dynamic` formation and bind path; client block renderers; SVG twin; page store and label; page limits and logging |
 
 - The first implementation plan covers the thinking-state spike and stage A only.
@@ -682,7 +702,7 @@ own evaluation.
 
 ## Owner-only steps
 
-- [ ] Console: create the `site-ask` workspace, its API key, and the $20 monthly limit.
+- [ ] Console: create the `site-chat` workspace, its API key, and the $20 monthly limit.
 - [ ] A separate API key for CI evals.
 - [ ] A Langfuse project (EU, free tier).
 - [x] Droplet resize to the $12 plan, "Downscale anytime" ticked (2026-12-17).
@@ -697,7 +717,7 @@ the live eval, the Topics test and deploy do.
 - Exact reservation amounts (computed from the configured model's prices) and the
   counters' storage layout.
 - The SQLite schema and migrations.
-- How the export reaches the ask container, and how doc ids are indexed.
+- How the export reaches the chat container, and how doc ids are indexed.
 - The system prompt's assembly from the policy file and the export, and its token
   count.
 - The strict tool schemas within the schema limits.
@@ -721,7 +741,7 @@ the live eval, the Topics test and deploy do.
 - Seconds per page and time to first token on Haiku and Sonnet.
 - Haiku against Sonnet on the eval.
 - Whether `output_config` changes affect caches (not used by this design).
-- RSS of the `ask` container under a live streamed request.
+- RSS of the `chat` container under a live streamed request.
 - How promptly a workspace spend limit trips, behaviour at zero prepaid credit, and
   whether workspace rate limits are available on his tier.
 - Topics availability and embedding provider on Hobby (the first task above); how to
