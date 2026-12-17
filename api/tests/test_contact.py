@@ -259,3 +259,39 @@ def test_starttls_gets_a_verifying_context(monkeypatch):
     SmtpMailer(Settings()).send("s", "b", "a@example.com")
     assert calls["ctx"].verify_mode == ssl.CERT_REQUIRED
     assert calls["ctx"].check_hostname is True
+
+
+def test_json_mode_ignores_bad_return(client, mailer):
+    r = post_json(client, **{"return": "/evil"})
+    assert (r.status_code, r.json()) == (200, {"status": "sent"})
+    assert len(mailer.sent) == 1
+
+
+def test_form_mode_still_rejects_bad_return(client, mailer):
+    r = post_form(client, **{"return": "/evil"})
+    assert (r.status_code, r.headers["location"]) == (303, "/about#contact-error")
+    assert mailer.sent == []
+
+
+def test_source_is_recorded_in_email_body(client, mailer):
+    post_json(client, source="chat")
+    lines = mailer.sent[0]["body"].splitlines()
+    assert lines[0].startswith("From: ")
+    assert lines[1] == "Source: chat"
+
+
+def test_source_defaults_to_form(client, mailer):
+    post_json(client)
+    assert "Source: form" in mailer.sent[0]["body"]
+
+
+@pytest.mark.parametrize("source", ["nope", "ask"])
+def test_unknown_source_is_422(client, mailer, source):
+    r = post_json(client, source=source)
+    assert (r.status_code, r.json()["fields"]) == (422, ["source"])
+    assert mailer.sent == []
+
+
+def test_source_chat_does_not_unlock_more_messages(client, mailer):
+    codes = [post_json(client, source="chat", **{"return": "/evil"}).status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
