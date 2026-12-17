@@ -629,15 +629,14 @@ question (decision 16). Everything below is **lead's call**.
   as `{turns_per_conv}`, never typed numbers, so the terms cannot drift from the limits.
 - **Copy (the owner's, 2026-12-17).** Title "Before you ask", then four lines:
   1. You're talking to an AI agent. It answers from my own notes about my work and can get things wrong.
-  2. Please don't share anything private. Your questions will be used to help improve responses.
+  2. Please don't share anything private. Your questions are saved and used to improve responses.
   3. Limits: 8 questions per conversation, 3 conversations a day.
   4. It only talks about my work. For anything else, reach out to me directly. A button here opens the contact modal.
 
   This is the default `terms` block in `content/<set>/ask-agent.yaml`: `title`, `lines`
   (line 3 as `{turns_per_conv}` and `{convs_per_visitor_day}`), `contact` (the button
   label, drafted as "Get in touch" for the owner to confirm), `start`, `stale` and
-  `version`. The lead offered an optional tweak for line 2, "Your questions are saved
-  and used to improve responses."; the owner's wording stands unless he picks it.
+  `version`.
 - **Contact from the terms.** The button on line 4 opens the contact modal before any
   conversation exists, with no transcript.
 - **Privacy line.** The terms carry the sentence the old privacy line carried, so the

@@ -290,7 +290,7 @@ it("page.label is the fixed stage B label", () => expect(...).toBe(
 - [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts`; expect FAIL.
 - [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `terms` is the owner's copy (2026-12-17), written verbatim: `version: 1`; `title: Before you ask`; `lines` are the four below, where line 4's button label sits in `contact` (a draft, "Get in touch", for the owner to confirm); `start` is the button label; `stale` is "The terms changed. Reload to read them." The example set uses the same text, since it names no employer.
   1. `You're talking to an AI agent. It answers from my own notes about my work and can get things wrong.`
-  2. `Please don't share anything private. Your questions will be used to help improve responses.`
+  2. `Please don't share anything private. Your questions are saved and used to improve responses.`
   3. `Limits: {turns_per_conv} questions per conversation, {convs_per_visitor_day} conversations a day.`
   4. `It only talks about my work. For anything else, reach out to me directly.` followed by the `contact` button.
   There is no `chat.privacy_line`, because the terms carry it; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`; `terms.lines` is a non-empty list of strings, `terms.title` and `terms.contact` strings and `terms.version` an integer) and the collection.
