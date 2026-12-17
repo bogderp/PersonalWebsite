@@ -47,7 +47,7 @@ meant to revisit it. **owner**
 | 13 | Runtime, model, credential, output shape, page ambition, engine change, state, limits, bot defence, tracking, droplet size, status states, labels (sections below) | lead's call |
 | 14 | The agent is its own microservice with its own image (`ghcr.io/bogderp/site-chat`, top-level `chat/`), not a second container from the API image (2026-12-17) | owner |
 | 15 | The service is named `chat` (image `site-chat`, directory `chat/`, routes under `/api/chat`, settings prefixed `CHAT_`), 2026-12-17 | owner |
-| 16 | Visitors see the agent's terms before they can ask anything (2026-12-17) | owner |
+| 16 | Visitors see the agent's terms before they can ask anything (2026-12-17); the terms copy is the owner's own, four lines under "Before you ask" (2026-12-17) | owner |
 | 17 | How the terms work: a panel with a Start button, shown on every load, copy-file text with numbers from settings, version checked by the server ("Terms before the first question") | lead's call |
 
 ## Goals
@@ -622,24 +622,28 @@ question (decision 16). Everything below is **lead's call**.
   code is needed; the UI answers with a "terms changed, reload" line and shows the panel
   again. The server stores the version shown on the conversation
   (`conversations.terms_version`).
-- **Numbers.** Turns per conversation, conversations per day and message length are
-  rendered from the service's settings, delivered in `GET /api/chat/status` as
-  `limits: {msg_max_chars, turns_per_conv, convs_per_visitor_day}`. Copy lines use
-  placeholders such as `{turns_per_conv}`, never typed numbers, so the terms cannot
-  drift from the limits.
-- **Content (draft; the owner edits the copy).** It is an AI agent, not him, and can be
-  wrong. Questions and answers are stored so he can see what people ask and improve the
-  site. Emails and phone numbers are removed first; visitors should not share private
-  details. Where it is stored and for how long (pending the owner's answer below). The
-  limits, from settings. It only talks about his work; for anything else, reach out to
-  him directly.
-- **Privacy line.** The terms cover the sentence the old privacy line carried, so the
-  `chat.privacy_line` key is removed. The terms name Anthropic and Langfuse as
-  processors.
-- **Promise only what the system does.** Retention is the weak point: Langfuse Hobby
-  cannot auto-delete from its UI. Either the retention job also deletes old traces
-  through Langfuse's API (unverified; checking it is the first step of the retention
-  work), or the terms state no fixed period for Langfuse. Open question 13.
+- **Numbers.** Turns per conversation and conversations per day are rendered from the
+  service's settings, delivered in `GET /api/chat/status` as
+  `limits: {msg_max_chars, turns_per_conv, convs_per_visitor_day}` (the input still
+  needs `msg_max_chars`; the terms do not quote it). Copy lines use placeholders such
+  as `{turns_per_conv}`, never typed numbers, so the terms cannot drift from the limits.
+- **Copy (the owner's, 2026-12-17).** Title "Before you ask", then four lines:
+  1. You're talking to an AI agent. It answers from my own notes about my work and can get things wrong.
+  2. Please don't share anything private. Your questions will be used to help improve responses.
+  3. Limits: 8 questions per conversation, 3 conversations a day.
+  4. It only talks about my work. For anything else, reach out to me directly. A button here opens the contact modal.
+
+  This is the default `terms` block in `content/<set>/ask-agent.yaml`: `title`, `lines`
+  (line 3 as `{turns_per_conv}` and `{convs_per_visitor_day}`), `contact` (the button
+  label, drafted as "Get in touch" for the owner to confirm), `start`, `stale` and
+  `version`. The lead offered an optional tweak for line 2, "Your questions are saved
+  and used to improve responses."; the owner's wording stands unless he picks it.
+- **Contact from the terms.** The button on line 4 opens the contact modal before any
+  conversation exists, with no transcript.
+- **Privacy line.** The terms carry the sentence the old privacy line carried, so the
+  `chat.privacy_line` key is removed.
+- **No storage promise.** The terms say nothing about where questions are kept or for
+  how long, and name no processor. Retention stays an internal matter (open question 13).
 
 ### Where it lives
 
@@ -684,8 +688,9 @@ job is a later step that reads that file. Whether unanswered questions should la
 flow straight into that job's pull request is an open question.
 
 **Privacy.** The terms panel carries the privacy statement (see "Terms before the
-first question"). Langfuse Hobby cannot auto-delete, so a deletion promise holds for
-SQLite only, unless the retention job deletes traces through the Langfuse API.
+first question"); it makes no retention promise. Langfuse Hobby cannot auto-delete,
+so deletion holds for SQLite only, unless the retention job deletes traces through
+the Langfuse API.
 
 ### Droplet
 
@@ -793,7 +798,7 @@ the live eval, the Topics test and deploy do.
 1. Visitor text stored at Langfuse in the EU and possibly embedded by a third-party
    model (OpenAI is the only embedding model named in the docs): acceptable?
 2. Retention for visitor text. The design proposes 90 days in SQLite; Langfuse Hobby
-   cannot enforce a deletion date. The terms must say what is true (see 13).
+   cannot enforce a deletion date (see 13).
 3. At a limit, prefill the last question into the contact form (editable, client-side
    only)? The lead suggests yes.
 4. The provider workspace's monthly ceiling. The design uses $20 against a $15 ledger
@@ -813,7 +818,6 @@ the live eval, the Topics test and deploy do.
     the public export) or fetched in CI from the private repo?
 12. Should unanswered questions later flow straight into the knowledge repo's weekly
     job pull request, or only appear in the digest he reads?
-13. What do the terms say about retention at Langfuse? If the Langfuse API can delete
-    traces, the retention job deletes them at the same age as SQLite and the terms state
-    one period. If it cannot, the terms state a period for SQLite only and say
-    nothing fixed for Langfuse. The owner also edits the draft terms copy.
+13. Can the Langfuse API delete traces on Hobby? If yes, the retention job deletes them
+    at the same age as SQLite. If not, traces outlive SQLite and the lead decides
+    whether that is acceptable. The terms make no retention promise either way.

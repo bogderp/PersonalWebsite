@@ -109,7 +109,7 @@ The proof of work: SHA-256 over `f"{nonce}:{counter}"` (UTF-8) has at least `bit
 status: { available, site_limit, unavailable }
 outcomes: { <outcome code>: { line, note? } }   # every code above
 canned: { bot_reply, off_topic_suggest }
-terms: { version, lines, start, stale }          # lines hold {msg_max_chars}, {turns_per_conv}, {convs_per_visitor_day}; stale is the "terms changed, reload" line
+terms: { version, title, lines, contact, start, stale }  # lines hold {turns_per_conv}, {convs_per_visitor_day}; contact is the label of the button on the last line; stale is the "terms changed, reload" line
 chat: { placeholder, thinking, send, new_conversation, retry, ask_again, contact_button, sources }
 contact: { prefill_note, include_conversation }
 page: { label }                                  # reserved for stage B
@@ -141,7 +141,7 @@ class Recorder(Protocol): def record(self, rec: TurnRecord) -> None   # TurnReco
 async def run_turn(deps: Deps, *, conversation_id: str, message: str, website: str, elapsed: int | None, visitor: str) -> AsyncIterator[SseEvent]
 ```
 
-**Web seams** (`web/src/chat/`): `ChatEvent` union over the SSE table; `ChatClient.start(termsVersion, signal): Promise<string>` and `ChatClient.send(conversationId, message, meta, signal): AsyncIterable<ChatEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: ChatEvent): void; stop(): void }`; `openContactModal(opts: { source: "chat" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts`; `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
+**Web seams** (`web/src/chat/`): `ChatEvent` union over the SSE table; `ChatClient.start(termsVersion, signal): Promise<string>` and `ChatClient.send(conversationId, message, meta, signal): AsyncIterable<ChatEvent>` (an `outcome` event stands for a pre-stream JSON outcome too); `solve(nonce, bits, signal?): Promise<number>`; `Thinking = { start(host: HTMLElement): void; onEvent(e: ChatEvent): void; stop(): void }`; `openContactModal(opts: { source: "chat" | "form"; prefill?: string; transcript?: string }): Promise<void>` in `web/src/contact/modal.ts` (valid with no `prefill`, no `transcript` and no conversation: the terms panel calls it with `source: "chat"` before Start); `initAskStatus(el: HTMLElement, fetchFn?: typeof fetch): Promise<void>` in `web/src/lib/ask-status.ts`.
 
 ---
 
@@ -153,7 +153,7 @@ Each becomes an issue titled as written. None blocks code work; each unblocks wh
 - **Owner: CI eval key.** A separate Console key as repo secret `CHAT_EVAL_API_KEY`, and repo variable `RUN_CHAT_EVAL=1`. Unblocks the live run of Task 17.
 - **Owner: Langfuse project.** Free, EU region, public and secret keys. Unblocks Task 1 and the live half of Task 15.
 - **Owner: decide the export's home and supply it.** Committed under `content/real/knowledge/` (the lead's suggestion) or fetched in CI; the export needs `EXPORT.json`, `policy.md` and `eval.yaml`. Unblocks the deploy-time check going green, Tasks 17 and 19 live runs.
-- **Owner: pick the copy.** Candidate (a), (b) or (c) for the site-limit line, the available and unavailable lines, the terms copy, retention days and whether Langfuse traces are deleted (open questions 1, 2, 5, 13). Task 3 ships (b) and drafts until then; only the YAML changes. If traces cannot be deleted through Langfuse's API, the terms state no fixed period for Langfuse.
+- **Owner: pick the copy.** Candidate (a), (b) or (c) for the site-limit line, the available and unavailable lines, and the label of the terms panel's contact button (`terms.contact`, drafted as "Get in touch"; open questions 1, 2, 5). Task 3 ships (b) and drafts until then; only the YAML changes. The terms text is the owner's (2026-12-17) and is not up for a pick.
 - **Owner: answer the remaining open questions.** 3 (prefill, default yes), 4 (the $20 ceiling), 7 (a never-say list, enables a blocklist), 12 (unanswered questions into the weekly PR). Defaults in this plan stand until then.
 - **Owner: react to the thinking spike.** Choose (a), (b), (c) or a blend, and say what to push further. Unblocks Task 20.
 - **Owner: deploy `chat` to staging.** After Task 21 and a CI push that publishes `ghcr.io/bogderp/site-chat:staging`: install `chat-limits.conf` before the site blocks, set the Portainer variables, run `deploy/smoke.sh`, run the provider-limit drill (set a tiny workspace limit, watch the 400 form and the home line flip). Blocked by Tasks 18, 19, 21 and the entries above.
@@ -270,7 +270,7 @@ def test_smtp_mailer_builds_the_message_and_logs_in(monkeypatch): ...  # smtplib
 - Title: Add the visitor copy file and its schema
 - Blocked by: none
 - Owns: `content/example/ask-agent.yaml`, `content/real/ask-agent.yaml`, `web/src/content/schemas.ts`, `web/src/content.config.ts`, `web/tests/unit/chat-agent-copy.test.ts`
-- Acceptance: both files parse; `outcomes` has every outcome code with a `line`; `terms` parses with a version and lines whose placeholders are known; `status.site_limit` is candidate (b) verbatim; the other two candidates sit in YAML comments.
+- Acceptance: both files parse; `outcomes` has every outcome code with a `line`; `terms` parses with a version, a title, lines whose placeholders are known and a contact label; `status.site_limit` is candidate (b) verbatim; the other two candidates sit in YAML comments.
 - Falsify: `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts` (fails before: file and schema missing).
 
 - [ ] **Step 1: Write the failing test**
@@ -280,15 +280,20 @@ it.each(["example", "real"])("%s file parses and covers every outcome", (set) =>
 it("site_limit is candidate (b)", () => expect(parsed.status.site_limit).toBe(
   "Fully booked. The agent hit its conversation limit for today, which I'm taking as a compliment. Reach out and I'll answer myself."));
 it("status and outcome lines are first person with no exclamation marks", ...);
-it("terms has a version, non-empty lines and start and stale labels; chat has no label key", ...);
-it("every {placeholder} in terms.lines is one of msg_max_chars, turns_per_conv, convs_per_visitor_day", ...);
+it("terms has a version, a title, non-empty lines, and contact, start and stale labels; chat has no label key", ...);
+it("every {placeholder} in terms.lines is one of turns_per_conv, convs_per_visitor_day", ...);
 it("terms.lines contain no digit, so numbers cannot be typed into copy", ...);
 it("page.label is the fixed stage B label", () => expect(...).toBe(
   "Generated for your question, from public notes about Bogdan. Not written by him."));
 ```
 
 - [ ] **Step 2: Run** `cd web && npx vitest run tests/unit/chat-agent-copy.test.ts`; expect FAIL.
-- [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `terms` is a draft the owner edits, marked as a draft in a YAML comment: `version: 1`; `lines` say it is an AI agent, not him, and can be wrong; questions and answers are stored so he can see what people ask and improve the site; emails and phone numbers are removed first and visitors should not share private details (naming Anthropic and Langfuse as processors); where it is stored and for how long (a placeholder line pending the owner, see Owner: pick the copy); the limits as `{turns_per_conv}`, `{convs_per_visitor_day}` and `{msg_max_chars}`; it only talks about his work, so for anything else reach out to him directly; `start` is the button label; `stale` is "The terms changed. Reload to read them." There is no `chat.privacy_line`, because the terms carry it; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`; `terms.lines` is a non-empty list of strings and `terms.version` an integer) and the collection.
+- [ ] **Step 3: Write both YAML files.** Outcome `line` values are the spec's example lines verbatim (limit-response table); `off_topic.note` carries the two-suggestions intro; `canned.bot_reply` is one in-topic sentence; `status.available` and `status.unavailable` are drafts the owner replaces; `terms` is the owner's copy (2026-12-17), written verbatim: `version: 1`; `title: Before you ask`; `lines` are the four below, where line 4's button label sits in `contact` (a draft, "Get in touch", for the owner to confirm); `start` is the button label; `stale` is "The terms changed. Reload to read them." The example set uses the same text, since it names no employer.
+  1. `You're talking to an AI agent. It answers from my own notes about my work and can get things wrong.`
+  2. `Please don't share anything private. Your questions will be used to help improve responses.`
+  3. `Limits: {turns_per_conv} questions per conversation, {convs_per_visitor_day} conversations a day.`
+  4. `It only talks about my work. For anything else, reach out to me directly.` followed by the `contact` button.
+  There is no `chat.privacy_line`, because the terms carry it; `outcomes.visitor_daily_limit.note` is "Resets tomorrow, UTC." Add `askAgentSchema` (strict, every key required except `note`; `terms.lines` is a non-empty list of strings, `terms.title` and `terms.contact` strings and `terms.version` an integer) and the collection.
 - [ ] **Step 4: Run** the test plus `cd web && npm run check`; expect PASS.
 - [ ] **Step 5: Commit** `chat: add visitor copy file and schema`.
 
@@ -547,7 +552,7 @@ def test_later_messages_ignore_elapsed(): ...
 - Title: Build the contact modal on the existing form
 - Blocked by: Tasks 3, 4
 - Owns: `web/src/contact/modal.ts`, `web/src/components/contact/ContactModal.astro`, `web/src/components/contact/ContactForm.astro`, `web/src/contact/enhance.ts`, `web/src/layouts/Base.astro`, `web/tests/unit/contact-modal.test.ts`, `web/tests/e2e/contact-modal.spec.ts`
-- Acceptance: the modal opens from a call, prefills the last question with the note "your question is copied here; nothing is sent until you press Send" (from the copy file), has "Include this conversation" unchecked, posts JSON with `source: "chat"`, closes on Escape and returns focus.
+- Acceptance: the modal opens from a call, also with no transcript and no conversation (source `chat`, as the terms panel calls it), prefills the last question with the note "your question is copied here; nothing is sent until you press Send" (from the copy file), has "Include this conversation" unchecked, posts JSON with `source: "chat"`, closes on Escape and returns focus.
 - Falsify: `cd web && npx vitest run tests/unit/contact-modal.test.ts` and `npx playwright test tests/e2e/contact-modal.spec.ts --project=w375` (fail before).
 
 - [ ] **Step 1: Write the failing tests**
@@ -559,6 +564,7 @@ it("buildMessage output is at least 10 characters when the prefill is shorter (p
 it("the include box is unchecked by default and the note text comes from the copy file");
 it("the posted JSON carries source 'chat' and the elapsed value");
 it("a 429 shows the limited state; the form keeps its text");
+it("openContactModal({ source: 'chat' }) with no prefill and no transcript opens an empty form with the include box hidden and posts source 'chat'");
 // e2e: opens via openContactModal on /agents; Escape closes and restores focus; axe has no violations; works at 375 and 1440
 ```
 
@@ -665,7 +671,7 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 
 **Interfaces:**
 - Consumes: Task 5 (`ChatClient`, `solve`, `ChatEvent`), Task 10 (`openContactModal`), Task 3 copy (`terms`), `GET /api/chat/status` limits (Task 14), `ask.yaml` for suggested questions.
-- Produces: `mountChat(root: HTMLElement, deps?: { client?: ChatClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; the terms panel (from `terms.lines`, with `{...}` placeholders filled from the `limits` in `GET /api/chat/status`) shows on every load before the input is usable; the input is disabled until the visitor presses `terms.start`, and that click calls `ChatClient.start(terms.version, signal)`. Nothing is stored in the browser. A `rejected_input` with `field: "terms_version"` shows `terms.stale` and the panel again.
+- Produces: `mountChat(root: HTMLElement, deps?: { client?: ChatClient; thinking?: Thinking }): void`; `textThinking: Thinking` in `thinking.ts` (writes `chat.thinking` into a live region; the default and the reduced-motion fallback); `outcomeView(outcome: OutcomeBody, copy): { line: string; disableInput: boolean; offerContact: boolean; retryAfter?: number; note?: string }` in `limits-ui.ts`. The island is hidden until its script runs; `/agents` keeps its suggested answers as the no-JS and API-down content; the terms panel (from `terms.title` and `terms.lines`, the last line followed by a `terms.contact` button that calls `openContactModal({ source: "chat" })`; placeholders in `{...}` filled placeholders filled from the `limits` in `GET /api/chat/status`) shows on every load before the input is usable; the input is disabled until the visitor presses `terms.start`, and that click calls `ChatClient.start(terms.version, signal)`. Nothing is stored in the browser. A `rejected_input` with `field: "terms_version"` shows `terms.stale` and the panel again.
 
 **Issue**
 - Title: Build the chat island on /agents
@@ -681,6 +687,7 @@ it("text deltas are written with textContent, so '<img onerror=x>' stays text");
 it("source events add chips (title, no link); the final sources event replaces them");
 it("sources show on every answer and no reply carries an AI label");
 it("the terms panel renders before anything else and the input and send are disabled until Start");
+it("the terms panel's contact button opens the modal before Start");
 it("pressing Start runs the proof of work and posts terms_version; the input then enables");
 it("the numbers in the terms come from the status limits, and no digit is typed in copy");
 it("the terms show again on every mount; nothing is written to cookies or localStorage");
@@ -773,7 +780,7 @@ def test_job_module_missing_is_skipped_but_other_import_errors_fail(): ...
 - Acceptance: a turn leaves one row with every column the spec lists, with the page columns null; Langfuse receives masked text; rows older than 90 days are hard deleted.
 - Falsify: `cd chat && uv run pytest tests/test_tracking.py -q` (fails before).
 
-- [ ] **Step 0: Settle trace deletion** before any code. Check Context7 for whether Langfuse's API can delete traces on the Hobby plan. If yes, `retention.py` also deletes traces older than `chat_retention_days` through it, and the tests below add a fake deletion call; the terms may state one period. If no, record that in the commit paragraph and the issue comment, and tell the lead so the terms say no fixed period for Langfuse (Owner: pick the copy).
+- [ ] **Step 0: Settle trace deletion** before any code. Check Context7 for whether Langfuse's API can delete traces on the Hobby plan. If yes, `retention.py` also deletes traces older than `chat_retention_days` through it, and the tests below add a fake deletion call; the retention is then the same at both stores. If no, record that in the commit paragraph and the issue comment so the lead knows traces outlive SQLite. The outcome does not change the terms, which make no retention promise.
 - [ ] **Step 1: Write the failing tests** (`FakeLangfuse` records `start_observation` calls)
 
 ```python
