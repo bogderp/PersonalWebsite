@@ -15,6 +15,8 @@ log = logging.getLogger("contact")
 
 RETURNS = {"/", "/about"}
 DEFAULT_RETURN = "/about"
+# The web client sends "chat"; the spec says "ask". Both are accepted.
+SOURCES = {"form", "chat", "ask"}
 
 
 def client_ip(peer: str, forwarded_for: str | None) -> str:
@@ -49,7 +51,7 @@ def _valid_email(value: str) -> bool:
     )
 
 
-def _invalid_fields(f: dict[str, str], ret_ok: bool) -> list[str]:
+def _invalid_fields(f: dict[str, str], ret_ok: bool, source_ok: bool) -> list[str]:
     bad = []
     if not 1 <= len(f["name"]) <= 100 or _has_control(f["name"]):
         bad.append("name")
@@ -59,6 +61,8 @@ def _invalid_fields(f: dict[str, str], ret_ok: bool) -> list[str]:
         bad.append("message")
     if not ret_ok:
         bad.append("return")
+    if not source_ok:
+        bad.append("source")
     return bad
 
 
@@ -91,8 +95,9 @@ async def post_contact(request: Request) -> Response:
         fields = {}
     f = {k: fields.get(k, "").strip() for k in ("name", "email", "message")}
     ret = fields.get("return", "").strip() or DEFAULT_RETURN
-    ret_ok = ret in RETURNS
-    target = ret if ret_ok else DEFAULT_RETURN
+    ret_ok = wants_json or ret in RETURNS
+    source = fields.get("source", "").strip() or "form"
+    target = ret if ret in RETURNS else DEFAULT_RETURN
 
     def reply(status: str, code: int, extra: dict[str, Any] | None = None) -> Response:
         if wants_json:
@@ -106,7 +111,7 @@ async def post_contact(request: Request) -> Response:
     ):
         return reply("sent", 200)
 
-    bad = _invalid_fields(f, ret_ok)
+    bad = _invalid_fields(f, ret_ok, source in SOURCES)
     if bad:
         return reply("invalid", 422, {"fields": bad})
 
@@ -119,7 +124,7 @@ async def post_contact(request: Request) -> Response:
     if not await run_in_threadpool(request.app.state.limiter.allow, ip):
         return reply("limited", 429)
 
-    body = f"From: {f['name']} <{f['email']}>\n\n{f['message']}\n"
+    body = f"From: {f['name']} <{f['email']}>\nSource: {source}\n\n{f['message']}\n"
     try:
         await run_in_threadpool(mailer.send, f"Site message from {f['name']}", body, f["email"])
     except Exception as exc:
