@@ -356,7 +356,8 @@ it("parses an event split across chunks and a multibyte char split across chunks
 it("ignores unknown events, including page");
 it("maps a pre-stream JSON body to an outcome event by body, not status");
 it("maps a non-JSON 429 from nginx to rate_slow_down");
-it("a 403 bot_suspected re-solves once with a new challenge and retries the same message");
+it("a 403 bot_suspected on start re-solves once with a new challenge");
+it("a 403 on send yields a bot_suspected outcome and does not start a conversation");
 it("start() posts the solved challenge and terms_version and returns the conversation id");
 it("every request URL starts with /api/chat and sends no credentials");
 it("solve(nonce, bits) yields a counter whose sha256(`${nonce}:${counter}`) has bits leading zero bits"); // via node:crypto
