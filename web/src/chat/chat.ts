@@ -122,8 +122,22 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     if (!picks.length) return;
     if (entry.note) turn.actions.append(h("p", { class: "note muted" }, entry.note));
     const row = h("div", { "data-suggest": true });
-    for (const q of picks) row.append(button(q, () => void ask(q)));
+    for (const p of picks) row.append(button(p.question, () => showWritten(p.question, p.answer)));
     turn.actions.append(row);
+  }
+
+  // The owner's written answer, shown locally: no request, no model turn, conversation untouched.
+  function showWritten(question: string, answer: string): void {
+    if (busy) return;
+    clearNotice();
+    shell.terms.hidden = true;
+    root.dataset.started = "";
+    const turn = addTurn(thread, question, copy.chat.thinking);
+    turn.thinking.remove();
+    renderMarkdown(answer, turn.answer, { contactLabel: copy.chat.contact_button, onContact: () => void openContact(true) });
+    turn.el.scrollIntoView?.({ block: "nearest" });
+    shell.announce.textContent = turn.answer.textContent;
+    input.focus();
   }
 
   function handleOutcome(body: OutcomeBody, turn: Turn, question: string): void {

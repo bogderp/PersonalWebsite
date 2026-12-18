@@ -13,7 +13,7 @@ export type ChatCopy = {
     sources: string;
     working: string;
   };
-  suggest: string[];
+  suggest: { question: string; answer: string }[];
 };
 
 type Props = Record<string, string | boolean | undefined>;
