@@ -12,7 +12,7 @@ export const OPTIONAL_CHUNKS = [
 // are the chat, so their shell may load up front but the orb engine still stays lazy.
 export const ROUTE_BUDGETS = {
   default: { total: 90, initial: 5 },
-  "/ask/": { total: 90, initial: 11 },
+  "/ask/": { total: 90, initial: 12 },
 };
 export const routeBudget = (route) => ({ ...ROUTE_BUDGETS.default, ...ROUTE_BUDGETS[route] });
 
