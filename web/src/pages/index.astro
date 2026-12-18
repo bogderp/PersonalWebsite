@@ -53,11 +53,10 @@ const beats = story ? flattenStory(story) : [];
 </Base>
 
 <script>
-  import { bootStory } from "../scenes/boot";
-  import { initKonami } from "../scenes/konami";
+  import { bootStory, whenIdle } from "../scenes/boot";
   bootStory();
   // Eggs live only on the canvas pages; static pages ship no JS (spec).
-  initKonami();
+  whenIdle(window, () => void import("../scenes/konami").then((m) => m.initKonami()));
   // Beat.astro's agent status line; here so the page ships one external script.
   const status = document.querySelector<HTMLElement>(".api-status[data-pending]");
   if (status) void import("../lib/ask-status").then((m) => m.initAskStatus(status));

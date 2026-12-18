@@ -1,5 +1,6 @@
 import "./chat.css";
-import { openContactModal } from "../contact/modal";
+const openContactModal = (o: Parameters<typeof import("../contact/modal").openContactModal>[0]) =>
+  import("../contact/modal").then((m) => m.openContactModal(o));
 import { ChatClient } from "./client";
 import { outcomeView } from "./limits-ui";
 import { textThinking, type Thinking } from "./thinking";
