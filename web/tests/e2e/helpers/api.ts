@@ -1,5 +1,10 @@
 import { expect, READY, type Page } from "../fixtures";
 
+export const chatStatusBody = {
+  state: "available",
+  limits: { msg_max_chars: 600, turns_per_conv: 10, convs_per_visitor_day: 5 },
+};
+
 export const statusBody = {
   status: "ok",
   version: "dev",
@@ -26,6 +31,7 @@ export async function stubStatus(page: Page, { seed = process.env.E2E_SEED ?? "1
     [seed, patient] as const,
   );
   await page.route("**/api/status", (route) => route.fulfill({ json: statusBody }));
+  await page.route("**/api/chat/status", (route) => route.fulfill({ json: chatStatusBody }));
 }
 
 /** Director frames run since load; wait on a delta, not on wall time. */

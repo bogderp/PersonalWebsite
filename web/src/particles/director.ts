@@ -103,7 +103,6 @@ interface BeatInfo {
   id: FormationId;
   key: string;
   camera: string | undefined;
-  actionAsk: HTMLElement | null;
   /** Waypoint stand-in: takes the arriving beat's place and shows another formation. */
   via?: true;
 }
@@ -172,7 +171,6 @@ function readBeats(): BeatInfo[] {
       id,
       key: buildKey(id, focus) + (el.dataset.group ? `--g${el.dataset.group}` : ""),
       camera: el.dataset.camera,
-      actionAsk: el.querySelector<HTMLElement>(".api-status"),
     };
   });
 }
@@ -450,7 +448,7 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
   const viaBeat = (f: FormationId, to: BeatInfo): BeatInfo => {
     const k = `${viaKey(f)}:${to.index}`;
     let b = viaBeats.get(k);
-    if (!b) viaBeats.set(k, (b = { ...to, id: f, key: viaKey(f), camera: undefined, actionAsk: null, el: document.createElement("div"), via: true }));
+    if (!b) viaBeats.set(k, (b = { ...to, id: f, key: viaKey(f), camera: undefined, el: document.createElement("div"), via: true }));
     byKey.set(b.key, b);
     return b;
   };
@@ -1557,14 +1555,6 @@ export async function startStory(opts: StoryOptions): Promise<StoryApi> {
     markDraggable();
     altCache = null;
     void ensureDef(b.id);
-    if (b.actionAsk && opts.status && !b.actionAsk.dataset.checked) {
-      b.actionAsk.dataset.checked = "1";
-      const show = (t: string) => {
-        b.actionAsk!.textContent = `Agent status: ${t}`;
-        delete b.actionAsk!.dataset.pending;
-      };
-      opts.status().then(() => show("available"), () => show("offline"));
-    }
     plan();
   }
 

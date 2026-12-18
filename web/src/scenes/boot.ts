@@ -2,9 +2,6 @@ import { loadChunk } from "../lib/chunk";
 import { loadDirector, prefetchNameBeat, warmGl, type StoryApi, type StoryOptions } from "../particles/loaders";
 import { readyMs } from "../particles/testhooks";
 
-// Lazy so the first load stays small; only the ask beat needs it.
-const apiStatus = () => loadChunk(() => import("../lib/api")).then((m) => m.getStatus());
-
 export function whenIdle(
   win: {
     requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => unknown;
@@ -116,7 +113,7 @@ export function bootStory(env: StoryEnv = browserEnv()): void {
     env
       .warm()
       .then(() => director)
-      .then((m) => m.startStory({ signal: stop.signal, status: apiStatus }))
+      .then((m) => m.startStory({ signal: stop.signal }))
       .catch(fail);
   };
   if (env.reducedMotion.matches) {

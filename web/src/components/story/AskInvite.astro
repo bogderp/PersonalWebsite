@@ -1,12 +1,32 @@
 ---
+import { getEntry } from "astro:content";
 import Button from "../ui/Button.astro";
+
+const { status } = (await getEntry("askAgent", "ask-agent"))!.data;
+// The grid stack sizes the line to the longest state, so landing the answer never moves the page.
+const lines = [status.available, status.site_limit, status.unavailable];
 ---
 
 <div class="ask-invite">
   <p>Ask the agent about my work.</p>
   <Button href="/agents">Ask me anything</Button>
-  <p class="api-status t-small" data-pending>Agent status: checking</p>
+  <p
+    class="api-status t-small"
+    data-pending
+    data-line-available={status.available}
+    data-line-site-limit={status.site_limit}
+    data-line-unavailable={status.unavailable}
+    data-reach="Reach out"
+  >
+    <span class="line" role="status"></span>
+    {lines.map((l) => <span class="sizer" aria-hidden="true">{l} Reach out</span>)}
+  </p>
 </div>
+
+<script>
+  const el = document.querySelector<HTMLElement>(".api-status[data-pending]");
+  if (el) void import("../../lib/ask-status").then((m) => m.initAskStatus(el));
+</script>
 
 <style>
   .ask-invite {
@@ -14,6 +34,15 @@ import Button from "../ui/Button.astro";
   }
   .ask-invite p:first-child {
     margin: 0 0 12px;
+  }
+  .api-status {
+    display: grid;
+  }
+  .api-status > * {
+    grid-area: 1 / 1;
+  }
+  .sizer {
+    visibility: hidden;
   }
   /* Holds its line until the check lands: a reveal that grew the beat re-measured the page mid-scroll. */
   .api-status[data-pending] {

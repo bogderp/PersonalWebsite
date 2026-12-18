@@ -238,25 +238,6 @@ test.describe("story director @both", () => {
     }
   });
 
-  test("the ask beat shows the API status", async ({ page }) => {
-    const ask = flat.find((f) => f.beat.action === "ask");
-    test.skip(!ask, "no ask beat in this set");
-    const goto = async () => {
-      await page.goto("/");
-      await ready(page);
-      await page.evaluate(
-        (i) => scrollTo(0, document.querySelector(`article[data-beat="${i}"]:not([data-group])`)!.getBoundingClientRect().top + scrollY),
-        ask!.index,
-      );
-    };
-    await goto();
-    await expect(page.locator("p.api-status")).toContainText("available", { timeout: READY });
-    await page.unroute("**/api/status");
-    await page.route("**/api/status", (r) => r.abort());
-    await goto();
-    await expect(page.locator("p.api-status")).toContainText("offline", { timeout: READY });
-  });
-
   test("setPalette and setDispersion change the frame without reloading", async ({ page }) => {
     const errors: Error[] = [];
     page.on("pageerror", (e) => errors.push(e));

@@ -315,7 +315,6 @@ test.describe("story home @both", () => {
       if (f.beat.action === "ask") {
         const cta = beat.locator("a.btn[href='/agents']");
         await expect(cta).toHaveCount(1);
-        await expect(beat.locator("p.api-status")).toBeHidden();
         await expect(beat.locator("p.api-status")).toHaveCount(1);
       } else {
         await expect(beat.locator("form#contact[action='/api/contact']")).toHaveCount(1);

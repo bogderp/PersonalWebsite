@@ -51,8 +51,6 @@ export interface BuildCtx {
 export interface StoryOptions {
   /** Aborting tears the story down and leaves the posters showing. */
   signal: AbortSignal;
-  /** Resolves when the site API answers; the library has no API client of its own. */
-  status?: () => Promise<unknown>;
 }
 
 /** Handle the director exposes as `window.__particles` and in the `particles:ready` event detail. */
