@@ -191,7 +191,9 @@ describe("streaming", () => {
     await s.push({ type: "text", delta: "x" });
     await s.push({ type: "sources", doc_ids: ["b"] });
     expect(chips()).toEqual(["Note B"]);
+    expect(root.querySelector<HTMLElement>("[data-sources-slot]")!.hidden).toBe(true);
     await s.push(done);
+    expect(root.querySelector<HTMLElement>("[data-sources-slot]")!.hidden).toBe(false);
     s.end();
   });
 

@@ -243,9 +243,11 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       case "source":
         titles.set(ev.doc_id, ev.title);
         setSources(turn, copy.chat.sources, [...titles.values()]);
+        turn.sources.hidden = true; // chips appear with the finished answer, not above an empty card
         return false;
       case "sources":
         setSources(turn, copy.chat.sources, ev.doc_ids.map((id) => titles.get(id) ?? id));
+        turn.sources.hidden = true;
         return false;
       case "contact":
         // The answer may already carry its own [..](#contact) link; one contact control per turn.
@@ -260,6 +262,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       case "done":
         turn.el.querySelector("[data-working]")?.remove();
         failures = 0;
+        turn.sources.hidden = false;
         if (ev.refusal) decline(turn);
         shell.announce.textContent = turn.answer.textContent;
         setUsable(true);
