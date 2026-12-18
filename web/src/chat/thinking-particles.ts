@@ -114,7 +114,7 @@ async function play(r: NonNullable<typeof run>, label: string): Promise<void> {
   const full = "chatBg" in host.dataset;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const { canvas, engine, form, a, b, frame } = st;
-  const scene = new Scene(SIZE * SIZE, (Math.random() * 4294967296) >>> 0);
+  const scene = new Scene(SIZE * SIZE, (Math.random() * 4294967296) >>> 0, full);
   let W = 0;
   let H = 0;
   const layout = () => {
