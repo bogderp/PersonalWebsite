@@ -65,6 +65,7 @@ chat:
 contact:
   prefill_note: Your question is copied here; nothing is sent until you press Send.
   include_conversation: Include this conversation
+  close: Close
 
 page:
   label: Generated for your question, from public notes about Bogdan. Not written by him.
