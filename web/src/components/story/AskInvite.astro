@@ -23,11 +23,6 @@ const lines = [status.available, status.site_limit, status.unavailable];
   </p>
 </div>
 
-<script>
-  const el = document.querySelector<HTMLElement>(".api-status[data-pending]");
-  if (el) void import("../../lib/ask-status").then((m) => m.initAskStatus(el));
-</script>
-
 <style>
   .ask-invite {
     margin-top: 24px;
