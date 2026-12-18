@@ -190,7 +190,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     switch (ev.type) {
       case "text":
         answers.set(turn.answer, (answers.get(turn.answer) ?? "") + ev.delta);
-        renderMarkdown(answers.get(turn.answer)!, turn.answer);
+        renderMarkdown(answers.get(turn.answer)!, turn.answer, { contactLabel: copy.chat.contact_button, onContact: () => void openContact(true) });
         return false;
       case "source":
         titles.set(ev.doc_id, ev.title);

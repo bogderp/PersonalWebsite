@@ -21,9 +21,9 @@ test("sending from the home input lands on /ask with the question and a thinking
   await form.scrollIntoViewIfNeeded();
   await form.getByLabel(copy.chat.placeholder).fill("What has he built?");
   await form.getByRole("button", { name: copy.chat.send, exact: true }).click();
-  await page.waitForURL("**/ask");
-  expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+  await page.waitForURL(/\/ask(\?|$)/);
   await expect(page.locator(".turn .q")).toHaveText("What has he built?");
+  expect(new URL(page.url()).searchParams.has("q")).toBe(false);
   await expect(page.locator(".turn .thinking:not(:empty)")).toBeAttached();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

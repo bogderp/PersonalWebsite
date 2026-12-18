@@ -43,3 +43,10 @@ test("the answer uses the page width, not a boxed panel @both", async ({ page })
   const box = (await page.locator("[data-thread]").boundingBox())!;
   expect(box.width).toBeGreaterThan(Math.min(w - 80, 640));
 });
+
+test("a #contact link in an answer is a button that opens the contact modal @both", async ({ page }) => {
+  await page.goto("/ask?q=Hi");
+  await push(page, frame("text", { delta: "Write to him: [Get in touch](#contact)" }) + frame("done", { message_id: "m", refusal: false }));
+  await page.locator("[data-answer] button").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
