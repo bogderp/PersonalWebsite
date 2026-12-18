@@ -685,6 +685,7 @@ it("the Reach out link opens the modal on click and leaves the default navigatio
 
 ```ts
 it("text deltas are written with textContent, so '<img onerror=x>' stays text");
+it("each text delta is on screen before the next arrives; the reply is never held until done");   # owner: answers stream
 it("source events add chips (title, no link); the final sources event replaces them");
 it("sources show on every answer and no reply carries an AI label");
 it("the terms panel renders before anything else and the input and send are disabled until Start");
@@ -900,7 +901,7 @@ def test_eval_uses_chat_once_and_never_touches_the_ledger(): ...
 
 - [ ] **Step 1: Write `check-chat-config.sh` first** (greps for the strings above, `docker compose -f deploy/site.compose.yml config -q` with dummy `IMAGE_TAG`, `WEB_PORT`, `SITE_ENV`, a check that `api`'s environment has no `ANTHROPIC_API_KEY` or `ASK_DAILY_SPEND_CAP` and `chat`'s has the key, that `chat` uses an image named `site-chat` with `mem_limit: 256m`, and that `compose.dev.yml` defines `chat`).
 - [ ] **Step 2: Run it**; expect exit 1.
-- [ ] **Step 3: Edit** compose and the four nginx files; add the smoke lines. SSE types stay out of `gzip_types`, which holds already.
+- [ ] **Step 3: Edit** compose and the four nginx files; add the smoke lines. SSE types stay out of `gzip_types`, which holds already. The smoke script asserts the chat stream reaches the browser unbuffered through every proxy hop (dev proxy included): `text/event-stream`, no `Content-Length`, no `Content-Encoding`, `X-Accel-Buffering: no`, and with a fake model that holds after its first delta, the first `text` event arrives while the stream is still open (owner: answers stream, never dumped at once).
 - [ ] **Step 4: Run** the check script (expect 0), then build the three images locally (`docker build -f <dir>/Dockerfile -t ghcr.io/bogderp/site-<dir>:ci .` for `api`, `web` and `chat`), `IMAGE_TAG=ci WEB_PORT=8081 SITE_ENV=local docker compose -f deploy/site.compose.yml up -d --wait`, `deploy/smoke.sh http://127.0.0.1:8081`, then `docker compose ... down -v`. Expect every smoke line `ok`. Note the container's RSS from `docker stats --no-stream` in the commit paragraph.
 - [ ] **Step 5: Commit** `deploy: add the chat service, routes and limits`.
 
