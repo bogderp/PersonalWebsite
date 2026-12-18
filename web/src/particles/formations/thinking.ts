@@ -76,7 +76,7 @@ export class ThinkingScene {
   private docStart = 0;
   private dustStart = 0;
 
-  constructor(readonly N: number, seed: number) {
+  constructor(readonly N: number, seed: number, readonly backdrop = false) {
     this.seed = seed >>> 0 || 1;
     this.orb = this.seed % 2 === 0 ? 0 : 1;
     const A = Math.min(N, 320 * 320);
@@ -153,7 +153,8 @@ export class ThinkingScene {
       [idx[i], idx[j]] = [idx[j]!, idx[i]!];
     }
     const pos = BASE.map((b) => ({ a: b.a + (rnd() - 0.5) * 0.28, f: b.f * (1 + (rnd() - 0.5) * 0.24) }));
-    const ok = (i: number) => Math.sin(pos[i]!.a) > -0.8 || Math.abs(Math.cos(pos[i]!.a)) > 0.45;
+    const ok = (i: number) =>
+      (Math.sin(pos[i]!.a) > -0.8 || Math.abs(Math.cos(pos[i]!.a)) > 0.45) && !(this.backdrop && this.nearAnswer(pos[i]!.a));
     const pick: number[] = [];
     for (const i of idx) {
       if (pick.length === CAP) break;
@@ -171,6 +172,23 @@ export class ThinkingScene {
       const d = Math.hypot(x, y);
       return d < reach ? [(x / d) * reach, (y / d) * reach] : [x, y];
     });
+  }
+
+  // Backdrop: the answer cards sit on the left, so the answer rope leaves the orb leftward, slightly down.
+  private answerAngle(): number {
+    return this.backdrop ? Math.PI + 0.18 : -Math.PI / 2;
+  }
+  private nearAnswer(a: number): boolean {
+    return Math.abs(Math.atan2(Math.sin(a - this.answerAngle()), Math.cos(a - this.answerAngle()))) < 0.55;
+  }
+  /** The answer rope's endpoints in scene px (y up): from the lens edge out to the canvas edge. */
+  answerRope(): { from: [number, number]; to: [number, number] } {
+    const a = this.answerAngle();
+    const ux = Math.cos(a);
+    const uy = Math.sin(a);
+    const r0 = this.lensOuter() - 4;
+    const t = Math.min(ux ? (this.W / 2 - 1) / Math.abs(ux) : Infinity, uy ? (this.H / 2 - 1) / Math.abs(uy) : Infinity);
+    return { from: [ux * r0, uy * r0], to: [ux * t, uy * t] };
   }
 
   private orbBase(): number {
@@ -450,8 +468,8 @@ export class ThinkingScene {
 
     this.begin(nLead + 3 * P, P);
     if (gS > 0.001) {
-      const r0 = this.lensOuter() - 4;
-      this.rope(0, -r0, 0, -this.H / 2 + 1, gS, { braid: 3.2, b: 0.9, h0: 0.08, h1: 0.7, speed: 0.16, chunk: 4 });
+      const { from, to } = this.answerRope();
+      this.rope(from[0], from[1], to[0], to[1], gS, { braid: 3.2, b: 0.9, h0: 0.08, h1: 0.7, speed: 0.16, chunk: 4 });
     }
     this.finish();
     this.pos = real;
