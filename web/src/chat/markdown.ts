@@ -54,6 +54,11 @@ function el(tag: string, text: string): HTMLElement {
   return e;
 }
 
+// Sources arrive as chips; a "Sources:" line in the text would repeat them.
+const SOURCES_LINE = /^\s*[*_]*sources?[*_]*\s*:/i;
+// The unfinished start of such a line, so it never flashes mid-stream.
+const SOURCES_PREFIX = /^\s*[*_]*s(?:o(?:u(?:r(?:c(?:es?)?)?)?)?)?[*_]*\s*$/i;
+
 export function renderMarkdown(src: string, into: HTMLElement, opts?: MarkdownOpts): void {
   const out = document.createDocumentFragment();
   let para: string[] = [];
@@ -62,7 +67,13 @@ export function renderMarkdown(src: string, into: HTMLElement, opts?: MarkdownOp
     if (para.length) inline(para.join(" "), out.appendChild(document.createElement("p")), true, opts);
     para = [];
   };
-  for (const line of src.replace(/\r\n?/g, "\n").split("\n")) {
+  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  for (const [i, line] of lines.entries()) {
+    if (SOURCES_LINE.test(line) || (i === lines.length - 1 && SOURCES_PREFIX.test(line))) {
+      flush();
+      list = null;
+      continue;
+    }
     const item = ITEM.exec(line);
     if (item) {
       flush();

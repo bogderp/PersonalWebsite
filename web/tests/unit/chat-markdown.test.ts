@@ -83,3 +83,20 @@ describe("contact link", () => {
     }
   });
 });
+
+describe("sources line", () => {
+  it("drops a Sources: line, bold or not, keeping the rest", () => {
+    expect(render("Answer.\n\n**Sources:** profile, faq").innerHTML).toBe("<p>Answer.</p>");
+    expect(render("Answer.\nsource: profile\nMore.").innerHTML).toBe("<p>Answer.</p><p>More.</p>");
+  });
+
+  it("never shows the line while it streams in", () => {
+    for (const part of ["Answer.\n\nS", "Answer.\n\n**Sour", "Answer.\n\nSources", "Answer.\n\nSources: pro"]) {
+      expect(render(part).textContent).toBe("Answer.");
+    }
+  });
+
+  it("keeps ordinary text that merely mentions sources", () => {
+    expect(render("Sources of truth matter.").textContent).toBe("Sources of truth matter.");
+  });
+});
