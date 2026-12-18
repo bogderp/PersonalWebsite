@@ -22,7 +22,7 @@ CONTACT_RULES = (
     "number, even if asked. To point the visitor to the owner, use a Markdown link with "
     "href #contact, e.g. [get in touch](#contact), worded to fit your sentence; the site "
     "turns it into a button. "
-    'Do not append a "Sources:" line to the answer; the UI already shows source chips.'
+    'Never name or cite sources or document ids in the answer text (no "Sources:" line, no parenthetical citations); the UI already shows source chips.'
 )
 
 
