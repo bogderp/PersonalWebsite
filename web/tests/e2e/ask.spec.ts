@@ -178,3 +178,36 @@ test("reduced motion sends without a flight @both", async ({ page }) => {
   await expect(page.locator(".turn .q")).toHaveCount(1);
   expect(await page.evaluate(() => (window as never as { __anims: number }).__anims)).toBe(0);
 });
+
+test("the terms notice hides at send, before the conversation opens, and the composer stays put @both", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/api/chat/challenge", async (r) => {
+    await gate;
+    await r.fulfill({ json: { challenge_id: "ch-g", nonce: "n", bits: 1, expires_in: 120 } });
+  });
+  await page.goto("/ask");
+  const input = page.getByLabel(copy.chat.placeholder);
+  await expect(input).toBeEnabled();
+  await expect(page.locator("[data-terms]")).toBeVisible();
+  await input.fill("Hi");
+  await input.press("Enter");
+  await expect(page.locator("[data-terms]")).toBeHidden();
+  const pinned = (await page.locator("[data-composer]").boundingBox())!.y;
+  release();
+  await push(page, frame("text", { delta: "Hello" }) + frame("done", { message_id: "m", refusal: false }));
+  await expect(page.locator("[data-answer]")).toHaveText("Hello");
+  expect((await page.locator("[data-composer]").boundingBox())!.y).toBe(pinned);
+});
+
+test("a failed start brings the terms notice back @both", async ({ page }) => {
+  await page.route("**/api/chat/challenge", (r) => r.fulfill({ status: 503, json: { outcome: "agent_unavailable" } }));
+  await page.goto("/ask");
+  const input = page.getByLabel(copy.chat.placeholder);
+  await expect(input).toBeEnabled();
+  await input.fill("Hi");
+  await input.press("Enter");
+  await expect(page.locator("[data-notice] .line")).toBeVisible();
+  await expect(page.locator("[data-terms]")).toBeVisible();
+  await expect(input).toHaveValue("Hi");
+});
