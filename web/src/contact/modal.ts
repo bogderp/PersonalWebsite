@@ -1,5 +1,6 @@
 // The query makes a private copy: a module shared with ContactForm's script would turn that script into an external file on every page.
 import { enhance } from "./enhance?own";
+import "../styles/dialog.css";
 
 export interface ContactModalOptions {
   source: "chat" | "form";
@@ -36,6 +37,7 @@ export function openContactModal(opts: ContactModalOptions): Promise<void> {
   const dialog = document.createElement("dialog");
   dialog.className = "cm-dialog";
   dialog.setAttribute("aria-labelledby", "cm-title");
+  dialog.setAttribute("data-lenis-prevent", "");
   dialog.append(tpl.content.cloneNode(true));
 
   const form = dialog.querySelector<HTMLFormElement>("form")!;

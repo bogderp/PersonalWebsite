@@ -44,6 +44,13 @@ test("opens prefilled with the note and an unchecked include box, then sends sou
   expect(typeof sent.elapsed).toBe("number");
 });
 
+test("sits centred in the viewport and is not stuck at the top-left @both", async ({ page }) => {
+  await open(page, { source: "chat" });
+  const box = (await page.getByRole("dialog").boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThanOrEqual(2);
+});
+
 test("opens with no prefill and no transcript, include box hidden @both", async ({ page }) => {
   await open(page, { source: "chat" });
   const dialog = page.getByRole("dialog");

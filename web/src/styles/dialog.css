@@ -1,0 +1,153 @@
+/* Native <dialog> surface for the contact modal and the home chat. Tailwind preflight zeroes margins, so centring is explicit. */
+dialog.cm-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 20px 24px;
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  border-top: 2px solid var(--c1);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  color: var(--fg);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.2s,
+    transform 0.2s,
+    overlay 0.2s allow-discrete,
+    display 0.2s allow-discrete;
+}
+@starting-style {
+  dialog.cm-dialog[open] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+dialog.cm-dialog::backdrop {
+  background: rgb(8 8 12 / 0.7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+@media (min-width: 768px) {
+  dialog.cm-dialog {
+    padding: 36px 36px 32px;
+  }
+}
+
+.cm-dialog .cm-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.cm-dialog .cm-close:hover {
+  color: var(--fg);
+}
+.cm-dialog .cm-close:focus-visible {
+  outline-offset: -4px;
+}
+.cm-dialog h2 {
+  margin: 0 44px 12px 0;
+}
+.cm-dialog .cm-note {
+  margin: 0 0 20px;
+  font-size: 14px;
+  max-width: 52ch;
+}
+.cm-dialog .cm-include {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--fg);
+}
+.cm-dialog .cm-include input {
+  flex: none;
+  width: 22px;
+  min-height: 22px;
+  margin: 0;
+  accent-color: var(--c1);
+}
+.cm-dialog .cm-include[hidden],
+.cm-dialog .cm-note[hidden] {
+  display: none;
+}
+.cm-dialog form.rr-block .btn {
+  width: 100%;
+  justify-content: center;
+}
+@media (min-width: 480px) {
+  .cm-dialog form.rr-block .btn {
+    width: auto;
+  }
+}
+
+/* Home chat: header and form stay put, the thread scrolls between them. */
+dialog.ask-dialog {
+  width: min(42rem, calc(100vw - 32px));
+  padding-bottom: 20px;
+}
+dialog.ask-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog.ask-dialog[open]:has(.turn) {
+  height: min(40rem, calc(100dvh - 32px));
+}
+.ask-dialog .chat[data-chat] {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+}
+.ask-dialog .chat [data-thread] {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  padding-right: 4px;
+}
+.ask-dialog .chat > * {
+  flex: none;
+}
+.ask-dialog .chat > [data-thread] {
+  flex: 1 1 0;
+}
+/* The dialog is already the panel; terms and status drop their own frame. */
+.ask-dialog .chat [data-terms],
+.ask-dialog .chat [data-status]:not(:empty) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+dialog.ask-dialog[open]:not(:has(.turn)) {
+  overflow-y: auto;
+}
+.ask-dialog .chat [data-form] {
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+}
