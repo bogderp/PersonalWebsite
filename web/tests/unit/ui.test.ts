@@ -19,13 +19,13 @@ describe("ui components", () => {
       slots: { default: "How I build with agents" },
     });
     expect(html).toContain('href="/agents"');
-    expect(html).toMatch(/class="[^"]*btn-primary/);
+    expect(html).toMatch(/data-variant="primary"/);
     expect(html).not.toMatch(/→|&rarr;|&#8594;/);
   });
 
   it("renders a secondary button", async () => {
     expect(await renderButton({ href: "/about", variant: "secondary" })).toMatch(
-      /class="[^"]*btn-secondary/,
+      /data-variant="secondary"/,
     );
   });
 

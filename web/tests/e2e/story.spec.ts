@@ -313,7 +313,7 @@ test.describe("story home @both", () => {
     for (const f of withAction) {
       const beat = f.beatIndex === 0 ? page.locator(`section#${f.act.id} article.beat`).first() : page.locator(`article#${f.anchor}`);
       if (f.beat.action === "ask") {
-        const cta = beat.locator("a.btn[href='/agents']");
+        const cta = beat.locator("a[data-slot='button'][href='/agents']");
         await expect(cta).toHaveCount(1);
         await expect(beat.locator("p.api-status")).toHaveCount(1);
       } else {

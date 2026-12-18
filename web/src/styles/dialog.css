@@ -74,31 +74,29 @@ dialog.cm-dialog::backdrop {
   max-width: 52ch;
 }
 .cm-dialog .cm-include {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   min-height: 44px;
   margin-bottom: 12px;
+  gap: 12px;
   font-size: 14px;
   color: var(--fg);
 }
-.cm-dialog .cm-include input {
-  flex: none;
-  width: 22px;
-  min-height: 22px;
-  margin: 0;
-  accent-color: var(--c1);
+.cm-dialog .cm-include > * {
+  margin-inline: 0;
+}
+.cm-dialog .cm-include label {
+  font-size: 14px;
+  font-weight: 400;
 }
 .cm-dialog .cm-include[hidden],
 .cm-dialog .cm-note[hidden] {
   display: none;
 }
-.cm-dialog form.rr-block .btn {
+.cm-dialog form.rr-block .cm-submit {
   width: 100%;
   justify-content: center;
 }
 @media (min-width: 480px) {
-  .cm-dialog form.rr-block .btn {
+  .cm-dialog form.rr-block .cm-submit {
     width: auto;
   }
 }

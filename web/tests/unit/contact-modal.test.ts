@@ -15,7 +15,10 @@ const TPL = `
   <button type="button" data-close aria-label="${copy.contact.close}"><span aria-hidden="true">×</span></button>
   <h2 id="cm-title">${copy.terms.contact}</h2>
   <p data-note>${copy.contact.prefill_note}</p>
-  <label data-include-row><input type="checkbox" data-include /> ${copy.contact.include_conversation}</label>
+  <div data-include-row>
+    <span role="checkbox" tabindex="0" aria-checked="false" data-sw-checkbox data-include data-id="cm-include" aria-label="${copy.contact.include_conversation}"><input data-sw-checkbox-input hidden /></span>
+    <label for="cm-include">${copy.contact.include_conversation}</label>
+  </div>
   <form id="cm-contact" method="post" action="/api/contact">
     <input name="name" value="Ada Example" />
     <input name="email" type="email" value="ada@example.com" />
@@ -37,7 +40,8 @@ const reply = (status: number, body: unknown) =>
 
 const dialog = () => document.querySelector("dialog")!;
 const message = () => dialog().querySelector<HTMLTextAreaElement>("textarea")!;
-const include = () => dialog().querySelector<HTMLInputElement>("[data-include]")!;
+const include = () => dialog().querySelector<HTMLElement>("[data-include]")!;
+const opened = () => vi.waitFor(() => expect(document.querySelector("dialog")).not.toBeNull());
 const submit = () => dialog().querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 const posted = (fn: ReturnType<typeof vi.fn>) => JSON.parse((fn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
 
@@ -84,23 +88,23 @@ describe("buildMessage", () => {
 });
 
 describe("openContactModal", () => {
-  it("the include box is unchecked by default and the note text comes from the copy file", () => {
+  it("the include box is unchecked by default and the note text comes from the copy file", async () => {
     void openContactModal({ source: "chat", prefill: "What do you build?", transcript: "Q: a\nA: b" });
-    expect(include().checked).toBe(false);
+    await opened();
+    expect(include().getAttribute("aria-checked")).toBe("false");
     expect(dialog().textContent).toContain(copy.contact.prefill_note);
     expect(dialog().textContent).toContain(copy.contact.include_conversation);
     expect(message().value).toBe("What do you build?");
   });
 
-  it("checking the box adds the transcript and unchecking removes it, keeping edits", () => {
+  it("checking the box adds the transcript and unchecking removes it, keeping edits", async () => {
     void openContactModal({ source: "chat", prefill: "What do you build?", transcript: "Q: a\nA: b" });
+    await opened();
     message().value = "What do you build? Edited.";
-    include().checked = true;
-    include().dispatchEvent(new Event("change", { bubbles: true }));
+    include().click();
     expect(message().value).toContain("Edited.");
     expect(message().value).toContain("A: b");
-    include().checked = false;
-    include().dispatchEvent(new Event("change", { bubbles: true }));
+    include().click();
     expect(message().value).toBe("What do you build? Edited.");
   });
 

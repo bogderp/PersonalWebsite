@@ -1,17 +1,41 @@
 ---
+import Check from "@tabler/icons/outline/check.svg";
 import { getEntry } from "astro:content";
+import "../starwind/checkbox/styles.css";
+import { ButtonVariants } from "../starwind/button";
+import { checkbox, checkboxIndicator, checkboxLabel, checkboxWrapper } from "../starwind/checkbox/variants";
 import ContactForm from "./ContactForm.astro";
 
 const { terms, contact } = (await getEntry("askAgent", "ask-agent"))!.data;
 ---
 
+<!-- The checkbox is Starwind's markup, brought to life by its runtime inside modal.ts. Its Astro component would add
+     the runtime to every page that renders this template. -->
 <template id="contact-modal-tpl">
-  <button type="button" class="cm-close" data-close aria-label={contact.close}><span aria-hidden="true">×</span></button>
+  <button type="button" class={ButtonVariants.button({ variant: "ghost", size: "icon", class: "cm-close" })} data-close aria-label={contact.close}><span aria-hidden="true">×</span></button>
   <h2 id="cm-title" class="t-heading">{terms.contact}</h2>
   <p class="muted cm-note" data-note>{contact.prefill_note}</p>
-  <label class="cm-include" data-include-row>
-    <input type="checkbox" data-include />
-    {contact.include_conversation}
-  </label>
+  <div class={`${checkboxWrapper()} cm-include`} data-include-row data-slot="checkbox-wrapper">
+    <span
+      class={checkbox({ variant: "primary" })}
+      data-sw-checkbox
+      data-include
+      data-id="cm-include"
+      aria-checked="false"
+      aria-readonly="false"
+      aria-required="false"
+      data-unchecked
+      role="checkbox"
+      tabindex="0"
+      aria-label={contact.include_conversation}
+      data-slot="checkbox"
+    >
+      <span class={checkboxIndicator({ variant: "primary" })} data-sw-checkbox-indicator data-keep-mounted="true" data-unchecked data-slot="checkbox-indicator">
+        <Check data-sw-checkbox-check-icon />
+      </span>
+      <input data-sw-checkbox-input hidden />
+    </span>
+    <label for="cm-include" class={checkboxLabel({ class: "text-[14px] font-normal" })} data-slot="checkbox-label">{contact.include_conversation}</label>
+  </div>
   <ContactForm idPrefix="cm-" source="chat" />
 </template>
