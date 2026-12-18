@@ -61,6 +61,8 @@ export interface FrameInput {
   pulse: number; // 0..1
   /** 0..1 brightness removed from every particle; default 0. */
   dim?: number;
+  /** Multiplies the density-based gain: a small canvas with a full grid otherwise draws dim. Default 1. */
+  gain?: number;
   /** Page scroll in world units, for the page dust's parallax; default 0. */
   scroll?: number;
   fly?: FlyView | undefined;
@@ -487,7 +489,7 @@ export class Engine {
     gl.uniform1f(this.u(p, "uMaxPoint"), fly?.maxPoint ?? 64);
     gl.uniform1f(this.u(p, "uFly"), fly?.w ?? 0);
     gl.uniform1f(this.u(p, "uDim"), f.dim ?? 0);
-    gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)) * (fly?.gain ?? 1));
+    gl.uniform1f(this.u(p, "uGain"), Math.min(0.75, 0.05 / Math.max(density, 0.01)) * (fly?.gain ?? 1) * (f.gain ?? 1));
     gl.uniform1f(this.u(p, "uNear"), fly?.near ?? 0.25);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);

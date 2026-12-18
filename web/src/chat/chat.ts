@@ -2,6 +2,8 @@ import { openContactModal } from "../contact/modal";
 import { ChatClient } from "./client";
 import { outcomeView } from "./limits-ui";
 import { textThinking, type Thinking } from "./thinking";
+import { canParticle, particleThinking } from "./thinking-particles";
+import { replayClient } from "./thinking-replay";
 import { ChatOutcomeError, type ChatEvent, type OutcomeBody } from "./types";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
 
@@ -11,8 +13,9 @@ const FALLBACK_RETRY_S = 3;
 
 export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   const copy = JSON.parse(root.dataset.copy ?? "{}") as ChatCopy;
-  const client = deps.client ?? new ChatClient();
-  const thinking = deps.thinking ?? textThinking;
+  const replay = new URLSearchParams(location.search).get("thinking") === "replay";
+  const client = deps.client ?? (replay ? replayClient() : new ChatClient());
+  const thinking = deps.thinking ?? (canParticle() ? particleThinking : textThinking);
   const shell = buildShell(root, copy);
   const { input, send, thread, notice } = shell;
 

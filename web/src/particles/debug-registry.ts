@@ -57,6 +57,7 @@ export const PARAMS: readonly ParamDef[] = [
   { name: "level", values: LEVELS.map((_, i) => String(i)), labels: LEVELS.map((l, i) => `${i}: dpr ${l.dpr}, ${Math.round(l.frac * 100)}% dots`), description: "Hold the quality ladder at one step (resolution and share of dots drawn); default adapts to frame time", section: "Quality", live: true },
   { name: "dots", values: ["1024", "512", "320", "192"], description: "Pin the particle count (side²); default follows measured speed", section: "Quality", bootOnly: "Sizes the GPU buffers and every formation build; the ladder only grows or shrinks it on the next load too" },
   { name: "skyline", values: ["packed"], description: "Use the smaller packed skyline file", section: "Quality", bootOnly: "Chooses which skyline file the city chunk fetches, once, when it first loads" },
+  { name: "thinking", values: ["replay"], description: "Chat on /agents answers from a scripted stream, to watch the thinking state", section: "Debug", bootOnly: "Swaps the chat client before the island mounts" },
   { name: "debug", values: "flag", description: "This Studio and the live engine readout", section: "Debug", bootOnly: "Mounts the Studio itself, so nothing is there to switch it live" },
   { name: "f", values: "text", description: "Formation id to show", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },
   { name: "camera", values: "text", description: "Named camera of the formation", section: "Dev page (/dev)", page: "dev", bootOnly: DEV },

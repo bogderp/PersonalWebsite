@@ -30,6 +30,7 @@ const city = () => import("./formations/city");
 const sky = () => import("./formations/sky");
 const ship = () => import("./formations/ship");
 const fleet = () => import("./formations/fleet");
+const thinking = () => import("./formations/thinking");
 
 // Paired ids share a module (and its seed), so a morph between them moves the same particles.
 export const LOADERS: Loaders = {
@@ -59,6 +60,7 @@ export const LOADERS: Loaders = {
   sky,
   ship,
   fleet,
+  thinking,
 };
 
 /** A failed import is dropped so the next call retries it. */

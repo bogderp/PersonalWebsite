@@ -26,6 +26,7 @@ export const FORMATIONS = {
   sky: {},
   ship: {},
   fleet: {},
+  thinking: {},
 } as const satisfies Record<string, { cameras?: readonly string[]; focus?: number }>;
 
 export type FormationId = keyof typeof FORMATIONS;
