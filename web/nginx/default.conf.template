@@ -73,10 +73,28 @@ server {
         include /etc/nginx/snippets/security-headers.conf;
     }
 
-    location = /api/ask {
+    # Own upstream: the chat is a separate container, and the SSE reply must not buffer.
+    location = /api/chat {
+        client_max_body_size 4k;
         resolver 127.0.0.11 valid=2s ipv6=off;
-        set $api_upstream http://api:8000;
-        proxy_pass $api_upstream;
+        set $chat_upstream http://chat:8000;
+        proxy_pass $chat_upstream;
+        proxy_connect_timeout 3s;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        include /etc/nginx/snippets/security-headers.conf;
+    }
+
+    location /api/chat/ {
+        client_max_body_size 4k;
+        resolver 127.0.0.11 valid=2s ipv6=off;
+        set $chat_upstream http://chat:8000;
+        proxy_pass $chat_upstream;
         proxy_connect_timeout 3s;
         proxy_http_version 1.1;
         proxy_buffering off;

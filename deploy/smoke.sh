@@ -92,3 +92,35 @@ case "$base" in
     grep -qiE '^strict-transport-security: max-age=[0-9]+' <<<"$hdrs" || fail "/ lacks HSTS"
     pass "/ carries HSTS" ;;
 esac
+
+[ "$(code "$base/api/chat/status")" = 200 ] || fail "/api/chat/status is not 200"
+grep -q '"state"' <<<"$(fetch "$base/api/chat/status")" || fail '/api/chat/status lacks "state"'
+pass '/api/chat/status is 200 with "state"'
+
+[ "$(code "$base/api/chat/challenge")" = 200 ] || fail "/api/chat/challenge is not 200"
+grep -q '"nonce"' <<<"$(fetch "$base/api/chat/challenge")" || fail '/api/chat/challenge lacks "nonce"'
+pass '/api/chat/challenge is 200 with "nonce"'
+
+[ "$(code "$base/api/chat/page/x")" = 410 ] || fail "/api/chat/page/x is not 410"
+pass "/api/chat/page/x is 410"
+
+# An outcome body means nginx reached chat; a 502 or the api's 404 would not carry one.
+chat_post="$(curl -s -X POST "$base/api/chat" -H 'Content-Type: application/json' \
+  -d '{"conversation_id":"smoke","message":"hi","website":""}')"
+grep -q '"outcome"' <<<"$chat_post" || fail '/api/chat POST lacks "outcome": '"$chat_post"
+pass '/api/chat POST returns JSON with "outcome"'
+
+# Needs a model-backed chat and a live conversation id, so it is opt-in:
+# SMOKE_CHAT_STREAM=<conversation id>; the model must hold after its first delta.
+# nginx consumes X-Accel-Buffering, so it never shows in the client headers.
+if [ -n "${SMOKE_CHAT_STREAM:-}" ]; then
+  sse="$(mktemp)"; trap 'rm -f "$sse"' EXIT
+  curl -sN -D "$sse.h" -o "$sse" --max-time 4 -X POST "$base/api/chat" \
+    -H 'Content-Type: application/json' -H 'Accept-Encoding: gzip' \
+    -d "{\"conversation_id\":\"$SMOKE_CHAT_STREAM\",\"message\":\"hi\",\"website\":\"\"}" || true
+  sh="$(tr -d '\r' <"$sse.h")"; rm -f "$sse.h"
+  grep -qiE '^content-type: *text/event-stream' <<<"$sh" || fail "chat stream is not text/event-stream"
+  grep -qiE '^(content-length|content-encoding):' <<<"$sh" && fail "chat stream carries Content-Length or Content-Encoding"
+  grep -q '^event: text' "$sse" || fail "no text event arrived before the stream was cut"
+  pass "chat stream is unbuffered SSE with a first text event while open"
+fi

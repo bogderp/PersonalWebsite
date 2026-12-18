@@ -32,8 +32,6 @@ services:
     environment:
       SITE_ENV: ${SITE_ENV:?set SITE_ENV}
       PUBLIC_HOST: ${PUBLIC_HOST:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ASK_DAILY_SPEND_CAP: ${ASK_DAILY_SPEND_CAP:-}
       CONTACT_TO: ${CONTACT_TO:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}
@@ -59,5 +57,47 @@ services:
       retries: 3
     logging: *logging
 
+  chat:
+    image: ghcr.io/bogderp/site-chat:${IMAGE_TAG:?set IMAGE_TAG}
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      SITE_ENV: ${SITE_ENV:?set SITE_ENV}
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      CHAT_DAILY_SPEND_CAP: ${CHAT_DAILY_SPEND_CAP:-}
+      CHAT_MONTHLY_SPEND_CAP: ${CHAT_MONTHLY_SPEND_CAP:-}
+      CHAT_KNOWLEDGE_DIR: /app/content/knowledge
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+      CHAT_SECRET: ${CHAT_SECRET:-}
+      CHAT_POW_BITS: ${CHAT_POW_BITS:-}
+      CONTACT_TO: ${CONTACT_TO:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      - chat-data:/data
+      # The export lives in a private repo; the host clone is mounted over the image's copy.
+      - ${CHAT_KNOWLEDGE_HOST_DIR:?set CHAT_KNOWLEDGE_HOST_DIR}:/app/content/knowledge:ro
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/chat/status', timeout=2)"
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    logging: *logging
+
 volumes:
   api-data:
+  chat-data:

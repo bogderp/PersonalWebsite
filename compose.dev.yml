@@ -7,6 +7,7 @@ services:
     command: sh -c "npm ci && mkdir -p .astro && { [ -f .astro/settings.json ] || echo {} > .astro/settings.json; } && npm run dev -- --host 0.0.0.0 --port 4321"
     environment:
       API_PROXY_TARGET: http://api:8000
+      CHAT_PROXY_TARGET: http://chat:8000
       CONTENT_SET: ${CONTENT_SET:-example}
     volumes:
       - ./web:/app/web
@@ -32,6 +33,25 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
 
+  chat:
+    image: ghcr.io/astral-sh/uv:python3.15-trixie-slim
+    working_dir: /app
+    entrypoint: []
+    command: uv run --frozen --no-dev uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+    environment:
+      SITE_ENV: local
+      DATA_DIR: /data
+      UV_PROJECT_ENVIRONMENT: /opt/chat-venv
+      UV_LINK_MODE: copy
+      ANTHROPIC_API_KEY:
+    volumes:
+      - ./chat:/app
+      - ./content/${CONTENT_SET:-example}:/app/content:ro
+      - dev-chat-data:/data
+    ports:
+      - "127.0.0.1:8001:8000"
+
 volumes:
   web-node-modules:
   dev-api-data:
+  dev-chat-data:
