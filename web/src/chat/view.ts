@@ -11,6 +11,7 @@ export type ChatCopy = {
     ask_again: string;
     contact_button: string;
     sources: string;
+    working: string;
   };
   suggest: string[];
 };

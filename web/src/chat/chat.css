@@ -152,6 +152,27 @@ canvas[data-thinking] {
 .chat [data-sources-slot]:empty {
   display: none;
 }
+.chat .working {
+  margin: 0.6em 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  animation: chat-working-in 0.4s ease-out both, chat-working-pulse 1.6s ease-in-out 0.4s infinite alternate;
+}
+@keyframes chat-working-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes chat-working-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat .working {
+    animation: chat-working-in 0.4s ease-out both;
+  }
+}
 .chat [data-composer] {
   display: grid;
   gap: 10px;
@@ -277,6 +298,11 @@ canvas[data-thinking] {
 }
 [data-chat-bg][data-state="thinking"] {
   opacity: 0.9;
+  filter: none;
+}
+/* Text is arriving but the turn is not done: still working, a step below thinking. */
+[data-chat-bg][data-state="streaming"] {
+  opacity: 0.7;
   filter: none;
 }
 @media (prefers-reduced-motion: reduce) {

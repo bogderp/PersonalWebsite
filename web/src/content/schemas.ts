@@ -101,6 +101,7 @@ export const askAgentSchema = z.strictObject({
     ask_again: text,
     contact_button: text,
     sources: text,
+    working: text,
   }),
   contact: z.strictObject({ prefill_note: text, include_conversation: text, close: text }),
   page: z.strictObject({ label: text }),

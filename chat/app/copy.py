@@ -61,6 +61,7 @@ class ChatLines(_Strict):
     ask_again: str
     contact_button: str
     sources: str
+    working: str
 
 
 class ContactCopy(_Strict):

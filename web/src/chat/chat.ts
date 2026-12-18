@@ -202,6 +202,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     } catch {
       handleOutcome({ outcome: "agent_unavailable" }, turn, question);
     } finally {
+      turn.el.querySelector("[data-working]")?.remove();
       thinking.stop();
       busy = false;
       if (backdrop) {
@@ -234,6 +235,11 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       case "text":
         answers.set(turn.answer, (answers.get(turn.answer) ?? "") + ev.delta);
         renderMarkdown(answers.get(turn.answer)!, turn.answer, { contactLabel: copy.chat.contact_button, onContact: () => void openContact(true) });
+        if (backdrop) bg.dataset.state = "streaming";
+        if (turn.answer.textContent && !turn.el.querySelector("[data-working]")) {
+          // Hidden from screen readers: the finished answer is announced on done.
+          turn.answer.after(h("p", { class: "working", "data-working": true, "aria-hidden": "true" }, copy.chat.working));
+        }
         return false;
       case "source":
         titles.set(ev.doc_id, ev.title);
@@ -249,9 +255,11 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
         }
         return false;
       case "outcome":
+        turn.el.querySelector("[data-working]")?.remove();
         handleOutcome(ev, turn, question);
         return true;
       case "done":
+        turn.el.querySelector("[data-working]")?.remove();
         failures = 0;
         if (ev.refusal) decline(turn);
         shell.announce.textContent = turn.answer.textContent;

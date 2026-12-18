@@ -61,6 +61,7 @@ chat:
   ask_again: Ask again
   contact_button: Write to Bogdan
   sources: Sources
+  working: "Hold on, there's more…"
 
 contact:
   prefill_note: Your question is copied here; nothing is sent until you press Send.

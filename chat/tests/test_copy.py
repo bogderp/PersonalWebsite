@@ -37,6 +37,7 @@ DATA = {
         k: k
         for k in (
             "placeholder thinking send new_conversation retry ask_again contact_button sources"
+            " working"
         ).split()
     },
     "contact": {"prefill_note": "p", "include_conversation": "i", "close": "c"},

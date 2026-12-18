@@ -7,7 +7,7 @@ import { controlStream, frame, push, stubStart } from "./helpers/chat";
 
 const set = process.env.CONTENT_SET ?? "example";
 const copyFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask-agent.yaml`, import.meta.url));
-const copy = parse(readFileSync(copyFile, "utf8")) as { chat: { placeholder: string; send: string; contact_button: string } };
+const copy = parse(readFileSync(copyFile, "utf8")) as { chat: { placeholder: string; send: string; contact_button: string; working: string } };
 
 test.beforeEach(async ({ page }) => {
   await stubStatus(page);
@@ -72,9 +72,9 @@ test("a one-line question bubble hugs its text @both", async ({ page }) => {
   expect(h).toBeLessThanOrEqual(lh * 2);
 });
 
-test("the contact button is inline text-sized and takes no trailing punctuation @both", async ({ page }) => {
+test("the contact button is inline text-sized and keeps the model's words and punctuation @both", async ({ page }) => {
   await page.goto("/ask?q=Hi");
-  await push(page, frame("text", { delta: "Else, you can [Get in touch](#contact)." }) + frame("done", { message_id: "m", refusal: false }));
+  await push(page, frame("text", { delta: "Else, you can [get in touch](#contact) with him." }) + frame("done", { message_id: "m", refusal: false }));
   const b = page.locator("[data-answer] button");
   await expect(b).toBeVisible();
   const { bh, ph } = await b.evaluate((el) => ({
@@ -82,7 +82,7 @@ test("the contact button is inline text-sized and takes no trailing punctuation 
     ph: parseFloat(getComputedStyle(el.parentElement!).lineHeight),
   }));
   expect(bh).toBeLessThanOrEqual(ph * 1.2);
-  await expect(page.locator("[data-answer] p")).toHaveText(`Else, you can ${copy.chat.contact_button}`);
+  await expect(page.locator("[data-answer] p")).toHaveText("Else, you can get in touch with him.");
 });
 
 test("sources sit with the composer and the answer is a card @both", async ({ page }) => {
@@ -129,7 +129,7 @@ test("a new question lands where the first one sat, earlier turns pushed up @bot
   expect(t).toBeGreaterThan(0);
 });
 
-test("the orb is a dim page backdrop that brightens while thinking @both", async ({ page }) => {
+test("the orb goes thinking, then a step dimmer while text streams, then idle @both", async ({ page }) => {
   await page.goto("/ask");
   const bg = page.locator("[data-chat-bg]");
   const opacity = () => bg.evaluate((el) => Number(getComputedStyle(el).opacity));
@@ -146,9 +146,14 @@ test("the orb is a dim page backdrop that brightens while thinking @both", async
   await send(page, "Hi");
   await expect(bg).toHaveAttribute("data-state", "thinking");
   await expect.poll(opacity).toBeGreaterThan(0.7);
-  await push(page, frame("text", { delta: "Hello" }) + done);
+  await push(page, frame("text", { delta: "Hello" }));
+  await expect(bg).toHaveAttribute("data-state", "streaming");
+  await expect.poll(opacity).toBeCloseTo(0.7, 1);
+  await expect(page.locator("[data-working]")).toHaveText(copy.chat.working);
+  await push(page, done);
   await page.evaluate(() => (window as never as { __chat: { close(): void } }).__chat.close());
   await expect(bg).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("[data-working]")).toHaveCount(0);
   await expect.poll(opacity).toBeLessThan(0.5);
 });
 

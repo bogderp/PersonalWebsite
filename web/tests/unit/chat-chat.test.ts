@@ -112,6 +112,42 @@ afterEach(() => {
 });
 
 describe("streaming", () => {
+  it("shows the working line under partial text and removes it on done", async () => {
+    const c = fake();
+    const s = controlled();
+    c.send = vi.fn(() => s.iterable);
+    await started(c);
+    ask("hi");
+    expect(root.querySelector("[data-working]")).toBeNull();
+    await s.push({ type: "source", doc_id: "roles", title: "Roles" });
+    expect(root.querySelector("[data-working]")).toBeNull();
+    await s.push({ type: "text", delta: "Part one" });
+    const line = root.querySelector("[data-working]")!;
+    expect(line.textContent).toBe(copy.chat.working);
+    expect(line.previousElementSibling!.hasAttribute("data-answer")).toBe(true);
+    await s.push({ type: "text", delta: " and two" });
+    expect(root.querySelectorAll("[data-working]")).toHaveLength(1);
+    await s.push(done);
+    s.end();
+    await ready();
+    expect(root.querySelector("[data-working]")).toBeNull();
+  });
+
+  it("removes the working line when the stream fails mid-answer", async () => {
+    const c = fake();
+    c.send = vi.fn(() =>
+      (async function* () {
+        yield { type: "text", delta: "Partial" } as ChatEvent;
+        throw new Error("network");
+      })(),
+    );
+    await started(c);
+    ask("hi");
+    await vi.waitFor(() => expect(btn(copy.chat.retry)).toBeTruthy());
+    expect(root.querySelector("[data-answer]")!.textContent).toBe("Partial");
+    expect(root.querySelector("[data-working]")).toBeNull();
+  });
+
   it("text deltas are written with textContent, so '<img onerror=x>' stays text", async () => {
     const c = fake();
     const s = controlled();
