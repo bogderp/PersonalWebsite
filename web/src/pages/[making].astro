@@ -98,8 +98,10 @@ const chapters = log.records.map((r) => {
 </Base>
 
 <script>
-  import { bootMakingOf } from "../scenes/making-of";
-  bootMakingOf();
+  import { whenIdle } from "../lib/idle";
+  // The scene module stays out of the initial graph; it needs WebGL and idle time anyway.
+  if (document.querySelector("[data-mk-art]"))
+    whenIdle(window, () => void import("../scenes/making-of").then((m) => m.bootMakingOf()));
 </script>
 
 <style>

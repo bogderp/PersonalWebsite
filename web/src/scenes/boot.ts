@@ -1,17 +1,9 @@
+import { whenIdle } from "../lib/idle";
 import { loadChunk } from "../lib/chunk";
 import { loadDirector, prefetchNameBeat, warmGl, type StoryApi, type StoryOptions } from "../particles/loaders";
 import { readyMs } from "../particles/testhooks";
 
-export function whenIdle(
-  win: {
-    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => unknown;
-    setTimeout: (cb: () => void, ms: number) => unknown;
-  },
-  fn: () => void,
-): void {
-  if (win.requestIdleCallback) win.requestIdleCallback(fn, { timeout: 2000 });
-  else win.setTimeout(fn, 200);
-}
+export { whenIdle };
 
 // Idle can fire before a starved compositor presents the first paint; wait for it, capped.
 function afterFirstPaint(f: () => void): void {

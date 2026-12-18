@@ -11,10 +11,11 @@
 </svg>
 
 <script>
-  import { mountSpine } from "../../lib/spine";
   const svg = document.querySelector<SVGSVGElement>("svg.spine");
   const story = document.getElementById("story");
-  if (svg && story) mountSpine(story, svg);
+  // Hidden below 1024px, so phones never fetch it.
+  if (svg && story && matchMedia("(min-width: 1024px)").matches)
+    void import("../../lib/spine").then((m) => m.mountSpine(story, svg));
 </script>
 
 <style>

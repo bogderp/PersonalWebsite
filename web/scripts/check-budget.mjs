@@ -6,7 +6,9 @@ import {
   budgetRoutes,
   formationDataBytes,
   htmlRoutes,
+  OPTIONAL_CHUNKS,
   parseBudget,
+  routeBudget,
   perfLevel,
   reachableChunks,
   scriptsInHtml,
@@ -16,8 +18,9 @@ import { scanDist } from "./contact-scan-lib.mjs";
 
 let BUDGET_KB, INITIAL_KB, FORMATION_KB, level;
 try {
-  BUDGET_KB = parseBudget(process.env.BUDGET_KB, 90);
-  INITIAL_KB = parseBudget(process.env.INITIAL_KB, 5);
+  // An env override applies to every route; unset, each route uses its own ROUTE_BUDGETS entry.
+  BUDGET_KB = parseBudget(process.env.BUDGET_KB, undefined);
+  INITIAL_KB = parseBudget(process.env.INITIAL_KB, undefined);
   FORMATION_KB = parseBudget(process.env.FORMATION_KB, 150);
   level = perfLevel(process.env.PERF_GATES);
 } catch (e) {
@@ -44,10 +47,13 @@ for (const route of budgetRoutes(htmlRoutes(dist)).sort()) {
   const inlineBytes = inline.reduce((n, code) => n + gz(code), 0);
   const bytes = (files) => files.reduce((n, f) => n + gz(readFileSync(join(dist, f))), 0);
   const initial = (inlineBytes + bytes(staticChunks(entries, read))) / 1024;
-  const total = (inlineBytes + bytes(reachableChunks(entries, read))) / 1024;
+  const total = (inlineBytes + bytes(reachableChunks(entries, read, OPTIONAL_CHUNKS))) / 1024;
   console.log(`${route}  initial ${initial.toFixed(1)} KB, total ${total.toFixed(1)} KB gzip`);
-  if (total > BUDGET_KB) over.push(`${route} total ${total.toFixed(1)} KB > ${BUDGET_KB} KB`);
-  if (initial > INITIAL_KB) over.push(`${route} initial ${initial.toFixed(1)} KB > ${INITIAL_KB} KB`);
+  const b = routeBudget(route);
+  const maxTotal = BUDGET_KB ?? b.total;
+  const maxInitial = INITIAL_KB ?? b.initial;
+  if (total > maxTotal) over.push(`${route} total ${total.toFixed(1)} KB > ${maxTotal} KB`);
+  if (initial > maxInitial) over.push(`${route} initial ${initial.toFixed(1)} KB > ${maxInitial} KB`);
 }
 const formation = formationDataBytes(dist) / 1024;
 console.log(`formation data ${formation.toFixed(1)} KB gzip`);

@@ -2,8 +2,19 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, posix } from "node:path";
 import { gzipSync } from "node:zlib";
 
-// Phase 3's lazy egg and ask chunks match here and stay out of the per-route budget.
+// Chunks that load only after an egg or an explicit action; the spec budgets the page before them.
 export const LAZY_EXCLUDE = [];
+export const OPTIONAL_CHUNKS = [
+  /\/(cheats|konami-ui|hint|game|studio-menu|modal|checkbox|ask-status)[.-][\w-]{6,}\.js$/,
+];
+
+// KB gzip. `total` follows static and dynamic imports minus OPTIONAL_CHUNKS; /ask and /agents
+// are the chat, so their shell may load up front but the orb engine still stays lazy.
+export const ROUTE_BUDGETS = {
+  default: { total: 90, initial: 5 },
+  "/ask/": { total: 90, initial: 12 },
+};
+export const routeBudget = (route) => ({ ...ROUTE_BUDGETS.default, ...ROUTE_BUDGETS[route] });
 
 const attr = (tag, name) => {
   const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
@@ -52,16 +63,16 @@ export function staticChunks(entries, read) {
 }
 
 // Follows static and dynamic imports; an on-demand chunk still ships in the build.
-export function reachableChunks(entries, read) {
-  return walk(entries, read, ANY_IMPORT, true);
+export function reachableChunks(entries, read, optional = []) {
+  return walk(entries, read, ANY_IMPORT, true, optional);
 }
 
-function walk(entries, read, re, withMapDeps = false) {
+function walk(entries, read, re, withMapDeps = false, optional = []) {
   const seen = new Set();
   const queue = [...entries];
   while (queue.length) {
     const path = queue.pop();
-    if (seen.has(path) || LAZY_EXCLUDE.some((re) => re.test(path))) continue;
+    if (seen.has(path) || [...LAZY_EXCLUDE, ...optional].some((re) => re.test(path))) continue;
     seen.add(path);
     const code = read(path) ?? "";
     for (const m of code.matchAll(re))

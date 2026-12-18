@@ -1,7 +1,6 @@
 // /making-of's light particle profile: one main-thread engine and one fixed model the text scrolls past (owner).
 // The section that owns the reading line picks the formation; the morph runs on the clock, never on scroll.
 import type { Engine as EngineT, FormationDef, FormationId, FrameInput, Side } from "../particles";
-import { whenIdle } from "./boot";
 
 // A diagram key (`data-mk-art` / `data-mk-want`) and its shapes; the dot budget's two tiers morph on its toggle.
 const ART: Record<string, FormationId[]> = {
@@ -211,10 +210,10 @@ export function bootMakingOf(): void {
   if (!document.querySelector("[data-mk-art]") || !("WebGL2RenderingContext" in window)) return;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   if (reduce.matches) return;
-  whenIdle(window, () => void start(reduce).catch((e) => {
+  void start(reduce).catch((e) => {
     console.warn("making-of particles off:", e);
     document.documentElement.dataset.gl = "off";
-  }));
+  });
 }
 
 async function start(reduce: MediaQueryList): Promise<void> {
