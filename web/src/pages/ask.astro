@@ -22,13 +22,15 @@ const copy = await chatCopyJson();
   import { mountChat } from "../chat/chat";
 
   const root = document.querySelector<HTMLElement>("[data-chat]")!;
+  // A named key: this is a product link, not a debug param for the registry.
+  const KEY = "q";
   const url = new URL(location.href);
-  const q = url.searchParams.get("q")?.trim() || undefined;
+  const q = url.searchParams.get(KEY)?.trim() || undefined;
   const prior = Number(sessionStorage.getItem("ask:typed")) || 0;
   sessionStorage.removeItem("ask:typed");
   // A reload must not send the question again.
-  if (url.searchParams.has("q")) {
-    url.searchParams.delete("q");
+  if (url.searchParams.has(KEY)) {
+    url.searchParams.delete(KEY);
     history.replaceState(history.state, "", url);
   }
   mountChat(root, q ? { initial: q, priorMs: prior } : {});
