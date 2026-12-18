@@ -143,7 +143,8 @@ export class ThinkingScene {
     const Rx = Math.max(40, this.W / 2 - NOTE_W / 2 - 8);
     const Ry = Math.max(40, this.H / 2 - NOTE_PAD);
     // The lens takes under half the room, leaving the notes far enough out for a rope to read.
-    this.ks = Math.max(0.45, Math.min(1, (0.45 * Math.min(Rx, Ry * 0.9) - 19) / 94));
+    const fit = (f: number) => (f * Math.min(Rx, Ry * 0.9) - 19) / 94;
+    this.ks = Math.max(0.45, Math.min(1, fit(0.45)), this.backdrop ? Math.min(this.ksMax(), fit(0.65)) : 0);
     const reach = this.lensOuter() + 48;
     let st = this.seed;
     const rnd = () => (st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -191,8 +192,12 @@ export class ThinkingScene {
     return { from: [ux * r0, uy * r0], to: [ux * t, uy * t] };
   }
 
+  /** Backdrop only: the orb grows with width (1x up to 720px, 2x from 1440px) so it reads at desktop size. */
+  private ksMax(): number {
+    return this.backdrop ? Math.max(1, Math.min(2, this.W / 720)) : 1;
+  }
   private orbBase(): number {
-    return 30 * (0.6 + 0.4 * this.ks);
+    return 30 * (this.ks > 1 ? this.ks : 0.6 + 0.4 * this.ks);
   }
   private lensOuter(): number {
     return Math.max(118 * 0.8 * this.ks, this.orbBase() * 1.3 + 22) + 20;
@@ -441,7 +446,7 @@ export class ThinkingScene {
     this.finish();
     this.notes(nf);
 
-    const orbR = (this.orbBase() + 9 * ease(absorbed / Math.max(3, this.sources.length)) + 2.5 * breath + 3 * pulse) * (1 - 0.1 * sf);
+    const orbR = (this.orbBase() + Math.max(1, this.ks) * (9 * ease(absorbed / Math.max(3, this.sources.length)) + 2.5 * breath + 3 * pulse)) * (1 - 0.1 * sf);
     this.begin(0, nLead);
     this.lensRings(lensK, pulse + 0.4 * breath, rip, (1 - 0.25 * sf) * (1 + 0.1 * breath), this.orbBase());
     const o: OrbState = { T, abs: absorbed, pulse, gS, grow: g0, bm: 1 - 0.25 * sf + 0.15 * pulse };
