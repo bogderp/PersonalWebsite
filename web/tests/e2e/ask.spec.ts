@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { expect, test } from "./fixtures";
+import { expect, holdClock, installClock, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
 import { controlStream, frame, push, stubStart } from "./helpers/chat";
 
@@ -212,7 +212,8 @@ test("a failed start brings the terms notice back @both", async ({ page }) => {
   await expect(input).toHaveValue("Hi");
 });
 
-test("off-topic, then a suggestion shows his written answer with no chat request @both", async ({ page }) => {
+test("off-topic, then a suggestion thinks, then reveals his written answer with no chat request @both", async ({ page }) => {
+  await installClock(page);
   const written = parse(readFileSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask.yaml`, import.meta.url)), "utf8")) as { order?: number; question: string; answer: string }[];
   const first = [...written].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))[0]!;
   const posts: string[] = [];
@@ -223,10 +224,25 @@ test("off-topic, then a suggestion shows his written answer with no chat request
   const btn = page.locator("[data-suggest] button").first();
   await expect(btn).toHaveText(first.question);
   const before = posts.length;
+  const full = first.answer.replace(/\s+/g, " ").trim();
+  await holdClock(page);
   await btn.click();
   const turn = page.locator(".turn").nth(1);
+  const orb = page.locator("[data-chat-bg]");
   await expect(turn.locator("[data-question]")).toHaveText(first.question);
-  await expect(turn.locator("[data-answer]")).toHaveText(first.answer.replace(/\s+/g, " ").trim());
+  await expect(orb).toHaveAttribute("data-state", "thinking");
+  await expect(turn.locator("[data-answer]")).toHaveText("");
+  await expect(page.getByLabel(copy.chat.placeholder)).toBeDisabled();
+  await page.clock.runFor(1100); // under the shortest thinking time (1200 ms)
+  await expect(orb).toHaveAttribute("data-state", "thinking");
+  await expect(turn.locator("[data-answer]")).toHaveText("");
+  await page.clock.runFor(1000); // past the longest (2000 ms) plus a few reveal ticks
+  await expect(orb).toHaveAttribute("data-state", "streaming");
+  await expect(turn.locator("[data-answer]")).not.toHaveText(full);
+  await expect(page.getByLabel(copy.chat.placeholder)).toBeDisabled();
+  await page.clock.runFor(120_000);
+  await expect(turn.locator("[data-answer]")).toHaveText(full);
+  await expect(orb).toHaveAttribute("data-state", "idle");
   await expect(turn.locator("[data-sources]")).toHaveCount(0);
   expect(posts.length).toBe(before);
   await expect(page.getByLabel(copy.chat.placeholder)).toBeEnabled();
