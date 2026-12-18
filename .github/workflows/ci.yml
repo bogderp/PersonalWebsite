@@ -188,7 +188,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: chat/uv.lock
       - run: uv sync --frozen
-      - run: uv run python -m app.knowledge --check --dir ../career-knowledge/knowledge
+      - run: uv run python -m app.knowledge --check --dir ../career-knowledge/public
 
   # Live model, costs money: owner switch RUN_CHAT_EVAL=1; push or manual run only. Auth is Anthropic workload identity federation, no stored key.
   chat-eval:
@@ -226,7 +226,7 @@ jobs:
           curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
             | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
-      - run: uv run python -m app.evals --runs 3 --dir ../career-knowledge/knowledge
+      - run: uv run python -m app.evals --runs 3 --dir ../career-knowledge/public
 
   images:
     needs: [web, e2e, lighthouse, api, chat, chat-export, chat-eval]

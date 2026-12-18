@@ -55,7 +55,7 @@ def test_strip_contacts_keeps_years_and_urls():
 def test_load_strips_email_and_phone_everywhere(tmp_path):
     make_dir(
         tmp_path,
-        {"a.md": doc("a", "mail me@x.io or +1 (555) 123-4567", title="me@x.io")},
+        [doc("a", "mail me@x.io or +1 (555) 123-4567", title="me@x.io")],
         policy="policy mail p@q.org",
     )
     k = load_knowledge(settings(tmp_path))
@@ -71,7 +71,7 @@ def test_real_export_has_no_address_after_load():
 
 
 def test_prompt_carries_contact_link_instruction(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("a", "x")})
+    make_dir(tmp_path, [doc("a", "x")])
     p = load_knowledge(settings(tmp_path)).system_prompt
     assert CONTACT_RULES in p and "[get in touch](#contact)" in p and "Sources:" in p
     assert p.index("RULES") < p.index("(#contact)")

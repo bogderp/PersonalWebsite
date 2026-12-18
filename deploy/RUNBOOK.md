@@ -245,7 +245,7 @@ in the repo, a chat, or this file.
    Check: Actions, CI, Run workflow; the `chat-eval` job passes. Editing notes in the knowledge repo
    does not start CI, so run it by hand after each edit.
 3. Knowledge export on the droplet. The notes live in the private repo `bogderp/career-knowledge`
-   (dir `knowledge/`, branch `main`). CI reads it with the `CAREER_KNOWLEDGE_DEPLOY_KEY` secret
+   (public export in `public/`, bundle `public/knowledge.md`, branch `main`). CI reads it with the `CAREER_KNOWLEDGE_DEPLOY_KEY` secret
    (already set). On the droplet make a read-only deploy key for that repo and clone it:
 
    ```sh
@@ -255,7 +255,7 @@ in the repo, a chat, or this file.
      git clone git@github.com:bogderp/career-knowledge.git ~/career-knowledge
    ```
 
-   Set the stack variable `CHAT_KNOWLEDGE_HOST_DIR=/home/<user>/career-knowledge/knowledge`; compose
+   Set the stack variable `CHAT_KNOWLEDGE_HOST_DIR=/home/<user>/career-knowledge/public`; compose
    mounts it at `/app/content/knowledge:ro`. To update: `git pull` in the clone (same
    `GIT_SSH_COMMAND`), then restart `chat`.
    Check: `docker exec <chat container> python -m app.knowledge --check` exits 0.

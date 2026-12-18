@@ -27,7 +27,6 @@ class ChatSettings(BaseSettings):
     chat_daily_spend_cap: Decimal = Decimal("1.00")
     chat_monthly_spend_cap: Decimal = Decimal("15.00")
     chat_knowledge_dir: Path = Path("/app/content/knowledge")
-    chat_policy_file: str = ""
     chat_eval_file: str = ""
     chat_secret: str = ""
     chat_pow_bits: int = 18

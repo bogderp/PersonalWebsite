@@ -1,4 +1,5 @@
 import argparse
+import html
 import math
 import re
 import sys
@@ -6,14 +7,10 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-import yaml
-
 from app.config import ChatSettings
 from app.redact import strip_contacts
 
-MARKER = "EXPORT.json"
-POLICY = "policy.md"
-NOT_DOCS = {POLICY.lower()}
+BUNDLE = "knowledge.md"
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -22,7 +19,8 @@ CONTACT_RULES = (
     "number, even if asked. To point the visitor to the owner, use a Markdown link with "
     "href #contact, e.g. [get in touch](#contact), worded to fit your sentence; the site "
     "turns it into a button. "
-    'Never name or cite sources or document ids in the answer text (no "Sources:" line, no parenthetical citations); the UI already shows source chips.'
+    "Never name or cite sources or document ids in the answer text "
+    '(no "Sources:" line, no parenthetical citations); the UI already shows source chips.'
 )
 
 
@@ -62,50 +60,33 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(len(text) / 3)
 
 
-def _split(raw: str, name: str) -> tuple[dict, str]:
-    lines = raw.lstrip("﻿").splitlines()
-    if not lines or lines[0].strip() != "---":
-        raise ExportInvalid(f"{name}: no frontmatter, so no id")
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            try:
-                meta = yaml.safe_load("\n".join(lines[1:i])) or {}
-            except yaml.YAMLError as e:
-                raise ExportInvalid(f"{name}: frontmatter is not valid YAML") from e
-            if not isinstance(meta, dict):
-                raise ExportInvalid(f"{name}: frontmatter is not a mapping")
-            return meta, "\n".join(lines[i + 1 :]).strip()
-    raise ExportInvalid(f"{name}: frontmatter is not closed")
+_POLICY_RE = re.compile(r"<policy>\n?(.*?)\n?</policy>", re.S)
+_DOC_RE = re.compile(r'<doc id="([^"]*)"(?: title="([^"]*)")?>\n?(.*?)\n?</doc>', re.S)
 
 
 def load_knowledge(settings: ChatSettings) -> Knowledge:
-    root = settings.chat_knowledge_dir
-    if not (root / MARKER).is_file():
-        raise ExportMissing(f"{root / MARKER} not found")
-    policy_path = Path(settings.chat_policy_file) if settings.chat_policy_file else root / POLICY
-    if not policy_path.is_file():
-        raise ExportMissing(f"{policy_path} not found")
+    path = settings.chat_knowledge_dir / BUNDLE
+    if not path.is_file():
+        raise ExportMissing(f"{path} not found")
+    raw = path.read_text(encoding="utf-8").lstrip("\ufeff")
 
-    docs: dict[str, tuple[str, str, str]] = {}
-    files: dict[str, str] = {}
-    for path in sorted(root.glob("*.md")):
-        if path.name.lower() in NOT_DOCS:
-            continue
-        meta, body = _split(path.read_text(encoding="utf-8"), path.name)
-        doc_id = meta.get("id")
-        if not isinstance(doc_id, str) or not ID_RE.fullmatch(doc_id):
-            raise ExportInvalid(f"{path.name}: missing or malformed id")
+    policy = _POLICY_RE.search(raw)
+    if policy is None or not policy.group(1).strip():
+        raise ExportInvalid(f"{BUNDLE}: missing <policy> block")
+
+    docs: dict[str, tuple[str, str]] = {}
+    for m in _DOC_RE.finditer(raw, policy.end()):
+        doc_id = html.unescape(m.group(1))
+        if not ID_RE.fullmatch(doc_id):
+            raise ExportInvalid(f"{BUNDLE}: malformed doc id {doc_id!r}")
         if doc_id in docs:
-            raise ExportInvalid(f"duplicate id {doc_id!r} in {files[doc_id]} and {path.name}")
-        title = meta.get("title")
-        docs[doc_id] = (
-            strip_contacts(title) if isinstance(title, str) else doc_id,
-            strip_contacts(body),
-            path.name,
-        )
-        files[doc_id] = path.name
+            raise ExportInvalid(f"{BUNDLE}: duplicate id {doc_id!r}")
+        title = html.unescape(m.group(2)) if m.group(2) else doc_id
+        docs[doc_id] = (strip_contacts(title), strip_contacts(m.group(3).strip()))
+    if raw[policy.end() :].count("<doc ") != len(docs):
+        raise ExportInvalid(f"{BUNDLE}: a <doc> block is malformed or unclosed")
 
-    parts = [strip_contacts(policy_path.read_text(encoding="utf-8").strip()), CONTACT_RULES]
+    parts = [strip_contacts(policy.group(1).strip()), CONTACT_RULES]
     parts += [f'<doc id="{i}">\n{docs[i][1]}\n</doc>' for i in sorted(docs)]
     return Knowledge(
         system_prompt="\n\n".join(parts),
