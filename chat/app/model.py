@@ -98,8 +98,9 @@ class AnthropicClient:
     def __init__(self, settings: ChatSettings) -> None:
         self._model = settings.chat_model
         self._effort = settings.chat_effort
+        # The SDK treats "" as a credential, which blocks workload identity federation (CI eval).
         self._client = anthropic.AsyncAnthropic(
-            api_key=settings.anthropic_api_key, max_retries=settings.chat_sdk_max_retries
+            api_key=settings.anthropic_api_key or None, max_retries=settings.chat_sdk_max_retries
         )
 
     @staticmethod

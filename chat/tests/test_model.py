@@ -93,3 +93,12 @@ async def test_fake_client_replays_script_and_records_requests():
     assert seen == [TextDelta("part")] and info.value is boom
     assert fake.requests == [req, req]
     assert await fake.count_tokens("s") > 0
+
+
+def test_empty_key_leaves_the_sdk_free_to_use_federation(monkeypatch):
+    from app.config import ChatSettings
+    from app.model import AnthropicClient
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    client = AnthropicClient(ChatSettings(anthropic_api_key=""))
+    assert client._client.api_key is None
