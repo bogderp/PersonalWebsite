@@ -9,4 +9,4 @@
   description: >-
     Built with agents, from one content source that also generates my resume.
   stack: [Astro, TypeScript, FastAPI, Docker]
-  url: https://github.com/bogderp/PersonalWebsite
+  url: https://github.com/bogderp/personal-website

@@ -31,7 +31,7 @@ records:
       I started with a baseline spec and used AI to shape it into a plan for a small first version. I required every page to work as plain HTML, even with JavaScript turned off. Performance had to be part of the initial design because waiting until the end leaves room for features to break.
     receipts:
       - label: The rewrite spec
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/docs/superpowers/specs/2026-12-09-site-rewrite-design.md
+        href: https://github.com/bogderp/personal-website/blob/staging/docs/superpowers/specs/2026-12-09-site-rewrite-design.md
   - id: rebuild
     title: Iteration
     formation: fork
@@ -41,7 +41,7 @@ records:
       From there, only the front end needed to change. That's where the engine comes in.
     receipts:
       - label: The particle redesign spec
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/docs/superpowers/specs/2026-12-10-particle-redesign-design.md
+        href: https://github.com/bogderp/personal-website/blob/staging/docs/superpowers/specs/2026-12-10-particle-redesign-design.md
   - id: engine-library
     title: Architecture
     formation: fork
@@ -53,7 +53,7 @@ records:
       The biggest shape shows up next to the contact form: a fly-by over downtown Chicago, with the city's iconic landmarks standing on their actual footprints. It uses 3x the dots of the skyline you see when the site first loads.
     receipts:
       - label: The boundary test
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/web/tests/unit/particles-boundary.test.ts
+        href: https://github.com/bogderp/personal-website/blob/staging/web/tests/unit/particles-boundary.test.ts
   - id: dot-budget
     title: One pool of dots, spent where the camera looks
     formation: dot-budget
@@ -63,7 +63,7 @@ records:
       Roomy desktops get 262,144 dots and skip the swapping. Everything else keeps 102,400.
     receipts:
       - label: The quality ladder
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/web/src/particles/quality.ts
+        href: https://github.com/bogderp/personal-website/blob/staging/web/src/particles/quality.ts
   - id: crisp-dots
     title: Sharp, or not at all
     formation: dot-budget
@@ -90,7 +90,7 @@ records:
       Boats sit in Monroe Harbor. Cyclists ride the Lakefront Trail with their lights on. Fireworks go up over the harbour every eight minutes.
     receipts:
       - label: The survey tag rules
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/web/src/particles/tour-tags.ts
+        href: https://github.com/bogderp/personal-website/blob/staging/web/src/particles/tour-tags.ts
   - id: last-layer
     title: One more layer
     formation: sky
@@ -106,7 +106,7 @@ records:
       Every build scans its output and fails if one slips in. Analytics are self-hosted, set no cookies and respect Do Not Track.
     receipts:
       - label: The check every build runs
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/web/scripts/check-contact.mjs
+        href: https://github.com/bogderp/personal-website/blob/staging/web/scripts/check-contact.mjs
   - id: deploy
     title: A deploy waits for every gate
     formation: ship
@@ -118,7 +118,7 @@ records:
       Content lives in git instead of a database. I traded instant edits for history and previews.
     receipts:
       - label: The CI gate
-        href: https://github.com/bogderp/PersonalWebsite/blob/staging/.github/workflows/ci.yml
+        href: https://github.com/bogderp/personal-website/blob/staging/.github/workflows/ci.yml
   - id: the-fleet
     title: One person, a fleet
     formation: fleet
@@ -130,7 +130,7 @@ records:
       Leads hand off through a written note. More than thirty have carried the project.
     receipts:
       - label: Specs and plans in the repository
-        href: https://github.com/bogderp/PersonalWebsite/tree/staging/docs/superpowers
+        href: https://github.com/bogderp/personal-website/tree/staging/docs/superpowers
       - label: How I work with agents
         href: /agents
 eggs:
@@ -139,7 +139,7 @@ eggs:
   - id: e-3
 links:
   - label: Specs and plans in the repository
-    href: https://github.com/bogderp/PersonalWebsite/tree/staging/docs/superpowers
+    href: https://github.com/bogderp/personal-website/tree/staging/docs/superpowers
   - label: How I work with agents
     href: /agents
   - label: Home
