@@ -3,7 +3,7 @@ import type { ChatEvent, ChatStatus } from "./types";
 
 const IDS = ["roles", "factory-briefing", "platform", "agents", "handoffs", "checks", "briefings", "tooling"];
 const ANSWER =
-  "Bogdan builds agent-driven systems end to end. At the factory he led the platform work, wiring briefings, roles and tooling so a small team of agents could ship real features with a human reviewing. The pattern he keeps coming back to is narrow roles, explicit handoffs and checks that never depend on timing.";
+  "Bogdan builds **agent-driven systems** end to end. At the factory he led the platform work:\n\n- wiring **briefings** and roles\n- explicit handoffs between agents\n- checks that never depend on timing\n\nThe pattern he keeps coming back to is narrow roles, with a human reviewing.";
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Dev stand-in for the chat service (`?thinking=replay`): the spike's timeline, with a random wait so the pulled notes vary. */
@@ -26,7 +26,7 @@ export function replayClient(): ChatClient {
         yield { type: "source", doc_id: ids.at(-1)!, title: ids.at(-1)! };
       }
       await at(wait);
-      const words = ANSWER.split(/(?<= )/);
+      const words = ANSWER.split(/(?<=[ \n])/);
       for (let i = 0; i < words.length; i += 2) {
         yield { type: "text", delta: words.slice(i, i + 2).join("") };
         await sleep(60);
