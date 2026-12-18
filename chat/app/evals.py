@@ -36,17 +36,26 @@ class EvalReport:
         return not self.failures
 
 
+def _case(c: object, index: int, where: str) -> EvalCase:
+    if not isinstance(c, dict):
+        raise ValueError(f"{where}: entry {index} is not a mapping")
+    question = c.get("question", c.get("q"))
+    if not isinstance(question, str) or not question.strip():
+        raise ValueError(f"{where}: entry {index} has no question (q)")
+    return EvalCase(
+        id=str(c.get("id") or f"q-{index + 1}"),
+        question=question,
+        must_include=list(c.get("must_include") or []),
+        must_not_include=list(c.get("must_not_include") or []),
+    )
+
+
 def load_cases(path: Path) -> list[EvalCase]:
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return [
-        EvalCase(
-            id=c["id"],
-            question=c["question"],
-            must_include=list(c.get("must_include") or []),
-            must_not_include=list(c.get("must_not_include") or []),
-        )
-        for c in raw.get("cases", [])
-    ]
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or []
+    items = raw.get("cases", []) if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: expected a list of cases")
+    return [_case(c, i, str(path)) for i, c in enumerate(items)]
 
 
 def judge(case: EvalCase, text: str) -> list[str]:
