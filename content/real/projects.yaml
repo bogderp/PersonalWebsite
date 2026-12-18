@@ -1,12 +1,56 @@
-- id: homebridge-tv
-  title: Homebridge TV plugin
-  description: >-
-    Exposes a smart TV to HomeKit through Homebridge on a Raspberry Pi, so it
-    can take part in HomeKit automations.
-  stack: [JavaScript, Homebridge, Raspberry Pi]
 - id: this-site
   title: This site
   description: >-
-    Built with agents, from one content source that also generates my resume.
-  stack: [Astro, TypeScript, FastAPI, Docker]
+    Built by AI agents I directed. A GPU particle scene tells my story as you
+    scroll, on a WebGL2 engine written as a library so a new shape is one file.
+  stack: [Astro, TypeScript, WebGL2, FastAPI, Docker]
   url: https://github.com/bogderp/PersonalWebsite
+- id: claude-config
+  title: Claude Code config
+  description: >-
+    My Claude Code setup, kept in the open: global instructions, settings, and
+    the hooks and skills behind how I run agents. One hook checks every
+    subagent for a model tier and a task contract, and forces a handoff before
+    a session's context grows too large.
+  stack: [Claude Code, Python, Bash]
+  url: https://github.com/bogderp/claude-config
+- id: dmz-tracker
+  title: DMZ Tracker
+  description: >-
+    A planner for Call of Duty DMZ upgrades. I mark what I'm working toward,
+    enter my cash and items, and it shows what I can afford and one shopping
+    list for the rest. It reads my stash from screenshots, and an early Windows
+    companion watches the game window to detect the raid phase and read
+    extraction loot, using plain image matching instead of a machine-learning
+    model.
+  stack: [React, TypeScript, Vite, C#, .NET, WPF]
+- id: homebridge-playstation
+  title: Homebridge PlayStation plugin
+  description: >-
+    My fork of the Homebridge plugin that puts a PS4 or PS5 in the Home app,
+    published on npm. It fixes rest mode from HomeKit, a listener leak and a
+    crash when a Remote Play request fails. In the library underneath it, I
+    added PS5 button presses sent over a Remote Play session.
+  stack: [TypeScript, Homebridge, Node.js]
+  url: https://github.com/bogderp/homebridge-playstation
+- id: amiibo-sync
+  title: Amiibo Sync
+  description: >-
+    A native macOS app that keeps one amiibo library and exports it for the two
+    devices I use, AmiiBox on iPhone and a Flipper Zero. Dropping files in
+    previews what is new, and the library browses like a file manager, with
+    artwork, game details and a zoom from large tiles down to a table.
+  stack: [Swift, SwiftUI, macOS]
+- id: tv-hdmi-profile
+  title: TV HDMI auto-profile
+  description: >-
+    A small Android app with no screen that runs on my Sony TV. It sets VRR and
+    the HDMI signal format for whichever device is live behind my Hue sync box,
+    on for the consoles and off for the Apple TV, using the TV's own local API.
+  stack: [Java, Android TV]
+- id: homebridge-tv
+  title: Homebridge TV plugin
+  description: >-
+    Exposed my previous Sony TV to HomeKit through Homebridge on a Raspberry
+    Pi, so it could take part in HomeKit automations.
+  stack: [JavaScript, Homebridge, Raspberry Pi]
