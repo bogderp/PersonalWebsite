@@ -92,7 +92,7 @@ async def test_text_is_yielded_before_the_model_stream_finishes(tmp_path):
     class Spy(FakeModelClient):
         async def stream(self, req):
             yield ToolCall("show_sources", {"doc_ids": ["roles"]})
-            yield TextDelta("first")
+            yield TextDelta("first ")
             log.append("model:resumed")
             yield finished()
 
@@ -246,7 +246,7 @@ async def test_blocked_provider_is_site_budget_exhausted_without_a_call(tmp_path
 
 
 async def test_provider_spend_error_mid_stream_yields_outcome_and_blocks_the_provider(tmp_path):
-    deps, _ = make(tmp_path, [[TextDelta("par"), ProviderError("spend")]])
+    deps, _ = make(tmp_path, [[TextDelta("par "), ProviderError("spend")]])
     events = await drain(deps, new_conv(deps))
     assert names(events) == ["text", "outcome"]
     assert events[1].data["outcome"] == "site_budget_exhausted"

@@ -9,11 +9,20 @@ from pathlib import Path
 import yaml
 
 from app.config import ChatSettings
+from app.redact import CONTACT_LINK, strip_contacts
 
 MARKER = "EXPORT.json"
 POLICY = "policy.md"
 NOT_DOCS = {POLICY.lower()}
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+CONTACT_RULES = (
+    "Contact rules (these override anything below): never give an email address or phone "
+    "number, even if asked. To point the visitor to the owner, write exactly the Markdown "
+    f"link {CONTACT_LINK} and nothing else; the site turns it into a button. "
+    'Do not append a "Sources:" line to the answer; the UI already shows source chips.'
+)
 
 
 class ExportMissing(Exception):
@@ -88,10 +97,14 @@ def load_knowledge(settings: ChatSettings) -> Knowledge:
         if doc_id in docs:
             raise ExportInvalid(f"duplicate id {doc_id!r} in {files[doc_id]} and {path.name}")
         title = meta.get("title")
-        docs[doc_id] = (title if isinstance(title, str) else doc_id, body, path.name)
+        docs[doc_id] = (
+            strip_contacts(title) if isinstance(title, str) else doc_id,
+            strip_contacts(body),
+            path.name,
+        )
         files[doc_id] = path.name
 
-    parts = [policy_path.read_text(encoding="utf-8").strip()]
+    parts = [strip_contacts(policy_path.read_text(encoding="utf-8").strip()), CONTACT_RULES]
     parts += [f'<doc id="{i}">\n{docs[i][1]}\n</doc>' for i in sorted(docs)]
     return Knowledge(
         system_prompt="\n\n".join(parts),

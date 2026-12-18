@@ -13,6 +13,7 @@ from app.ledger import Denied, Reservation, cost_micro, worst_case_micro
 from app.limits import Conversation
 from app.model import Finished, ModelRequest, ProviderError, TextDelta, ToolCall, Usage
 from app.recorder import TurnRecord
+from app.redact import StreamRedactor
 from app.store import StoreError
 from app.tools import TOOLS, ContactCall, SourcesCall, validate_tool_call
 
@@ -258,11 +259,17 @@ async def run_turn(
                 round_text: list[str] = []
                 round_calls: list[ToolCall] = []
                 final = None
+                redactor = StreamRedactor()
                 async for ev in model.stream(req):
                     if isinstance(ev, TextDelta):
-                        round_text.append(ev.text)
-                        yield SseEvent("text", {"delta": ev.text})
+                        safe = redactor.feed(ev.text)
+                        if safe:
+                            round_text.append(safe)
+                            yield SseEvent("text", {"delta": safe})
                     elif isinstance(ev, ToolCall):
+                        if held := redactor.flush():
+                            round_text.append(held)
+                            yield SseEvent("text", {"delta": held})
                         round_calls.append(ev)
                         early = validate_tool_call(ev.name, ev.input, knowledge.doc_ids)
                         if isinstance(early, SourcesCall):
@@ -273,6 +280,10 @@ async def run_turn(
                                     yield SseEvent("source", {"doc_id": doc_id, "title": title})
                     elif isinstance(ev, Finished):
                         final = ev
+                tail = redactor.flush()
+                if tail:
+                    round_text.append(tail)
+                    yield SseEvent("text", {"delta": tail})
                 text += round_text
                 calls += round_calls
                 if final is None:
@@ -360,14 +371,16 @@ async def chat_once(deps: Deps, question: str) -> ChatOnce:
     text: list[str] = []
     calls: list[ToolCall] = []
     final: Finished | None = None
+    redactor = StreamRedactor()
     async for ev in deps.model.stream(req):
         if isinstance(ev, TextDelta):
-            text.append(ev.text)
+            text.append(redactor.feed(ev.text))
         elif isinstance(ev, ToolCall):
             calls.append(ev)
         elif isinstance(ev, Finished):
             final = ev
     if final is None:
         raise RuntimeError("model stream ended without a Finished event")
+    text.append(redactor.flush())
     resolved = _resolve(calls, final.stop_reason, deps.knowledge.doc_ids)
     return ChatOnce("".join(text), resolved.doc_ids, final.usage)
