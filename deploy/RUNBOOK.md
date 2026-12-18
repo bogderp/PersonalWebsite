@@ -6,7 +6,8 @@ port 8081. Production is untouched until the cutover section is written in phase
 
 ## Before you start
 
-- `free -m` on the droplet shows at least 250 MB available.
+- `free -m` on the droplet shows at least 250 MB available. The droplet now has 1,962 MB, so
+  no swap is needed; section 1 is for the old 1 GB size only.
 - Steps 1 and 2 (swap, packages) can be done anytime. Steps 3 to 6 (stack, Watchtower
   label, nginx block, smoke) belong to the phase 1 deploy below, which replaces the old site
   on `soap.pozderca.com`.
@@ -218,6 +219,146 @@ Every line passes. Also open the site in a browser: the status light turns green
   and clients fall back to HTTP/2 within the cached `ma` window (24 h).
 
 - Out of memory: stop the `personal-website-staging` stack in Portainer. Nothing else depends on it.
+
+## Ask agent (owner steps)
+
+The "ask about my work" chat runs as its own `chat` service (image `ghcr.io/bogderp/site-chat`)
+beside `web` and `api`. Nothing below is done by CI except the eval job. Keys are never written
+in the repo, a chat, or this file.
+
+1. Console workspace and keys. Workspace `personal-website-chat` ($20/month limit) with service
+   account `personal-website-chat` (Developer role, only that workspace). Under it, keys
+   `personal-website-staging` and `personal-website-production` (never expire). Locally keep them in
+   `~/.config/site-chat/anthropic.staging.env` and `anthropic.production.env`; production goes into
+   Portainer at deploy.
+   Check: the Console shows both keys under that service account, and
+   `test -s ~/.config/site-chat/anthropic.staging.env && echo ok`.
+2. Eval credentials (no stored key; CI uses workload identity federation). In the Console, workspace
+   `personal-website-evaluations` ($10) with a service account of the same name. Add a federation rule:
+   issuer GitHub Actions; claims `repository_owner=bogderp`, `repository=bogderp/personal-website`,
+   `repository_owner_id=9342394`; no `event_name` condition; workspace `personal-website-evaluations`;
+   target that service account. Guide:
+   https://platform.claude.com/docs/en/manage-claude/wif-providers/github-actions.
+   Then set repo variables (GitHub, Settings, Variables) `ANTHROPIC_FEDERATION_RULE_ID`,
+   `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, and
+   `RUN_CHAT_EVAL=1` only when you want evals to spend.
+   Check: Actions, CI, Run workflow; the `chat-eval` job passes. Editing notes in the knowledge repo
+   does not start CI, so run it by hand after each edit.
+3. Knowledge export on the droplet. The notes live in the private repo `bogderp/career-knowledge`
+   (dir `knowledge/`, branch `main`). CI reads it with the `CAREER_KNOWLEDGE_DEPLOY_KEY` secret
+   (already set). On the droplet make a read-only deploy key for that repo and clone it:
+
+   ```sh
+   ssh-keygen -t ed25519 -N '' -f ~/.ssh/career_knowledge_ro
+   # add ~/.ssh/career_knowledge_ro.pub as a read-only deploy key on bogderp/career-knowledge
+   GIT_SSH_COMMAND='ssh -i ~/.ssh/career_knowledge_ro -o IdentitiesOnly=yes' \
+     git clone git@github.com:bogderp/career-knowledge.git ~/career-knowledge
+   ```
+
+   Set the stack variable `CHAT_KNOWLEDGE_HOST_DIR=/home/<user>/career-knowledge/knowledge`; compose
+   mounts it at `/app/content/knowledge:ro`. To update: `git pull` in the clone (same
+   `GIT_SSH_COMMAND`), then restart `chat`.
+   Check: `docker exec <chat container> python -m app.knowledge --check` exits 0.
+4. Portainer variables. Add to the `personal-website-staging` stack; every one below reaches `chat`
+   through `deploy/site.compose.yml` or is read from the environment by `ChatSettings`. Blank means
+   the default. Owner-only values are set in Portainer, never in the repo.
+
+   | Variable | Value |
+   | --- | --- |
+   | `ANTHROPIC_API_KEY` | owner-only: the `personal-website-staging` key (production key at cutover) |
+   | `CHAT_SECRET` | owner-only: `openssl rand -hex 32`; signs challenges and visitor ids |
+   | `CHAT_KNOWLEDGE_HOST_DIR` | host path from step 3 (required) |
+   | `CHAT_KNOWLEDGE_DIR` | fixed by compose to `/app/content/knowledge`; do not set |
+   | `LANGFUSE_PUBLIC_KEY` | owner-only |
+   | `LANGFUSE_SECRET_KEY` | owner-only |
+   | `LANGFUSE_BASE_URL` | optional (blank means `https://us.cloud.langfuse.com`) |
+   | `CHAT_MODEL` | optional (blank means `claude-haiku-5-5`) |
+   | `CHAT_DAILY_SPEND_CAP` | optional (blank means 1.00) |
+   | `CHAT_MONTHLY_SPEND_CAP` | optional (blank means 15.00) |
+   | `CHAT_POW_BITS` | optional (blank means 18) |
+   | `CHAT_MSG_MAX_CHARS` | optional, not in compose (600) |
+   | `CHAT_TURNS_PER_CONV` | optional, not in compose (8) |
+   | `CHAT_CONV_IDLE_S` | optional, not in compose (1800) |
+   | `CHAT_CONV_LIFE_S` | optional, not in compose (7200) |
+   | `CHAT_CONVS_PER_VISITOR_DAY` | optional, not in compose (3) |
+   | `CHAT_MSGS_PER_VISITOR_DAY` | optional, not in compose (30) |
+   | `CHAT_REQS_PER_VISITOR_HOUR` | optional, not in compose (20) |
+   | `CHAT_STREAMS_PER_VISITOR` | optional, not in compose (1) |
+   | `CHAT_STREAMS_GLOBAL` | optional, not in compose (4) |
+   | `CHAT_REQS_GLOBAL_DAY` | optional, not in compose (300) |
+   | `CHAT_CHAT_MAX_TOKENS` | optional, not in compose (600) |
+   | `CHAT_PAGE_MAX_TOKENS` | optional, not in compose (4000) |
+   | `CHAT_PAGES_PER_CONV` | optional, not in compose (1) |
+   | `CHAT_PAGES_PER_VISITOR_DAY` | optional, not in compose (2) |
+   | `CHAT_PAGES_GLOBAL_DAY` | optional, not in compose (10) |
+   | `CHAT_FIRST_MESSAGE_MIN_MS` | optional, not in compose (1500) |
+   | `CHAT_RETENTION_DAYS` | optional, not in compose (90) |
+   | `CHAT_SDK_MAX_RETRIES` | optional, not in compose (0) |
+   | `CHAT_EFFORT` | optional, not in compose (`low`) |
+   | `CHAT_POLICY_FILE` | optional, not in compose; unset in production |
+   | `CHAT_EVAL_FILE` | optional, not in compose; evals only |
+   | `SITE_ENV`, `PUBLIC_HOST` | already set (section 3) |
+   | `CONTACT_TO`, `SMTP_*` | already set (section 3); the digest mails through them |
+   | `GIT_SHA`, `DATA_DIR` | set by the image; do not set |
+
+   Settings marked "not in compose" only take effect if you add them under `chat.environment` in
+   `deploy/site.compose.yml`.
+   Check: after redeploy, `docker exec <chat container> printenv CHAT_SECRET | wc -c` is above 1,
+   without printing the value.
+5. First deploy of the `site-chat` image. CI publishes `ghcr.io/bogderp/site-chat:staging` with the
+   other images; the first deploy pulls it, and `chat` carries the Watchtower label, so it updates
+   and restarts apart from `api`. Make the package public like the others (section 2), then update
+   the stack in Portainer.
+   Check: `docker ps` shows `chat` healthy, and
+   `docker inspect --format '{{ index .Config.Labels "com.centurylinklabs.watchtower.enable" }}' <chat container>`
+   prints `true`.
+6. Nginx limits. Install the shared zones before the site blocks load, then the site files:
+
+   ```sh
+   sudo cp ~/stacks/site-staging/nginx/chat-limits.conf /etc/nginx/conf.d/chat-limits.conf
+   sudo cp /etc/nginx/sites-available/pozderca-develop ~/pozderca-develop.bak
+   sudo cp ~/stacks/site-staging/nginx/soap.pozderca.com.conf /etc/nginx/sites-available/pozderca-develop
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+   If `nginx -t` fails, do not reload; restore the backup (see Rollback). The same file goes to
+   `bogdan.pozderca.com.conf` at cutover.
+   Check: `sudo nginx -T | grep -c 'zone=chat'` prints at least 2, and
+   `curl -s https://soap.pozderca.com/api/chat/status` returns JSON with `"state"`.
+7. Host nginx version and `limit_conn`. The limits use `limit_req` (`zone=chat burst=3`, status
+   429) and `limit_conn chatconn 2` on `/api/chat`, `/api/chat/challenge` and
+   `/api/chat/conversation`; `/api/chat/` itself carries none.
+   Check: `nginx -v` (note it; `nginx -t` in step 6 already proves the directives parse), then from
+   your laptop fire a burst at the challenge route and expect a 429 after the burst:
+
+   ```sh
+   for i in $(seq 1 8); do curl -s -o /dev/null -w '%{http_code}\n' https://soap.pozderca.com/api/chat/challenge; done
+   ```
+
+   Expect 200s, then 429. Wait a minute before step 8. To check static wiring from your clone, run
+   `deploy/check-chat-config.sh` (needs Docker); it ends with `ok   host nginx limits`.
+8. Smoke. From your clone: `deploy/smoke.sh https://soap.pozderca.com`. For the streaming check, take
+   a live conversation id (open the site, ask one question, copy the id from the
+   `/api/chat/conversation` response) and run
+   `SMOKE_CHAT_STREAM=<conversation id> deploy/smoke.sh https://soap.pozderca.com`.
+   Check: every line passes, including `chat stream is unbuffered SSE with a first text event while open`.
+9. Provider-limit drill. This shows what visitors see when the Console limit trips. In the Console,
+   set the `personal-website-chat` workspace limit to a few cents (or revoke the staging key), ask a
+   question on the site, and watch.
+   Check: the answer fails with the site-limit or unavailable copy, `/api/chat/status` reads
+   `site_limit` or `unavailable`, and every other page works. Restore the $20 limit or the key, then
+   confirm `/api/chat/status` reads `available` again.
+10. First digest. The `chat` service writes a weekly digest of the previous week's questions on
+    Monday from 07:00 UTC, to `/data/digests/<YYYY>-W<NN>.md` and by email through the `SMTP_*` set.
+    Read it: `docker exec <chat container> ls /data/digests`, then `cat` the newest file.
+    Look at the topics, and at whether many visitors share one address (the per-address limits
+    would then hit real people).
+    Check: the file exists and the email arrived after the first Monday with traffic.
+
+Rollback: stop the `chat` container in Portainer. The home line then reads unavailable and every
+other page, `web` and `api` are unaffected. To go back to the previous image, set `IMAGE_TAG` to an
+earlier SHA as in Rollback above. Nginx: restore `~/pozderca-develop.bak`; `chat-limits.conf` can
+stay.
 
 ## Multiplayer helicopters (owner steps)
 
