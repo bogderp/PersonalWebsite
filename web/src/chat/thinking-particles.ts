@@ -1,7 +1,5 @@
-import type { Engine, FrameInput, Side } from "../particles/engine";
-import type { Formation } from "../particles/types";
-import type { ThinkingScene } from "../particles/formations/thinking";
-import { probeRenderer } from "../particles/gl";
+import type { Engine, FrameInput, Formation, Side } from "../particles";
+import { loadEngine, loadThinking, probeRenderer } from "../particles/loaders";
 import { textThinking, type Thinking } from "./thinking";
 import type { ChatEvent } from "./types";
 
@@ -40,7 +38,7 @@ interface Stage {
 // One engine for the page's lifetime: a WebGL context per turn would run into the browser's cap.
 let stage: Promise<Stage> | undefined;
 function getStage(): Promise<Stage> {
-  stage ??= import("../particles/engine").then(({ Engine }) => {
+  stage ??= loadEngine().then(({ Engine }) => {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
     canvas.dataset.thinking = "";
@@ -96,9 +94,9 @@ export const particleThinking: Thinking = {
 async function play(r: NonNullable<typeof run>, label: string): Promise<void> {
   const t0 = performance.now();
   let st: Stage;
-  let Scene: typeof ThinkingScene;
+  let Scene: Awaited<ReturnType<typeof loadThinking>>["ThinkingScene"];
   try {
-    [st, { ThinkingScene: Scene }] = await Promise.all([getStage(), import("../particles/formations/thinking")]);
+    [st, { ThinkingScene: Scene }] = await Promise.all([getStage(), loadThinking()]);
   } catch {
     if (run !== r) return;
     r.host.textContent = "";

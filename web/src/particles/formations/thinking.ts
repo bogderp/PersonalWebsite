@@ -1,4 +1,4 @@
-import { thinkingState, type ThinkingEvent, type ThinkingState } from "../../chat/thinking-state";
+import { thinkingState, type ThinkingEvent, type ThinkingState } from "./thinking-state";
 import type { Formation, FormationDef } from "../types";
 
 // The thinking scene is laid out in CSS px about the canvas centre (y up), so rows of dots land on device pixels.

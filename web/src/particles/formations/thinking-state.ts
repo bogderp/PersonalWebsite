@@ -1,7 +1,9 @@
-import type { ChatEvent } from "./types";
-
-// `page` is reserved for stage B and never reaches the client union yet.
-export type ThinkingEvent = ChatEvent | { type: "page" };
+// Structural subset of the chat events (the library can't import chat types); `page` is reserved for stage B.
+export type ThinkingEvent = { type: string; [k: string]: unknown } & (
+  | { type: "text" | "contact" | "outcome" | "done" | "page" }
+  | { type: "source"; doc_id: string }
+  | { type: "sources"; doc_ids: string[] }
+);
 export type ThinkingPhase = "waiting" | "dispatching" | "assembling" | "settled";
 export type ThinkingState = { phase: ThinkingPhase; cited: string[] };
 
