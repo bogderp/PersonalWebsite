@@ -13,7 +13,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Path filter: PRs and side branches run only the jobs whose area changed; staging and master run all.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      full: ${{ github.event_name == 'push' && contains(fromJSON('["staging","master"]'), github.ref_name) }}
+      chat: ${{ steps.filter.outputs.chat }}
+      knowledge: ${{ steps.filter.outputs.knowledge }}
+      web: ${{ steps.filter.outputs.web }}
+      api: ${{ steps.filter.outputs.api }}
+      ci: ${{ steps.filter.outputs.ci }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            chat: ['chat/**']
+            knowledge: ['content/**/knowledge/**']
+            web: ['web/**', 'content/**']
+            api: ['api/**', 'content/**']
+            ci: ['.github/**']
+
   web:
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -32,7 +60,8 @@ jobs:
 
   e2e:
     # Repo variable RUN_E2E=1 runs it and gates the deploy; unset skips it (owner switch for flaky spells).
-    if: vars.RUN_E2E == '1'
+    needs: changes
+    if: ${{ vars.RUN_E2E == '1' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
     # Budget: a shard runs in ~6-8 min. Specs never wait on wall time (e2e-guard.test.ts), so a shard nearing
     # this cap means a spec regressed to real-time waiting, not a slow runner. Hardware specs never run here.
@@ -72,6 +101,8 @@ jobs:
           E2E_PORT: "4323"
 
   lighthouse:
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -100,6 +131,8 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
 
   api:
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.api == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -116,10 +149,68 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pytest
 
+  chat:
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.ci == 'true' || needs.changes.outputs.chat == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+          cache-dependency-glob: chat/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
+
+  # Checks the real export; only master blocks on it.
+  chat-export:
+    if: github.event_name == 'push' && (github.ref_name == 'master' || github.ref_name == 'staging')
+    continue-on-error: ${{ github.ref_name != 'master' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: chat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+          cache-dependency-glob: chat/uv.lock
+      - run: uv sync --frozen
+      - run: uv run python -m app.knowledge --check --dir ../content/real/knowledge
+
+  # Live model, costs money: owner switch RUN_CHAT_EVAL=1, its own key (never the site's), chat or knowledge changes only.
+  chat-eval:
+    needs: changes
+    if: ${{ vars.RUN_CHAT_EVAL == '1' && (needs.changes.outputs.chat == 'true' || needs.changes.outputs.knowledge == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: chat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+          cache-dependency-glob: chat/uv.lock
+      - run: uv sync --frozen
+      - run: uv run python -m app.evals --runs 3 --dir ../content/real/knowledge
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.CHAT_EVAL_API_KEY }}
+
   images:
-    needs: [web, e2e, lighthouse, api]
-    # Runs when e2e is switched off (skipped), but a failed e2e still blocks the deploy.
-    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    needs: [web, e2e, lighthouse, api, chat, chat-export, chat-eval]
+    # Skipped jobs (path filter, e2e off) don't block; a failed one still blocks the deploy.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     env:
       CONTENT_SET: real
@@ -158,6 +249,18 @@ jobs:
           tags: ghcr.io/bogderp/site-api:ci
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
+      - name: Build chat image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: chat/Dockerfile
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            GIT_SHA=${{ github.sha }}
+          load: true
+          tags: ghcr.io/bogderp/site-chat:ci
+          cache-from: type=gha,scope=chat
+          cache-to: type=gha,scope=chat,mode=max
       - name: Smoke test
         env:
           IMAGE_TAG: ci
@@ -226,6 +329,19 @@ jobs:
             ghcr.io/bogderp/site-api:${{ github.sha }}
             ghcr.io/bogderp/site-api:${{ github.ref_name }}
           cache-from: type=gha,scope=api
+      - name: Push chat image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: chat/Dockerfile
+          build-args: |
+            CONTENT_SET=${{ env.CONTENT_SET }}
+            GIT_SHA=${{ github.sha }}
+          push: true
+          tags: |
+            ghcr.io/bogderp/site-chat:${{ github.sha }}
+            ghcr.io/bogderp/site-chat:${{ github.ref_name }}
+          cache-from: type=gha,scope=chat
       # Watchtower otherwise polls only weekday mornings; this pulls the new :staging now.
       - name: Deploy staging
         if: github.ref_name == 'staging'
@@ -234,7 +350,7 @@ jobs:
         run: |
           [ -n "$TOKEN" ] || { echo "::warning::WATCHTOWER_TOKEN unset, staging waits for the schedule"; exit 0; }
           curl -fsS --max-time 600 -X POST -H "Authorization: Bearer $TOKEN" \
-            "https://soap.pozderca.com/hooks/watchtower?image=ghcr.io/bogderp/site-web:staging,ghcr.io/bogderp/site-api:staging"
+            "https://soap.pozderca.com/hooks/watchtower?image=ghcr.io/bogderp/site-web:staging,ghcr.io/bogderp/site-api:staging,ghcr.io/bogderp/site-chat:staging"
       # The step above blocks until Watchtower has swapped the containers, so reaching here means deployed.
       - name: Notify staging deployed
         if: github.ref_name == 'staging'
