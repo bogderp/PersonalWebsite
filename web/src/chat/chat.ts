@@ -1,3 +1,4 @@
+import "./chat.css";
 import { openContactModal } from "../contact/modal";
 import { ChatClient } from "./client";
 import { outcomeView } from "./limits-ui";
@@ -67,8 +68,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     terms.replaceChildren(
       h("h3", { class: "t-subhead" }, copy.terms.title),
       ...lines,
-      button(copy.terms.contact, () => void openContactModal({ source: "chat" })),
-      start,
+      h("div", { class: "terms-actions" }, button(copy.terms.contact, () => void openContactModal({ source: "chat" })), start),
     );
     terms.hidden = false;
     if (!terms.isConnected) root.insertBefore(terms, thread);
