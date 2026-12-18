@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { ChatClient } from "../../src/chat/client";
-import { mountChat } from "../../src/chat/chat";
+import { mountChat, WRITTEN } from "../../src/chat/chat";
 import { outcomeView } from "../../src/chat/limits-ui";
 import { textThinking } from "../../src/chat/thinking";
 import { ChatOutcomeError, type ChatEvent, type ChatStatus } from "../../src/chat/types";
@@ -488,18 +488,39 @@ describe("outcomes", () => {
     expect(root.querySelector("[data-sources]")).toBeNull();
   });
 
-  it("a suggestion shows the written answer locally: no send, no sources, next question still works", async () => {
+  it("a suggestion thinks, reveals in ticks, then frees the input: no send, no sources, next question works", async () => {
     const c = fake();
     c.send = events({ type: "sources", doc_ids: [] }, { type: "done", message_id: "m", refusal: true });
-    await started(c);
+    const waits: { ms: number; go: () => void }[] = [];
+    const sleep = (ms: number) => new Promise<void>((go) => waits.push({ ms, go }));
+    const step = async () => {
+      const w = waits.shift()!;
+      w.go();
+      await new Promise((r) => setTimeout(r, 0));
+      return w.ms;
+    };
+    const suggest = [{ question: "Q one", answer: "a b c d e" }, SUGGEST[1]];
+    await started(c, { sleep, random: () => 0.5, suggest });
     ask("weather?");
     await vi.waitFor(() => expect(root.querySelectorAll("[data-suggest] button")).toHaveLength(2));
     const sends = vi.mocked(c.send).mock.calls.length;
     (root.querySelector("[data-suggest] button") as HTMLElement).click();
-    const turns = root.querySelectorAll(".turn");
-    expect(turns).toHaveLength(2);
-    expect(turns[1]!.querySelector("[data-answer]")!.textContent).toBe("Written one.");
-    expect(turns[1]!.querySelector("[data-sources]")).toBeNull();
+    const turn = root.querySelectorAll(".turn")[1]!;
+    expect(waits.map((w) => w.ms)).toEqual([WRITTEN.thinkMs + 0.5 * WRITTEN.thinkJitterMs]);
+    expect(turn.querySelector("[data-answer]")!.textContent).toBe("");
+    expect(input().disabled).toBe(true);
+    await step();
+    expect(turn.querySelector("[data-answer]")!.textContent).toBe("a b");
+    expect(turn.querySelector("[data-working]")).not.toBeNull();
+    expect(input().disabled).toBe(true);
+    await step();
+    expect(turn.querySelector("[data-answer]")!.textContent).toBe("a b c d");
+    await step();
+    expect(turn.querySelector("[data-answer]")!.textContent).toBe("a b c d e");
+    await step();
+    expect(turn.querySelector("[data-working]")).toBeNull();
+    expect(input().disabled).toBe(false);
+    expect(turn.querySelector("[data-sources]")).toBeNull();
     expect(vi.mocked(c.send).mock.calls.length).toBe(sends);
     c.send = events({ type: "text", delta: "Live." }, { type: "done", message_id: "m2", refusal: false });
     ask("again?");
