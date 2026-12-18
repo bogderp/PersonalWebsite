@@ -172,6 +172,8 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     const meta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
     input.value = "";
     root.dataset.started = "";
+    // Out of the way at send, so the composer is pinned to the foot before the conversation opens.
+    shell.terms.hidden = true;
     const inputBox = input.getBoundingClientRect();
     const earlier = [...thread.querySelectorAll<HTMLElement>(".turn")];
     const turn = addTurn(thread, question, copy.chat.thinking);
@@ -190,6 +192,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       if (!conv && !(await openConversation())) {
         turn.el.remove();
         input.value = question;
+        if (shell.terms.isConnected) shell.terms.hidden = false;
         setUsable(!stale);
         return;
       }
