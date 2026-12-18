@@ -211,3 +211,23 @@ test("a failed start brings the terms notice back @both", async ({ page }) => {
   await expect(page.locator("[data-terms]")).toBeVisible();
   await expect(input).toHaveValue("Hi");
 });
+
+test("off-topic, then a suggestion shows his written answer with no chat request @both", async ({ page }) => {
+  const written = parse(readFileSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask.yaml`, import.meta.url)), "utf8")) as { order?: number; question: string; answer: string }[];
+  const first = [...written].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))[0]!;
+  const posts: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && /\/api\/chat(\/message)?$/.test(r.url()) && posts.push(r.url()));
+  await page.goto("/ask?q=weather");
+  await push(page, frame("sources", { doc_ids: [] }) + frame("done", { message_id: "m", refusal: true }));
+  await page.evaluate(() => (window as never as { __chat: { close(): void } }).__chat.close());
+  const btn = page.locator("[data-suggest] button").first();
+  await expect(btn).toHaveText(first.question);
+  const before = posts.length;
+  await btn.click();
+  const turn = page.locator(".turn").nth(1);
+  await expect(turn.locator("[data-question]")).toHaveText(first.question);
+  await expect(turn.locator("[data-answer]")).toHaveText(first.answer.replace(/\s+/g, " ").trim());
+  await expect(turn.locator("[data-sources]")).toHaveCount(0);
+  expect(posts.length).toBe(before);
+  await expect(page.getByLabel(copy.chat.placeholder)).toBeEnabled();
+});
