@@ -10,14 +10,6 @@
   <g class="spine-nodes"></g>
 </svg>
 
-<script>
-  const svg = document.querySelector<SVGSVGElement>("svg.spine");
-  const story = document.getElementById("story");
-  // Hidden below 1024px, so phones never fetch it.
-  if (svg && story && matchMedia("(min-width: 1024px)").matches)
-    void import("../../lib/spine").then((m) => m.mountSpine(story, svg));
-</script>
-
 <style>
   .spine {
     display: none;

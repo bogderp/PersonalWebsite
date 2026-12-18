@@ -201,6 +201,14 @@ const list = (xs: string[]) =>
   </section>
 </Base>
 
+<script>
+  import { enhance } from "../contact/enhance";
+
+  // Static import keeps this script inline: /about ships no external JS.
+  const form = document.querySelector<HTMLFormElement>("form#contact");
+  if (form) enhance(form);
+</script>
+
 <style>
   .intro {
     padding-top: var(--section-top);
