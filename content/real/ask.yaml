@@ -1,1 +1,54 @@
-[]
+- id: right-now
+  order: 0
+  question: What are you working on right now?
+  answer: "I'm building the machine-data features of ECI's next-generation ERP, from the Angular frontend down to the services behind it. I write most of the code by directing teams of AI coding agents."
+
+- id: agents-at-work
+  order: 1
+  question: How do you use AI agents in your work?
+  answer: "One lead agent plans each task and hands pieces to cheaper, faster agents. Each one gets a written brief: what to deliver and how it'll be checked. They work in parallel in separate git worktrees, and hooks enforce the rules in code, not in the prompt. QA, review and merging stay with me."
+
+- id: favorite-project
+  order: 2
+  question: What is your favorite project?
+  answer: "Lately it's my agent setup itself: the skills, hooks and review tooling that let several AI agents work on production code without stepping on each other. For pure fun, it's a Raspberry Pi Zero I built into a PlayStation 3 controller, so it works as a plug-and-play console for NES through N64 games. That was before AI, and the hands-on part is what hooked me. There were software issues to iron out, but also hardware ones, like powering the controller and the Pi from the same battery. The controller's battery was 3.7V and the Pi needed 5V, so I added a step-up converter."
+
+- id: llms-in-production
+  order: 3
+  question: What have you shipped with LLMs in production?
+  answer: "At Amper I built two agents on Claude: a Daily Briefing that sums up a factory's previous day and suggests actions, and a Trend Analysis agent that explains why performance changed over a period. Both are traced in Langfuse, and their evaluation datasets come from real production traces."
+
+- id: strongest-area
+  order: 4
+  question: What are you strongest at technically?
+  answer: "Full-stack product work in TypeScript, React and Python, and lately production AI agents and the systems around them. I'm also good at running AI coding agents: clear briefs and narrow scopes get them close to spec, and then I come in and finish the last 10%."
+
+- id: before-now
+  order: 5
+  question: What did you work on before your current role?
+  answer: "I spent about five years at Yello, going from intern to senior engineer on enterprise recruiting software in Rails and React. After that I scaled a referral relationship engine at Hunt Club, then led platform work and engineering standards at Popular Pays, a creator-marketing platform."
+
+- id: how-you-work
+  order: 6
+  question: What kind of team do you work best in?
+  answer: "Teams that ship small, reviewable changes and answer every review comment. I like clear ownership, showing the work instead of just claiming it, and taking open product questions to the people who decide instead of guessing."
+
+- id: quality
+  order: 7
+  question: How do you keep quality up when agents write the code?
+  answer: "The same way I would with a new teammate: a clear brief, a narrow scope, and a way to prove the work, like tests, screenshots or data comparisons. Rules live in hooks, tests and linters, not just prompts. AI can't QA its own work well, so QA, visual review and merging stay with people. That's how I merged about 365 pull requests across 30+ repositories in a year."
+
+- id: this-site
+  order: 8
+  question: How was this site built?
+  answer: "Astro and FastAPI in containers on DigitalOcean. This assistant answers from a private knowledge base of my work. A weekly agent job drafts updates to it for me to review, and only what I mark public reaches this chat, after a leak check."
+
+- id: new-role
+  order: 9
+  question: Are you open to new roles?
+  answer: "I think it's healthy to always be open to new opportunities, so it doesn't hurt to reach out."
+
+- id: outside-work
+  order: 10
+  question: What do you do outside of work?
+  answer: "I tinker with home automation and Raspberry Pi hardware, play video games, go out with friends, and take care of my dog, Harley."
