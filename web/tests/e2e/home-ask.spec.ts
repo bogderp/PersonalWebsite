@@ -3,36 +3,36 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { expect, test } from "./fixtures";
 import { stubStatus } from "./helpers/api";
+import { controlStream, stubStart } from "./helpers/chat";
 
 const set = process.env.CONTENT_SET ?? "example";
 const copyFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask-agent.yaml`, import.meta.url));
-const copy = parse(readFileSync(copyFile, "utf8")) as { chat: { placeholder: string }; terms: { start: string } };
+const copy = parse(readFileSync(copyFile, "utf8")) as { chat: { placeholder: string; send: string } };
 
 test.beforeEach(async ({ page }) => {
   await stubStatus(page);
+  await controlStream(page);
+  await stubStart(page);
 });
 
-test("the home invite opens the chat in a dialog without leaving the page @both", async ({ page }) => {
-  await page.goto("/?thinking=replay");
-  const open = page.locator(".ask-invite a[data-ask-open]");
-  await expect(open).toHaveAttribute("href", "/agents");
-  await open.scrollIntoViewIfNeeded();
-  await open.click();
-  const dialog = page.getByRole("dialog", { name: copy.chat.placeholder });
-  await expect(dialog).toBeVisible();
+test("sending from the home input lands on /ask with the question and a thinking state @both", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("[data-ask-form]");
+  await form.scrollIntoViewIfNeeded();
+  await form.getByLabel(copy.chat.placeholder).fill("What has he built?");
+  await form.getByRole("button", { name: copy.chat.send, exact: true }).click();
+  await page.waitForURL(/\/ask(\?|$)/);
+  await expect(page.locator(".turn .q")).toHaveText("What has he built?");
+  expect(new URL(page.url()).searchParams.has("q")).toBe(false);
+  await expect(page.locator(".turn .thinking:not(:empty)")).toBeAttached();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("an empty home input does nothing @both", async ({ page }) => {
+  await page.goto("/");
+  const form = page.locator("[data-ask-form]");
+  await form.scrollIntoViewIfNeeded();
+  await form.getByLabel(copy.chat.placeholder).fill("   ");
+  await form.getByRole("button", { name: copy.chat.send, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
-
-  const box = (await dialog.boundingBox())!;
-  expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(2);
-
-  await expect(dialog.getByLabel(copy.chat.placeholder)).toBeEnabled();
-  await dialog.getByLabel(copy.chat.placeholder).fill("What has he built?");
-  await dialog.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(dialog.locator("canvas[data-thinking], [data-answer]:not(:empty)").first()).toBeAttached();
-  await expect(dialog.locator("[data-answer]:not(:empty)")).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/");
-
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(open).toBeFocused();
 });

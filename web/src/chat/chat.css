@@ -1,4 +1,4 @@
-/* Shared by /agents and the home dialog; loaded with the chat chunk, so neither route pays for it up front. */
+/* Shared by /agents and /ask; loaded with the chat chunk, so neither route pays for it up front. */
 .chat[data-chat] {
   --line: color-mix(in srgb, var(--fg) 22%, transparent);
   --wash: color-mix(in srgb, var(--fg) 5%, transparent);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderMarkdown } from "../../src/chat/markdown";
 
 const render = (src: string) => {
@@ -53,5 +53,50 @@ describe("renderMarkdown with hostile input", () => {
   it("html inside link labels and bold never becomes elements", () => {
     const el = render("[<b onclick=x>t</b>](https://e.com) **<i>y</i>**");
     expect([...el.querySelectorAll("*")].map((n) => n.tagName)).toEqual(["P", "A", "STRONG"]);
+  });
+});
+
+describe("contact link", () => {
+  const onContact = vi.fn();
+  const renderC = (src: string) => {
+    const el = document.createElement("div");
+    renderMarkdown(src, el, { contactLabel: "Get in touch", onContact });
+    return el;
+  };
+
+  it("[x](#contact) becomes a button with the site's label that fires the contact handler", () => {
+    const el = renderC("Reach out: [write to him](#contact).");
+    const b = el.querySelector("button")!;
+    expect(b.type).toBe("button");
+    expect(b.textContent).toBe("Get in touch");
+    expect(el.querySelector("a")).toBeNull();
+    b.click();
+    expect(onContact).toHaveBeenCalledOnce();
+  });
+
+  it("stays literal without a handler, and other non-http hrefs stay literal with one", () => {
+    expect(render("[x](#contact)").querySelector("button")).toBeNull();
+    for (const u of ["javascript:alert(1)", "#other", "/contact"]) {
+      const el = renderC(`[x](${u})`);
+      expect(el.querySelector("a, button")).toBeNull();
+      expect(el.textContent).toBe(`[x](${u})`);
+    }
+  });
+});
+
+describe("sources line", () => {
+  it("drops a Sources: line, bold or not, keeping the rest", () => {
+    expect(render("Answer.\n\n**Sources:** profile, faq").innerHTML).toBe("<p>Answer.</p>");
+    expect(render("Answer.\nsource: profile\nMore.").innerHTML).toBe("<p>Answer.</p><p>More.</p>");
+  });
+
+  it("never shows the line while it streams in", () => {
+    for (const part of ["Answer.\n\nS", "Answer.\n\n**Sour", "Answer.\n\nSources", "Answer.\n\nSources: pro"]) {
+      expect(render(part).textContent).toBe("Answer.");
+    }
+  });
+
+  it("keeps ordinary text that merely mentions sources", () => {
+    expect(render("Sources of truth matter.").textContent).toBe("Sources of truth matter.");
   });
 });

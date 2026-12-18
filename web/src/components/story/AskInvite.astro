@@ -1,16 +1,16 @@
 ---
 import { getEntry } from "astro:content";
-import Button from "../ui/Button.astro";
-import { chatCopyJson } from "../../lib/chat-copy";
 
-const { status } = (await getEntry("askAgent", "ask-agent"))!.data;
+const { status, chat } = (await getEntry("askAgent", "ask-agent"))!.data;
 // The grid stack sizes the line to the longest state, so landing the answer never moves the page.
-const copy = await chatCopyJson();
 const lines = [status.available, status.site_limit, status.unavailable];
 ---
 
-<div class="ask-invite" data-copy={copy}>
-  <Button href="/agents" data-ask-open>Ask me anything</Button>
+<div class="ask-invite">
+  <form class="ask-form" action="/ask" method="get" novalidate data-ask-form>
+    <input name="q" type="text" autocomplete="off" aria-label={chat.placeholder} placeholder={chat.placeholder} />
+    <button type="submit" class="btn btn-primary">{chat.send}</button>
+  </form>
   <p
     class="api-status t-small"
     data-pending
@@ -27,6 +27,25 @@ const lines = [status.available, status.site_limit, status.unavailable];
 <style>
   .ask-invite {
     margin-top: 24px;
+  }
+  .ask-form {
+    display: flex;
+    gap: 8px;
+    max-width: 36rem;
+  }
+  .ask-form input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--muted);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+  }
+  .ask-form input:focus-visible {
+    border-color: var(--c1);
   }
   .api-status {
     display: grid;

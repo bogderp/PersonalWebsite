@@ -1,0 +1,67 @@
+---
+import { getEntry } from "astro:content";
+import Base from "../layouts/Base.astro";
+import ContactModal from "../components/contact/ContactModal.astro";
+import { chatCopyJson } from "../lib/chat-copy";
+
+const site = (await getEntry("site", "site"))!.data;
+const copy = await chatCopyJson();
+---
+
+<Base title={`Ask about my work, ${site.name}`} description="Ask the agent about Bogdan's roles, projects and how he builds software." noindex>
+  <ContactModal />
+  <div class="grid-page ask-page">
+    <h1 class="t-title col-wide">Ask about my work</h1>
+    <div class="col-wide ask-chat">
+      <div class="chat" data-chat data-copy={copy} hidden></div>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { mountChat } from "../chat/chat";
+
+  const root = document.querySelector<HTMLElement>("[data-chat]")!;
+  // A named key: this is a product link, not a debug param for the registry.
+  const KEY = "q";
+  const url = new URL(location.href);
+  const q = url.searchParams.get(KEY)?.trim() || undefined;
+  const prior = Number(sessionStorage.getItem("ask:typed")) || 0;
+  sessionStorage.removeItem("ask:typed");
+  // A reload must not send the question again.
+  if (url.searchParams.has(KEY)) {
+    url.searchParams.delete(KEY);
+    history.replaceState(history.state, "", url);
+  }
+  mountChat(root, q ? { initial: q, priorMs: prior } : {});
+</script>
+
+<style is:global>
+  .ask-page {
+    padding-top: var(--section-top);
+    min-height: calc(100dvh - 80px);
+    align-content: start;
+    row-gap: 32px;
+  }
+  .ask-chat .chat[data-chat] {
+    max-width: none;
+    min-height: calc(100dvh - var(--section-top) - 200px);
+    grid-template-rows: auto 1fr auto auto auto auto;
+    align-content: start;
+  }
+  .ask-chat .chat [data-thread] {
+    gap: 40px;
+  }
+  .ask-chat .chat .a [data-answer],
+  .ask-chat .chat .a .actions,
+  .ask-chat .chat [data-sources] {
+    max-width: 78ch;
+  }
+  .ask-chat .chat [data-form] {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 12px 16px;
+    background: var(--bg);
+  }
+</style>
