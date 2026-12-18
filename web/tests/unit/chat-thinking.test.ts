@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thinkingState, type ThinkingEvent } from "../../src/chat/thinking-state";
+import { thinkingState, type ThinkingEvent } from "../../src/particles/formations/thinking-state";
 
 const src = (id: string): ThinkingEvent => ({ type: "source", doc_id: id, title: id });
 const text: ThinkingEvent = { type: "text", delta: "hi" };
