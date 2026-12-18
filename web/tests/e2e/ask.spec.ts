@@ -242,7 +242,9 @@ test("off-topic, then a suggestion thinks, then reveals his written answer with 
   await expect(orb).toHaveAttribute("data-state", "streaming");
   await expect(turn.locator("[data-answer]")).not.toHaveText(full);
   await expect(page.getByLabel(copy.chat.placeholder)).toBeDisabled();
-  await page.clock.runFor(120_000);
+  // Rest of the reveal at WRITTEN's slowest tick (2 words per 35+25 ms). A long runFor replays every
+  // frame, which a software-rendered orb can't finish inside the test timeout on CI.
+  await page.clock.runFor(Math.ceil(full.split(" ").length / 2) * 60 + 200);
   await expect(turn.locator("[data-answer]")).toHaveText(full);
   await expect(orb).toHaveAttribute("data-state", "idle");
   await expect(turn.locator("[data-sources]")).toHaveCount(0);

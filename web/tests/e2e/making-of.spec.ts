@@ -141,7 +141,8 @@ test.describe("decision records", () => {
     const end = await page.evaluate(() => document.querySelector("#pipeline-section")!.getBoundingClientRect().top + scrollY);
     for (let y = 0; y < end; y += 100) {
       await page.evaluate((v) => scrollTo(0, v), y);
-      await page.clock.runFor(1_500);
+      // Past the 0.15 s dwell; more replays frames a software renderer on CI can't draw in time.
+      await page.clock.runFor(300);
       const a = (await mkState(page)).active!;
       if (seen.at(-1) !== a) seen.push(a);
     }
