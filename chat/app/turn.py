@@ -106,6 +106,11 @@ def _continues(stop: str, text: list[str], calls: list[ToolCall]) -> bool:
     return stop == "tool_use" or (stop == "max_tokens" and not "".join(text).strip())
 
 
+def _joint_space(said: str, nxt: str) -> str:
+    # Rounds split at a tool call; a mid-word max_tokens cut must not get a space.
+    return " " if said and not said[-1].isspace() and not nxt[0].isspace() else ""
+
+
 def _continuation(req: ModelRequest, text: list[str], calls: list[ToolCall]) -> ModelRequest:
     said = "".join(text)
     blocks: list[dict] = [{"type": "text", "text": said}] if said.strip() else []
@@ -262,15 +267,20 @@ async def run_turn(
         final: Finished | None = None
         usage_total: Usage | None = None
         cost_total = 0
+        after_tool_use = False
         try:
             for _ in range(MAX_ROUNDS):
                 round_text: list[str] = []
                 round_calls: list[ToolCall] = []
                 final = None
                 redactor = StreamRedactor()
+                joint = after_tool_use
                 async for ev in model.stream(req):
                     if isinstance(ev, TextDelta):
                         safe = redactor.feed(ev.text)
+                        if safe and joint:
+                            joint = False
+                            safe = _joint_space("".join(text + round_text), safe) + safe
                         if safe:
                             round_text.append(safe)
                             yield SseEvent("text", {"delta": safe})
@@ -300,6 +310,7 @@ async def run_turn(
                 cost_total += cost_micro(s.chat_model, final.usage)
                 if not _continues(final.stop_reason, round_text, round_calls):
                     break
+                after_tool_use = final.stop_reason == "tool_use"
                 req = _continuation(req, round_text, round_calls)
         except ProviderError as exc:
             if exc.kind == "spend":

@@ -491,3 +491,28 @@ async def test_empty_end_turn_is_not_recorded_as_answered(tmp_path):
     events = await drain(deps, new_conv(deps))
     assert names(events) == ["outcome"]
     assert deps.recorder.records[0].outcome != "answered"
+
+
+def _round(text: str, stop: str) -> list:
+    calls = [ToolCall("show_sources", {"doc_ids": ["roles"]})]
+    return [*([TextDelta(text)] if text else []), *calls, finished(stop)]
+
+
+async def test_round_after_tool_use_gets_one_space_at_the_joint(tmp_path):
+    script = [_round("You can get in touch.", "tool_use"), answer("I could only cite three.")]
+    deps, _ = make(tmp_path, script)
+    events = await drain(deps, new_conv(deps))
+    said = "".join(e.data["delta"] for e in events if e.name == "text")
+    assert said == "You can get in touch. I could only cite three."
+    assert deps.recorder.records[0].answer == said
+
+
+async def test_round_after_max_tokens_is_joined_without_a_space(tmp_path):
+    script = [
+        _round("Hel", "tool_use"),
+        _round("", "max_tokens"),
+        answer("lo"),
+    ]
+    deps, _ = make(tmp_path, script)
+    events = await drain(deps, new_conv(deps))
+    assert "".join(e.data["delta"] for e in events if e.name == "text") == "Hello"

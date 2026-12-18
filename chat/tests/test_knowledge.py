@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import pytest
@@ -18,20 +17,16 @@ from app.knowledge import (
 EXAMPLE = Path(__file__).resolve().parents[2] / "content" / "example" / "knowledge"
 
 
-def make_dir(
-    tmp_path: Path, docs: dict[str, str] | None = None, policy: str | None = "RULES"
-) -> Path:
-    (tmp_path / "EXPORT.json").write_text(json.dumps({"version": 1}))
-    if policy is not None:
-        (tmp_path / "policy.md").write_text(policy)
-    for name, text in (docs or {}).items():
-        (tmp_path / name).write_text(text)
+def make_dir(tmp_path: Path, docs: list[str] | None = None, policy: str | None = "RULES") -> Path:
+    body = f"<policy>\n{policy}\n</policy>\n\n" if policy is not None else ""
+    body += "\n".join(docs or [])
+    (tmp_path / "knowledge.md").write_text(body)
     return tmp_path
 
 
 def doc(id_: str, body: str, title: str = "") -> str:
-    head = f"id: {id_}\n" + (f"title: {title}\n" if title else "")
-    return f"---\n{head}---\n{body}\n"
+    attr = f' title="{title}"' if title else ""
+    return f'<doc id="{id_}"{attr}>\n{body}\n</doc>\n'
 
 
 def settings(path: Path) -> ChatSettings:
@@ -39,54 +34,70 @@ def settings(path: Path) -> ChatSettings:
 
 
 def test_prompt_starts_with_policy_then_docs_in_id_order(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("zeta", "Z body"), "b.md": doc("alpha", "A body")})
+    make_dir(tmp_path, [doc("zeta", "Z body"), doc("alpha", "A body")])
     p = load_knowledge(settings(tmp_path)).system_prompt
     assert p.startswith("RULES")
     assert p.index('<doc id="alpha">') < p.index('<doc id="zeta">')
-    assert "A body" in p and "id: alpha" not in p
+    assert "A body" in p and "title=" not in p
 
 
 def test_prompt_is_byte_identical_across_loads(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("one", "x"), "b.md": doc("two", "y")})
+    make_dir(tmp_path, [doc("one", "x"), doc("two", "y")])
     a = load_knowledge(settings(tmp_path)).system_prompt
     b = load_knowledge(settings(tmp_path)).system_prompt
     assert a.encode() == b.encode()
 
 
-def test_policy_and_eval_are_not_docs(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("one", "x", "One")})
-    (tmp_path / "eval.yaml").write_text("cases: []\n")
+def test_bundle_loads_every_doc_including_subfolder_ones(tmp_path):
+    ids = ["faq", "profile", "skills", "hunt-club", "yello", "personal-projects", "university"]
+    make_dir(tmp_path, [doc(i, f"{i} body") for i in ids])
     k = load_knowledge(settings(tmp_path))
-    assert k.doc_ids == frozenset({"one"})
-    assert "policy" not in k.doc_ids
-    assert k.title_of("one") == "One"
+    assert k.doc_ids == frozenset(ids)
+    assert all(f'<doc id="{i}">' in k.system_prompt for i in ids)
+
+
+def test_titles_and_texts_come_from_the_bundle(tmp_path):
+    make_dir(tmp_path, [doc("one", "x", "One"), doc("two", "y")])
+    k = load_knowledge(settings(tmp_path))
+    assert k.title_of("one") == "One" and k.title_of("two") == "two"
     assert k.text_of("one") == "x"
 
 
-def test_missing_export_marker_raises(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("one", "x")})
-    (tmp_path / "EXPORT.json").unlink()
+def test_loader_ignores_loose_files_beside_the_bundle(tmp_path):
+    make_dir(tmp_path, [doc("one", "x")])
+    (tmp_path / "stray.md").write_text("---\nid: stray\n---\nbody\n")
+    (tmp_path / "policy.md").write_text("other")
+    assert load_knowledge(settings(tmp_path)).doc_ids == frozenset({"one"})
+
+
+def test_missing_bundle_raises(tmp_path):
     with pytest.raises(ExportMissing):
         load_knowledge(settings(tmp_path))
 
 
 def test_missing_policy_raises(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("one", "x")}, policy=None)
-    with pytest.raises(ExportMissing):
+    make_dir(tmp_path, [doc("one", "x")], policy=None)
+    with pytest.raises(ExportInvalid, match="policy"):
         load_knowledge(settings(tmp_path))
 
 
-def test_doc_without_id_raises_naming_file(tmp_path):
-    make_dir(tmp_path, {"bad.md": "---\ntitle: T\n---\nbody\n"})
-    with pytest.raises(ExportInvalid, match=r"bad\.md"):
+@pytest.mark.parametrize("bad", ["", "-x", "has space", "a/b"])
+def test_malformed_id_raises(tmp_path, bad):
+    make_dir(tmp_path, [doc(bad, "x")])
+    with pytest.raises(ExportInvalid, match="id"):
         load_knowledge(settings(tmp_path))
 
 
-def test_duplicate_id_raises_naming_both_files(tmp_path):
-    make_dir(tmp_path, {"a.md": doc("same", "x"), "b.md": doc("same", "y")})
-    with pytest.raises(ExportInvalid) as e:
+def test_duplicate_id_raises(tmp_path):
+    make_dir(tmp_path, [doc("same", "x"), doc("same", "y")])
+    with pytest.raises(ExportInvalid, match="same"):
         load_knowledge(settings(tmp_path))
-    assert "a.md" in str(e.value) and "b.md" in str(e.value)
+
+
+def test_unclosed_doc_raises(tmp_path):
+    make_dir(tmp_path, [doc("ok", "x"), '<doc id="broken">\nno end\n'])
+    with pytest.raises(ExportInvalid, match="malformed"):
+        load_knowledge(settings(tmp_path))
 
 
 def test_verbatim_ignores_whitespace_differences():
@@ -115,14 +126,14 @@ def test_estimate_tokens_rounds_up_by_three_chars():
 
 
 def test_check_cli_lists_problems_and_exits_1(tmp_path, capsys):
-    make_dir(tmp_path, {"bad.md": "no frontmatter"})
+    make_dir(tmp_path, [doc("-bad", "x")])
     assert main(["--check", "--dir", str(tmp_path)]) == 1
-    assert "bad.md" in capsys.readouterr().out
+    assert "-bad" in capsys.readouterr().out
 
 
 def test_check_cli_exits_1_on_missing_dir(tmp_path, capsys):
     assert main(["--check", "--dir", str(tmp_path / "nope")]) == 1
-    assert "EXPORT.json" in capsys.readouterr().out
+    assert "knowledge.md" in capsys.readouterr().out
 
 
 def test_example_fixture_passes_check():
