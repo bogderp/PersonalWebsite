@@ -7,11 +7,12 @@ import { buildMessage, openContactModal } from "../../src/contact/modal";
 
 const copy = parse(
   readFileSync(resolve(process.cwd(), "../content/example/ask-agent.yaml"), "utf8"),
-) as { terms: { contact: string }; contact: { prefill_note: string; include_conversation: string } };
+) as { terms: { contact: string }; contact: { prefill_note: string; include_conversation: string; close: string } };
 
 // Mirrors ContactModal.astro: the copy comes from the file, not from literals here.
 const TPL = `
 <template id="contact-modal-tpl">
+  <button type="button" data-close aria-label="${copy.contact.close}"><span aria-hidden="true">×</span></button>
   <h2 id="cm-title">${copy.terms.contact}</h2>
   <p data-note>${copy.contact.prefill_note}</p>
   <label data-include-row><input type="checkbox" data-include /> ${copy.contact.include_conversation}</label>
@@ -140,6 +141,18 @@ describe("openContactModal", () => {
     opener.focus();
     const done = openContactModal({ source: "chat" });
     dialog().close();
+    await done;
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("close button", () => {
+  it("closes the dialog and returns focus to the opener", async () => {
+    const opener = document.getElementById("opener")!;
+    opener.focus();
+    const done = openContactModal({ source: "chat" });
+    dialog().querySelector<HTMLButtonElement>("[data-close]")!.click();
     await done;
     expect(document.querySelector("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);

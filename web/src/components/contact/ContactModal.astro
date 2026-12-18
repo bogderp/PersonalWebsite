@@ -6,6 +6,7 @@ const { terms, contact } = (await getEntry("askAgent", "ask-agent"))!.data;
 ---
 
 <template id="contact-modal-tpl">
+  <button type="button" class="cm-close" data-close aria-label={contact.close}><span aria-hidden="true">×</span></button>
   <h2 id="cm-title" class="t-subhead">{terms.contact}</h2>
   <p class="muted cm-note" data-note>{contact.prefill_note}</p>
   <label class="cm-include" data-include-row>
@@ -33,12 +34,31 @@ const { terms, contact } = (await getEntry("askAgent", "ask-agent"))!.data;
     border-radius: 3px;
     background: var(--bg, #08080c);
     color: var(--fg);
+    position: relative;
   }
   dialog.cm-dialog::backdrop {
     background: rgb(0 0 0 / 0.6);
   }
+  .cm-dialog .cm-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    font: inherit;
+    font-size: 28px;
+    line-height: 1;
+    color: var(--fg);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .cm-dialog .cm-close:focus-visible {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: -4px;
+  }
   .cm-dialog h2 {
-    margin: 0 0 8px;
+    margin: 0 44px 8px 0;
   }
   .cm-dialog .cm-note {
     margin: 0 0 16px;

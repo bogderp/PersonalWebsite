@@ -39,7 +39,7 @@ DATA = {
             "placeholder thinking send new_conversation retry ask_again contact_button sources"
         ).split()
     },
-    "contact": {"prefill_note": "p", "include_conversation": "i"},
+    "contact": {"prefill_note": "p", "include_conversation": "i", "close": "c"},
     "page": {"label": "l"},
 }
 DATA["outcomes"]["off_topic"]["note"] = "note"

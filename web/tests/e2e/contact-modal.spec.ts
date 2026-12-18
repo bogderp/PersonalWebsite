@@ -8,7 +8,7 @@ import { stubStatus } from "./helpers/api";
 const set = process.env.CONTENT_SET ?? "example";
 const copyFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask-agent.yaml`, import.meta.url));
 const copy = parse(readFileSync(copyFile, "utf8")) as {
-  contact: { prefill_note: string; include_conversation: string };
+  contact: { prefill_note: string; include_conversation: string; close: string };
 };
 
 type Opts = { source: "chat" | "form"; prefill?: string; transcript?: string };
@@ -58,8 +58,21 @@ test("Escape closes it and focus returns @both", async ({ page }) => {
   await expect(page.locator("main")).toBeFocused();
 });
 
+test("a visible close button closes it and focus returns @both", async ({ page }) => {
+  await open(page, { source: "chat" });
+  const close = page.getByRole("dialog").getByRole("button", { name: copy.contact.close, exact: true });
+  await expect(close).toBeVisible();
+  const box = (await close.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await close.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("main")).toBeFocused();
+});
+
 test("has no axe violations @both", async ({ page }) => {
   await open(page, { source: "chat", prefill: "What do you build, exactly?", transcript: "Q: one\nA: two" });
+  await expect(page.getByRole("dialog").getByRole("button", { name: copy.contact.close })).toBeVisible();
   const results = await new AxeBuilder({ page }).include("dialog").analyze();
   expect(results.violations).toEqual([]);
 });

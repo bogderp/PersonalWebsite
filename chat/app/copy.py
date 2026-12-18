@@ -66,6 +66,7 @@ class ChatLines(_Strict):
 class ContactCopy(_Strict):
     prefill_note: str
     include_conversation: str
+    close: str
 
 
 class PageCopy(_Strict):

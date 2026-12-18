@@ -102,7 +102,7 @@ export const askAgentSchema = z.strictObject({
     contact_button: text,
     sources: text,
   }),
-  contact: z.strictObject({ prefill_note: text, include_conversation: text }),
+  contact: z.strictObject({ prefill_note: text, include_conversation: text, close: text }),
   page: z.strictObject({ label: text }),
 });
 export type AskAgent = z.infer<typeof askAgentSchema>;

@@ -64,6 +64,7 @@ export function openContactModal(opts: ContactModalOptions): Promise<void> {
   });
 
   enhance(form);
+  dialog.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
 
   return new Promise<void>((resolve) => {
     dialog.addEventListener("close", () => {
