@@ -97,8 +97,44 @@ export function dockOffset(scrollY: number, end: number, vh: number, band: numbe
   return Math.max(0, scrollY - (end - (vh - band - FADE)));
 }
 
-/** Extra page height below the last copy so the dock can clear the fade and then ride up. */
+/** Extra page height below the last copy when no section follows it, so the dock can clear the fade and ride up. */
 export const dockRunway = (band: number) => band + FADE + band * RELEASE;
+
+/** Page height the dock needs between the last record and what follows, so that content scrolls in under the model. */
+export const dockGap = (band: number) => band + FADE;
+
+export interface Pose {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+  /** Vertical drift in CSS px. */
+  drift: number;
+}
+
+/** The docked model's pose as a pure function of scroll, so any scroll moves it; wall time never enters. */
+export function scrollPose(y: number): Pose {
+  return {
+    yaw: 0.6 * Math.sin(y / 320),
+    pitch: 0.16 * Math.sin(y / 560 + 1),
+    zoom: 1 + 0.07 * Math.sin(y / 240 + 2),
+    drift: 9 * Math.sin(y / 180),
+  };
+}
+
+/** Ry(yaw) * Rx(pitch) as a column-major mat3 into `out`. */
+export function rotYX(yaw: number, pitch: number, out: Float32Array): Float32Array {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+  out[0] = cy; out[1] = 0; out[2] = -sy;
+  out[3] = sy * sx; out[4] = cx; out[5] = cy * sx;
+  out[6] = sy * cx; out[7] = -sx; out[8] = cy * cx;
+  return out;
+}
+
+// On phones each paragraph alternates its chapter's diagram with this partner, so the shape keeps changing.
+const PARTNER: Record<string, string> = { fork: "fleet", budget: "city", city: "budget", sky: "ship", ship: "sky", fleet: "fork" };
+
+/** Diagram for block `j` of a section showing `want`: even blocks keep it, odd ones take its partner. */
+export const blockWant = (want: string | null, j: number): string | null => (want && j % 2 === 1 ? (PARTNER[want] ?? want) : want);
 
 export interface Shown {
   slot: number;
@@ -237,7 +273,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const css = getComputedStyle(root);
   const pair = [rgb(css.getPropertyValue("--c1") || "#36e0ff"), rgb(css.getPropertyValue("--c2") || "#9c6bff")] as const;
-  const side = (): Side => ({ index: 0, rot: I3, delta: I3, off: new Float32Array(3), scale: 1, draw: 1, c0: pair[0], c1: pair[1] });
+  const side = (): Side => ({ index: 0, rot: new Float32Array(I3), delta: I3, off: new Float32Array(3), scale: 1, draw: 1, c0: pair[0], c1: pair[1] });
   const a = side();
   const b = side();
   const frame: FrameInput = {
@@ -250,6 +286,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   // Layout is measured on resize and when the page reflows, never per frame.
   const sections = sectionsIn(document);
   let docBottoms: number[] = [];
+  let wants: (string | null)[] = sections.map((s) => s.want);
   let region: Region = { x: 0, y: 0, w: 1, h: 1, low: false };
   let docked = false;
   let inset = 0;
@@ -260,6 +297,29 @@ async function start(reduce: MediaQueryList): Promise<void> {
   probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)";
   document.body.append(probe);
   let k = 1;
+  // Docked: split each chapter into its paragraphs so the shape can change at every one.
+  const blocks = () => {
+    const bottoms: number[] = [];
+    const ws: (string | null)[] = [];
+    sections.forEach((sec, i) => {
+      const top = i ? docBottoms[i - 1]! : -Infinity;
+      const els = [...sec.el.querySelectorAll<HTMLElement>("[data-record] > h3, [data-record] > .prose > *")];
+      let n = 0;
+      for (const el of els) {
+        const bottom = el.getBoundingClientRect().bottom + scrollY;
+        if (bottom <= top || bottom >= docBottoms[i]!) continue;
+        bottoms.push(bottom);
+        ws.push(blockWant(sec.want, n++));
+      }
+      bottoms.push(docBottoms[i]!);
+      ws.push(blockWant(sec.want, n));
+    });
+    docBottoms = bottoms;
+    wants = ws;
+    // The closing section keeps the diagram before it, so the release has a model to carry up.
+    const lastW = wants.length - 1;
+    if (lastW > 0 && wants[lastW] === null) wants[lastW] = wants[lastW - 1]!;
+  };
   const copyEls = () => {
     const tagged = document.querySelectorAll<HTMLElement>("[data-mk-copy]");
     return tagged.length ? tagged : document.querySelectorAll<HTMLElement>("[data-cold-open] > :not([data-mk-art]),[data-records],main [data-formation]:not([data-cold-open])");
@@ -268,6 +328,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
     engine.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, q.maxDpr, 2));
     k = engine.worldPerPx;
     docBottoms = sections.map((s) => s.el.getBoundingClientRect().bottom + scrollY);
+    wants = sections.map((s) => s.want);
     let copyRight = 0;
     for (const el of copyEls()) copyRight = Math.max(copyRight, el.getBoundingClientRect().right);
     // The page grid's right edge, so the model lines up with the header.
@@ -277,7 +338,11 @@ async function start(reduce: MediaQueryList): Promise<void> {
     region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48, inset);
     docked = region.low;
     const band = dockHeight(innerHeight);
-    main.style.paddingBottom = docked ? `${dockRunway(band)}px` : "";
+    const links = document.getElementById("links-section");
+    const before = links?.previousElementSibling as HTMLElement | null | undefined;
+    // With a section after the records it scrolls in under the released model; else the page gets a runway.
+    main.style.paddingBottom = docked && !before ? `${dockRunway(band)}px` : "";
+    if (links) links.style.marginTop = docked && before ? `${dockGap(band)}px` : "";
     // The canvas is opaque: above the copy and clipped to the band, it hides the copy there and fades it in above.
     canvas.style.zIndex = docked ? "2" : "-1";
     const top = innerHeight - band - FADE;
@@ -285,8 +350,10 @@ async function start(reduce: MediaQueryList): Promise<void> {
     canvas.style.maskImage = docked ? `linear-gradient(to bottom, transparent ${top}px, #000 ${top + FADE}px)` : "";
     if (docked) {
       lastBottom = 0;
-      for (const el of document.querySelectorAll<HTMLElement>("main > section")) lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom + scrollY);
+      const ends = before ? [before] : document.querySelectorAll<HTMLElement>("main > section");
+      for (const el of ends) lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom + scrollY);
       bandH = band;
+      blocks();
       if (!root.dataset.mkDock) root.dataset.mkDock = "docked";
     } else {
       delete root.dataset.mkDock;
@@ -299,15 +366,15 @@ async function start(reduce: MediaQueryList): Promise<void> {
   reflow.observe(document.body);
 
   // Fits a slot's shape into the fixed stage; returns its size in CSS px.
-  const place = (s: Side, slot: number) => {
+  const place = (s: Side, slot: number, pose: Pose | null) => {
     s.index = slot;
     s.off.fill(0);
     s.scale = 1;
     if (slot === DUST) return null;
     const v = defs[slot]!.view;
-    s.scale = Math.min((region.w * k) / v.w, (region.h * k) / v.h, 1.25);
+    s.scale = Math.min((region.w * k) / v.w, (region.h * k) / v.h, 1.25) * (pose?.zoom ?? 1);
     s.off[0] = (region.x - innerWidth / 2) * k;
-    s.off[1] = (innerHeight / 2 - region.y) * k;
+    s.off[1] = (innerHeight / 2 - region.y - (pose?.drift ?? 0)) * k;
     return { w: (v.w * s.scale) / k, h: (v.h * s.scale) / k };
   };
 
@@ -326,7 +393,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   };
 
   let cur = pickSection(docBottoms.map((y) => y - scrollY), -1, innerHeight * LINE, 0);
-  const first = idOf(sections[cur]?.want ?? null);
+  const first = idOf(wants[cur] ?? null);
   if (first) await build(first);
   void (async () => {
     for (const ids of Object.values(ART)) for (const id of ids) {
@@ -334,7 +401,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
       if (live) await build(id);
     }
   })();
-  const clock = new MorphClock(cur, sections[cur]?.want ?? null, (w) => slotOf(w) ?? DUST);
+  const clock = new MorphClock(cur, wants[cur] ?? null, (w) => slotOf(w) ?? DUST);
 
   let last = performance.now();
   const stop = () => {
@@ -364,13 +431,19 @@ async function start(reduce: MediaQueryList): Promise<void> {
       const state = off > 0 ? "released" : "docked";
       if (root.dataset.mkDock !== state) root.dataset.mkDock = state;
     }
-    // Docked, the closing section keeps the last diagram so the release has a model to carry up.
-    const wantOf = (i: number) => sections[i]?.want ?? (docked && i === sections.length - 1 ? (sections[i - 1]?.want ?? null) : null);
-    const s = clock.step(wall, cur, wantOf, slotOf);
+    const s = clock.step(wall, cur, (i) => wants[i] ?? null, slotOf);
     if (s.missing !== undefined) void build(idOf(s.missing)!);
     const { from, to } = clock;
-    place(a, from.slot);
-    const box = place(b, to.slot);
+    const pose = docked ? scrollPose(scrollY) : null;
+    if (pose) {
+      rotYX(pose.yaw, pose.pitch, a.rot);
+      b.rot.set(a.rot);
+    } else {
+      a.rot.set(I3);
+      b.rot.set(I3);
+    }
+    place(a, from.slot, pose);
+    const box = place(b, to.slot, pose);
     // e2e reads where the model is drawn.
     if (box) root.dataset.mkStage = `${Math.round(region.x - box.w / 2)},${Math.round(region.y - box.h / 2)},${Math.round(box.w)},${Math.round(box.h)}`;
     root.dataset.mkActive = to.key ?? "none";
