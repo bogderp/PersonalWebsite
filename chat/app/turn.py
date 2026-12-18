@@ -85,6 +85,30 @@ def _resolve(calls: list[ToolCall], stop: str, known: frozenset[str]) -> _Resolv
     return _Resolved(tuple(ids), contact, tuple(flags))
 
 
+def _add_usage(a: Usage | None, b: Usage) -> Usage:
+    if a is None:
+        return b
+    return Usage(
+        a.input + b.input,
+        a.cache_write + b.cache_write,
+        a.cache_read + b.cache_read,
+        a.output + b.output,
+    )
+
+
+def _continuation(req: ModelRequest, text: list[str], calls: list[ToolCall]) -> ModelRequest:
+    said = "".join(text)
+    blocks: list[dict] = [{"type": "text", "text": said}] if said.strip() else []
+    blocks += [{"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls]
+    results = [{"type": "tool_result", "tool_use_id": c.id, "content": "ok"} for c in calls]
+    messages = [
+        *req.messages,
+        {"role": "assistant", "content": blocks},
+        {"role": "user", "content": results},
+    ]
+    return ModelRequest(req.system, messages, req.max_tokens, req.tool_choice)
+
+
 def _outcome_event(
     outcome: str, retry_after: int | None = None, field_: str | None = None
 ) -> SseEvent:
@@ -226,22 +250,38 @@ async def run_turn(
         calls: list[ToolCall] = []
         shown: list[str] = []
         final: Finished | None = None
+        usage_total: Usage | None = None
+        cost_total = 0
         try:
-            async for ev in model.stream(req):
-                if isinstance(ev, TextDelta):
-                    text.append(ev.text)
-                    yield SseEvent("text", {"delta": ev.text})
-                elif isinstance(ev, ToolCall):
-                    calls.append(ev)
-                    early = validate_tool_call(ev.name, ev.input, knowledge.doc_ids)
-                    if isinstance(early, SourcesCall):
-                        for doc_id in early.doc_ids:
-                            if doc_id not in shown:
-                                shown.append(doc_id)
-                                title = knowledge.title_of(doc_id)
-                                yield SseEvent("source", {"doc_id": doc_id, "title": title})
-                elif isinstance(ev, Finished):
-                    final = ev
+            # A tool_use stop carries no answer text yet; one continuation returns the results.
+            for round_ in range(2):
+                round_text: list[str] = []
+                round_calls: list[ToolCall] = []
+                final = None
+                async for ev in model.stream(req):
+                    if isinstance(ev, TextDelta):
+                        round_text.append(ev.text)
+                        yield SseEvent("text", {"delta": ev.text})
+                    elif isinstance(ev, ToolCall):
+                        round_calls.append(ev)
+                        early = validate_tool_call(ev.name, ev.input, knowledge.doc_ids)
+                        if isinstance(early, SourcesCall):
+                            for doc_id in early.doc_ids:
+                                if doc_id not in shown:
+                                    shown.append(doc_id)
+                                    title = knowledge.title_of(doc_id)
+                                    yield SseEvent("source", {"doc_id": doc_id, "title": title})
+                    elif isinstance(ev, Finished):
+                        final = ev
+                text += round_text
+                calls += round_calls
+                if final is None:
+                    break
+                usage_total = _add_usage(usage_total, final.usage)
+                cost_total += cost_micro(s.chat_model, final.usage)
+                if round_ or final.stop_reason != "tool_use" or not round_calls:
+                    break
+                req = _continuation(req, round_text, round_calls)
         except ProviderError as exc:
             if exc.kind == "spend":
                 deps.ledger.block_provider(time.time() + 3600)
@@ -252,13 +292,17 @@ async def run_turn(
             log.warning("model stream failed", exc_info=True)
             yield deny("agent_unavailable", "provider_error")
             return
-        if final is None:
+        if final is None or usage_total is None:
             yield deny("agent_unavailable", "stream_incomplete")
             return
 
-        st.usage = final.usage
-        st.cost = cost_micro(s.chat_model, final.usage)
+        st.usage = usage_total
+        st.cost = cost_total
         deps.ledger.settle(reservation, st.cost)
+        if not "".join(text).strip() and final.stop_reason != "refusal":
+            st.answer = ""
+            yield deny("agent_unavailable", "empty_answer")
+            return
         resolved = _resolve(calls, final.stop_reason, knowledge.doc_ids)
         answer = "".join(text)
         st.answer, st.flags = answer, list(resolved.flags)

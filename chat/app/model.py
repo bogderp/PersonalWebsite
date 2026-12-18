@@ -30,7 +30,7 @@ SPEND_PHRASES = (
 @dataclass(frozen=True)
 class ModelRequest:
     system: str
-    messages: list[dict[str, str]]
+    messages: list[dict]
     max_tokens: int
     tool_choice: dict | None = None
 
@@ -44,6 +44,7 @@ class TextDelta:
 class ToolCall:
     name: str
     input: object
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -128,7 +129,7 @@ class AnthropicClient:
                         and event.content_block.type == "tool_use"
                     ):
                         block = event.content_block
-                        yield ToolCall(block.name, block.input)
+                        yield ToolCall(block.name, block.input, block.id)
                 final = await stream.get_final_message()
         except anthropic.APIStatusError as exc:
             headers = {k.lower(): v for k, v in exc.response.headers.items()}
