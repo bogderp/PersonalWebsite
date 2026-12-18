@@ -10,7 +10,6 @@ const lines = [status.available, status.site_limit, status.unavailable];
 ---
 
 <div class="ask-invite" data-copy={copy}>
-  <p>Ask the agent about my work.</p>
   <Button href="/agents" data-ask-open>Ask me anything</Button>
   <p
     class="api-status t-small"
@@ -28,9 +27,6 @@ const lines = [status.available, status.site_limit, status.unavailable];
 <style>
   .ask-invite {
     margin-top: 24px;
-  }
-  .ask-invite p:first-child {
-    margin: 0 0 12px;
   }
   .api-status {
     display: grid;
