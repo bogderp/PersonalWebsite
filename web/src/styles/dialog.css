@@ -12,7 +12,7 @@ dialog.cm-dialog {
   padding: 28px 20px 24px;
   border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
   border-top: 2px solid var(--c1);
-  border-radius: 3px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--fg) 4%, var(--bg));
   color: var(--fg);
   box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
@@ -56,7 +56,7 @@ dialog.cm-dialog::backdrop {
   color: var(--muted);
   background: none;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 .cm-dialog .cm-close:hover {

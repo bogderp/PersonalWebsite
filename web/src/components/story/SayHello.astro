@@ -59,7 +59,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
       position: relative;
       padding: 16px;
       margin-inline: -16px;
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       background: color-mix(in srgb, var(--bg) 88%, transparent);
       backdrop-filter: blur(6px);
     }
