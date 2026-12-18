@@ -1,0 +1,185 @@
+---
+import { getCollection, getEntry } from "astro:content";
+import { sortAsk } from "../../lib/ask";
+
+const { status, outcomes, terms, chat } = (await getEntry("askAgent", "ask-agent"))!.data;
+const suggest = sortAsk(await getCollection("ask")).slice(0, 2).map((q) => q.data.question);
+const copy = JSON.stringify({ status, outcomes, terms, chat, suggest });
+---
+
+<div class="chat-island" data-chat-island>
+  <div class="chat" data-chat data-copy={copy} hidden></div>
+</div>
+
+<script>
+  // The island stays hidden and its code unloaded until the section is near; JS off leaves the answers below.
+  const island = document.querySelector<HTMLElement>("[data-chat-island]");
+  const root = island?.querySelector<HTMLElement>("[data-chat]");
+  if (island && root) {
+    const load = () => void import("../../chat/chat").then((m) => m.mountChat(root));
+    if (!("IntersectionObserver" in window)) load();
+    else {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          io.disconnect();
+          load();
+        },
+        { rootMargin: "600px 0px" },
+      );
+      io.observe(island);
+    }
+  }
+</script>
+
+<style is:global>
+  .chat-island {
+    margin: 16px 0 32px;
+  }
+  .chat[data-chat] {
+    display: grid;
+    gap: 16px;
+    max-width: 68ch;
+  }
+  .chat [data-terms] {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    padding: 20px;
+    border: 1px solid var(--muted);
+    border-radius: 3px;
+  }
+  .chat[data-chat][hidden],
+  .chat [data-terms][hidden] {
+    display: none;
+  }
+  .chat [data-terms] p,
+  .chat [data-notice] p,
+  .chat [data-status] p {
+    margin: 0;
+  }
+  .chat [data-thread] {
+    display: grid;
+    gap: 24px;
+  }
+  .chat .turn {
+    display: grid;
+    gap: 12px;
+  }
+  .chat .q {
+    margin: 0;
+    justify-self: end;
+    max-width: 90%;
+    padding: 10px 14px;
+    border: 1px solid var(--muted);
+    border-radius: 3px;
+  }
+  .chat .a {
+    display: grid;
+    gap: 12px;
+  }
+  .chat [data-answer] {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .chat .thinking {
+    margin: 0;
+    color: var(--muted);
+  }
+  .chat .thinking:empty,
+  .chat [data-answer]:empty,
+  .chat .actions:empty {
+    display: none;
+  }
+  .chat [data-sources] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .chat [data-sources] .label {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .chat [data-sources] ul {
+    display: contents;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .chat [data-sources] li {
+    padding: 2px 10px;
+    border: 1px solid var(--c1);
+    border-radius: 999px;
+    font-size: 14px;
+  }
+  .chat .actions,
+  .chat [data-suggest],
+  .chat [data-notice] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+  }
+  .chat [data-notice]:empty {
+    display: none;
+  }
+  .chat [data-notice] .line {
+    flex-basis: 100%;
+  }
+  .chat [data-form] {
+    display: flex;
+    gap: 8px;
+  }
+  .chat [data-form][hidden] {
+    display: none;
+  }
+  .chat [name="message"] {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px;
+    border: 2px solid var(--muted);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+  }
+  .chat [name="message"][aria-invalid="true"] {
+    border-color: var(--c2);
+  }
+  .chat [name="message"]:disabled,
+  .chat button:disabled {
+    opacity: 0.5;
+  }
+  .chat button {
+    cursor: pointer;
+    font-family: inherit;
+    background-color: transparent;
+    color: var(--fg);
+  }
+  .chat button.btn-primary {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .chat button[data-large] {
+    height: 56px;
+    padding-inline: 28px;
+  }
+  .chat .trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .chat .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>
