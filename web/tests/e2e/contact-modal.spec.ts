@@ -34,7 +34,7 @@ test("opens prefilled with the note and an unchecked include box, then sends sou
   await open(page, { source: "chat", prefill: "What do you build, exactly?", transcript: "Q: one\nA: two" });
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(copy.contact.prefill_note)).toBeVisible();
-  await expect(dialog.getByLabel(copy.contact.include_conversation)).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: copy.contact.include_conversation })).not.toBeChecked();
   await expect(dialog.getByLabel("Message")).toHaveValue("What do you build, exactly?");
   await dialog.getByLabel("Name").fill("Ada Example");
   await dialog.getByLabel("Email").fill("ada@example.com");
@@ -55,7 +55,7 @@ test("opens with no prefill and no transcript, include box hidden @both", async 
   await open(page, { source: "chat" });
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Message")).toHaveValue("");
-  await expect(dialog.getByLabel(copy.contact.include_conversation)).toBeHidden();
+  await expect(dialog.getByRole("checkbox", { name: copy.contact.include_conversation })).toBeHidden();
 });
 
 test("Escape closes it and focus returns @both", async ({ page }) => {

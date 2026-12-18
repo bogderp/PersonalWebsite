@@ -1,5 +1,9 @@
 ---
 import { getEntry } from "astro:content";
+import Button from "../ui/Button.astro";
+import { input } from "../starwind/input/variants";
+import { Label } from "../starwind/label";
+import { Textarea } from "../starwind/textarea";
 
 interface Props {
   returnTo?: "/" | "/about";
@@ -9,6 +13,10 @@ interface Props {
 
 const { returnTo = "/", idPrefix = "", source = "form" } = Astro.props;
 const { contact } = (await getEntry("site", "site"))!.data;
+
+const labelCls = "text-[14px] font-normal leading-[inherit] text-muted-foreground";
+const extra = "h-auto min-h-[48px] rounded-sm px-[12px] py-[10px] text-[17px] shadow-none aria-invalid:border-2 aria-invalid:border-error";
+const fieldCls = input({ size: "lg", class: extra });
 ---
 
 <div class="contact">
@@ -26,12 +34,14 @@ const { contact } = (await getEntry("site", "site"))!.data;
 
   <form id={`${idPrefix}contact`} class="rr-block" method="post" action="/api/contact">
     <div class="field">
-      <label for={`${idPrefix}contact-name`}>Name</label>
-      <input id={`${idPrefix}contact-name`} name="name" type="text" autocomplete="name" maxlength="100" required />
+      <Label for={`${idPrefix}contact-name`} class={labelCls}>Name</Label>
+      <input id={`${idPrefix}contact-name`} name="name" type="text" autocomplete="name" maxlength="100" required class={fieldCls} data-slot="input" />
     </div>
     <div class="field">
-      <label for={`${idPrefix}contact-email`}>Email</label>
+      <Label for={`${idPrefix}contact-email`} class={labelCls}>Email</Label>
       <input
+        class={fieldCls}
+        data-slot="input"
         id={`${idPrefix}contact-email`}
         name="email"
         type="email"
@@ -43,8 +53,8 @@ const { contact } = (await getEntry("site", "site"))!.data;
       />
     </div>
     <div class="field">
-      <label for={`${idPrefix}contact-message`}>Message</label>
-      <textarea id={`${idPrefix}contact-message`} name="message" rows="6" minlength="10" maxlength="5000" required></textarea>
+      <Label for={`${idPrefix}contact-message`} class={labelCls}>Message</Label>
+      <Textarea id={`${idPrefix}contact-message`} name="message" rows={6} minlength={10} maxlength={5000} required class={`${extra} resize-y`} />
     </div>
     <div class="hp">
       <label for={`${idPrefix}contact-website`}>Leave this empty</label>
@@ -61,7 +71,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
     <template data-state="offline">
       <p>I can't send messages right now. Reach me on <a href={contact.linkedin}>LinkedIn</a>.</p>
     </template>
-    <button class="btn btn-primary" type="submit">Send message</button>
+    <Button type="submit" class="cm-submit">Send message</Button>
   </form>
 </div>
 
@@ -89,29 +99,6 @@ const { contact } = (await getEntry("site", "site"))!.data;
     gap: 6px;
     margin-bottom: 16px;
   }
-  label {
-    font-size: 14px;
-    color: var(--muted);
-  }
-  input,
-  textarea {
-    width: 100%;
-    min-height: 48px;
-    padding: 10px 12px;
-    border: 1px solid var(--muted);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--fg);
-    font: inherit;
-    font-size: 17px;
-  }
-  textarea {
-    resize: vertical;
-  }
-  [aria-invalid="true"] {
-    border-color: var(--accent-ink);
-    border-width: 2px;
-  }
   .hp {
     position: absolute;
     width: 1px;
@@ -134,10 +121,7 @@ const { contact } = (await getEntry("site", "site"))!.data;
     align-items: center;
     min-height: 44px;
   }
-  button {
-    cursor: pointer;
-  }
-  button[aria-disabled="true"] {
+  form :global([aria-disabled="true"]) {
     opacity: 0.6;
     cursor: progress;
   }
