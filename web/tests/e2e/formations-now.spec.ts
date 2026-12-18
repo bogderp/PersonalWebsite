@@ -30,7 +30,7 @@ test.describe("now and how I work formations @both", () => {
     await stubStatus(page);
   });
 
-  test("the ask beat's button stays above the canvas and clickable", async ({ page }) => {
+  test("the ask beat's send button stays above the canvas and opens /ask", async ({ page }) => {
     await page.goto("/");
     await ready(page);
     const beat = page.locator("article.beat:has(.ask-invite)");
@@ -39,7 +39,17 @@ test.describe("now and how I work formations @both", () => {
     const camera = await beat.getAttribute("data-camera");
     if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera, { timeout: READY });
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true", { timeout: READY });
-    await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/, true);
+    const send = beat.locator(".ask-invite form[data-ask-form] button[type='submit']");
+    await send.scrollIntoViewIfNeeded();
+    const box = (await send.boundingBox())!;
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.getAttribute("type") ?? null,
+      [box.x + box.width / 2, box.y + box.height / 2],
+    );
+    expect(hit, "the button, not the canvas, is under its centre").toBe("submit");
+    await beat.locator(".ask-invite input[name='q']").fill("What do you build?");
+    await send.click();
+    await expect(page).toHaveURL(/\/ask\?q=What/);
   });
 
   test("the built beat's more-link to /agents is clickable over the canvas", async ({ page }) => {
