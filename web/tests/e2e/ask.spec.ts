@@ -102,3 +102,68 @@ test("the heading goes compact once a question is sent @both", async ({ page }) 
   await page.keyboard.press("Enter");
   await expect.poll(size).toBeLessThan(before / 1.5);
 });
+
+const done = frame("done", { message_id: "m", refusal: false });
+const send = async (page: import("./fixtures").Page, q: string) => {
+  await page.getByLabel(copy.chat.placeholder).fill(q);
+  await page.keyboard.press("Enter");
+};
+const bubbleTop = (page: import("./fixtures").Page, n: number) =>
+  page.locator(".turn .q").nth(n).evaluate((el) => el.getBoundingClientRect().top);
+
+test("a new question lands where the first one sat, earlier turns pushed up @both", async ({ page }) => {
+  await page.goto("/ask");
+  await send(page, "First?");
+  await expect(page.locator(".turn .q")).toHaveCount(1);
+  await expect(page.locator(".q[data-sending]")).toHaveCount(0);
+  const first = await bubbleTop(page, 0);
+  await push(page, frame("text", { delta: Array.from({ length: 12 }, (_, i) => `Paragraph ${i} of a long answer.`).join("\n\n") }) + done);
+  await expect(page.locator("[data-answer]")).toContainText("Paragraph 11");
+  await page.evaluate(() => (window as never as { __chat: { close(): void } }).__chat.close());
+  await expect(page.getByLabel(copy.chat.placeholder)).toBeEnabled();
+  await send(page, "Second?");
+  await expect(page.locator(".turn .q")).toHaveCount(2);
+  await expect(page.locator(".q[data-sending]")).toHaveCount(0);
+  await expect.poll(async () => Math.abs((await bubbleTop(page, 1)) - first)).toBeLessThanOrEqual(24);
+  const t = await page.locator("[data-thread]").evaluate((el) => el.scrollTop);
+  expect(t).toBeGreaterThan(0);
+});
+
+test("the orb is a dim page backdrop that brightens while thinking @both", async ({ page }) => {
+  await page.goto("/ask");
+  const bg = page.locator("[data-chat-bg]");
+  const opacity = () => bg.evaluate((el) => Number(getComputedStyle(el).opacity));
+  await expect(bg).toHaveAttribute("data-state", "idle");
+  await expect(page.locator("canvas[data-thinking]")).toBeAttached();
+  await expect(page.locator(".turn canvas")).toHaveCount(0);
+  await expect.poll(opacity).toBeLessThan(0.5);
+  const fixed = await bg.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return [s.position, s.pointerEvents, el.getBoundingClientRect().width === innerWidth];
+  });
+  expect(fixed).toEqual(["fixed", "none", true]);
+
+  await send(page, "Hi");
+  await expect(bg).toHaveAttribute("data-state", "thinking");
+  await expect.poll(opacity).toBeGreaterThan(0.7);
+  await push(page, frame("text", { delta: "Hello" }) + done);
+  await page.evaluate(() => (window as never as { __chat: { close(): void } }).__chat.close());
+  await expect(bg).toHaveAttribute("data-state", "idle");
+  await expect.poll(opacity).toBeLessThan(0.5);
+});
+
+test("reduced motion sends without a flight @both", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/ask");
+  await page.evaluate(() => {
+    (window as never as { __anims: number }).__anims = 0;
+    const real = Element.prototype.animate;
+    Element.prototype.animate = function (...a: Parameters<typeof real>) {
+      (window as never as { __anims: number }).__anims++;
+      return real.apply(this, a);
+    };
+  });
+  await send(page, "Hi");
+  await expect(page.locator(".turn .q")).toHaveCount(1);
+  expect(await page.evaluate(() => (window as never as { __anims: number }).__anims)).toBe(0);
+});
