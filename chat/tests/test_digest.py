@@ -1,4 +1,3 @@
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -130,24 +129,23 @@ async def test_budget_denied_skips_grouping_but_writes_the_digest(tmp_path):
     assert deps.model.requests == []
 
 
-async def test_runs_once_per_week_and_emails_once(tmp_path, freezer):
+def _ts(when: str) -> float:
+    return datetime.fromisoformat(when + "+00:00").timestamp()
+
+
+async def test_runs_once_per_week_and_emails_once(tmp_path):
     mailer = SpyMailer()
     deps = make(tmp_path, [GROUPS, GROUPS], mailer)
     add_turn(deps, 1)
-    freezer.move_to("2026-12-14 06:59:00")
-    assert not await digest.tick(deps, time.time())
-    freezer.move_to("2026-12-14 07:00:00")
-    assert await digest.tick(deps, time.time())
-    freezer.move_to("2026-12-14 08:00:00")
-    assert not await digest.tick(deps, time.time())
-    freezer.move_to("2026-12-15 09:00:00")
-    assert not await digest.tick(deps, time.time())
+    assert not await digest.tick(deps, _ts("2026-12-14 06:59:00"))
+    assert await digest.tick(deps, _ts("2026-12-14 07:00:00"))
+    assert not await digest.tick(deps, _ts("2026-12-14 08:00:00"))
+    assert not await digest.tick(deps, _ts("2026-12-15 09:00:00"))
     assert len(mailer.sent) == 1
     subject, _, reply_to = mailer.sent[0]
     assert WEEK in subject
     assert reply_to == "owner@example.com"
-    freezer.move_to("2026-12-21 07:00:00")
-    assert await digest.tick(deps, time.time())
+    assert await digest.tick(deps, _ts("2026-12-21 07:00:00"))
     assert len(mailer.sent) == 2
 
 
