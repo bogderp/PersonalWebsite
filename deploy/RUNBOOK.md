@@ -259,6 +259,8 @@ in the repo, a chat, or this file.
    mounts it at `/app/content/knowledge:ro`. To update: `git pull` in the clone (same
    `GIT_SSH_COMMAND`), then restart `chat`.
    Check: `docker exec <chat container> python -m app.knowledge --check` exits 0.
+   `ask.yaml` must sit beside `ask-agent.yaml` in the content dir (the parent of the mounted
+   `knowledge`; the image copies both there); the chat loads it as the `common-questions` doc.
 4. Portainer variables. Add to the `personal-website-staging` stack; every one below reaches `chat`
    through `deploy/site.compose.yml` or is read from the environment by `ChatSettings`. Blank means
    the default. Owner-only values are set in Portainer, never in the repo.

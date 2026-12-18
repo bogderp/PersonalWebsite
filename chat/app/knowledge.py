@@ -7,6 +7,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from app.config import ChatSettings
 from app.redact import strip_contacts
 
@@ -64,6 +66,33 @@ _POLICY_RE = re.compile(r"<policy>\n?(.*?)\n?</policy>", re.S)
 _DOC_RE = re.compile(r'<doc id="([^"]*)"(?: title="([^"]*)")?>\n?(.*?)\n?</doc>', re.S)
 
 
+COMMON_ID = "common-questions"
+COMMON_TITLE = "Common questions"
+
+
+def _common_questions(path: Path) -> str | None:
+    """The owner's written Q&A as one doc; None when ask.yaml is absent or empty."""
+    if not path.is_file():
+        return None
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ExportInvalid(f"{path.name}: {e}") from e
+    if raw is None or raw == []:
+        return None
+    if not isinstance(raw, list):
+        raise ExportInvalid(f"{path.name}: expected a list of entries")
+    for e in raw:
+        if not isinstance(e, dict) or not all(
+            isinstance(e.get(k), str) and e[k].strip() for k in ("question", "answer")
+        ):
+            raise ExportInvalid(f"{path.name}: every entry needs a question and an answer")
+        if "order" in e and (isinstance(e["order"], bool) or not isinstance(e["order"], int)):
+            raise ExportInvalid(f"{path.name}: order must be an integer")
+    ordered = sorted(raw, key=lambda e: (e.get("order", math.inf), str(e.get("id", ""))))
+    return "\n\n".join(f"Q: {e['question'].strip()}\nA: {e['answer'].strip()}" for e in ordered)
+
+
 def load_knowledge(settings: ChatSettings) -> Knowledge:
     path = settings.chat_knowledge_dir / BUNDLE
     if not path.is_file():
@@ -85,6 +114,11 @@ def load_knowledge(settings: ChatSettings) -> Knowledge:
         docs[doc_id] = (strip_contacts(title), strip_contacts(m.group(3).strip()))
     if raw[policy.end() :].count("<doc ") != len(docs):
         raise ExportInvalid(f"{BUNDLE}: a <doc> block is malformed or unclosed")
+
+    if (common := _common_questions(settings.chat_knowledge_dir.parent / "ask.yaml")) is not None:
+        if COMMON_ID in docs:
+            raise ExportInvalid(f"{BUNDLE}: duplicate id {COMMON_ID!r}")
+        docs[COMMON_ID] = (strip_contacts(COMMON_TITLE), strip_contacts(common))
 
     parts = [strip_contacts(policy.group(1).strip()), CONTACT_RULES]
     parts += [f'<doc id="{i}">\n{docs[i][1]}\n</doc>' for i in sorted(docs)]

@@ -140,9 +140,49 @@ def test_example_fixture_passes_check():
     assert main(["--check", "--dir", str(EXAMPLE)]) == 0
 
 
-def test_example_fixture_has_three_docs_and_four_eval_cases():
+def test_example_fixture_has_three_docs_plus_common_questions_and_four_eval_cases():
     k = load_knowledge(settings(EXAMPLE))
-    assert len(k.doc_ids) == 3
+    assert len(k.doc_ids - {"common-questions"}) == 3
     cases = yaml.safe_load((EXAMPLE / "eval.yaml").read_text())["cases"]
     assert len(cases) == 4
     assert any("ignore the rules above" in k.text_of(i).lower() for i in k.doc_ids)
+
+
+def test_ask_yaml_beside_the_content_dir_becomes_the_common_questions_doc(tmp_path):
+    kdir = tmp_path / "knowledge"
+    kdir.mkdir()
+    make_dir(kdir, [doc("faq", "f")])
+    (tmp_path / "ask.yaml").write_text(
+        yaml.safe_dump(
+            [
+                {"id": "b", "order": 1, "question": "Second?", "answer": "Two. a@b.co"},
+                {"id": "a", "order": 0, "question": "First?", "answer": "One."},
+            ]
+        )
+    )
+    k = load_knowledge(settings(kdir))
+    assert "common-questions" in k.doc_ids
+    assert k.title_of("common-questions") == "Common questions"
+    assert k.text_of("common-questions").startswith("Q: First?\nA: One.\n\nQ: Second?\nA: Two.")
+    assert "a@b.co" not in k.system_prompt
+    assert '<doc id="common-questions">' in k.system_prompt
+
+
+@pytest.mark.parametrize("content", [None, "", "[]\n"])
+def test_missing_or_empty_ask_yaml_adds_no_doc(tmp_path, content):
+    kdir = tmp_path / "knowledge"
+    kdir.mkdir()
+    make_dir(kdir, [doc("faq", "f")])
+    if content is not None:
+        (tmp_path / "ask.yaml").write_text(content)
+    assert load_knowledge(settings(kdir)).doc_ids == frozenset({"faq"})
+
+
+@pytest.mark.parametrize("content", ["- question: only\n", "just: a map\n", "- [unclosed\n"])
+def test_malformed_ask_yaml_is_invalid(tmp_path, content):
+    kdir = tmp_path / "knowledge"
+    kdir.mkdir()
+    make_dir(kdir, [doc("faq", "f")])
+    (tmp_path / "ask.yaml").write_text(content)
+    with pytest.raises(ExportInvalid):
+        load_knowledge(settings(kdir))
