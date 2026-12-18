@@ -143,12 +143,18 @@ test.describe("decision records", () => {
       return ids.every((id) => b.includes(id));
     });
     const chapters = await page.locator("[data-records] .chapter").count();
+    // Fixed 100 px steps skipped blocks under ~100 px tall, so which ones depended on the platform's font metrics.
+    const bottoms = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-records] > *, [data-record] > h3, [data-record] > .prose > *")]
+        .map((el) => el.getBoundingClientRect().bottom + scrollY)
+        .sort((a, b) => a - b),
+    );
     const seen: string[] = [];
-    const end = await page.evaluate(() => document.querySelector("#pipeline-section")!.getBoundingClientRect().top + scrollY);
-    for (let y = 0; y < end; y += 100) {
-      await page.evaluate((v) => scrollTo(0, v), y);
-      // Past the 0.15 s dwell; more replays frames a software renderer on CI can't draw in time.
-      await page.clock.runFor(300);
+    for (const bottom of bottoms) {
+      // Just inside the block's zone on the reading line (0.4 vh), so the hysteresis band lets go of the one before.
+      await page.evaluate((b) => scrollTo(0, b - 2 - innerHeight * 0.4), bottom);
+      // Past the 0.15 s dwell on the page clock; frames are what a software renderer pays for.
+      await page.clock.runFor(200);
       const a = (await mkState(page)).active!;
       if (seen.at(-1) !== a) seen.push(a);
     }
