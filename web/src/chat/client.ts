@@ -114,7 +114,7 @@ export class ChatClient {
     return res.json();
   }
 
-  async start(termsVersion: string, signal: AbortSignal): Promise<string> {
+  async start(termsVersion: number, signal: AbortSignal): Promise<string> {
     let last: OutcomeBody = { outcome: "agent_unavailable" };
     for (let attempt = 0; attempt < 2; attempt++) {
       const ch = await this.request("/api/chat/challenge", { signal });

@@ -136,16 +136,18 @@ describe("ChatClient.start", () => {
   it("posts the solved challenge and terms_version and returns the conversation id", async () => {
     solved.length = 0;
     const { calls, fetchFn } = fake(challenge("abc"), json({ conversation_id: "conv-1" }));
-    const id = await new ChatClient(fetchFn, solveFn).start("v3", new AbortController().signal);
+    const id = await new ChatClient(fetchFn, solveFn).start(1, new AbortController().signal);
     expect(id).toBe("conv-1");
     expect(solved).toEqual(["abc"]);
     expect(calls[1]!.url).toBe("/api/chat/conversation");
-    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ challenge_id: "id-abc", counter: 7, terms_version: "v3" });
+    const posted = JSON.parse(String(calls[1]!.init?.body));
+    expect(posted).toEqual({ challenge_id: "id-abc", counter: 7, terms_version: 1 });
+    expect(typeof posted.terms_version).toBe("number");
   });
 
   it("surfaces a 422 stale terms_version as a typed outcome error", async () => {
     const { fetchFn } = fake(challenge(), json({ outcome: "rejected_input", field: "terms_version" }, 422));
-    const err = await new ChatClient(fetchFn, solveFn).start("old", new AbortController().signal).catch((e) => e);
+    const err = await new ChatClient(fetchFn, solveFn).start(0, new AbortController().signal).catch((e) => e);
     expect(err).toBeInstanceOf(ChatOutcomeError);
     expect((err as ChatOutcomeError).body).toEqual({ outcome: "rejected_input", field: "terms_version" });
   });
@@ -157,11 +159,11 @@ describe("ChatClient.start", () => {
       challenge("b"),
       json({ conversation_id: "ok" }),
     );
-    expect(await new ChatClient(fetchFn, solveFn).start("v1", new AbortController().signal)).toBe("ok");
+    expect(await new ChatClient(fetchFn, solveFn).start(1, new AbortController().signal)).toBe("ok");
     expect(calls).toHaveLength(4);
 
     const again = fake(challenge(), json({ outcome: "bot_suspected" }, 403), challenge(), json({ outcome: "bot_suspected" }, 403));
-    const err = await new ChatClient(again.fetchFn, solveFn).start("v1", new AbortController().signal).catch((e) => e);
+    const err = await new ChatClient(again.fetchFn, solveFn).start(1, new AbortController().signal).catch((e) => e);
     expect(err).toBeInstanceOf(ChatOutcomeError);
     expect(again.calls).toHaveLength(4);
   });
@@ -169,7 +171,7 @@ describe("ChatClient.start", () => {
   it("passes the abort signal to every request", async () => {
     const ctl = new AbortController();
     const { calls, fetchFn } = fake(challenge(), json({ conversation_id: "c" }));
-    await new ChatClient(fetchFn, solveFn).start("v1", ctl.signal);
+    await new ChatClient(fetchFn, solveFn).start(1, ctl.signal);
     expect(calls.every((c) => c.init?.signal === ctl.signal)).toBe(true);
   });
 });
@@ -192,7 +194,7 @@ describe("requests", () => {
       json({ state: "available", limits: { msg_max_chars: 1, turns_per_conv: 1, convs_per_visitor_day: 1 } }),
     );
     const client = new ChatClient(fetchFn, solveFn);
-    const id = await client.start("v1", new AbortController().signal);
+    const id = await client.start(1, new AbortController().signal);
     await collect(client.send(id, "q", meta));
     await client.status();
     expect(calls).toHaveLength(4);
