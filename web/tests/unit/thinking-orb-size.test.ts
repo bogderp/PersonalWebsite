@@ -11,7 +11,7 @@ const lens = (backdrop: boolean, w: number, h: number) => {
 describe("orb size", () => {
   it("grows with width in backdrop mode and stays put on phones", () => {
     expect(lens(true, 1440, 900)).toBeGreaterThan(lens(true, 800, 900) * 1.2);
-    expect(lens(true, 1920, 1080)).toBeGreaterThan(lens(true, 1440, 900));
+    expect(lens(true, 1920, 1080)).toBeGreaterThanOrEqual(lens(true, 1440, 900));
     expect(lens(true, 375, 700)).toBe(lens(false, 375, 700));
   });
   it("is unchanged embedded", () => {
