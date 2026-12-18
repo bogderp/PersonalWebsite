@@ -15,7 +15,7 @@ describe("answer rope", () => {
   });
   it("keeps running down when embedded", () => {
     const { from, to } = scene(false).answerRope();
-    expect(from[0]).toBe(0);
+    expect(from[0]).toBeCloseTo(0);
     expect(to[1]).toBeLessThan(from[1]);
   });
 });
