@@ -1,6 +1,7 @@
 ---
 import { getEntry } from "astro:content";
 import { Font } from "astro:assets";
+import ContactModal from "../components/contact/ContactModal.astro";
 import Footer from "../components/site/Footer.astro";
 import Header from "../components/site/Header.astro";
 import { pairStyle } from "../lib/story";
@@ -49,6 +50,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
       </main>
       <Footer />
     </div>
+    <ContactModal />
   </body>
 </html>
 
