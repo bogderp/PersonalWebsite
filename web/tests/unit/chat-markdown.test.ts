@@ -74,6 +74,12 @@ describe("contact link", () => {
     expect(onContact).toHaveBeenCalledOnce();
   });
 
+  it("drops punctuation right after the button and renders it link-style", () => {
+    const el = renderC("Else, you can [write](#contact). Then more.");
+    expect(el.textContent).toBe("Else, you can Get in touch Then more.");
+    expect(el.querySelector("button")!.className).toBe("contact-link");
+  });
+
   it("stays literal without a handler, and other non-http hrefs stay literal with one", () => {
     expect(render("[x](#contact)").querySelector("button")).toBeNull();
     for (const u of ["javascript:alert(1)", "#other", "/contact"]) {

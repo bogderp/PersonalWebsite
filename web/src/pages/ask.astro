@@ -13,7 +13,7 @@ const copy = await chatCopyJson();
   <div class="grid-page ask-page">
     <h1 class="t-title col-wide">Ask about my work</h1>
     <div class="col-wide ask-chat">
-      <div class="chat" data-chat data-copy={copy} hidden></div>
+      <div class="chat" data-chat data-copy={copy} data-idle hidden></div>
     </div>
   </div>
 </Base>
@@ -42,26 +42,43 @@ const copy = await chatCopyJson();
     min-height: calc(100dvh - 80px);
     align-content: start;
     row-gap: 32px;
+    transition: row-gap 0.6s var(--ease-out, cubic-bezier(0.2, 0.7, 0.2, 1));
+  }
+  .ask-page h1 {
+    transition: font-size 0.6s var(--ease-out, cubic-bezier(0.2, 0.7, 0.2, 1));
+  }
+  /* Once a question is sent the heading becomes a compact title in the corner. */
+  .ask-page:has([data-chat][data-started]) {
+    row-gap: 12px;
+  }
+  .ask-page:has([data-chat][data-started]) h1 {
+    font-size: 20px;
+    letter-spacing: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ask-page,
+    .ask-page h1 {
+      transition: none;
+    }
   }
   .ask-chat .chat[data-chat] {
     max-width: none;
     min-height: calc(100dvh - var(--section-top) - 200px);
-    grid-template-rows: auto 1fr auto auto auto auto;
+    grid-template-rows: auto auto 1fr auto auto auto auto;
     align-content: start;
   }
   .ask-chat .chat [data-thread] {
-    gap: 40px;
+    gap: 24px;
+    align-content: start;
   }
-  .ask-chat .chat .a [data-answer],
-  .ask-chat .chat .a .actions,
-  .ask-chat .chat [data-sources] {
-    max-width: 78ch;
-  }
-  .ask-chat .chat [data-form] {
+  .ask-chat .chat [data-composer] {
     position: sticky;
     bottom: 0;
     z-index: 1;
     padding-block: 12px 16px;
     background: var(--bg);
+  }
+  .ask-chat .chat [data-idle] {
+    align-self: center;
   }
 </style>

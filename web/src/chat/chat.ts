@@ -42,6 +42,9 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   };
   const contactButton = (turnPrefill = true, large = false) =>
     button(copy.chat.contact_button, () => void openContact(turnPrefill), large ? { "data-large": true } : {});
+  const inlineContact = () => {
+    return button(copy.chat.contact_button, () => void openContact(true), { class: "contact-link", "data-contact": true });
+  };
 
   // Built from what is on screen, so a removed failed turn never reaches the message.
   function transcript(): string {
@@ -106,12 +109,15 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     input.focus();
   }
 
+  // The model's own redirect stands alone; the canned line only fills an empty answer.
   function decline(turn: Turn): void {
     const entry = copy.outcomes.off_topic!;
-    turn.actions.append(h("p", { class: "decline" }, entry.line));
+    const picks = copy.suggest.slice(0, 2);
+    if (!turn.answer.textContent) turn.actions.append(h("p", { class: "decline" }, entry.line));
+    if (!picks.length) return;
     if (entry.note) turn.actions.append(h("p", { class: "note muted" }, entry.note));
     const row = h("div", { "data-suggest": true });
-    for (const q of copy.suggest.slice(0, 2)) row.append(button(q, () => void ask(q)));
+    for (const q of picks) row.append(button(q, () => void ask(q)));
     turn.actions.append(row);
   }
 
@@ -160,7 +166,9 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     // Taken before the proof of work, so a slow solve never counts as human typing time.
     const meta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
     input.value = "";
-    const turn = addTurn(thread, question, copy.chat.thinking);
+    root.dataset.started = "";
+    shell.sources.replaceChildren();
+    const turn = addTurn(thread, question, copy.chat.thinking, shell.sources);
     turn.el.scrollIntoView?.({ block: "nearest" });
     const titles = new Map<string, string>();
     thinking.start(turn.thinking);
@@ -182,7 +190,24 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     } finally {
       thinking.stop();
       busy = false;
+      idleAfter(turn.thinking);
     }
+  }
+
+  // The orb is the page's one character: it idles in its own slot whenever no turn is thinking.
+  const idles = "idle" in root.dataset && thinking === particleThinking;
+  const startIdle = () => {
+    if (idles && !busy) thinking.start(shell.idle);
+  };
+  // The turn's orb finishes its exit animation first; starting sooner would cut it short.
+  function idleAfter(host: HTMLElement): void {
+    if (!idles) return;
+    const mo = new MutationObserver(() => {
+      if (host.querySelector("canvas")) return;
+      mo.disconnect();
+      startIdle();
+    });
+    mo.observe(host, { childList: true });
   }
 
   // Returns true when the event ended the turn.
@@ -201,9 +226,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
         return false;
       case "contact":
         if (!turn.actions.querySelector("button[data-contact]")) {
-          const b = contactButton();
-          b.setAttribute("data-contact", "");
-          turn.actions.append(b);
+          turn.actions.append(inlineContact());
         }
         return false;
       case "outcome":
@@ -242,6 +265,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     input.maxLength = status.limits.msg_max_chars;
     showTerms();
     if (!conv) setUsable(true);
+    if (!deps.initial) startIdle();
     return true;
   }
 

@@ -89,7 +89,7 @@ function mount(client: Fake & ChatClient, deps: Record<string, unknown> = {}) {
   root = document.createElement("div");
   root.setAttribute("data-chat", "");
   root.hidden = true;
-  root.dataset.copy = JSON.stringify({ ...copy, suggest: SUGGEST });
+  root.dataset.copy = JSON.stringify({ ...copy, suggest: (deps.suggest as string[] | undefined) ?? SUGGEST });
   document.body.append(root);
   mountChat(root, { client, ...deps });
 }
@@ -427,6 +427,26 @@ describe("outcomes", () => {
     const sugg = [...root.querySelectorAll("[data-suggest] button")].map((b) => b.textContent);
     expect(sugg).toEqual(SUGGEST.slice(0, 2));
     expect(root.querySelector("[data-sources]")).toBeNull();
+  });
+
+  it("a refusal with answer text shows that text once, no canned line, plus the two suggestions", async () => {
+    const c = fake();
+    c.send = events({ type: "text", delta: "Fish are out of scope." }, { type: "done", message_id: "m", refusal: true });
+    await started(c);
+    ask("i am a fish");
+    await vi.waitFor(() => expect(root.querySelectorAll("[data-suggest] button")).toHaveLength(2));
+    expect(root.textContent).not.toContain(copy.outcomes.off_topic.line);
+    expect(root.querySelector(".turn")!.textContent!.split("Fish are out of scope.")).toHaveLength(2);
+  });
+
+  it("a refusal with no suggestions shows no header and no buttons", async () => {
+    const c = fake();
+    c.send = events({ type: "sources", doc_ids: [] }, { type: "done", message_id: "m", refusal: true });
+    await started(c, { suggest: [] });
+    ask("weather?");
+    await vi.waitFor(() => expect(root.textContent).toContain(copy.outcomes.off_topic.line));
+    expect(root.querySelector("[data-suggest]")).toBeNull();
+    expect(root.querySelector(".note")).toBeNull();
   });
 
   it("contact opens the modal with the last question as prefill and the displayed transcript", async () => {

@@ -78,6 +78,15 @@
 .chat .a {
   display: grid;
   gap: 12px;
+  justify-self: start;
+  max-width: min(78ch, 100%);
+}
+/* A card once it has content and the orb has left; the orb sits on the bare page. */
+.chat .a:not(:has(canvas)):has([data-answer]:not(:empty), .actions:not(:empty)) {
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-sm);
+  background: var(--wash);
 }
 .chat [data-answer] {
   overflow-wrap: anywhere;
@@ -106,6 +115,31 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Feathered on every edge so the particle field melts into the page. */
+canvas[data-thinking] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(180deg, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(180deg, transparent, #000 16%, #000 84%, transparent);
+  mask-composite: intersect;
+}
+.chat [data-idle]:empty {
+  display: none;
+}
+.chat .contact-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat .contact-link:hover {
+  color: var(--accent-ink);
+}
 .chat .thinking {
   margin: 0;
   color: var(--muted);
@@ -117,6 +151,10 @@
 .chat [data-notice]:empty,
 .chat [data-sources-slot]:empty {
   display: none;
+}
+.chat [data-composer] {
+  display: grid;
+  gap: 10px;
 }
 .chat [data-sources] {
   display: flex;

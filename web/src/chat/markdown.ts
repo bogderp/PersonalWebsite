@@ -34,7 +34,7 @@ function inline(text: string, into: Node, allowLinks = true, opts?: MarkdownOpts
       // The label is site copy, never the model's text.
       const b = into.appendChild(document.createElement("button"));
       b.type = "button";
-      b.className = "btn btn-secondary";
+      b.className = "contact-link";
       b.textContent = opts!.contactLabel;
       b.addEventListener("click", opts!.onContact);
     } else {
@@ -45,6 +45,8 @@ function inline(text: string, into: Node, allowLinks = true, opts?: MarkdownOpts
       inline(label!, a, false);
     }
     rest = rest.slice(m.index + all.length);
+    // The button ends the sentence on its own; a period right after it would float.
+    if (contact) rest = rest.replace(/^[.,;:!?]+/, "");
   }
 }
 
