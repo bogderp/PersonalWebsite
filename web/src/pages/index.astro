@@ -64,14 +64,21 @@ const beats = story ? flattenStory(story) : [];
   // Intent first so a quick send is enhanced; idle covers the rest. ?own keeps /about's copy inline.
   const form = document.querySelector<HTMLFormElement>("form#contact");
   if (form) {
-    let loaded = false;
-    const load = () => {
-      if (loaded) return;
-      loaded = true;
-      void import("../contact/enhance?own").then((m) => m.enhance(form));
-    };
-    for (const t of ["focusin", "pointerdown"]) form.addEventListener(t, load, { once: true });
-    whenIdle(window, load);
+    let ready: Promise<void> | undefined;
+    let enhanced = false;
+    const load = () =>
+      (ready ??= import("../contact/enhance?own").then((m) => {
+        m.enhance(form);
+        enhanced = true;
+      }));
+    for (const t of ["focusin", "pointerdown"]) form.addEventListener(t, () => void load(), { once: true });
+    whenIdle(window, () => void load());
+    // A send that beats the enhancer waits for it; if the chunk fails, the plain POST still goes out.
+    form.addEventListener("submit", (e) => {
+      if (enhanced) return;
+      e.preventDefault();
+      load().then(() => form.requestSubmit(), () => form.submit());
+    });
   }
   // Beat.astro's agent status line; here so the page ships one external script.
   const status = document.querySelector<HTMLElement>(".api-status[data-pending]");

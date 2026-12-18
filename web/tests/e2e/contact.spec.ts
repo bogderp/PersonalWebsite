@@ -101,6 +101,30 @@ for (const { path } of PAGES) {
       await expect(send).not.toHaveAttribute("aria-disabled", "true");
     });
 
+    test("a send before the lazy enhancer loads still goes through it", async ({ page }) => {
+      test.skip(path !== "/", "only / loads the enhancer lazily");
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      await page.route("**/_astro/enhance*.js", async (route) => {
+        await held;
+        return route.continue();
+      });
+      let posts = 0;
+      await page.route("**/api/contact", (route) => {
+        posts++;
+        return route.fulfill({ json: { status: "sent" } });
+      });
+      await page.goto(path);
+      await fill(page);
+      const send = page.getByRole("button", { name: "Send message" });
+      await send.focus();
+      await page.keyboard.press("Enter");
+      release();
+      await expect(page.locator("form#contact [data-status]")).toHaveText(/Thanks/);
+      expect(page.url()).not.toContain("/api/contact");
+      expect(posts).toBe(1);
+    });
+
     test("the message field asks for at least 10 characters", async ({ page }) => {
       await page.goto(path);
       await expect(page.getByLabel("Message")).toHaveAttribute("minlength", "10");
