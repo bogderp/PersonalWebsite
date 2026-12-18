@@ -195,6 +195,23 @@ describe("streaming", () => {
     s.end();
   });
 
+  it("each answer keeps its own chips directly under it", async () => {
+    const c = fake();
+    c.send = vi
+      .fn()
+      .mockReturnValueOnce(stream({ type: "text", delta: "One" }, { type: "source", doc_id: "a", title: "Note A" }, done))
+      .mockReturnValueOnce(stream({ type: "text", delta: "Two" }, { type: "source", doc_id: "b", title: "Note B" }, done));
+    await started(c);
+    ask("first");
+    await ready();
+    ask("second");
+    await vi.waitFor(() => expect(root.querySelectorAll(".turn [data-sources]")).toHaveLength(2));
+    const turns = [...root.querySelectorAll(".turn")];
+    const chips = turns.map((t) => [...t.querySelectorAll("[data-sources] li")].map((l) => l.textContent));
+    expect(chips).toEqual([["Note A"], ["Note B"]]);
+    for (const t of turns) expect(t.querySelector(".a")!.nextElementSibling!.hasAttribute("data-sources-slot")).toBe(true);
+  });
+
   it("sources show on every answer and no reply carries an AI label", async () => {
     const c = fake();
     c.send = events({ type: "text", delta: "Answer" }, { type: "sources", doc_ids: ["a"] }, done);

@@ -172,10 +172,9 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     const meta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
     input.value = "";
     root.dataset.started = "";
-    shell.sources.replaceChildren();
     const inputBox = input.getBoundingClientRect();
     const earlier = [...thread.querySelectorAll<HTMLElement>(".turn")];
-    const turn = addTurn(thread, question, copy.chat.thinking, shell.sources);
+    const turn = addTurn(thread, question, copy.chat.thinking);
     if (backdrop) pushUp(thread, turn.el, earlier);
     else turn.el.scrollIntoView?.({ block: "nearest" });
     flyIn(turn.el.querySelector<HTMLElement>(".q")!, inputBox);

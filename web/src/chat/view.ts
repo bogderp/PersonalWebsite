@@ -48,7 +48,6 @@ export type Shell = {
   idle: HTMLElement;
   notice: HTMLElement;
   composer: HTMLElement;
-  sources: HTMLElement;
   form: HTMLFormElement;
   input: HTMLInputElement;
   send: HTMLButtonElement;
@@ -69,8 +68,7 @@ export function buildShell(root: HTMLElement, copy: ChatCopy): Shell {
   const honeypot = h("input", { name: "website", type: "text", tabindex: "-1", autocomplete: "off", value: "" });
   const trap = h("div", { class: "trap", "aria-hidden": "true", inert: true }, honeypot);
   const form = h("form", { "data-form": true, novalidate: true }, input, send, trap);
-  const sources = h("div", { "data-sources-slot": true });
-  const composer = h("div", { "data-composer": true }, sources, form);
+  const composer = h("div", { "data-composer": true }, form);
   const shell: Shell = {
     status: h("div", { "data-status": true, role: "status" }),
     terms: h("section", { "data-terms": true, "aria-label": copy.terms.title }),
@@ -79,7 +77,6 @@ export function buildShell(root: HTMLElement, copy: ChatCopy): Shell {
     notice: h("div", { "data-notice": true, role: "status" }),
     form,
     composer,
-    sources,
     input,
     send,
     honeypot,
@@ -93,7 +90,9 @@ export function fill(line: string, limits: Record<string, number>): string {
   return line.replace(/\{(\w+)\}/g, (m, k: string) => (k in limits ? String(limits[k]) : m));
 }
 
-export function addTurn(thread: HTMLElement, question: string, thinkingLabel: string, sources: HTMLElement = h("div", { "data-sources-slot": true })): Turn {
+// Sources sit under their own answer, so earlier turns keep theirs.
+export function addTurn(thread: HTMLElement, question: string, thinkingLabel: string): Turn {
+  const sources = h("div", { "data-sources-slot": true });
   const answer = h("div", { "data-answer": true });
   const thinking = h("p", { class: "thinking", "data-label": thinkingLabel, "aria-live": "polite" });
   const actions = h("div", { class: "actions" });
@@ -102,6 +101,7 @@ export function addTurn(thread: HTMLElement, question: string, thinkingLabel: st
     { class: "turn" },
     h("p", { class: "q", "data-question": true }, question),
     h("div", { class: "a" }, thinking, answer, actions),
+    sources,
   );
   thread.append(el);
   return { el, answer, thinking, actions, sources };

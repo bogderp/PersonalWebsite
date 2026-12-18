@@ -177,6 +177,9 @@ canvas[data-thinking] {
   display: grid;
   gap: 10px;
 }
+.chat .turn > [data-sources-slot] {
+  margin-top: -4px;
+}
 .chat [data-sources] {
   display: flex;
   flex-wrap: wrap;

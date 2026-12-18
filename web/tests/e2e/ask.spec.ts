@@ -85,10 +85,16 @@ test("the contact button is inline text-sized and keeps the model's words and pu
   await expect(page.locator("[data-answer] p")).toHaveText("Else, you can get in touch with him.");
 });
 
-test("sources sit with the composer and the answer is a card @both", async ({ page }) => {
+test("sources sit under their own answer card and earlier answers keep theirs @both", async ({ page }) => {
   await page.goto("/ask?q=Hi");
   await push(page, frame("text", { delta: "Hello" }) + frame("source", { doc_id: "d1", title: "profile" }) + frame("done", { message_id: "m", refusal: false }));
-  await expect(page.locator("[data-composer] [data-sources]")).toBeVisible();
+  const first = page.locator(".turn").nth(0);
+  await expect(first.locator(".a + [data-sources-slot] [data-sources] li")).toHaveText(["profile"]);
+  const cardBottom = (await first.locator(".a").boundingBox())!;
+  const chips = (await first.locator("[data-sources]").boundingBox())!;
+  expect(chips.y).toBeGreaterThanOrEqual(cardBottom.y + cardBottom.height - 1);
+  expect(chips.y - (cardBottom.y + cardBottom.height)).toBeLessThan(24);
+  await expect(page.locator("[data-composer] [data-sources]")).toHaveCount(0);
   await page.evaluate(() => (window as never as { __chat: { close(): void } }).__chat.close());
   const bg = () => page.locator(".turn .a").evaluate((el) => getComputedStyle(el).backgroundColor);
   await expect.poll(bg).not.toBe("rgba(0, 0, 0, 0)");
