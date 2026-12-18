@@ -225,7 +225,8 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
         setSources(turn, copy.chat.sources, ev.doc_ids.map((id) => titles.get(id) ?? id));
         return false;
       case "contact":
-        if (!turn.actions.querySelector("button[data-contact]")) {
+        // The answer may already carry its own [..](#contact) link; one contact control per turn.
+        if (!turn.actions.querySelector("button[data-contact]") && !turn.answer.querySelector(".contact-link")) {
           turn.actions.append(inlineContact());
         }
         return false;

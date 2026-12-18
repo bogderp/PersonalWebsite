@@ -462,6 +462,14 @@ describe("outcomes", () => {
       transcript: "Q: Are you hiring?\nA: Answer one",
     });
   });
+  it("contact event adds no second control when the answer already links to contact", async () => {
+    const c = fake();
+    c.send = events({ type: "text", delta: "Reach him here: [Get in touch](#contact)." }, { type: "contact", reason: "hire" }, done);
+    await started(c);
+    ask("Are you hiring?");
+    await vi.waitFor(() => expect(root.querySelector(".contact-link")).toBeTruthy());
+    expect(root.querySelectorAll(".contact-link")).toHaveLength(1);
+  });
 });
 
 describe("bot_suspected", () => {
