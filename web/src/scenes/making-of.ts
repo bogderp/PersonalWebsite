@@ -24,8 +24,11 @@ const LINE = 0.4;
 const BAND = 0.06;
 // The page needs far fewer dots than the city; 320² keeps a phone's build under a frame budget.
 const MAX_SIZE = 320;
-// Same as the home page (director.ts): phones dim the model that sits behind the copy.
-const MOBILE_DIM = 0.55;
+// Phones dock the model in a band at the bottom; copy fades in over FADE px above it.
+const DOCK_FRAC = 0.4;
+const FADE = 72;
+// After the last copy clears the fade, the band rides up with the page this far (share of the band).
+const RELEASE = 0.6;
 
 export interface Section {
   el: HTMLElement;
@@ -70,7 +73,7 @@ export interface Region {
   y: number;
   w: number;
   h: number;
-  /** Phone pattern: the model sits low behind the copy, dimmed. */
+  /** Phone pattern: the model is docked in a band at the bottom of the viewport. */
   low: boolean;
 }
 
@@ -78,12 +81,24 @@ export interface Region {
  * Where the fixed model sits. Wide screens: the column right of the copy. Narrower: the home page's phone
  * region (director.ts placeBeats), since single-column text leaves no column to scroll around.
  */
-export function stageRegion(vw: number, vh: number, copyRight: number, colRight: number): Region {
+export function stageRegion(vw: number, vh: number, copyRight: number, colRight: number, inset = 0): Region {
   const left = Math.max(copyRight + 48, vw * 0.4);
   const w = colRight - left;
   if (vw >= 1024 && w >= 320) return { x: left + w / 2, y: vh / 2 + 16, w, h: vh - 152, low: false };
-  return { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5, low: true };
+  const h = vh * DOCK_FRAC - inset - 12;
+  return { x: vw / 2, y: vh - inset - 12 - h / 2, w: vw - 44, h, low: true };
 }
+
+/** Height of the docked band, safe-area inset included. */
+export const dockHeight = (vh: number) => vh * DOCK_FRAC;
+
+/** Scroll px the dock has ridden up: zero until the last copy's bottom (`end`, doc y) clears the fade, then 1:1. */
+export function dockOffset(scrollY: number, end: number, vh: number, band: number): number {
+  return Math.max(0, scrollY - (end - (vh - band - FADE)));
+}
+
+/** Extra page height below the last copy so the dock can clear the fade and then ride up. */
+export const dockRunway = (band: number) => band + FADE + band * RELEASE;
 
 export interface Shown {
   slot: number;
@@ -222,7 +237,6 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const css = getComputedStyle(root);
   const pair = [rgb(css.getPropertyValue("--c1") || "#36e0ff"), rgb(css.getPropertyValue("--c2") || "#9c6bff")] as const;
-  const dim = pair.map((c) => c.map((v) => v * MOBILE_DIM)) as unknown as typeof pair;
   const side = (): Side => ({ index: 0, rot: I3, delta: I3, off: new Float32Array(3), scale: 1, draw: 1, c0: pair[0], c1: pair[1] });
   const a = side();
   const b = side();
@@ -237,6 +251,14 @@ async function start(reduce: MediaQueryList): Promise<void> {
   const sections = sectionsIn(document);
   let docBottoms: number[] = [];
   let region: Region = { x: 0, y: 0, w: 1, h: 1, low: false };
+  let docked = false;
+  let inset = 0;
+  let bandH = 0;
+  let lastBottom = 0;
+  const main = document.querySelector<HTMLElement>("main")!;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)";
+  document.body.append(probe);
   let k = 1;
   const copyEls = () => {
     const tagged = document.querySelectorAll<HTMLElement>("[data-mk-copy]");
@@ -251,9 +273,25 @@ async function start(reduce: MediaQueryList): Promise<void> {
     // The page grid's right edge, so the model lines up with the header.
     let colRight = 0;
     for (const el of document.querySelectorAll<HTMLElement>("[data-cold-open],main > section")) colRight = Math.max(colRight, el.getBoundingClientRect().right);
-    region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48);
-    a.c0 = b.c0 = (region.low ? dim : pair)[0];
-    a.c1 = b.c1 = (region.low ? dim : pair)[1];
+    inset = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48, inset);
+    docked = region.low;
+    const band = dockHeight(innerHeight);
+    main.style.paddingBottom = docked ? `${dockRunway(band)}px` : "";
+    // The canvas is opaque: above the copy and clipped to the band, it hides the copy there and fades it in above.
+    canvas.style.zIndex = docked ? "2" : "-1";
+    const top = innerHeight - band - FADE;
+    canvas.style.clipPath = docked ? `inset(${top}px 0 0 0)` : "";
+    canvas.style.maskImage = docked ? `linear-gradient(to bottom, transparent ${top}px, #000 ${top + FADE}px)` : "";
+    if (docked) {
+      lastBottom = 0;
+      for (const el of document.querySelectorAll<HTMLElement>("main > section")) lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom + scrollY);
+      bandH = band;
+      if (!root.dataset.mkDock) root.dataset.mkDock = "docked";
+    } else {
+      delete root.dataset.mkDock;
+      canvas.style.transform = "";
+    }
   };
   layout();
   addEventListener("resize", layout);
@@ -305,6 +343,9 @@ async function start(reduce: MediaQueryList): Promise<void> {
     canvas.remove();
     reflow.disconnect();
     removeEventListener("resize", layout);
+    probe.remove();
+    main.style.paddingBottom = "";
+    delete root.dataset.mkDock;
   };
   reduce.addEventListener("change", () => {
     if (!reduce.matches || !live) return;
@@ -317,7 +358,15 @@ async function start(reduce: MediaQueryList): Promise<void> {
     const wall = Math.max(0, (now - last) / 1000);
     last = now;
     cur = pickSection(docBottoms.map((y) => y - scrollY), cur, innerHeight * LINE, innerHeight * BAND);
-    const s = clock.step(wall, cur, (i) => sections[i]?.want ?? null, slotOf);
+    if (docked) {
+      const off = dockOffset(scrollY, lastBottom, innerHeight, bandH);
+      canvas.style.transform = off > 0 ? `translate3d(0,${-off}px,0)` : "";
+      const state = off > 0 ? "released" : "docked";
+      if (root.dataset.mkDock !== state) root.dataset.mkDock = state;
+    }
+    // Docked, the closing section keeps the last diagram so the release has a model to carry up.
+    const wantOf = (i: number) => sections[i]?.want ?? (docked && i === sections.length - 1 ? (sections[i - 1]?.want ?? null) : null);
+    const s = clock.step(wall, cur, wantOf, slotOf);
     if (s.missing !== undefined) void build(idOf(s.missing)!);
     const { from, to } = clock;
     place(a, from.slot);

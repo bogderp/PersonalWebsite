@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { pickSection, sectionsIn, stageRegion } from "../../src/scenes/making-of";
+import { dockHeight, dockOffset, dockRunway, pickSection, sectionsIn, stageRegion } from "../../src/scenes/making-of";
 
 const LINE = 400;
 const BAND = 50;
@@ -61,5 +61,28 @@ describe("stageRegion", () => {
   it("uses the home page's phone region when no column is free", () => {
     expect(stageRegion(375, 812, 360, 360)).toMatchObject({ x: 187.5, w: 331, low: true });
     expect(stageRegion(1100, 800, 900, 1060).low).toBe(true);
+  });
+});
+
+describe("dock", () => {
+  // 800 px viewport, 320 px band, 72 px fade: the last copy must reach y = 408 before the dock moves.
+  const vh = 800;
+  const band = dockHeight(vh);
+  it("stays put until the last copy has cleared the fade, then rides the scroll 1:1", () => {
+    expect(band).toBe(320);
+    expect(dockOffset(0, 5000, vh, band)).toBe(0);
+    expect(dockOffset(5000 - 408, 5000, vh, band)).toBe(0);
+    expect(dockOffset(5000 - 408 + 50, 5000, vh, band)).toBe(50);
+    expect(dockOffset(5000 - 408 + 51, 5000, vh, band) - dockOffset(5000 - 408 + 50, 5000, vh, band)).toBe(1);
+  });
+  it("leaves a runway that reaches the full release at the bottom of the page", () => {
+    const end = 5000;
+    const maxScroll = end + dockRunway(band) - vh;
+    expect(dockOffset(maxScroll, end, vh, band)).toBe(band * 0.6);
+  });
+  it("sizes the phone region to the band above the safe-area inset", () => {
+    const r = stageRegion(375, 800, 360, 360, 34);
+    expect(r.y + r.h / 2).toBe(800 - 34 - 12);
+    expect(r.y - r.h / 2).toBe(800 - band);
   });
 });
