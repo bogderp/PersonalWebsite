@@ -419,9 +419,14 @@ body {
   gap: 0 var(--col-gap);
   padding-block: 12px;
   padding-inline: max(var(--gutter), (100vw - 1600px) / 2 + var(--gutter));
-  background: color-mix(in oklab, var(--bg) 72%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  /* Copy scrolls under it: opaque, fading out over the last 16px. Story pages keep a hint of the model behind. */
+  --hb: 100%;
+  background: var(--bg);
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--bg) var(--hb), transparent) calc(100% - 16px), transparent);
+}
+
+.page:has(> main[data-story]) .site-header {
+  --hb: 100%;
 }
 
 /* Story pages run full-bleed beneath the header; everything else starts below it. */

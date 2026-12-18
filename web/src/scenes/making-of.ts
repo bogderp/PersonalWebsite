@@ -114,10 +114,10 @@ export interface Pose {
 /** The docked model's pose as a pure function of scroll, so any scroll moves it; wall time never enters. */
 export function scrollPose(y: number): Pose {
   return {
-    yaw: 0.6 * Math.sin(y / 320),
-    pitch: 0.16 * Math.sin(y / 560 + 1),
-    zoom: 1 + 0.07 * Math.sin(y / 240 + 2),
-    drift: 9 * Math.sin(y / 180),
+    yaw: 0.9 * Math.sin(y / 320),
+    pitch: 0.24 * Math.sin(y / 560 + 1),
+    zoom: 1 + 0.105 * Math.sin(y / 240 + 2),
+    drift: 13.5 * Math.sin(y / 180),
   };
 }
 
@@ -130,11 +130,20 @@ export function rotYX(yaw: number, pitch: number, out: Float32Array): Float32Arr
   return out;
 }
 
-// On phones each paragraph alternates its chapter's diagram with this partner, so the shape keeps changing.
-const PARTNER: Record<string, string> = { fork: "fleet", budget: "city", city: "budget", sky: "ship", ship: "sky", fleet: "fork" };
+// Phones: the diagram that fits each block of a record (0 is its title, then paragraphs), by record id.
+// Anything not listed keeps the record's own diagram.
+const BLOCK_ART: Record<string, string[]> = {
+  "the-bar": ["fork", "fork"],
+  rebuild: ["fork", "fork", "budget"],
+  "engine-library": ["fork", "budget", "budget", "city"],
+  motion: ["budget", "fleet", "ship"],
+  deploy: ["ship", "ship", "ship", "fork"],
+  "the-fleet": ["fleet", "fleet", "ship", "fleet"],
+};
 
-/** Diagram for block `j` of a section showing `want`: even blocks keep it, odd ones take its partner. */
-export const blockWant = (want: string | null, j: number): string | null => (want && j % 2 === 1 ? (PARTNER[want] ?? want) : want);
+/** Diagram for block `j` of record `id`, whose own diagram is `want`. */
+export const blockWant = (id: string | undefined, j: number, want: string | null): string | null =>
+  want && id ? (BLOCK_ART[id]?.[j] ?? want) : want;
 
 export interface Shown {
   slot: number;
@@ -304,15 +313,16 @@ async function start(reduce: MediaQueryList): Promise<void> {
     sections.forEach((sec, i) => {
       const top = i ? docBottoms[i - 1]! : -Infinity;
       const els = [...sec.el.querySelectorAll<HTMLElement>("[data-record] > h3, [data-record] > .prose > *")];
+      const id = sec.el.querySelector<HTMLElement>("[data-record]")?.dataset.record;
       let n = 0;
       for (const el of els) {
         const bottom = el.getBoundingClientRect().bottom + scrollY;
         if (bottom <= top || bottom >= docBottoms[i]!) continue;
         bottoms.push(bottom);
-        ws.push(blockWant(sec.want, n++));
+        ws.push(blockWant(id, n++, sec.want));
       }
       bottoms.push(docBottoms[i]!);
-      ws.push(blockWant(sec.want, n));
+      ws.push(blockWant(id, Math.max(0, n - 1), sec.want));
     });
     docBottoms = bottoms;
     wants = ws;

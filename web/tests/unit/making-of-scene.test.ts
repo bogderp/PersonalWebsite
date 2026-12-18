@@ -91,8 +91,8 @@ describe("dock", () => {
   it("keeps the pose small enough to stay in the band", () => {
     for (let y = 0; y < 5000; y += 37) {
       const p = scrollPose(y);
-      expect(Math.abs(p.yaw)).toBeLessThanOrEqual(0.6);
-      expect(p.zoom).toBeLessThanOrEqual(1.07);
+      expect(Math.abs(p.yaw)).toBeLessThanOrEqual(0.9);
+      expect(p.zoom).toBeLessThanOrEqual(1.105);
     }
   });
   it("builds a rotation: identity at zero, orthonormal otherwise", () => {
@@ -101,9 +101,12 @@ describe("dock", () => {
     for (const c of [0, 3, 6]) expect(Math.hypot(r[c]!, r[c + 1]!, r[c + 2]!)).toBeCloseTo(1, 5);
     expect(r[0]! * r[3]! + r[1]! * r[4]! + r[2]! * r[5]!).toBeCloseTo(0, 5);
   });
-  it("alternates a chapter's diagram with its partner per block, and leaves untagged ones", () => {
-    expect([0, 1, 2, 3].map((j) => blockWant("city", j))).toEqual(["city", "budget", "city", "budget"]);
-    expect(blockWant(null, 1)).toBeNull();
+  it("maps each block to the diagram that fits it, and keeps the record's own otherwise", () => {
+    expect(blockWant("engine-library", 3, "fork")).toBe("city");
+    expect(blockWant("deploy", 3, "ship")).toBe("fork");
+    expect(blockWant("crisp-dots", 2, "budget")).toBe("budget");
+    expect(blockWant("the-fleet", 9, "fleet")).toBe("fleet");
+    expect(blockWant(undefined, 1, null)).toBeNull();
   });
   it("gaps the page by the band and fade so what follows scrolls in under the released model", () => {
     expect(dockGap(320)).toBe(392);
