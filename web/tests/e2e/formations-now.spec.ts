@@ -10,7 +10,7 @@ async function toBeat(beat: Locator) {
   await expect.poll(() => beat.evaluate((el) => Math.abs(el.getBoundingClientRect().top)), { timeout: READY }).toBeLessThanOrEqual(4);
 }
 
-async function expectClickable(page: Page, link: Locator, href: RegExp) {
+async function expectClickable(page: Page, link: Locator, href: RegExp, opensDialog = false) {
   await link.scrollIntoViewIfNeeded();
   const box = (await link.boundingBox())!;
   const top = await page.evaluate(
@@ -19,7 +19,10 @@ async function expectClickable(page: Page, link: Locator, href: RegExp) {
   );
   expect(top, "the link, not the canvas, is under its centre").toMatch(href);
   await link.click();
-  await expect(page).toHaveURL(href);
+  if (opensDialog) {
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+  } else await expect(page).toHaveURL(href);
 }
 
 test.describe("now and how I work formations @both", () => {
@@ -36,7 +39,7 @@ test.describe("now and how I work formations @both", () => {
     const camera = await beat.getAttribute("data-camera");
     if (camera) await expect(page.locator("canvas#particles")).toHaveAttribute("data-camera", camera, { timeout: READY });
     await expect(page.locator("canvas#particles")).toHaveAttribute("aria-hidden", "true", { timeout: READY });
-    await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/);
+    await expectClickable(page, beat.locator(".ask-invite a"), /\/agents(\?|$)/, true);
   });
 
   test("the built beat's more-link to /agents is clickable over the canvas", async ({ page }) => {

@@ -3,9 +3,10 @@ interface Props {
   href: string;
   variant?: "primary" | "secondary";
   download?: boolean;
+  [attr: `data-${string}`]: string | boolean | undefined;
 }
 
-const { href, variant = "primary", download = false } = Astro.props;
+const { href, variant = "primary", download = false, ...rest } = Astro.props;
 ---
 
-<a href={href} class:list={["btn", `btn-${variant}`]} download={download || undefined}><slot /></a>
+<a href={href} class:list={["btn", `btn-${variant}`]} download={download || undefined} {...rest}><slot /></a>

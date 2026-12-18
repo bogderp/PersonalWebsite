@@ -1,15 +1,17 @@
 ---
 import { getEntry } from "astro:content";
 import Button from "../ui/Button.astro";
+import { chatCopyJson } from "../../lib/chat-copy";
 
 const { status } = (await getEntry("askAgent", "ask-agent"))!.data;
 // The grid stack sizes the line to the longest state, so landing the answer never moves the page.
+const copy = await chatCopyJson();
 const lines = [status.available, status.site_limit, status.unavailable];
 ---
 
-<div class="ask-invite">
+<div class="ask-invite" data-copy={copy}>
   <p>Ask the agent about my work.</p>
-  <Button href="/agents">Ask me anything</Button>
+  <Button href="/agents" data-ask-open>Ask me anything</Button>
   <p
     class="api-status t-small"
     data-pending
@@ -32,6 +34,7 @@ const lines = [status.available, status.site_limit, status.unavailable];
   }
   .api-status {
     display: grid;
+    margin-top: 12px;
   }
   .api-status > * {
     grid-area: 1 / 1;
