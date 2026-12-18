@@ -12,6 +12,12 @@ const copy = JSON.stringify({ status, outcomes, terms, chat, suggest });
 </div>
 
 <script>
+  // Entry point for callers that cannot import the modal (the contact-modal spec).
+  document.addEventListener("contact-modal:open", async (e) => {
+    const { openContactModal } = await import("../../contact/modal");
+    await openContactModal((e as CustomEvent).detail);
+  });
+
   // The island stays hidden and its code unloaded until the section is near; JS off leaves the answers below.
   const island = document.querySelector<HTMLElement>("[data-chat-island]");
   const root = island?.querySelector<HTMLElement>("[data-chat]");

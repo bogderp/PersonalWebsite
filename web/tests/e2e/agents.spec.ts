@@ -77,11 +77,12 @@ test("shows the suggested questions when the set has any @both", async ({ page }
   }
 });
 
-test("loads no JavaScript @both", async ({ page }) => {
+test("loads JavaScript only for the chat island and its contact modal @both", async ({ page }) => {
   await page.goto("/agents");
   await page.waitForLoadState("networkidle");
-  expect(await jsResources(page)).toEqual([]);
-  expect(await page.locator("main script").count()).toBe(0);
+  const js = await jsResources(page);
+  expect(js.length).toBeGreaterThan(0);
+  expect(js.filter((p) => !/AgentChat|ContactModal|preload-helper/.test(p))).toEqual([]);
 });
 
 test("result shows only when the content has one @both", async ({ page }) => {

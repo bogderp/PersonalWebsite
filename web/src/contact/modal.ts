@@ -1,4 +1,5 @@
-import { enhance } from "./enhance";
+// The query makes a private copy: a module shared with ContactForm's script would turn that script into an external file on every page.
+import { enhance } from "./enhance?own";
 
 export interface ContactModalOptions {
   source: "chat" | "form";

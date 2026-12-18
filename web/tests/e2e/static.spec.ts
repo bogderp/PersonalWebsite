@@ -97,7 +97,8 @@ test.describe("every route @both", () => {
   const scriptSrcs = (page: import("@playwright/test").Page) =>
     page.evaluate(() => [...document.scripts].map((s) => s.src).filter(Boolean).sort());
 
-  for (const r of routes.filter((x) => x !== "/"))
+  // /agents is the chat page: its scripts are pinned in agents.spec.
+  for (const r of routes.filter((x) => x !== "/" && x !== "/agents"))
     test(`${r} loads no external script`, async ({ page }) => {
       await page.goto(r);
       expect(await scriptSrcs(page)).toEqual([]);

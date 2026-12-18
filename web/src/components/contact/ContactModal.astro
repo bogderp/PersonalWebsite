@@ -16,14 +16,6 @@ const { terms, contact } = (await getEntry("askAgent", "ask-agent"))!.data;
   <ContactForm idPrefix="cm-" source="chat" />
 </template>
 
-<script>
-  // Entry point for callers that cannot import the modal: keeps modal.ts out of the page's initial JS.
-  document.addEventListener("contact-modal:open", async (e) => {
-    const { openContactModal } = await import("../../contact/modal");
-    await openContactModal((e as CustomEvent).detail);
-  });
-</script>
-
 <style is:global>
   dialog.cm-dialog {
     width: min(36rem, calc(100vw - 32px));
