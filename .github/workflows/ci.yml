@@ -179,6 +179,7 @@ jobs:
       CHAT_EVAL_FILE: ../career-knowledge/knowledge/evals/questions.yaml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bogderp/career-knowledge
           ref: main
@@ -210,8 +211,8 @@ jobs:
       ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
       ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
       ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-      ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc-jwt
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bogderp/career-knowledge
@@ -225,10 +226,12 @@ jobs:
           cache-dependency-glob: chat/uv.lock
       - run: uv sync --frozen
       - name: Fetch GitHub OIDC token
+        # runner.temp isn't allowed in job env, so the path is exported here.
         run: |
+          echo "ANTHROPIC_IDENTITY_TOKEN_FILE=$RUNNER_TEMP/anthropic-oidc-jwt" >> "$GITHUB_ENV"
           curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
-            | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+            | jq -r .value > "$RUNNER_TEMP/anthropic-oidc-jwt"
       - run: uv run python -m app.evals --runs 3 --dir ../career-knowledge/public
 
   images:
