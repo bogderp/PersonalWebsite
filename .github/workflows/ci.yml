@@ -4,6 +4,7 @@ on:
   push:
     branches: [rewrite, develop, staging, master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,7 +24,6 @@ jobs:
     outputs:
       full: ${{ github.event_name == 'push' && contains(fromJSON('["staging","master"]'), github.ref_name) }}
       chat: ${{ steps.filter.outputs.chat }}
-      knowledge: ${{ steps.filter.outputs.knowledge }}
       web: ${{ steps.filter.outputs.web }}
       api: ${{ steps.filter.outputs.api }}
       ci: ${{ steps.filter.outputs.ci }}
@@ -34,7 +34,6 @@ jobs:
         with:
           filters: |
             chat: ['chat/**']
-            knowledge: ['content/**/knowledge/**']
             web: ['web/**', 'content/**']
             api: ['api/**', 'content/**']
             ci: ['.github/**']
@@ -178,34 +177,56 @@ jobs:
         working-directory: chat
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bogderp/career-knowledge
+          ref: main
+          ssh-key: ${{ secrets.CAREER_KNOWLEDGE_DEPLOY_KEY }}
+          path: career-knowledge
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: chat/uv.lock
       - run: uv sync --frozen
-      - run: uv run python -m app.knowledge --check --dir ../content/real/knowledge
+      - run: uv run python -m app.knowledge --check --dir ../career-knowledge/knowledge
 
-  # Live model, costs money: owner switch RUN_CHAT_EVAL=1, its own key (never the site's), chat or knowledge changes only.
+  # Live model, costs money: owner switch RUN_CHAT_EVAL=1; push or manual run only. Auth is Anthropic workload identity federation, no stored key.
   chat-eval:
     needs: changes
-    if: ${{ vars.RUN_CHAT_EVAL == '1' && (needs.changes.outputs.chat == 'true' || needs.changes.outputs.knowledge == 'true') }}
+    if: ${{ vars.RUN_CHAT_EVAL == '1' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.chat == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: chat
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+      ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic-oidc-jwt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bogderp/career-knowledge
+          ref: main
+          ssh-key: ${{ secrets.CAREER_KNOWLEDGE_DEPLOY_KEY }}
+          path: career-knowledge
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: chat/uv.lock
       - run: uv sync --frozen
-      - run: uv run python -m app.evals --runs 3 --dir ../content/real/knowledge
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.CHAT_EVAL_API_KEY }}
+      - name: Fetch GitHub OIDC token
+        run: |
+          curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" \
+            | jq -r .value > "$ANTHROPIC_IDENTITY_TOKEN_FILE"
+      - run: uv run python -m app.evals --runs 3 --dir ../career-knowledge/knowledge
 
   images:
     needs: [web, e2e, lighthouse, api, chat, chat-export, chat-eval]
