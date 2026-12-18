@@ -136,6 +136,12 @@ test.describe("decision records", () => {
     await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
     test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
     await holdClock(page);
+    // Every diagram built first: a step can't wait on a worker the clock doesn't drive.
+    const ids = [...new Set(await page.locator("[data-formation]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.formation!)))];
+    await runUntil(page, async () => {
+      const b = await built(page);
+      return ids.every((id) => b.includes(id));
+    });
     const chapters = await page.locator("[data-records] .chapter").count();
     const seen: string[] = [];
     const end = await page.evaluate(() => document.querySelector("#pipeline-section")!.getBoundingClientRect().top + scrollY);
