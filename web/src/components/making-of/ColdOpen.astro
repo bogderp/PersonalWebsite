@@ -73,6 +73,15 @@ const { node } = FORK;
   :global(html[data-gl="on"]) svg {
     opacity: 0;
   }
+  /* Docked on phones the model lives in the bottom band, so the copy starts at the top and the placeholder goes. */
+  :global(html[data-mk-dock]) .cold {
+    min-height: 0;
+    padding-top: 8px;
+    align-content: start;
+  }
+  :global(html[data-mk-dock]) .art {
+    display: none;
+  }
   @media (min-width: 1024px) {
     .cold {
       align-items: center;

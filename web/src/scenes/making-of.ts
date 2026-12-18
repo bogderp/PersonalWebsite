@@ -24,8 +24,11 @@ const LINE = 0.4;
 const BAND = 0.06;
 // The page needs far fewer dots than the city; 320² keeps a phone's build under a frame budget.
 const MAX_SIZE = 320;
-// Same as the home page (director.ts): phones dim the model that sits behind the copy.
-const MOBILE_DIM = 0.55;
+// Phones dock the model in a band at the bottom; copy fades in over FADE px above it.
+const DOCK_FRAC = 0.4;
+const FADE = 72;
+// After the last copy clears the fade, the band rides up with the page this far (share of the band).
+const RELEASE = 0.6;
 
 export interface Section {
   el: HTMLElement;
@@ -70,7 +73,7 @@ export interface Region {
   y: number;
   w: number;
   h: number;
-  /** Phone pattern: the model sits low behind the copy, dimmed. */
+  /** Phone pattern: the model is docked in a band at the bottom of the viewport. */
   low: boolean;
 }
 
@@ -78,12 +81,60 @@ export interface Region {
  * Where the fixed model sits. Wide screens: the column right of the copy. Narrower: the home page's phone
  * region (director.ts placeBeats), since single-column text leaves no column to scroll around.
  */
-export function stageRegion(vw: number, vh: number, copyRight: number, colRight: number): Region {
+export function stageRegion(vw: number, vh: number, copyRight: number, colRight: number, inset = 0): Region {
   const left = Math.max(copyRight + 48, vw * 0.4);
   const w = colRight - left;
   if (vw >= 1024 && w >= 320) return { x: left + w / 2, y: vh / 2 + 16, w, h: vh - 152, low: false };
-  return { x: vw / 2, y: vh * 0.68, w: vw - 44, h: vh * 0.5, low: true };
+  const h = vh * DOCK_FRAC - inset - 12;
+  return { x: vw / 2, y: vh - inset - 12 - h / 2, w: vw - 44, h, low: true };
 }
+
+/** Height of the docked band, safe-area inset included. */
+export const dockHeight = (vh: number) => vh * DOCK_FRAC;
+
+/** Scroll px the dock has ridden up: zero until the last copy's bottom (`end`, doc y) clears the fade, then 1:1. */
+export function dockOffset(scrollY: number, end: number, vh: number, band: number): number {
+  return Math.max(0, scrollY - (end - (vh - band - FADE)));
+}
+
+/** Extra page height below the last copy when no section follows it, so the dock can clear the fade and ride up. */
+export const dockRunway = (band: number) => band + FADE + band * RELEASE;
+
+/** Page height the dock needs between the last record and what follows, so that content scrolls in under the model. */
+export const dockGap = (band: number) => band + FADE;
+
+export interface Pose {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+  /** Vertical drift in CSS px. */
+  drift: number;
+}
+
+/** The docked model's pose as a pure function of scroll, so any scroll moves it; wall time never enters. */
+export function scrollPose(y: number): Pose {
+  return {
+    yaw: 0.6 * Math.sin(y / 320),
+    pitch: 0.16 * Math.sin(y / 560 + 1),
+    zoom: 1 + 0.07 * Math.sin(y / 240 + 2),
+    drift: 9 * Math.sin(y / 180),
+  };
+}
+
+/** Ry(yaw) * Rx(pitch) as a column-major mat3 into `out`. */
+export function rotYX(yaw: number, pitch: number, out: Float32Array): Float32Array {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+  out[0] = cy; out[1] = 0; out[2] = -sy;
+  out[3] = sy * sx; out[4] = cx; out[5] = cy * sx;
+  out[6] = sy * cx; out[7] = -sx; out[8] = cy * cx;
+  return out;
+}
+
+// On phones each paragraph alternates its chapter's diagram with this partner, so the shape keeps changing.
+const PARTNER: Record<string, string> = { fork: "fleet", budget: "city", city: "budget", sky: "ship", ship: "sky", fleet: "fork" };
+
+/** Diagram for block `j` of a section showing `want`: even blocks keep it, odd ones take its partner. */
+export const blockWant = (want: string | null, j: number): string | null => (want && j % 2 === 1 ? (PARTNER[want] ?? want) : want);
 
 export interface Shown {
   slot: number;
@@ -222,8 +273,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
 
   const css = getComputedStyle(root);
   const pair = [rgb(css.getPropertyValue("--c1") || "#36e0ff"), rgb(css.getPropertyValue("--c2") || "#9c6bff")] as const;
-  const dim = pair.map((c) => c.map((v) => v * MOBILE_DIM)) as unknown as typeof pair;
-  const side = (): Side => ({ index: 0, rot: I3, delta: I3, off: new Float32Array(3), scale: 1, draw: 1, c0: pair[0], c1: pair[1] });
+  const side = (): Side => ({ index: 0, rot: new Float32Array(I3), delta: I3, off: new Float32Array(3), scale: 1, draw: 1, c0: pair[0], c1: pair[1] });
   const a = side();
   const b = side();
   const frame: FrameInput = {
@@ -236,8 +286,40 @@ async function start(reduce: MediaQueryList): Promise<void> {
   // Layout is measured on resize and when the page reflows, never per frame.
   const sections = sectionsIn(document);
   let docBottoms: number[] = [];
+  let wants: (string | null)[] = sections.map((s) => s.want);
   let region: Region = { x: 0, y: 0, w: 1, h: 1, low: false };
+  let docked = false;
+  let inset = 0;
+  let bandH = 0;
+  let lastBottom = 0;
+  const main = document.querySelector<HTMLElement>("main")!;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)";
+  document.body.append(probe);
   let k = 1;
+  // Docked: split each chapter into its paragraphs so the shape can change at every one.
+  const blocks = () => {
+    const bottoms: number[] = [];
+    const ws: (string | null)[] = [];
+    sections.forEach((sec, i) => {
+      const top = i ? docBottoms[i - 1]! : -Infinity;
+      const els = [...sec.el.querySelectorAll<HTMLElement>("[data-record] > h3, [data-record] > .prose > *")];
+      let n = 0;
+      for (const el of els) {
+        const bottom = el.getBoundingClientRect().bottom + scrollY;
+        if (bottom <= top || bottom >= docBottoms[i]!) continue;
+        bottoms.push(bottom);
+        ws.push(blockWant(sec.want, n++));
+      }
+      bottoms.push(docBottoms[i]!);
+      ws.push(blockWant(sec.want, n));
+    });
+    docBottoms = bottoms;
+    wants = ws;
+    // The closing section keeps the diagram before it, so the release has a model to carry up.
+    const lastW = wants.length - 1;
+    if (lastW > 0 && wants[lastW] === null) wants[lastW] = wants[lastW - 1]!;
+  };
   const copyEls = () => {
     const tagged = document.querySelectorAll<HTMLElement>("[data-mk-copy]");
     return tagged.length ? tagged : document.querySelectorAll<HTMLElement>("[data-cold-open] > :not([data-mk-art]),[data-records],main [data-formation]:not([data-cold-open])");
@@ -246,14 +328,37 @@ async function start(reduce: MediaQueryList): Promise<void> {
     engine.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, q.maxDpr, 2));
     k = engine.worldPerPx;
     docBottoms = sections.map((s) => s.el.getBoundingClientRect().bottom + scrollY);
+    wants = sections.map((s) => s.want);
     let copyRight = 0;
     for (const el of copyEls()) copyRight = Math.max(copyRight, el.getBoundingClientRect().right);
     // The page grid's right edge, so the model lines up with the header.
     let colRight = 0;
     for (const el of document.querySelectorAll<HTMLElement>("[data-cold-open],main > section")) colRight = Math.max(colRight, el.getBoundingClientRect().right);
-    region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48);
-    a.c0 = b.c0 = (region.low ? dim : pair)[0];
-    a.c1 = b.c1 = (region.low ? dim : pair)[1];
+    inset = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+    region = stageRegion(innerWidth, innerHeight, copyRight, colRight || innerWidth - 48, inset);
+    docked = region.low;
+    const band = dockHeight(innerHeight);
+    const links = document.getElementById("links-section");
+    const before = links?.previousElementSibling as HTMLElement | null | undefined;
+    // With a section after the records it scrolls in under the released model; else the page gets a runway.
+    main.style.paddingBottom = docked && !before ? `${dockRunway(band)}px` : "";
+    if (links) links.style.marginTop = docked && before ? `${dockGap(band)}px` : "";
+    // The canvas is opaque: above the copy and clipped to the band, it hides the copy there and fades it in above.
+    canvas.style.zIndex = docked ? "2" : "-1";
+    const top = innerHeight - band - FADE;
+    canvas.style.clipPath = docked ? `inset(${top}px 0 0 0)` : "";
+    canvas.style.maskImage = docked ? `linear-gradient(to bottom, transparent ${top}px, #000 ${top + FADE}px)` : "";
+    if (docked) {
+      lastBottom = 0;
+      const ends = before ? [before] : document.querySelectorAll<HTMLElement>("main > section");
+      for (const el of ends) lastBottom = Math.max(lastBottom, el.getBoundingClientRect().bottom + scrollY);
+      bandH = band;
+      blocks();
+      if (!root.dataset.mkDock) root.dataset.mkDock = "docked";
+    } else {
+      delete root.dataset.mkDock;
+      canvas.style.transform = "";
+    }
   };
   layout();
   addEventListener("resize", layout);
@@ -261,15 +366,15 @@ async function start(reduce: MediaQueryList): Promise<void> {
   reflow.observe(document.body);
 
   // Fits a slot's shape into the fixed stage; returns its size in CSS px.
-  const place = (s: Side, slot: number) => {
+  const place = (s: Side, slot: number, pose: Pose | null) => {
     s.index = slot;
     s.off.fill(0);
     s.scale = 1;
     if (slot === DUST) return null;
     const v = defs[slot]!.view;
-    s.scale = Math.min((region.w * k) / v.w, (region.h * k) / v.h, 1.25);
+    s.scale = Math.min((region.w * k) / v.w, (region.h * k) / v.h, 1.25) * (pose?.zoom ?? 1);
     s.off[0] = (region.x - innerWidth / 2) * k;
-    s.off[1] = (innerHeight / 2 - region.y) * k;
+    s.off[1] = (innerHeight / 2 - region.y - (pose?.drift ?? 0)) * k;
     return { w: (v.w * s.scale) / k, h: (v.h * s.scale) / k };
   };
 
@@ -288,7 +393,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
   };
 
   let cur = pickSection(docBottoms.map((y) => y - scrollY), -1, innerHeight * LINE, 0);
-  const first = idOf(sections[cur]?.want ?? null);
+  const first = idOf(wants[cur] ?? null);
   if (first) await build(first);
   void (async () => {
     for (const ids of Object.values(ART)) for (const id of ids) {
@@ -296,7 +401,7 @@ async function start(reduce: MediaQueryList): Promise<void> {
       if (live) await build(id);
     }
   })();
-  const clock = new MorphClock(cur, sections[cur]?.want ?? null, (w) => slotOf(w) ?? DUST);
+  const clock = new MorphClock(cur, wants[cur] ?? null, (w) => slotOf(w) ?? DUST);
 
   let last = performance.now();
   const stop = () => {
@@ -305,6 +410,9 @@ async function start(reduce: MediaQueryList): Promise<void> {
     canvas.remove();
     reflow.disconnect();
     removeEventListener("resize", layout);
+    probe.remove();
+    main.style.paddingBottom = "";
+    delete root.dataset.mkDock;
   };
   reduce.addEventListener("change", () => {
     if (!reduce.matches || !live) return;
@@ -317,11 +425,25 @@ async function start(reduce: MediaQueryList): Promise<void> {
     const wall = Math.max(0, (now - last) / 1000);
     last = now;
     cur = pickSection(docBottoms.map((y) => y - scrollY), cur, innerHeight * LINE, innerHeight * BAND);
-    const s = clock.step(wall, cur, (i) => sections[i]?.want ?? null, slotOf);
+    if (docked) {
+      const off = dockOffset(scrollY, lastBottom, innerHeight, bandH);
+      canvas.style.transform = off > 0 ? `translate3d(0,${-off}px,0)` : "";
+      const state = off > 0 ? "released" : "docked";
+      if (root.dataset.mkDock !== state) root.dataset.mkDock = state;
+    }
+    const s = clock.step(wall, cur, (i) => wants[i] ?? null, slotOf);
     if (s.missing !== undefined) void build(idOf(s.missing)!);
     const { from, to } = clock;
-    place(a, from.slot);
-    const box = place(b, to.slot);
+    const pose = docked ? scrollPose(scrollY) : null;
+    if (pose) {
+      rotYX(pose.yaw, pose.pitch, a.rot);
+      b.rot.set(a.rot);
+    } else {
+      a.rot.set(I3);
+      b.rot.set(I3);
+    }
+    place(a, from.slot, pose);
+    const box = place(b, to.slot, pose);
     // e2e reads where the model is drawn.
     if (box) root.dataset.mkStage = `${Math.round(region.x - box.w / 2)},${Math.round(region.y - box.h / 2)},${Math.round(box.w)},${Math.round(box.h)}`;
     root.dataset.mkActive = to.key ?? "none";

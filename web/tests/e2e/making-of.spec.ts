@@ -114,7 +114,42 @@ test.describe("decision records", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.gl ?? ""), { timeout: READY }).toMatch(/^(on|off)$/);
   });
 
+  test("on a phone the model docks at the bottom, then rides up with the page at the end @both", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 1024, "wide layout has no dock");
+    await page.goto("/making-of");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
+    test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
+    await expect(page.locator("html")).toHaveAttribute("data-mk-dock", "docked", { timeout: READY });
+    await expect(page.locator("html")).toHaveAttribute("data-mk-stage", /./, { timeout: READY });
+    const vh = page.viewportSize()!.height;
+    const [, y, , h] = (await page.evaluate(() => document.documentElement.dataset.mkStage!)).split(",").map(Number);
+    expect(y! + h!).toBeGreaterThan(vh * 0.6);
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator("html")).toHaveAttribute("data-mk-dock", "released", { timeout: READY });
+    await expect(page.locator("[data-links] a").last()).toBeVisible();
+  });
+
+  test("on a phone the diagram changes at paragraph pace, not once per chapter @both", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) >= 1024, "wide layout picks per chapter");
+    await installClock(page);
+    await page.goto("/making-of");
+    await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });
+    test.skip((await page.evaluate(() => document.documentElement.dataset.gl)) !== "on", "no WebGL here");
+    await holdClock(page);
+    const chapters = await page.locator("[data-records] .chapter").count();
+    const seen: string[] = [];
+    const end = await page.evaluate(() => document.querySelector("#pipeline-section")!.getBoundingClientRect().top + scrollY);
+    for (let y = 0; y < end; y += 100) {
+      await page.evaluate((v) => scrollTo(0, v), y);
+      await page.clock.runFor(1_500);
+      const a = (await mkState(page)).active!;
+      if (seen.at(-1) !== a) seen.push(a);
+    }
+    expect(seen.length).toBeGreaterThan(chapters);
+  });
+
   test("scroll picks the diagram and the morph finishes on the clock; small scrolls at a boundary never flip it @both", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1024, "phones change the diagram per paragraph (next test)");
     await installClock(page);
     await page.goto("/making-of");
     await expect(page.locator("html")).toHaveAttribute("data-gl", /^(on|off)$/, { timeout: READY });

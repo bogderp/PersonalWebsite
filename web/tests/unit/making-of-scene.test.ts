@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { pickSection, sectionsIn, stageRegion } from "../../src/scenes/making-of";
+import { blockWant, dockGap, dockHeight, dockOffset, dockRunway, pickSection, rotYX, scrollPose, sectionsIn, stageRegion } from "../../src/scenes/making-of";
 
 const LINE = 400;
 const BAND = 50;
@@ -61,5 +61,56 @@ describe("stageRegion", () => {
   it("uses the home page's phone region when no column is free", () => {
     expect(stageRegion(375, 812, 360, 360)).toMatchObject({ x: 187.5, w: 331, low: true });
     expect(stageRegion(1100, 800, 900, 1060).low).toBe(true);
+  });
+});
+
+describe("dock", () => {
+  // 800 px viewport, 320 px band, 72 px fade: the last copy must reach y = 408 before the dock moves.
+  const vh = 800;
+  const band = dockHeight(vh);
+  it("stays put until the last copy has cleared the fade, then rides the scroll 1:1", () => {
+    expect(band).toBe(320);
+    expect(dockOffset(0, 5000, vh, band)).toBe(0);
+    expect(dockOffset(5000 - 408, 5000, vh, band)).toBe(0);
+    expect(dockOffset(5000 - 408 + 50, 5000, vh, band)).toBe(50);
+    expect(dockOffset(5000 - 408 + 51, 5000, vh, band) - dockOffset(5000 - 408 + 50, 5000, vh, band)).toBe(1);
+  });
+  it("leaves a runway that reaches the full release at the bottom of the page", () => {
+    const end = 5000;
+    const maxScroll = end + dockRunway(band) - vh;
+    expect(dockOffset(maxScroll, end, vh, band)).toBe(band * 0.6);
+  });
+  it("moves the pose on any scroll, by the scroll alone", () => {
+    for (const y of [0, 150, 700, 3000]) {
+      const a = scrollPose(y);
+      const b = scrollPose(y + 150);
+      expect(Math.abs(a.yaw - b.yaw) + Math.abs(a.pitch - b.pitch) + Math.abs(a.zoom - b.zoom)).toBeGreaterThan(0.05);
+      expect(scrollPose(y)).toEqual(a);
+    }
+  });
+  it("keeps the pose small enough to stay in the band", () => {
+    for (let y = 0; y < 5000; y += 37) {
+      const p = scrollPose(y);
+      expect(Math.abs(p.yaw)).toBeLessThanOrEqual(0.6);
+      expect(p.zoom).toBeLessThanOrEqual(1.07);
+    }
+  });
+  it("builds a rotation: identity at zero, orthonormal otherwise", () => {
+    [...rotYX(0, 0, new Float32Array(9))].forEach((v, i) => expect(v).toBeCloseTo(i % 4 === 0 ? 1 : 0, 6));
+    const r = rotYX(0.4, -0.2, new Float32Array(9));
+    for (const c of [0, 3, 6]) expect(Math.hypot(r[c]!, r[c + 1]!, r[c + 2]!)).toBeCloseTo(1, 5);
+    expect(r[0]! * r[3]! + r[1]! * r[4]! + r[2]! * r[5]!).toBeCloseTo(0, 5);
+  });
+  it("alternates a chapter's diagram with its partner per block, and leaves untagged ones", () => {
+    expect([0, 1, 2, 3].map((j) => blockWant("city", j))).toEqual(["city", "budget", "city", "budget"]);
+    expect(blockWant(null, 1)).toBeNull();
+  });
+  it("gaps the page by the band and fade so what follows scrolls in under the released model", () => {
+    expect(dockGap(320)).toBe(392);
+  });
+  it("sizes the phone region to the band above the safe-area inset", () => {
+    const r = stageRegion(375, 800, 360, 360, 34);
+    expect(r.y + r.h / 2).toBe(800 - 34 - 12);
+    expect(r.y - r.h / 2).toBe(800 - band);
   });
 });
