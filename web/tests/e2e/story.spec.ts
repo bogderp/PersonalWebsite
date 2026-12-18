@@ -306,15 +306,14 @@ test.describe("story home @both", () => {
     expect(modes.slice(1).every((m) => m === "lazy")).toBe(true);
   });
 
-  test("the ask beat invites to /agents and the contact beat offers a way to write without an address", async ({ page }) => {
+  test("the ask beat offers an inline form to /ask and the contact beat offers a way to write without an address", async ({ page }) => {
     await page.goto("/");
     const withAction = flat.filter((f) => f.beat.action);
     test.skip(withAction.length === 0, "no beat with an action in this set");
     for (const f of withAction) {
       const beat = f.beatIndex === 0 ? page.locator(`section#${f.act.id} article.beat`).first() : page.locator(`article#${f.anchor}`);
       if (f.beat.action === "ask") {
-        const cta = beat.locator("a[data-slot='button'][href='/agents']");
-        await expect(cta).toHaveCount(1);
+        await expect(beat.locator("form[data-ask-form][action='/ask']")).toHaveCount(1);
         await expect(beat.locator("p.api-status")).toHaveCount(1);
       } else {
         await expect(beat.locator("form#contact[action='/api/contact']")).toHaveCount(1);

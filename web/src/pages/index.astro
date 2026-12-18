@@ -57,6 +57,22 @@ const beats = story ? flattenStory(story) : [];
   bootStory();
   // Eggs live only on the canvas pages; static pages ship no JS (spec).
   whenIdle(window, () => void import("../scenes/konami").then((m) => m.initKonami()));
+  // Hidden below 1024px, so phones never fetch it; here so the page ships one external script.
+  const spine = document.querySelector<SVGSVGElement>("svg.spine");
+  const story = document.getElementById("story");
+  if (spine && story && matchMedia("(min-width: 1024px)").matches) void import("../lib/spine").then((m) => m.mountSpine(story, spine));
+  // Intent first so a quick send is enhanced; idle covers the rest. ?own keeps /about's copy inline.
+  const form = document.querySelector<HTMLFormElement>("form#contact");
+  if (form) {
+    let loaded = false;
+    const load = () => {
+      if (loaded) return;
+      loaded = true;
+      void import("../contact/enhance?own").then((m) => m.enhance(form));
+    };
+    for (const t of ["focusin", "pointerdown"]) form.addEventListener(t, load, { once: true });
+    whenIdle(window, load);
+  }
   // Beat.astro's agent status line; here so the page ships one external script.
   const status = document.querySelector<HTMLElement>(".api-status[data-pending]");
   if (status) void import("../lib/ask-status").then((m) => m.initAskStatus(status));

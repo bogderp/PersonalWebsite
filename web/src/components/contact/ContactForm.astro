@@ -75,20 +75,6 @@ const fieldCls = input({ size: "lg", class: extra });
   </form>
 </div>
 
-<script>
-  const form = document.querySelector<HTMLFormElement>("form#contact");
-  if (form) {
-    let loaded = false;
-    const load = () => {
-      if (loaded) return;
-      loaded = true;
-      void import("../../contact/enhance").then((m) => m.enhance(form));
-    };
-    // Intent first so a quick send is enhanced; idle covers the rest.
-    for (const t of ["focusin", "pointerdown"]) form.addEventListener(t, load, { once: true });
-    (window.requestIdleCallback ?? setTimeout)(load);
-  }
-</script>
 
 <style>
   .contact {

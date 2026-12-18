@@ -80,6 +80,8 @@ test("a visible close button closes it and focus returns @both", async ({ page }
 test("has no axe violations @both", async ({ page }) => {
   await open(page, { source: "chat", prefill: "What do you build, exactly?", transcript: "Q: one\nA: two" });
   await expect(page.getByRole("dialog").getByRole("button", { name: copy.contact.close })).toBeVisible();
+  // Axe reads blended colours, so it must not sample the 0.2s fade-in.
+  await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
   const results = await new AxeBuilder({ page }).include("dialog").analyze();
   expect(results.violations).toEqual([]);
 });
