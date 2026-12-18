@@ -68,10 +68,10 @@ async def forced_tool_choice(ctx: Ctx) -> dict:
             if name:
                 tools.append(name)
     except ProviderError as e:
-        # The seam folds a provider 400 into "unavailable"; other kinds are real failures.
+        # A 400 and an outage both arrive as "unavailable"; the error text tells them apart.
         if e.kind != "unavailable":
             raise
-        return {"model": model, "status": 400, "supported": False}
+        return {"model": model, "status": 400, "supported": False, "error": str(e)}
     return {"model": model, "status": 200, "supported": True, "tools": tools}
 
 
