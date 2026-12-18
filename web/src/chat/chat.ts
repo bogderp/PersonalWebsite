@@ -9,7 +9,8 @@ import { ChatOutcomeError, type ChatEvent, type OutcomeBody } from "./types";
 import { renderMarkdown } from "./markdown";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
 
-export type ChatDeps = { client?: ChatClient; thinking?: Thinking };
+// `initial` is sent once the chat is usable; `priorMs` is time already spent typing it elsewhere.
+export type ChatDeps = { client?: ChatClient; thinking?: Thinking; initial?: string; priorMs?: number };
 
 const FALLBACK_RETRY_S = 3;
 
@@ -26,7 +27,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   let failures = 0;
   let stale = false;
   let lastQuestion = "";
-  const mountedAt = performance.now();
+  const mountedAt = performance.now() - (deps.priorMs ?? 0);
   const answers = new WeakMap<HTMLElement, string>();
   let pause: ReturnType<typeof setTimeout> | undefined;
   let limits: Record<string, number> = {};
@@ -225,7 +226,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     if (q) void ask(q);
   });
 
-  async function init(): Promise<void> {
+  async function init(): Promise<boolean> {
     shell.status.replaceChildren();
     shell.form.hidden = false;
     let status;
@@ -235,13 +236,16 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
       status = null;
     }
     root.hidden = false;
-    if (!status || status.state === "unavailable") return showUnavailable(copy.status.unavailable, true);
-    if (status.state === "site_limit") return showUnavailable(copy.status.site_limit, false);
+    if (!status || status.state === "unavailable") return showUnavailable(copy.status.unavailable, true), false;
+    if (status.state === "site_limit") return showUnavailable(copy.status.site_limit, false), false;
     limits = status.limits;
     input.maxLength = status.limits.msg_max_chars;
     showTerms();
     if (!conv) setUsable(true);
+    return true;
   }
 
-  void init();
+  void init().then((ok) => {
+    if (ok && deps.initial) void ask(deps.initial);
+  });
 }

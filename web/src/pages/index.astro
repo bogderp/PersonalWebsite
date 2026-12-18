@@ -61,16 +61,11 @@ const beats = story ? flattenStory(story) : [];
   // Beat.astro's agent status line; here so the page ships one external script.
   const status = document.querySelector<HTMLElement>(".api-status[data-pending]");
   if (status) void import("../lib/ask-status").then((m) => m.initAskStatus(status));
-  // The chat is a lazy chunk; if it fails, the link's own href goes to /agents.
-  document.querySelector<HTMLAnchorElement>("[data-ask-open]")?.addEventListener("click", (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    const a = e.currentTarget as HTMLAnchorElement;
-    import("../chat/dialog")
-      .then((m) => m.openAskDialog(a.closest<HTMLElement>("[data-copy]")!.dataset.copy!, a))
-      .catch(() => {
-        location.href = a.href;
-      });
+  // Without JS the form still GETs /ask; an empty box sends nothing either way.
+  document.querySelector<HTMLFormElement>("[data-ask-form]")?.addEventListener("submit", (e) => {
+    const q = (e.currentTarget as HTMLFormElement).q.value.trim();
+    if (!q) return e.preventDefault();
+    sessionStorage.setItem("ask:typed", String(Math.round(performance.now())));
   });
 </script>
 
