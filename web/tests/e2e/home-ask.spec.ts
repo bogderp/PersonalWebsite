@@ -25,7 +25,7 @@ test("the home invite opens the chat in a dialog without leaving the page @both"
   const box = (await dialog.boundingBox())!;
   expect(Math.abs(box.x + box.width / 2 - page.viewportSize()!.width / 2)).toBeLessThanOrEqual(2);
 
-  await dialog.getByRole("button", { name: copy.terms.start }).click();
+  await expect(dialog.getByLabel(copy.chat.placeholder)).toBeEnabled();
   await dialog.getByLabel(copy.chat.placeholder).fill("What has he built?");
   await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(dialog.locator("canvas[data-thinking], [data-answer]:not(:empty)").first()).toBeAttached();

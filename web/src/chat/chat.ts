@@ -6,6 +6,7 @@ import { textThinking, type Thinking } from "./thinking";
 import { canParticle, particleThinking } from "./thinking-particles";
 import { replayClient } from "./thinking-replay";
 import { ChatOutcomeError, type ChatEvent, type OutcomeBody } from "./types";
+import { renderMarkdown } from "./markdown";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
 
 export type ChatDeps = { client?: ChatClient; thinking?: Thinking };
@@ -23,9 +24,10 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   let conv: string | null = null;
   let busy = false;
   let failures = 0;
+  let stale = false;
   let lastQuestion = "";
-  let usableAt = 0;
-  let sentFirst = false;
+  const mountedAt = performance.now();
+  const answers = new WeakMap<HTMLElement, string>();
   let pause: ReturnType<typeof setTimeout> | undefined;
   let limits: Record<string, number> = {};
 
@@ -63,15 +65,10 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
 
   function showTerms(): void {
     const { terms } = shell;
+    const link = button(copy.terms.contact, () => void openContactModal({ source: "chat" }), { class: "link", "data-terms-contact": true });
     const lines = copy.terms.lines.map((l) => h("p", {}, fill(l, limits)));
-    const start = button(copy.terms.start, () => void onStart(start), { class: "btn btn-primary", "data-start": true });
-    terms.replaceChildren(
-      h("h3", { class: "t-subhead" }, copy.terms.title),
-      ...lines,
-      h("div", { class: "terms-actions" }, button(copy.terms.contact, () => void openContactModal({ source: "chat" })), start),
-    );
+    terms.replaceChildren(...lines, link);
     terms.hidden = false;
-    if (!terms.isConnected) root.insertBefore(terms, thread);
   }
 
   function showUnavailable(line: string, retry: boolean): void {
@@ -81,35 +78,24 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     if (retry) shell.status.append(button(copy.chat.retry, () => void init()));
   }
 
-  // Resolves false after showing why; a bad proof leaves Start pressable, which fetches a fresh challenge.
+  // Resolves false after showing why; sending again fetches a fresh challenge.
   async function openConversation(): Promise<boolean> {
     try {
       conv = await client.start(copy.terms.version, new AbortController().signal);
       failures = 0;
+      shell.terms.hidden = true;
       return true;
     } catch (e) {
       const body: OutcomeBody = e instanceof ChatOutcomeError ? e.body : { outcome: "agent_unavailable" };
       if (body.outcome === "rejected_input" && body.field === "terms_version") {
         showLine(copy.terms.stale);
-        shell.terms.hidden = false;
+        stale = true;
         setUsable(false);
         return false;
       }
       showLine(outcomeView(body, copy).line);
       return false;
     }
-  }
-
-  async function onStart(startBtn: HTMLButtonElement): Promise<void> {
-    startBtn.disabled = true;
-    const ok = await openConversation();
-    startBtn.disabled = false;
-    if (!ok) return;
-    clearNotice();
-    shell.terms.hidden = true;
-    setUsable(true);
-    usableAt = performance.now();
-    input.focus();
   }
 
   async function newConversation(): Promise<void> {
@@ -170,21 +156,21 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     lastQuestion = question;
     clearNotice();
     setUsable(false);
-    if (!conv && !(await openConversation())) {
-      busy = false;
-      input.value = question;
-      setUsable(shell.terms.hasAttribute("hidden"));
-      return;
-    }
+    // Taken before the proof of work, so a slow solve never counts as human typing time.
+    const meta = { website: shell.honeypot.value, elapsed: Math.round(performance.now() - mountedAt) };
     input.value = "";
     const turn = addTurn(thread, question, copy.chat.thinking);
     turn.el.scrollIntoView?.({ block: "nearest" });
     const titles = new Map<string, string>();
-    const meta = { website: shell.honeypot.value, elapsed: sentFirst ? null : Math.round(performance.now() - usableAt) };
-    sentFirst = true;
     thinking.start(turn.thinking);
     let finished = false;
     try {
+      if (!conv && !(await openConversation())) {
+        turn.el.remove();
+        input.value = question;
+        setUsable(!stale);
+        return;
+      }
       for await (const ev of client.send(conv!, question, meta)) {
         thinking.onEvent(ev);
         finished = handle(ev, turn, titles, question) || finished;
@@ -202,7 +188,8 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   function handle(ev: ChatEvent, turn: Turn, titles: Map<string, string>, question: string): boolean {
     switch (ev.type) {
       case "text":
-        turn.answer.append(ev.delta);
+        answers.set(turn.answer, (answers.get(turn.answer) ?? "") + ev.delta);
+        renderMarkdown(answers.get(turn.answer)!, turn.answer);
         return false;
       case "source":
         titles.set(ev.doc_id, ev.title);
@@ -253,6 +240,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     limits = status.limits;
     input.maxLength = status.limits.msg_max_chars;
     showTerms();
+    if (!conv) setUsable(true);
   }
 
   void init();

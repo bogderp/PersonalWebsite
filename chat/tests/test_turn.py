@@ -142,6 +142,13 @@ async def test_fast_first_message_is_treated_as_a_bot(tmp_path):
     assert fake.requests == []
 
 
+async def test_elapsed_is_client_reported_since_mount_not_since_conversation_creation(tmp_path):
+    deps, fake = make(tmp_path, [answer("a")])
+    events = await drain(deps, new_conv(deps), elapsed=2000)
+    assert events[0].data.get("delta") != deps.copy.canned.bot_reply
+    assert len(fake.requests) == 1
+
+
 async def test_unknown_doc_id_is_dropped_from_source_and_sources(tmp_path):
     deps, _ = make(tmp_path, [answer("a", ids=("roles", "made-up"))])
     events = await drain(deps, new_conv(deps))

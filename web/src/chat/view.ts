@@ -1,7 +1,7 @@
 export type ChatCopy = {
   status: { available: string; site_limit: string; unavailable: string };
   outcomes: Record<string, { line: string; note?: string }>;
-  terms: { version: number; title: string; lines: string[]; contact: string; start: string; stale: string };
+  terms: { version: number; title: string; lines: string[]; contact: string; stale: string };
   chat: {
     placeholder: string;
     thinking: string;
@@ -75,7 +75,7 @@ export function buildShell(root: HTMLElement, copy: ChatCopy): Shell {
     honeypot,
     announce: h("p", { class: "visually-hidden", "data-announce": true, role: "status", "aria-live": "polite" }),
   };
-  root.replaceChildren(shell.status, shell.thread, shell.notice, shell.form, shell.announce);
+  root.replaceChildren(shell.status, shell.thread, shell.notice, shell.form, shell.terms, shell.announce);
   return shell;
 }
 
@@ -84,7 +84,7 @@ export function fill(line: string, limits: Record<string, number>): string {
 }
 
 export function addTurn(thread: HTMLElement, question: string, thinkingLabel: string): Turn {
-  const answer = h("p", { "data-answer": true });
+  const answer = h("div", { "data-answer": true });
   const thinking = h("p", { class: "thinking", "data-label": thinkingLabel, "aria-live": "polite" });
   const sources = h("div", { "data-sources-slot": true });
   const actions = h("div", { class: "actions" });

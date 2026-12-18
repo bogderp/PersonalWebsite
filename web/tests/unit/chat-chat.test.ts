@@ -83,7 +83,7 @@ const input = () => $("[data-chat] [name=message]") as HTMLInputElement;
 const sendBtn = () => $("[data-chat] [data-send]") as HTMLButtonElement;
 const btn = (label: string) =>
   [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label);
-const ready = () => vi.waitFor(() => expect(btn(copy.terms.start)).toBeTruthy());
+const ready = () => vi.waitFor(() => expect(input().disabled).toBe(false));
 
 function mount(client: Fake & ChatClient, deps: Record<string, unknown> = {}) {
   root = document.createElement("div");
@@ -96,8 +96,6 @@ function mount(client: Fake & ChatClient, deps: Record<string, unknown> = {}) {
 async function started(client: Fake & ChatClient, deps: Record<string, unknown> = {}) {
   mount(client, deps);
   await ready();
-  btn(copy.terms.start)!.click();
-  await vi.waitFor(() => expect(input().disabled).toBe(false));
 }
 function ask(q: string) {
   input().value = q;
@@ -108,7 +106,10 @@ beforeEach(() => {
   document.body.innerHTML = "";
   vi.mocked(openContactModal).mockClear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("streaming", () => {
   it("text deltas are written with textContent, so '<img onerror=x>' stays text", async () => {
@@ -133,7 +134,7 @@ describe("streaming", () => {
     await s.push({ type: "text", delta: "Hel" });
     expect(bubble().textContent).toBe("Hel");
     await s.push({ type: "text", delta: "lo, " });
-    expect(bubble().textContent).toBe("Hello, ");
+    expect(bubble().textContent).toBe("Hello,");
     await s.push({ type: "text", delta: "world" });
     expect(bubble().textContent).toBe("Hello, world");
     await s.push(done);
@@ -217,32 +218,57 @@ describe("streaming", () => {
   });
 });
 
-describe("terms and start", () => {
-  it("the terms panel renders before anything else and the input and send are disabled until Start", async () => {
-    mount(fake());
+describe("terms notice and first send", () => {
+  it("the input is usable at once, with the terms as a notice and no Start button", async () => {
+    const c = fake();
+    mount(c);
     await ready();
     expect(root.hidden).toBe(false);
-    expect(root.textContent).toContain(copy.terms.title);
-    expect(input().disabled).toBe(true);
-    expect(sendBtn().disabled).toBe(true);
+    expect(sendBtn().disabled).toBe(false);
+    expect(btn(copy.terms.start)).toBeUndefined();
+    expect(root.querySelector("[data-terms] h3")).toBeNull();
+    expect(root.querySelector("[data-terms]")!.textContent).toContain(copy.terms.lines[0]);
+    expect(c.start).not.toHaveBeenCalled();
   });
 
-  it("the terms panel's contact button opens the modal before Start", async () => {
+  it("the notice's contact link opens the modal", async () => {
     mount(fake());
     await ready();
     btn(copy.terms.contact)!.click();
     expect(openContactModal).toHaveBeenCalledWith({ source: "chat" });
   });
 
-  it("pressing Start runs the proof of work and posts terms_version; the input then enables", async () => {
+  it("the first send creates the conversation with terms_version, shows thinking first, then hides the notice", async () => {
     const c = fake();
+    let release!: () => void;
+    c.start = vi.fn(() => new Promise<string>((r) => (release = () => r("conv-1"))));
+    c.send = events(done);
     mount(c);
     await ready();
-    expect(c.start).not.toHaveBeenCalled();
-    btn(copy.terms.start)!.click();
-    await vi.waitFor(() => expect(input().disabled).toBe(false));
+    ask("hi");
+    await vi.waitFor(() => expect(root.querySelector(".turn .thinking")).toBeTruthy());
+    expect(c.send).not.toHaveBeenCalled();
+    release();
+    await vi.waitFor(() => expect(c.send).toHaveBeenCalled());
     expect(c.start).toHaveBeenCalledWith(copy.terms.version, expect.any(AbortSignal));
     expect(root.querySelector("[data-terms]")!.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("elapsed counts from mount, so a slow proof of work never makes a quick typist look like a bot", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const c = fake();
+    c.send = events(done);
+    mount(c);
+    await ready();
+    now = 2000;
+    c.start = vi.fn(async () => {
+      now += 300;
+      return "conv-1";
+    });
+    ask("hi");
+    await vi.waitFor(() => expect(c.send).toHaveBeenCalled());
+    expect(c.send.mock.calls[0]![2].elapsed).toBe(2000);
   });
 
   it("the numbers in the terms come from the status limits, and no digit is typed in copy", async () => {
@@ -257,14 +283,17 @@ describe("terms and start", () => {
 
   it("the terms show again on every mount; nothing is written to cookies or localStorage", async () => {
     const set = vi.spyOn(Storage.prototype, "setItem");
-    await started(fake());
+    const c = fake();
+    c.send = events(done);
+    await started(c);
+    ask("hi");
+    await vi.waitFor(() => expect(c.send).toHaveBeenCalled());
     expect(set).not.toHaveBeenCalled();
     expect(document.cookie).toBe("");
     document.body.innerHTML = "";
     mount(fake());
     await ready();
     expect(root.querySelector("[data-terms]")!.hasAttribute("hidden")).toBe(false);
-    expect(input().disabled).toBe(true);
   });
 
   it("a 422 rejected_input for terms_version shows terms.stale and the panel again", async () => {
@@ -275,8 +304,9 @@ describe("terms and start", () => {
     });
     mount(c);
     await ready();
-    btn(copy.terms.start)!.click();
+    ask("hi");
     await vi.waitFor(() => expect(root.textContent).toContain(copy.terms.stale));
+    expect(root.querySelector(".turn")).toBeNull();
     expect(root.querySelector("[data-terms]")!.hasAttribute("hidden")).toBe(false);
     expect(input().disabled).toBe(true);
   });
@@ -284,7 +314,6 @@ describe("terms and start", () => {
   it("if status is unavailable the panel is replaced by the unavailable line and Start is not offered", async () => {
     mount(fake({ status: vi.fn(async () => ok("unavailable")) }));
     await vi.waitFor(() => expect(root.textContent).toContain(copy.status.unavailable));
-    expect(btn(copy.terms.start)).toBeUndefined();
     expect(root.querySelector("[data-terms]")).toBeNull();
   });
 
@@ -297,7 +326,7 @@ describe("terms and start", () => {
     expect(status).toHaveBeenCalledTimes(2);
   });
 
-  it("start() runs once per conversation, only after Start is pressed", async () => {
+  it("start() runs once per conversation, lazily on the first send", async () => {
     const c = fake();
     c.send = vi.fn(() => stream(done));
     await started(c);
@@ -432,9 +461,10 @@ describe("bot_suspected", () => {
     const client = new ChatClient(fetchFn as never, async () => 1);
     mount(client as never);
     await ready();
-    btn(copy.terms.start)!.click();
+    ask("hi");
     await vi.waitFor(() => expect(root.textContent).toContain(copy.outcomes.bot_suspected.line));
-    btn(copy.terms.start)!.click();
+    await vi.waitFor(() => expect(input().disabled).toBe(false));
+    ask("hi");
     await vi.waitFor(() => expect(posted.length).toBe(4));
     expect(new Set(posted).size).toBe(4);
   });

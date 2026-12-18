@@ -21,7 +21,7 @@ async function controlStream(page: Page) {
     const enc = new TextEncoder();
     let ctrl: ReadableStreamDefaultController<Uint8Array>;
     Object.assign(window, {
-      __chat: { push: (s: string) => ctrl.enqueue(enc.encode(s)), close: () => ctrl.close() },
+      __chat: { ready: () => !!ctrl, push: (s: string) => ctrl.enqueue(enc.encode(s)), close: () => ctrl.close() },
     });
     window.fetch = (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -31,7 +31,11 @@ async function controlStream(page: Page) {
     };
   });
 }
-const push = (page: Page, s: string) => page.evaluate((x) => (window as never as { __chat: { push(s: string): void } }).__chat.push(x), s);
+// The stream exists only after the first send has created the conversation.
+const push = async (page: Page, s: string) => {
+  await page.waitForFunction(() => (window as never as { __chat: { ready(): boolean } }).__chat.ready());
+  await page.evaluate((x) => (window as never as { __chat: { push(s: string): void } }).__chat.push(x), s);
+};
 
 async function stubStart(page: Page) {
   let n = 0;
@@ -51,9 +55,7 @@ async function openChat(page: Page) {
 
 async function start(page: Page) {
   const root = await openChat(page);
-  await expect(root.getByRole("button", { name: copy.terms.start })).toBeVisible();
-  await expect(root.getByLabel(copy.chat.placeholder)).toBeDisabled();
-  await root.getByRole("button", { name: copy.terms.start }).click();
+  await expect(root.getByRole("button", { name: copy.terms.start })).toHaveCount(0);
   await expect(root.getByLabel(copy.chat.placeholder)).toBeEnabled();
   return root;
 }
@@ -62,7 +64,7 @@ test.beforeEach(async ({ page }) => {
   await stubStatus(page);
 });
 
-test("terms first, then each delta renders before the next, with source chips @both", async ({ page }) => {
+test("notice and input ready at once, then each delta renders before the next, with source chips @both", async ({ page }) => {
   await controlStream(page);
   await stubStart(page);
   const root = await start(page);
@@ -97,15 +99,15 @@ test("a limit outcome locks the input and the contact button opens the modal @bo
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
-test("the terms panel's contact button opens the modal before Start @both", async ({ page }) => {
+test("the notice's contact link opens the modal @both", async ({ page }) => {
   const root = await openChat(page);
   await root.getByRole("button", { name: copy.terms.contact }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
-test("axe finds no violations with the terms panel showing @both", async ({ page }) => {
+test("axe finds no violations with the terms notice showing @both", async ({ page }) => {
   const root = await openChat(page);
-  await expect(root.getByRole("button", { name: copy.terms.start })).toBeVisible();
+  await expect(root.locator("[data-terms]")).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
 });
@@ -115,15 +117,15 @@ test("with the API down the island shows the unavailable line and Retry @both", 
   const root = await openChat(page);
   await expect(root.getByText(copy.status.unavailable)).toBeVisible();
   await expect(root.getByRole("button", { name: copy.chat.retry })).toBeVisible();
-  await expect(root.getByRole("button", { name: copy.terms.start })).toHaveCount(0);
+  await expect(root.getByLabel(copy.chat.placeholder)).toBeHidden();
   await expect(page.locator("#ask-section details")).toHaveCount(asks.length);
 });
 
-test("a site_limit status offers no Start @both", async ({ page }) => {
+test("a site_limit status offers no input @both", async ({ page }) => {
   await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state: "site_limit" } }));
   const root = await openChat(page);
   await expect(root.getByText(copy.status.site_limit)).toBeVisible();
-  await expect(root.getByRole("button", { name: copy.terms.start })).toHaveCount(0);
+  await expect(root.getByLabel(copy.chat.placeholder)).toBeHidden();
 });
 
 test.describe("with JavaScript off", () => {
@@ -134,4 +136,31 @@ test.describe("with JavaScript off", () => {
     await expect(page.locator("[data-chat]")).toBeHidden();
     if (asks.length > 0) await expect(page.locator("#ask-section details").first()).toBeVisible();
   });
+});
+
+test("a first message sent right after the conversation is created, long after mount, is not flagged as a bot @both", async ({ page }) => {
+  await page.route("**/api/chat/challenge", (r) =>
+    r.fulfill({ json: { challenge_id: "ch-1", nonce: "n", bits: 1, expires_in: 120 } }),
+  );
+  await page.route("**/api/chat/conversation", (r) => r.fulfill({ json: { conversation_id: "conv-1" } }));
+  // The page clock is skewed instead of waiting, so the spec never depends on machine speed.
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + ((window as never as { __skew?: number }).__skew ?? 0);
+  });
+  let sent: { elapsed: number | null } | undefined;
+  await page.route("**/api/chat", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    sent = r.request().postDataJSON();
+    return r.fulfill({
+      headers: { "content-type": "text/event-stream" },
+      body: frame("text", { delta: "Hi" }) + frame("done", { message_id: "m", refusal: false }),
+    });
+  });
+  const root = await openChat(page);
+  await page.evaluate(() => Object.assign(window, { __skew: 2000 }));
+  await root.getByLabel(copy.chat.placeholder).fill("Quick one");
+  await root.getByRole("button", { name: copy.chat.send }).click();
+  await expect(root.locator("[data-answer]")).toHaveText("Hi");
+  expect(sent!.elapsed).toBeGreaterThanOrEqual(1500);
 });
