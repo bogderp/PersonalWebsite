@@ -308,7 +308,8 @@ jobs:
   # Separate job: `permissions` takes no expressions, so write access stays off pull requests.
   publish:
     needs: images
-    if: github.event_name == 'push'
+    # The implicit success() is false when any upstream job was skipped (chat-eval usually is).
+    if: ${{ !cancelled() && needs.images.result == 'success' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
