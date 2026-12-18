@@ -43,22 +43,18 @@ const description = agents.intro.trim().split(/(?<=\.)\s/)[0]!;
       ))}
     </dl>
   </Section>
-  {
-    ask.length > 0 && (
-      <Section id="ask" heading="Ask about my work">
-        <div class="col-text asks">
-          <AgentChat />
-          <p class="muted">Common questions, answered by me.</p>
-          {ask.map((q) => (
-            <details>
-              <summary class="t-subhead">{q.data.question}</summary>
-              <p>{q.data.answer}</p>
-            </details>
-          ))}
-        </div>
-      </Section>
-    )
-  }
+  <Section id="ask" heading="Ask about my work">
+    <div class="col-text asks">
+      <AgentChat />
+      {ask.length > 0 && <p class="muted">Common questions, answered by me.</p>}
+      {ask.map((q) => (
+        <details>
+          <summary class="t-subhead">{q.data.question}</summary>
+          <p>{q.data.answer}</p>
+        </details>
+      ))}
+    </div>
+  </Section>
   {
     hasBuildLog && (
       <p class="col-text more muted" data-making-of>

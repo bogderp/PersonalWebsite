@@ -1,5 +1,6 @@
 ---
 import { getEntry } from "astro:content";
+import ContactModal from "../components/contact/ContactModal.astro";
 import Act from "../components/story/Act.astro";
 import Timeline from "../components/story/Timeline.astro";
 import Base from "../layouts/Base.astro";
@@ -21,6 +22,7 @@ const beats = story ? flattenStory(story) : [];
     is:inline
     set:html={`if(!matchMedia("(prefers-reduced-motion: reduce)").matches&&window.WebGL2RenderingContext)document.documentElement.dataset.gl="pending"`}
   />
+  <ContactModal />
   {
     story ? (
       <>

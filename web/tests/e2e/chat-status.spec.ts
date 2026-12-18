@@ -63,3 +63,15 @@ test.describe("home agent status @both", () => {
     });
   });
 });
+
+test("the reach link on /me opens the contact dialog @both", async ({ page }) => {
+  await stubStatus(page);
+  await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state: "unavailable" } }));
+  await page.goto("/me");
+  // Neither content set puts an ask beat on /me yet; the test arms itself when one does.
+  test.skip((await page.locator("p.api-status").count()) === 0, "no ask beat on /me in this set");
+  const link = page.locator("p.api-status a[href='#contact']");
+  await expect(link).toHaveCount(1);
+  await link.evaluate((a) => (a as HTMLElement).click());
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
