@@ -264,3 +264,29 @@ canvas[data-thinking] {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* /ask backdrop: the orb fills the viewport behind the page; brighter while an answer is on its way. */
+[data-chat-bg] {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.3;
+  filter: saturate(0.7) brightness(0.85);
+  transition: opacity 0.4s ease, filter 0.4s ease;
+}
+[data-chat-bg][data-state="thinking"] {
+  opacity: 0.9;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-chat-bg] {
+    transition: none;
+  }
+}
+/* Cards stay readable over the brighter orb. */
+.chat[data-backdrop] .a:not(:has(canvas)):has([data-answer]:not(:empty), .actions:not(:empty)) {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}

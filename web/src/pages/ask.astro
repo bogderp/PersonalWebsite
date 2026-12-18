@@ -13,7 +13,7 @@ const copy = await chatCopyJson();
   <div class="grid-page ask-page">
     <h1 class="t-title col-wide">Ask about my work</h1>
     <div class="col-wide ask-chat">
-      <div class="chat" data-chat data-copy={copy} data-idle hidden></div>
+      <div class="chat" data-chat data-copy={copy} data-idle data-backdrop hidden></div>
     </div>
   </div>
 </Base>
@@ -61,24 +61,40 @@ const copy = await chatCopyJson();
       transition: none;
     }
   }
+  /* The page is one viewport tall: heading on top, the thread scrolls inside, composer at the foot. */
+  .ask-page {
+    height: calc(100dvh - var(--header-h));
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    position: relative;
+    z-index: 1;
+  }
+  .ask-chat {
+    min-height: 0;
+  }
   .ask-chat .chat[data-chat] {
     max-width: none;
-    min-height: calc(100dvh - var(--section-top) - 200px);
-    grid-template-rows: auto auto 1fr auto auto auto auto;
-    align-content: start;
+    height: 100%;
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
+    gap: 12px;
+    align-content: stretch;
   }
   .ask-chat .chat [data-thread] {
     gap: 24px;
     align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* The latest turn is a viewport tall, so a new question can always reach the top. */
+    container-type: size;
+    padding-top: 4px;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 20px);
+    mask-image: linear-gradient(180deg, transparent, #000 20px);
+  }
+  .ask-chat .chat .turn:last-child {
+    min-height: 100cqh;
+    align-content: start;
   }
   .ask-chat .chat [data-composer] {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    padding-block: 12px 16px;
-    background: var(--bg);
-  }
-  .ask-chat .chat [data-idle] {
-    align-self: center;
+    padding-block: 4px 16px;
   }
 </style>

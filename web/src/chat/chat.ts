@@ -7,6 +7,7 @@ import { canParticle, particleThinking } from "./thinking-particles";
 import { replayClient } from "./thinking-replay";
 import { ChatOutcomeError, type ChatEvent, type OutcomeBody } from "./types";
 import { renderMarkdown } from "./markdown";
+import { flyIn, pushUp } from "./send-motion";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
 
 // `initial` is sent once the chat is usable; `priorMs` is time already spent typing it elsewhere.
@@ -21,6 +22,10 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
   const thinking = deps.thinking ?? (canParticle() ? particleThinking : textThinking);
   const shell = buildShell(root, copy);
   const { input, send, thread, notice } = shell;
+  // /ask: the orb is the page's backdrop, not a thread entry, and the thread scrolls inside the page.
+  const backdrop = "backdrop" in root.dataset && thinking === particleThinking;
+  const bg = h("div", { "data-chat-bg": true, "data-state": "idle", "aria-hidden": "true" });
+  if (backdrop) document.body.prepend(bg);
 
   let conv: string | null = null;
   let busy = false;
@@ -168,10 +173,19 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     input.value = "";
     root.dataset.started = "";
     shell.sources.replaceChildren();
+    const inputBox = input.getBoundingClientRect();
+    const earlier = [...thread.querySelectorAll<HTMLElement>(".turn")];
     const turn = addTurn(thread, question, copy.chat.thinking, shell.sources);
-    turn.el.scrollIntoView?.({ block: "nearest" });
+    if (backdrop) pushUp(thread, turn.el, earlier);
+    else turn.el.scrollIntoView?.({ block: "nearest" });
+    flyIn(turn.el.querySelector<HTMLElement>(".q")!, inputBox);
     const titles = new Map<string, string>();
-    thinking.start(turn.thinking);
+    if (backdrop) {
+      const label = h("span", { class: "visually-hidden" }, copy.chat.thinking);
+      turn.thinking.replaceChildren(label);
+      bg.dataset.state = "thinking";
+      thinking.start(bg);
+    } else thinking.start(turn.thinking);
     let finished = false;
     try {
       if (!conv && !(await openConversation())) {
@@ -190,14 +204,18 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     } finally {
       thinking.stop();
       busy = false;
-      idleAfter(turn.thinking);
+      if (backdrop) {
+        bg.dataset.state = "idle";
+        turn.thinking.replaceChildren();
+      }
+      idleAfter(backdrop ? bg : turn.thinking);
     }
   }
 
   // The orb is the page's one character: it idles in its own slot whenever no turn is thinking.
-  const idles = "idle" in root.dataset && thinking === particleThinking;
+  const idles = ("idle" in root.dataset || backdrop) && thinking === particleThinking;
   const startIdle = () => {
-    if (idles && !busy) thinking.start(shell.idle);
+    if (idles && !busy) thinking.start(backdrop ? bg : shell.idle);
   };
   // The turn's orb finishes its exit animation first; starting sooner would cut it short.
   function idleAfter(host: HTMLElement): void {

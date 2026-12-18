@@ -73,10 +73,12 @@ export const particleThinking: Thinking = {
     run?.end?.();
     const label = host.dataset.label ?? "";
     host.textContent = "";
-    const hidden = document.createElement("span");
-    hidden.className = "visually-hidden";
-    hidden.textContent = label;
-    host.append(hidden);
+    if (!("chatBg" in host.dataset)) {
+      const hidden = document.createElement("span");
+      hidden.className = "visually-hidden";
+      hidden.textContent = label;
+      host.append(hidden);
+    }
     const r = (run = { host, ev: [], stopped: false });
     void play(r, label);
   },
@@ -109,6 +111,7 @@ async function play(r: NonNullable<typeof run>, label: string): Promise<void> {
   }
   if (run !== r) return;
   const { host } = r;
+  const full = "chatBg" in host.dataset;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const { canvas, engine, form, a, b, frame } = st;
   const scene = new Scene(SIZE * SIZE, (Math.random() * 4294967296) >>> 0);
@@ -116,19 +119,19 @@ async function play(r: NonNullable<typeof run>, label: string): Promise<void> {
   let H = 0;
   const layout = () => {
     W = Math.max(200, host.clientWidth);
-    H = heightFor(W);
-    canvas.style.cssText = `display:block;width:100%;height:${H}px`;
-    host.style.height = `${H}px`;
+    H = full ? Math.max(200, host.clientHeight) : heightFor(W);
+    canvas.style.cssText = `display:block;width:100%;height:${full ? "100%" : `${H}px`}`;
+    if (!full) host.style.height = `${H}px`;
     engine.resize(W, H, dpr);
     a.scale = b.scale = engine.viewH / H;
     // The grid's own gain assumes a full screen; match what the spike showed at ~0.75.
     frame.gain = 0.75 / Math.min(0.75, 0.05 / ((SIZE * SIZE) / (W * H)));
     scene.layout(W, H, dpr);
   };
-  host.style.overflow = "hidden";
+  if (!full) host.style.overflow = "hidden";
   host.append(canvas);
   layout();
-  const ro = new ResizeObserver(() => host.clientWidth !== W && layout());
+  const ro = new ResizeObserver(() => (host.clientWidth !== W || (full && host.clientHeight !== H)) && layout());
   ro.observe(host);
 
   // Events that came in while the engine loaded keep their spacing.
@@ -169,7 +172,7 @@ async function play(r: NonNullable<typeof run>, label: string): Promise<void> {
     canvas.dataset.notes = String(scene.sources.length);
     canvas.dataset.last = String(Math.round(scene.lastSourceAt));
     canvas.dataset.t = String(Math.round(scene.T));
-    if (scene.exit > 0) host.style.height = `${Math.round(H * (1 - scene.exit))}px`;
+    if (!full && scene.exit > 0) host.style.height = `${Math.round(H * (1 - scene.exit))}px`;
     if (scene.gone) return end();
     raf = requestAnimationFrame(tick);
   };
