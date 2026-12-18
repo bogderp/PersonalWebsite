@@ -4,6 +4,7 @@ from pathlib import Path
 
 from app.config import ChatSettings
 from app.deps import Deps, build_deps
+from app.ledger import cost_micro
 from app.model import Finished, ProviderError, TextDelta, ToolCall, Usage
 from app.recorder import TurnRecord
 from app.store import Store, StoreError
@@ -381,3 +382,73 @@ async def test_chat_once_skips_limits_ledger_and_history(tmp_path):
     assert (out.text, out.doc_ids, out.usage) == ("plain", ("roles",), USAGE)
     assert fake.requests[0].messages == [{"role": "user", "content": "What did he do?"}]
     assert ledger_rows(deps) == []
+
+
+def tool_first(*calls, stop: str = "tool_use") -> list:
+    return [*calls, finished(stop)]
+
+
+async def test_tool_use_stop_continues_once_and_streams_the_answer(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="tu_1")
+    script = [tool_first(src), [TextDelta("Hello "), TextDelta("there"), finished()]]
+    deps, fake = make(tmp_path, script)
+    events = await drain(deps, new_conv(deps))
+    assert names(events) == ["source", "text", "text", "sources", "done"]
+    assert events[-2].data == {"doc_ids": ["roles"]}
+    rec = deps.recorder.records[0]
+    assert rec.outcome == "answered" and rec.answer == "Hello there"
+    follow = fake.requests[1].messages[-2:]
+    assert follow[0]["role"] == "assistant" and follow[0]["content"][0]["id"] == "tu_1"
+    assert follow[1]["role"] == "user"
+    assert follow[1]["content"][0]["type"] == "tool_result"
+    assert follow[1]["content"][0]["tool_use_id"] == "tu_1"
+
+
+async def test_continuation_sums_usage_and_cost_for_both_calls(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="tu_1")
+    second = Usage(input=200, cache_write=0, cache_read=3000, output=80)
+    script = [tool_first(src), [TextDelta("ok"), finished(usage=second)]]
+    deps, _ = make(tmp_path, script)
+    await drain(deps, new_conv(deps))
+    rec = deps.recorder.records[0]
+    assert (rec.input_tokens, rec.cache_read_tokens, rec.output_tokens) == (1200, 7000, 130)
+    expected = cost_micro(deps.settings.chat_model, USAGE) + cost_micro(
+        deps.settings.chat_model, second
+    )
+    assert rec.cost_micro == expected
+    assert ledger_rows(deps)[0][1] == expected
+
+
+async def test_continuation_keeps_contact_from_either_call(tmp_path):
+    first = [
+        ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a"),
+        ToolCall("offer_contact", {"reason": "hire"}, id="b"),
+    ]
+    deps, _ = make(tmp_path, [tool_first(*first), [TextDelta("Sure"), finished()]])
+    events = await drain(deps, new_conv(deps))
+    assert names(events) == ["source", "text", "contact", "sources", "done"]
+
+
+async def test_second_tool_use_stop_does_not_continue_again(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a")
+    script = [tool_first(src), tool_first(ToolCall("show_sources", {"doc_ids": ["roles"]}, id="b"))]
+    deps, fake = make(tmp_path, script)
+    await drain(deps, new_conv(deps))
+    assert len(fake.requests) == 2
+
+
+async def test_model_that_never_writes_text_is_not_recorded_as_answered(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a")
+    deps, _ = make(tmp_path, [tool_first(src), [finished()]])
+    events = await drain(deps, new_conv(deps))
+    rec = deps.recorder.records[0]
+    assert rec.outcome == "agent_unavailable" and rec.limit_name == "empty_answer"
+    assert names(events) == ["source", "outcome"]
+    assert "done" not in names(events)
+
+
+async def test_empty_end_turn_is_not_recorded_as_answered(tmp_path):
+    deps, _ = make(tmp_path, [[finished()]])
+    events = await drain(deps, new_conv(deps))
+    assert names(events) == ["outcome"]
+    assert deps.recorder.records[0].outcome != "answered"
