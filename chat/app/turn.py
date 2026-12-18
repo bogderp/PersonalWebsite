@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 # show_sources (already shown). Task 14: a failed PoW answers bot_suspected plus a NEW challenge.
 SLOW_DOWN_S = 2
 TOOLS_TOKENS = estimate_tokens(json.dumps(TOOLS))
+# Each tool round is answered by a continuation; the cap bounds cost if the model keeps calling.
+MAX_ROUNDS = 3
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,13 @@ def _add_usage(a: Usage | None, b: Usage) -> Usage:
         a.cache_read + b.cache_read,
         a.output + b.output,
     )
+
+
+def _continues(stop: str, text: list[str], calls: list[ToolCall]) -> bool:
+    # Thinking spends from max_tokens, so a round can end there right after a complete tool call.
+    if not calls:
+        return False
+    return stop == "tool_use" or (stop == "max_tokens" and not "".join(text).strip())
 
 
 def _continuation(req: ModelRequest, text: list[str], calls: list[ToolCall]) -> ModelRequest:
@@ -254,8 +263,7 @@ async def run_turn(
         usage_total: Usage | None = None
         cost_total = 0
         try:
-            # A tool_use stop carries no answer text yet; one continuation returns the results.
-            for round_ in range(2):
+            for _ in range(MAX_ROUNDS):
                 round_text: list[str] = []
                 round_calls: list[ToolCall] = []
                 final = None
@@ -290,7 +298,7 @@ async def run_turn(
                     break
                 usage_total = _add_usage(usage_total, final.usage)
                 cost_total += cost_micro(s.chat_model, final.usage)
-                if round_ or final.stop_reason != "tool_use" or not round_calls:
+                if not _continues(final.stop_reason, round_text, round_calls):
                     break
                 req = _continuation(req, round_text, round_calls)
         except ProviderError as exc:

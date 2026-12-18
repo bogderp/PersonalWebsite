@@ -18,6 +18,8 @@ def test_defaults_match_spec(chat_env):
     assert s.langfuse_base_url == "https://us.cloud.langfuse.com"
     assert (s.chat_pow_bits, s.chat_streams_global, s.chat_effort) == (18, 4, "low")
     assert s.chat_policy_file == "" and s.chat_secret == "" and s.anthropic_api_key == ""
+    # Adaptive thinking spends from the same budget; 600 left long answers empty or cut.
+    assert s.chat_chat_max_tokens >= 1500
     assert s.site_env == "local" and s.git_sha == "dev" and s.smtp_port == 587
     assert not s.smtp_configured
 

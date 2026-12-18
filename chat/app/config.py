@@ -41,7 +41,7 @@ class ChatSettings(BaseSettings):
     chat_streams_per_visitor: int = 1
     chat_streams_global: int = 4
     chat_reqs_global_day: int = 300
-    chat_chat_max_tokens: int = 600
+    chat_chat_max_tokens: int = 1500
     chat_page_max_tokens: int = 4000
     chat_pages_per_conv: int = 1
     chat_pages_per_visitor_day: int = 2

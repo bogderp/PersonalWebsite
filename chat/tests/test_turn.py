@@ -436,12 +436,44 @@ async def test_continuation_keeps_contact_from_either_call(tmp_path):
     assert names(events) == ["source", "text", "contact", "sources", "done"]
 
 
-async def test_second_tool_use_stop_does_not_continue_again(tmp_path):
+async def test_second_tool_use_round_continues_to_the_answer(tmp_path):
     src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a")
-    script = [tool_first(src), tool_first(ToolCall("show_sources", {"doc_ids": ["roles"]}, id="b"))]
+    contact = ToolCall("offer_contact", {"reason": "hire"}, id="b")
+    script = [tool_first(src), tool_first(contact), [TextDelta("Answer"), finished()]]
     deps, fake = make(tmp_path, script)
+    events = await drain(deps, new_conv(deps))
+    assert names(events) == ["source", "text", "contact", "sources", "done"]
+    assert deps.recorder.records[0].answer == "Answer"
+    assert len(fake.requests) == 3
+
+
+async def test_tool_rounds_stop_at_the_cap(tmp_path):
+    def call(i):
+        return tool_first(ToolCall("show_sources", {"doc_ids": ["roles"]}, id=f"t{i}"))
+
+    deps, fake = make(tmp_path, [call(i) for i in range(5)])
     await drain(deps, new_conv(deps))
-    assert len(fake.requests) == 2
+    assert len(fake.requests) == 3
+
+
+# Live repro: adaptive thinking spent the whole budget before any text, so round one ended
+# max_tokens right after show_sources and the turn answered 503 empty_answer.
+async def test_max_tokens_after_a_complete_tool_call_and_no_text_continues(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a")
+    script = [tool_first(src, stop="max_tokens"), [TextDelta("Answer"), finished()]]
+    deps, fake = make(tmp_path, script)
+    events = await drain(deps, new_conv(deps))
+    assert names(events) == ["source", "text", "sources", "done"]
+    rec = deps.recorder.records[0]
+    assert rec.outcome == "answered" and rec.answer == "Answer"
+    assert fake.requests[1].messages[-1]["content"][0]["tool_use_id"] == "a"
+
+
+async def test_max_tokens_mid_answer_does_not_continue(tmp_path):
+    src = ToolCall("show_sources", {"doc_ids": ["roles"]}, id="a")
+    deps, fake = make(tmp_path, [[src, TextDelta("cut"), finished("max_tokens")]])
+    await drain(deps, new_conv(deps))
+    assert len(fake.requests) == 1
 
 
 async def test_model_that_never_writes_text_is_not_recorded_as_answered(tmp_path):
