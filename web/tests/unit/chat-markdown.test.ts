@@ -64,20 +64,26 @@ describe("contact link", () => {
     return el;
   };
 
-  it("[x](#contact) becomes a button with the site's label that fires the contact handler", () => {
+  it("[x](#contact) becomes a button with the model's own words that fires the contact handler", () => {
     const el = renderC("Reach out: [write to him](#contact).");
     const b = el.querySelector("button")!;
     expect(b.type).toBe("button");
-    expect(b.textContent).toBe("Get in touch");
+    expect(b.textContent).toBe("write to him");
+    expect(el.textContent).toBe("Reach out: write to him.");
     expect(el.querySelector("a")).toBeNull();
     b.click();
     expect(onContact).toHaveBeenCalledOnce();
   });
 
-  it("drops punctuation right after the button and renders it link-style", () => {
-    const el = renderC("Else, you can [write](#contact). Then more.");
-    expect(el.textContent).toBe("Else, you can Get in touch Then more.");
+  it("keeps the sentence when the link text fits it", () => {
+    const el = renderC("…the projects, [get in touch](#contact) with Bogdan directly.");
+    expect(el.textContent).toBe("…the projects, get in touch with Bogdan directly.");
     expect(el.querySelector("button")!.className).toBe("contact-link");
+  });
+
+  it("falls back to the site's label for blank link text and drops the punctuation after it", () => {
+    const el = renderC("Else, you can [ ](#contact). Then more.");
+    expect(el.textContent).toBe("Else, you can Get in touch Then more.");
   });
 
   it("stays literal without a handler, and other non-http hrefs stay literal with one", () => {

@@ -18,6 +18,7 @@ function inline(text: string, into: Node, allowLinks = true, opts?: MarkdownOpts
     const m = INLINE.exec(rest);
     if (!m) return void into.appendChild(document.createTextNode(rest));
     const [all, code, bold, em, label, url] = m;
+    let fallback = false;
     const contact = label !== undefined && allowLinks && url === "#contact" && !!opts;
     const href = label !== undefined && allowLinks && !contact ? safeHref(url!) : null;
     // A link that fails the allowlist stays as literal text.
@@ -31,12 +32,14 @@ function inline(text: string, into: Node, allowLinks = true, opts?: MarkdownOpts
     else if (bold !== undefined) inline(bold, into.appendChild(document.createElement("strong")), allowLinks, opts);
     else if (em !== undefined) inline(em, into.appendChild(document.createElement("em")), allowLinks, opts);
     else if (contact) {
-      // The label is site copy, never the model's text.
+      // The model's words keep the sentence intact; textContent keeps them inert.
+      const own = label!.trim();
       const b = into.appendChild(document.createElement("button"));
       b.type = "button";
       b.className = "contact-link";
-      b.textContent = opts!.contactLabel;
+      b.textContent = own || opts!.contactLabel;
       b.addEventListener("click", opts!.onContact);
+      fallback = !own;
     } else {
       const a = into.appendChild(document.createElement("a"));
       a.href = href!;
@@ -45,8 +48,8 @@ function inline(text: string, into: Node, allowLinks = true, opts?: MarkdownOpts
       inline(label!, a, false);
     }
     rest = rest.slice(m.index + all.length);
-    // The button ends the sentence on its own; a period right after it would float.
-    if (contact) rest = rest.replace(/^[.,;:!?]+/, "");
+    // The site's own label ends the sentence on its own; a period right after it would float.
+    if (fallback) rest = rest.replace(/^[.,;:!?]+/, "");
   }
 }
 

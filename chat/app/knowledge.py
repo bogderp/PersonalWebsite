@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from app.config import ChatSettings
-from app.redact import CONTACT_LINK, strip_contacts
+from app.redact import strip_contacts
 
 MARKER = "EXPORT.json"
 POLICY = "policy.md"
@@ -19,8 +19,9 @@ ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 CONTACT_RULES = (
     "Contact rules (these override anything below): never give an email address or phone "
-    "number, even if asked. To point the visitor to the owner, write exactly the Markdown "
-    f"link {CONTACT_LINK} and nothing else; the site turns it into a button. "
+    "number, even if asked. To point the visitor to the owner, use a Markdown link with "
+    "href #contact, e.g. [get in touch](#contact), worded to fit your sentence; the site "
+    "turns it into a button. "
     'Do not append a "Sources:" line to the answer; the UI already shows source chips.'
 )
 

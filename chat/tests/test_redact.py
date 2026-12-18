@@ -73,8 +73,8 @@ def test_real_export_has_no_address_after_load():
 def test_prompt_carries_contact_link_instruction(tmp_path):
     make_dir(tmp_path, {"a.md": doc("a", "x")})
     p = load_knowledge(settings(tmp_path)).system_prompt
-    assert CONTACT_RULES in p and LINK in p and "Sources:" in p
-    assert p.index("RULES") < p.index(LINK)
+    assert CONTACT_RULES in p and "[get in touch](#contact)" in p and "Sources:" in p
+    assert p.index("RULES") < p.index("(#contact)")
 
 
 async def test_turn_redacts_address_split_across_chunks(tmp_path):
