@@ -144,7 +144,7 @@ export class ThinkingScene {
     const Ry = Math.max(40, this.H / 2 - NOTE_PAD);
     // The lens takes under half the room, leaving the notes far enough out for a rope to read.
     const fit = (f: number) => (f * Math.min(Rx, Ry * 0.9) - 19) / 94;
-    this.ks = Math.max(0.45, Math.min(1, fit(0.45)), this.backdrop ? Math.min(this.ksMax(), fit(0.65)) : 0);
+    this.ks = Math.max(0.45, Math.min(1, fit(0.45)), this.ksMax() > 1 ? Math.min(this.ksMax(), fit(0.65)) : 0);
     const reach = this.lensOuter() + 48;
     let st = this.seed;
     const rnd = () => (st = (Math.imul(st, 1664525) + 1013904223) >>> 0) / 4294967296;
