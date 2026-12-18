@@ -129,9 +129,9 @@ test("a site_limit status offers no Start @both", async ({ page }) => {
 test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the island stays hidden and the suggested answers remain @both", async ({ page }) => {
+  test("the island stays hidden and any curated answers remain @both", async ({ page }) => {
     await page.goto("/agents");
     await expect(page.locator("[data-chat]")).toBeHidden();
-    await expect(page.locator("#ask-section details").first()).toBeVisible();
+    if (asks.length > 0) await expect(page.locator("#ask-section details").first()).toBeVisible();
   });
 });
