@@ -11,7 +11,10 @@ import { flyIn, pushUp } from "./send-motion";
 import { addTurn, button, buildShell, fill, h, setSources, type ChatCopy, type Turn } from "./view";
 
 // `initial` is sent once the chat is usable; `priorMs` is time already spent typing it elsewhere.
-export type ChatDeps = { client?: ChatClient; thinking?: Thinking; initial?: string; priorMs?: number };
+export type ChatDeps = { client?: ChatClient; thinking?: Thinking; initial?: string; priorMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number };
+
+// Pacing of the owner's written answers: thinking ~1.2-2s, then ~2 words per ~45ms like a live stream.
+export const WRITTEN = { thinkMs: 1200, thinkJitterMs: 800, calmThinkMs: 250, wordsPerTick: 2, tickMs: 35, tickJitterMs: 25 };
 
 const FALLBACK_RETRY_S = 3;
 
@@ -126,18 +129,59 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     turn.actions.append(row);
   }
 
-  // The owner's written answer, shown locally: no request, no model turn, conversation untouched.
-  function showWritten(question: string, answer: string): void {
+  // The owner's written answer, played through the live-answer path: thinking, then a paced reveal. No request.
+  async function showWritten(question: string, answer: string): Promise<void> {
     if (busy) return;
+    busy = true;
     clearNotice();
+    setUsable(false);
     shell.terms.hidden = true;
     root.dataset.started = "";
+    const inputBox = input.getBoundingClientRect();
+    const earlier = [...thread.querySelectorAll<HTMLElement>(".turn")];
     const turn = addTurn(thread, question, copy.chat.thinking);
-    turn.thinking.remove();
-    renderMarkdown(answer, turn.answer, { contactLabel: copy.chat.contact_button, onContact: () => void openContact(true) });
-    turn.el.scrollIntoView?.({ block: "nearest" });
-    shell.announce.textContent = turn.answer.textContent;
-    input.focus();
+    if (backdrop) pushUp(thread, turn.el, earlier);
+    else turn.el.scrollIntoView?.({ block: "nearest" });
+    flyIn(turn.el.querySelector<HTMLElement>(".q")!, inputBox);
+    beginThinking(turn);
+    const calm = !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const rand = deps.random ?? Math.random;
+    try {
+      await sleep(calm ? WRITTEN.calmThinkMs : WRITTEN.thinkMs + rand() * WRITTEN.thinkJitterMs);
+      const chunks = calm ? [answer] : answer.match(/\S+\s*/g) ?? [answer];
+      for (let i = 0; i < chunks.length; i += WRITTEN.wordsPerTick) {
+        const ev: ChatEvent = { type: "text", delta: chunks.slice(i, i + WRITTEN.wordsPerTick).join("") };
+        thinking.onEvent(ev);
+        handle(ev, turn, new Map(), question);
+        if (!calm) await sleep(WRITTEN.tickMs + rand() * WRITTEN.tickJitterMs);
+      }
+      const done: ChatEvent = { type: "done", message_id: "written", refusal: false };
+      thinking.onEvent(done);
+      handle(done, turn, new Map(), question);
+    } finally {
+      settle(turn);
+      input.focus();
+    }
+  }
+
+  function beginThinking(turn: Turn): void {
+    if (backdrop) {
+      turn.thinking.replaceChildren(h("span", { class: "visually-hidden" }, copy.chat.thinking));
+      bg.dataset.state = "thinking";
+      thinking.start(bg);
+    } else thinking.start(turn.thinking);
+  }
+
+  function settle(turn: Turn): void {
+    turn.el.querySelector("[data-working]")?.remove();
+    thinking.stop();
+    busy = false;
+    if (backdrop) {
+      bg.dataset.state = "idle";
+      turn.thinking.replaceChildren();
+    }
+    idleAfter(backdrop ? bg : turn.thinking);
   }
 
   function handleOutcome(body: OutcomeBody, turn: Turn, question: string): void {
@@ -195,12 +239,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     else turn.el.scrollIntoView?.({ block: "nearest" });
     flyIn(turn.el.querySelector<HTMLElement>(".q")!, inputBox);
     const titles = new Map<string, string>();
-    if (backdrop) {
-      const label = h("span", { class: "visually-hidden" }, copy.chat.thinking);
-      turn.thinking.replaceChildren(label);
-      bg.dataset.state = "thinking";
-      thinking.start(bg);
-    } else thinking.start(turn.thinking);
+    beginThinking(turn);
     let finished = false;
     try {
       if (!conv && !(await openConversation())) {
@@ -218,14 +257,7 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     } catch {
       handleOutcome({ outcome: "agent_unavailable" }, turn, question);
     } finally {
-      turn.el.querySelector("[data-working]")?.remove();
-      thinking.stop();
-      busy = false;
-      if (backdrop) {
-        bg.dataset.state = "idle";
-        turn.thinking.replaceChildren();
-      }
-      idleAfter(backdrop ? bg : turn.thinking);
+      settle(turn);
     }
   }
 
