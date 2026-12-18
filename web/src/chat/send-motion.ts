@@ -1,27 +1,33 @@
 const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const MS = 420;
+const RISE_MS = 560;
 // Position gets a barely-there overshoot, scale a clearer one; splitting them keeps long hops from bouncing.
 const SLIDE = "cubic-bezier(0.2, 1.08, 0.3, 1)";
 const POP = "cubic-bezier(0.34, 1.7, 0.5, 1)";
 
-/** Lifts the question's text out of the input and springs the bubble into place. */
+/** Rises the bubble straight up the right edge from the input into place (owner: no diagonal). */
 export function flyIn(bubble: HTMLElement, input: DOMRect): void {
   if (reduced() || typeof bubble.animate !== "function") return;
   const to = bubble.getBoundingClientRect();
   if (!to.width) return;
-  const dx = input.left + 15 - (to.left + 14);
   const dy = input.top + input.height / 2 - (to.top + to.height / 2);
   bubble.dataset.sending = "";
-  const o = { duration: MS, fill: "backwards" as const };
+  bubble.style.transformOrigin = "100% 50%"; // scale from the right edge so it stays right-aligned
+  const o = { duration: RISE_MS, fill: "backwards" as const };
   const anims = [
-    bubble.animate({ translate: [`${dx}px ${dy}px`, "0 0"] }, { ...o, easing: SLIDE }),
+    bubble.animate({ translate: [`0 ${dy}px`, "0 0"] }, { ...o, easing: SLIDE }),
     bubble.animate({ scale: ["0.9", "1"] }, { ...o, easing: POP }),
     bubble.animate({ backgroundColor: ["transparent", getComputedStyle(bubble).backgroundColor] }, { ...o, easing: "ease-out" }),
   ];
   void Promise.all(anims.map((a) => a.finished)).then(
-    () => delete bubble.dataset.sending,
-    () => delete bubble.dataset.sending,
+    () => done(bubble),
+    () => done(bubble),
   );
+}
+
+function done(bubble: HTMLElement): void {
+  delete bubble.dataset.sending;
+  bubble.style.transformOrigin = "";
 }
 
 /** Scrolls the thread so `turn` sits at its top, sliding what was on screen up and away. */
