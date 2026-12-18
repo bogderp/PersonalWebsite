@@ -214,6 +214,8 @@ test("a failed start brings the terms notice back @both", async ({ page }) => {
 
 test("off-topic, then a suggestion thinks, then reveals his written answer with no chat request @both", async ({ page }) => {
   await installClock(page);
+  // Longest thinking time: with a short answer and the shortest one, the whole reveal ends before 2100 ms.
+  await page.addInitScript(() => (Math.random = () => 0.999));
   const written = parse(readFileSync(fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask.yaml`, import.meta.url)), "utf8")) as { order?: number; question: string; answer: string }[];
   const first = [...written].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9))[0]!;
   const posts: string[] = [];
