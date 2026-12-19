@@ -1,0 +1,9 @@
+# CI smoke only: no deploy key on the runner, so chat reads the example knowledge from the checkout.
+services:
+  knowledge-sync:
+    entrypoint: ["sleep", "infinity"]
+  chat:
+    environment:
+      CHAT_KNOWLEDGE_DIR: /ci-knowledge
+    volumes:
+      - ${CI_KNOWLEDGE_DIR:?set CI_KNOWLEDGE_DIR}:/ci-knowledge:ro

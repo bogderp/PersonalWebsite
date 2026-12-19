@@ -293,17 +293,19 @@ jobs:
           IMAGE_TAG: ci
           WEB_PORT: "8081"
           SITE_ENV: local
-          CHAT_KNOWLEDGE_HOST_DIR: ${{ github.workspace }}/content/example/knowledge
+          CI_KNOWLEDGE_DIR: ${{ github.workspace }}/content/example/knowledge
+          CHAT_KNOWLEDGE_KEY_FILE: /dev/null
         run: |
-          docker compose -f deploy/site.compose.yml up -d --wait
+          docker compose -f deploy/site.compose.yml -f deploy/ci.compose.yml up -d --wait
           deploy/smoke.sh http://127.0.0.1:8081
       - if: failure()
-        run: docker compose -f deploy/site.compose.yml logs
+        run: docker compose -f deploy/site.compose.yml -f deploy/ci.compose.yml logs
         env:
           IMAGE_TAG: ci
           WEB_PORT: "8081"
           SITE_ENV: local
-          CHAT_KNOWLEDGE_HOST_DIR: ${{ github.workspace }}/content/example/knowledge
+          CI_KNOWLEDGE_DIR: ${{ github.workspace }}/content/example/knowledge
+          CHAT_KNOWLEDGE_KEY_FILE: /dev/null
 
   # Separate job: `permissions` takes no expressions, so write access stays off pull requests.
   publish:
