@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from app.config import ChatSettings
 from app.copy import ChatCopy, load_copy
-from app.knowledge import ExportInvalid, ExportMissing, Knowledge, load_knowledge
+from app.knowledge import Knowledge, KnowledgeStore
 from app.ledger import Ledger
 from app.limits import Limits, StreamGate
 from app.mailer import Mailer, SmtpMailer
@@ -18,7 +18,7 @@ class Deps:
     settings: ChatSettings
     store: Store
     copy: ChatCopy
-    knowledge: Knowledge | None
+    knowledge_store: KnowledgeStore
     model: ModelClient | None
     limits: Limits
     ledger: Ledger
@@ -27,16 +27,20 @@ class Deps:
     recorder: Recorder
     mailer: Mailer | None
 
+    @property
+    def knowledge(self) -> Knowledge | None:
+        return self.knowledge_store.get()
+
+    @knowledge.setter
+    def knowledge(self, value: Knowledge | None) -> None:
+        self.knowledge_store.override(value)
+
 
 def build_deps(
     settings: ChatSettings, model: ModelClient | None = None, mailer: Mailer | None = None
 ) -> Deps:
     store = Store(settings.data_dir / "chat.sqlite3")
     store.init()
-    try:
-        knowledge = load_knowledge(settings)
-    except ExportMissing, ExportInvalid:
-        knowledge = None
     if model is None and settings.anthropic_api_key:
         model = AnthropicClient(settings)
     if mailer is None and settings.smtp_configured:
@@ -44,9 +48,8 @@ def build_deps(
     return Deps(
         settings=settings,
         store=store,
-        # The image copies content/<set>/ to /app/content/, so the copy sits beside knowledge/.
-        copy=load_copy(settings.chat_knowledge_dir.parent),
-        knowledge=knowledge,
+        copy=load_copy(settings.content_dir),
+        knowledge_store=KnowledgeStore(settings),
         model=model,
         limits=Limits(store, settings),
         ledger=Ledger(store, settings),

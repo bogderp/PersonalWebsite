@@ -27,6 +27,9 @@ class ChatSettings(BaseSettings):
     chat_daily_spend_cap: Decimal = Decimal("1.00")
     chat_monthly_spend_cap: Decimal = Decimal("15.00")
     chat_knowledge_dir: Path = Path("/app/content/knowledge")
+    # Where ask.yaml and the copy load from; unset means the parent of chat_knowledge_dir.
+    chat_content_dir: Path | None = None
+    chat_knowledge_reload_s: float = 5.0
     chat_eval_file: str = ""
     chat_secret: str = ""
     chat_pow_bits: int = 18
@@ -53,6 +56,10 @@ class ChatSettings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
     langfuse_base_url: str = "https://us.cloud.langfuse.com"
+
+    @property
+    def content_dir(self) -> Path:
+        return self.chat_content_dir or self.chat_knowledge_dir.parent
 
     @property
     def smtp_configured(self) -> bool:

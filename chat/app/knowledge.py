@@ -1,8 +1,11 @@
 import argparse
 import html
+import logging
 import math
+import os
 import re
 import sys
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +16,7 @@ from app.config import ChatSettings
 from app.redact import strip_contacts
 
 BUNDLE = "knowledge.md"
+log = logging.getLogger(__name__)
 ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -115,7 +119,7 @@ def load_knowledge(settings: ChatSettings) -> Knowledge:
     if raw[policy.end() :].count("<doc ") != len(docs):
         raise ExportInvalid(f"{BUNDLE}: a <doc> block is malformed or unclosed")
 
-    if (common := _common_questions(settings.chat_knowledge_dir.parent / "ask.yaml")) is not None:
+    if (common := _common_questions(settings.content_dir / "ask.yaml")) is not None:
         if COMMON_ID in docs:
             raise ExportInvalid(f"{BUNDLE}: duplicate id {COMMON_ID!r}")
         docs[COMMON_ID] = (strip_contacts(COMMON_TITLE), strip_contacts(common))
@@ -128,6 +132,62 @@ def load_knowledge(settings: ChatSettings) -> Knowledge:
         _titles={i: d[0] for i, d in docs.items()},
         _texts={i: d[1] for i, d in docs.items()},
     )
+
+
+def _signature(settings: ChatSettings) -> tuple:
+    """Cheap change marker: resolved paths (git-sync swaps a symlink), mtime, size."""
+    parts: list[object] = []
+    for p in (settings.chat_knowledge_dir / BUNDLE, settings.content_dir / "ask.yaml"):
+        try:
+            real = os.path.realpath(p)
+            st = os.stat(real)
+            parts.append((real, st.st_mtime_ns, st.st_size))
+        except OSError:
+            parts.append(None)
+    return tuple(parts)
+
+
+class KnowledgeStore:
+    """Serves the last good Knowledge and re-reads it when the files change.
+
+    A bad or missing new bundle never replaces a good one; it logs once per change.
+    """
+
+    def __init__(self, settings: ChatSettings, clock=time.monotonic):
+        self._settings = settings
+        self._clock = clock
+        self._current: Knowledge | None = None
+        self._seen: tuple | None = None
+        self._checked: float | None = None
+        self._refresh(initial=True)
+
+    def get(self) -> Knowledge | None:
+        now = self._clock()
+        if self._checked is None or now - self._checked >= self._settings.chat_knowledge_reload_s:
+            self._refresh()
+        return self._current
+
+    def override(self, value: Knowledge | None) -> None:
+        self._current = value
+        self._seen = _signature(self._settings)
+        self._checked = self._clock()
+
+    def _refresh(self, initial: bool = False) -> None:
+        self._checked = self._clock()
+        sig = _signature(self._settings)
+        if sig == self._seen:
+            return
+        self._seen = sig
+        try:
+            self._current = load_knowledge(self._settings)
+        except (ExportMissing, ExportInvalid, OSError, UnicodeDecodeError) as e:
+            if self._current is not None:
+                log.warning("knowledge reload failed, keeping last good: %s", e)
+            elif not initial:
+                log.warning("knowledge still unavailable: %s", e)
+            return
+        if not initial:
+            log.info("knowledge reloaded: %d docs", len(self._current.doc_ids))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -145,10 +205,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ExportMissing, ExportInvalid) as e:
         problems.append(str(e))
         k = None
-    root = settings.chat_knowledge_dir
-    eval_path = Path(settings.chat_eval_file) if settings.chat_eval_file else root / "eval.yaml"
-    if k is not None and not eval_path.is_file():
-        problems.append(f"{eval_path} not found")
+    # Evals live in the repo's knowledge/evals, not beside the bundle, so they are opt-in.
+    if settings.chat_eval_file and not Path(settings.chat_eval_file).is_file():
+        problems.append(f"{settings.chat_eval_file} not found")
     if problems:
         print("\n".join(f"problem: {p}" for p in problems))
         return 1

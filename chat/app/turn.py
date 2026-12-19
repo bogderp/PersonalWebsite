@@ -380,10 +380,11 @@ async def run_turn(
 
 
 async def chat_once(deps: Deps, question: str) -> ChatOnce:
-    if deps.model is None or deps.knowledge is None:
+    knowledge = deps.knowledge
+    if deps.model is None or knowledge is None:
         raise RuntimeError("model or knowledge export missing")
     req = ModelRequest(
-        system=deps.knowledge.system_prompt,
+        system=knowledge.system_prompt,
         messages=[{"role": "user", "content": question}],
         max_tokens=deps.settings.chat_chat_max_tokens,
     )
@@ -401,5 +402,5 @@ async def chat_once(deps: Deps, question: str) -> ChatOnce:
     if final is None:
         raise RuntimeError("model stream ended without a Finished event")
     text.append(redactor.flush())
-    resolved = _resolve(calls, final.stop_reason, deps.knowledge.doc_ids)
+    resolved = _resolve(calls, final.stop_reason, knowledge.doc_ids)
     return ChatOnce("".join(text), resolved.doc_ids, final.usage)

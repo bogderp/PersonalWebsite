@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from app.config import ChatSettings
 from app.knowledge import (
     ExportInvalid,
     ExportMissing,
+    KnowledgeStore,
     estimate_tokens,
     load_knowledge,
     main,
@@ -20,6 +22,7 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "content" / "example" / "knowled
 def make_dir(tmp_path: Path, docs: list[str] | None = None, policy: str | None = "RULES") -> Path:
     body = f"<policy>\n{policy}\n</policy>\n\n" if policy is not None else ""
     body += "\n".join(docs or [])
+    tmp_path.mkdir(parents=True, exist_ok=True)
     (tmp_path / "knowledge.md").write_text(body)
     return tmp_path
 
@@ -186,3 +189,109 @@ def test_malformed_ask_yaml_is_invalid(tmp_path, content):
     (tmp_path / "ask.yaml").write_text(content)
     with pytest.raises(ExportInvalid):
         load_knowledge(settings(kdir))
+
+
+def test_check_cli_does_not_need_an_eval_file_unless_configured(tmp_path, capsys, monkeypatch):
+    make_dir(tmp_path)
+    monkeypatch.delenv("CHAT_EVAL_FILE", raising=False)
+    assert main(["--check", "--dir", str(tmp_path)]) == 0
+    monkeypatch.setenv("CHAT_EVAL_FILE", str(tmp_path / "questions.yaml"))
+    assert main(["--check", "--dir", str(tmp_path)]) == 1
+    assert "questions.yaml not found" in capsys.readouterr().out
+    (tmp_path / "questions.yaml").write_text("[]")
+    assert main(["--check", "--dir", str(tmp_path)]) == 0
+
+
+def test_content_dir_defaults_to_the_knowledge_parent_and_can_be_split(tmp_path):
+    assert ChatSettings(chat_knowledge_dir=tmp_path / "k").content_dir == tmp_path
+    s = ChatSettings(chat_knowledge_dir=tmp_path / "k", chat_content_dir=tmp_path / "c")
+    assert s.content_dir == tmp_path / "c"
+
+
+def test_ask_yaml_loads_from_the_content_dir_not_beside_the_knowledge(tmp_path):
+    know, content = tmp_path / "sync" / "public", tmp_path / "content"
+    make_dir(know)
+    content.mkdir()
+    (content / "ask.yaml").write_text(
+        yaml.safe_dump([{"id": "q", "question": "Q?", "answer": "A."}])
+    )
+    s = ChatSettings(chat_knowledge_dir=know, chat_content_dir=content)
+    assert "common-questions" in load_knowledge(s).doc_ids
+
+
+def store(tmp_path, **kw):
+    s = ChatSettings(chat_knowledge_dir=tmp_path, chat_knowledge_reload_s=0, **kw)
+    return KnowledgeStore(s)
+
+
+def bump(path: Path) -> None:
+    st = path.stat()
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+
+
+def test_store_reloads_when_the_bundle_changes(tmp_path):
+    make_dir(tmp_path, [doc("one", "a")])
+    st = store(tmp_path)
+    assert st.get().doc_ids == frozenset({"one"})
+    make_dir(tmp_path, [doc("one", "a"), doc("two", "b")])
+    bump(tmp_path / "knowledge.md")
+    assert st.get().doc_ids == frozenset({"one", "two"})
+
+
+def test_store_follows_a_swapped_symlink(tmp_path):
+    for n in ("a", "b"):
+        make_dir(tmp_path / n, [doc(n, "x")])
+    link = tmp_path / "current"
+    link.symlink_to(tmp_path / "a")
+    st = store(tmp_path / "current")
+    assert st.get().doc_ids == frozenset({"a"})
+    tmp = tmp_path / "tmp-link"
+    tmp.symlink_to(tmp_path / "b")
+    os.replace(tmp, link)
+    assert st.get().doc_ids == frozenset({"b"})
+
+
+def test_bad_bundle_keeps_last_good_and_warns(tmp_path, caplog):
+    make_dir(tmp_path, [doc("one", "a")])
+    st = store(tmp_path)
+    good = st.get()
+    (tmp_path / "knowledge.md").write_text("garbage")
+    bump(tmp_path / "knowledge.md")
+    with caplog.at_level("WARNING"):
+        assert st.get() is good
+        assert st.get() is good
+    assert len([r for r in caplog.records if "keeping last good" in r.message]) == 1
+    (tmp_path / "knowledge.md").unlink()
+    assert st.get() is good
+
+
+def test_store_recovers_after_a_bad_bundle_is_fixed(tmp_path):
+    make_dir(tmp_path, [doc("one", "a")])
+    st = store(tmp_path)
+    (tmp_path / "knowledge.md").write_text("garbage")
+    bump(tmp_path / "knowledge.md")
+    st.get()
+    make_dir(tmp_path, [doc("fixed", "b")])
+    bump(tmp_path / "knowledge.md")
+    bump(tmp_path / "knowledge.md")
+    assert st.get().doc_ids == frozenset({"fixed"})
+
+
+def test_store_starts_unavailable_then_recovers_when_files_appear(tmp_path):
+    st = store(tmp_path / "later")
+    assert st.get() is None
+    make_dir(tmp_path / "later", [doc("one", "a")])
+    assert st.get().doc_ids == frozenset({"one"})
+
+
+def test_store_checks_files_at_most_once_per_interval(tmp_path):
+    make_dir(tmp_path, [doc("one", "a")])
+    t = [0.0]
+    s = ChatSettings(chat_knowledge_dir=tmp_path, chat_knowledge_reload_s=5)
+    st = KnowledgeStore(s, clock=lambda: t[0])
+    make_dir(tmp_path, [doc("one", "a"), doc("two", "b")])
+    bump(tmp_path / "knowledge.md")
+    t[0] = 4.9
+    assert st.get().doc_ids == frozenset({"one"})
+    t[0] = 5.0
+    assert st.get().doc_ids == frozenset({"one", "two"})
