@@ -22,7 +22,7 @@ OUTCOMES = [
 ]
 
 DATA = {
-    "status": {"available": "a", "site_limit": "s", "unavailable": "u"},
+    "status": {"available": "a", "site_limit": "s", "visitor_limit": "v", "unavailable": "u"},
     "outcomes": {o: {"line": f"line {o}"} for o in OUTCOMES},
     "canned": {"bot_reply": "b", "off_topic_suggest": "o"},
     "terms": {
@@ -55,6 +55,7 @@ def test_load_copy_reads_every_key(tmp_path):
     c = load_copy(write(tmp_path, DATA))
     assert isinstance(c, ChatCopy)
     assert c.status.site_limit == "s"
+    assert c.status.visitor_limit == "v"
     assert set(c.outcomes) == set(OUTCOMES)
     assert c.outcomes["off_topic"].note == "note"
     assert c.outcomes["conversation_limit"].note is None

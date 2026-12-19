@@ -40,6 +40,15 @@ class Limits:
         self.store = store
         self.s = settings
 
+    def visitor_exhausted(self, visitor: str, now: float) -> bool:
+        """Read-only: this visitor is out of conversations or messages for the day."""
+        day = day_of(now)
+        with self.store.immediate() as con:
+            return (
+                _n(con, f"conv:{visitor}", day) >= self.s.chat_convs_per_visitor_day
+                or _n(con, f"msg:{visitor}", day) >= self.s.chat_msgs_per_visitor_day
+            )
+
     def start_conversation(self, visitor: str, now: float, terms_version: int = 0) -> str | Denied:
         day, key = day_of(now), f"conv:{visitor}"
         try:

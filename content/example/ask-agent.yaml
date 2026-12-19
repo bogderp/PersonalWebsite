@@ -1,12 +1,9 @@
 # Visitor copy for the ask agent. Code holds no visitor-facing sentence.
 status:
-  # Drafts the owner replaces.
-  available: Ask the agent about my work.
-  # Candidate (b), chosen. Others kept for reference:
-  # (a) "The agent is off the clock. Too many people tried to hire me today, so you get the real one. Reach out."
-  # (c) "Agent unavailable. It talked to so many recruiters today that it needs a lie-down. I'm still reachable."
+  available: Agent is live
+  visitor_limit: That's your limit for today. Come back tomorrow, or reach out.
   site_limit: "Fully booked. The agent hit its conversation limit for today, which I'm taking as a compliment. Reach out and I'll answer myself."
-  unavailable: The agent is not available right now. I'm still reachable.
+  unavailable: Agent is offline.
 
 outcomes:
   conversation_limit:

@@ -319,3 +319,19 @@ canvas[data-thinking] {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+
+.chat .status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #ff5d5d;
+  vertical-align: 0.1em;
+}
+.chat .status-dot[data-tone="site_limit"] {
+  background: #ffb02e;
+}
+.chat .status-dot[data-tone="visitor_limit"] {
+  background: var(--muted);
+}

@@ -1,5 +1,5 @@
 export type ChatCopy = {
-  status: { available: string; site_limit: string; unavailable: string };
+  status: { available: string; visitor_limit: string; site_limit: string; unavailable: string };
   outcomes: Record<string, { line: string; note?: string }>;
   terms: { version: number; title: string; lines: string[]; contact: string; stale: string };
   chat: {

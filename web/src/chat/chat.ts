@@ -83,10 +83,10 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     terms.hidden = false;
   }
 
-  function showUnavailable(line: string, retry: boolean): void {
+  function showUnavailable(line: string, retry: boolean, tone = "unavailable"): void {
     shell.terms.remove();
     shell.form.hidden = true;
-    shell.status.replaceChildren(h("p", {}, line), contactButton(false));
+    shell.status.replaceChildren(h("p", {}, h("span", { class: "status-dot", "data-tone": tone, "aria-hidden": "true" }), line), contactButton(false));
     if (retry) shell.status.append(button(copy.chat.retry, () => void init()));
   }
 
@@ -338,7 +338,8 @@ export function mountChat(root: HTMLElement, deps: ChatDeps = {}): void {
     }
     root.hidden = false;
     if (!status || status.state === "unavailable") return showUnavailable(copy.status.unavailable, true), false;
-    if (status.state === "site_limit") return showUnavailable(copy.status.site_limit, false), false;
+    if (status.state === "site_limit") return showUnavailable(copy.status.site_limit, false, "site_limit"), false;
+    if (status.state === "visitor_limit") return showUnavailable(copy.status.visitor_limit, false, "visitor_limit"), false;
     limits = status.limits;
     input.maxLength = status.limits.msg_max_chars;
     showTerms();

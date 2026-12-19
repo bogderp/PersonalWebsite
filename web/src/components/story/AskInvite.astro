@@ -3,7 +3,8 @@ import { getEntry } from "astro:content";
 
 const { status, chat } = (await getEntry("askAgent", "ask-agent"))!.data;
 // The grid stack sizes the line to the longest state, so landing the answer never moves the page.
-const lines = [status.available, status.site_limit, status.unavailable];
+const reach = "Reach out";
+const lines = [status.available, status.visitor_limit, `${status.site_limit} ${reach}`, status.unavailable];
 ---
 
 <div class="ask-invite">
@@ -15,12 +16,14 @@ const lines = [status.available, status.site_limit, status.unavailable];
     class="api-status t-small"
     data-pending
     data-line-available={status.available}
+    data-line-visitor-limit={status.visitor_limit}
     data-line-site-limit={status.site_limit}
     data-line-unavailable={status.unavailable}
-    data-reach="Reach out"
+    data-reach={reach}
   >
+    <span class="dot" aria-hidden="true"></span>
     <span class="line" role="status"></span>
-    {lines.map((l) => <span class="sizer" aria-hidden="true">{l} Reach out</span>)}
+    {lines.map((l) => <span class="sizer" aria-hidden="true">{l}</span>)}
   </p>
 </div>
 
@@ -49,10 +52,44 @@ const lines = [status.available, status.site_limit, status.unavailable];
   }
   .api-status {
     display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
     margin-top: 12px;
   }
-  .api-status > * {
+  .api-status > :not(.dot) {
+    grid-area: 1 / 2;
+  }
+  .dot {
     grid-area: 1 / 1;
+    align-self: start;
+    width: 8px;
+    height: 8px;
+    margin-top: 0.5em;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .api-status[data-state="available"] .dot {
+    background: #3ddc84;
+    animation: dot-pulse 2.4s ease-in-out infinite;
+  }
+  .api-status[data-state="site_limit"] .dot {
+    background: #ffb02e;
+  }
+  .api-status[data-state="visitor_limit"] .dot {
+    background: var(--muted);
+  }
+  .api-status[data-state="unavailable"] .dot {
+    background: #ff5d5d;
+  }
+  @keyframes dot-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none !important;
+    }
   }
   .sizer {
     visibility: hidden;

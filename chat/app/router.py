@@ -203,7 +203,7 @@ async def chat(request: Request) -> Response:
 def status(request: Request) -> Response:
     deps: Deps | None = request.app.state.deps
     s = request.app.state.settings or get_settings()
-    state = compute_state(deps, time.time()) if deps else "unavailable"
+    state = compute_state(deps, time.time(), _visitor(request, deps)) if deps else "unavailable"
     limits = {
         "msg_max_chars": s.chat_msg_max_chars,
         "turns_per_conv": s.chat_turns_per_conv,

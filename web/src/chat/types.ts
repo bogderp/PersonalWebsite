@@ -9,7 +9,7 @@ export type ChatEvent =
   | { type: "done"; message_id: string; refusal: boolean };
 
 export type ChatStatus = {
-  state: "available" | "site_limit" | "unavailable";
+  state: "available" | "visitor_limit" | "site_limit" | "unavailable";
   limits: { msg_max_chars: number; turns_per_conv: number; convs_per_visitor_day: number };
 };
 

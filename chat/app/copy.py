@@ -30,6 +30,7 @@ class _Strict(BaseModel):
 class StatusCopy(_Strict):
     available: str
     site_limit: str
+    visitor_limit: str
     unavailable: str
 
 

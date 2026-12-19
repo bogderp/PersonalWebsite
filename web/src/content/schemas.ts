@@ -68,7 +68,7 @@ export const askSchema = z.object({ id, question: text, answer: text, order: z.n
 const outcomeCopy = z.strictObject({ line: text, note: text.optional() });
 
 export const askAgentSchema = z.strictObject({
-  status: z.strictObject({ available: text, site_limit: text, unavailable: text }),
+  status: z.strictObject({ available: text, visitor_limit: text, site_limit: text, unavailable: text }),
   outcomes: z.strictObject({
     conversation_limit: outcomeCopy,
     visitor_daily_limit: outcomeCopy,
