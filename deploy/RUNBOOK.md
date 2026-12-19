@@ -245,22 +245,18 @@ in the repo, a chat, or this file.
    Check: Actions, CI, Run workflow; the `chat-eval` job passes. Editing notes in the knowledge repo
    does not start CI, so run it by hand after each edit.
 3. Knowledge export on the droplet. The notes live in the private repo `bogderp/career-knowledge`
-   (public export in `public/`, bundle `public/knowledge.md`, branch `main`). CI reads it with the `CAREER_KNOWLEDGE_DEPLOY_KEY` secret
-   (already set). On the droplet make a read-only deploy key for that repo and clone it:
-
-   ```sh
-   ssh-keygen -t ed25519 -N '' -f ~/.ssh/career_knowledge_ro
-   # add ~/.ssh/career_knowledge_ro.pub as a read-only deploy key on bogderp/career-knowledge
-   GIT_SSH_COMMAND='ssh -i ~/.ssh/career_knowledge_ro -o IdentitiesOnly=yes' \
-     git clone git@github.com:bogderp/career-knowledge.git ~/career-knowledge
-   ```
-
-   Set the stack variable `CHAT_KNOWLEDGE_HOST_DIR=/home/<user>/career-knowledge/public`; compose
-   mounts it at `/app/content/knowledge:ro`. To update: `git pull` in the clone (same
-   `GIT_SSH_COMMAND`), then restart `chat`.
-   Check: `docker exec <chat container> python -m app.knowledge --check` exits 0.
-   `ask.yaml` must sit beside `ask-agent.yaml` in the content dir (the parent of the mounted
-   `knowledge`; the image copies both there); the chat loads it as the `common-questions` doc.
+   (public export in `public/`, bundle `public/knowledge.md`, branch `main`). The `knowledge-sync`
+   service (git-sync) pulls it every 60 s into a named volume over SSH, using the read-only deploy
+   key `~/.ssh/career_knowledge_ro` (mode 600, uid 1000), which compose mounts into that service only;
+   GitHub's host keys are pinned in the compose file. `chat` mounts the volume read-only, reads
+   `CHAT_KNOWLEDGE_DIR=/knowledge/sync/current/public` and picks up changes within about 5 s, with
+   no restart. A bad bundle is ignored (last good one kept, warning logged). Nothing to clone by hand.
+   To use another key path set `CHAT_KNOWLEDGE_KEY_FILE`.
+   Check: `docker logs <knowledge-sync container>` says `updated successfully`, and
+   `docker exec <chat container> python -m app.knowledge --check` exits 0.
+   After the first successful deploy, remove `CHAT_KNOWLEDGE_HOST_DIR` from the stack variables and
+   delete the old clone `~/career-knowledge`; keep the key file. `ask.yaml` and the site copy still come
+   from the image (`CHAT_CONTENT_DIR=/app/content`), so editing them needs a new image.
 4. Portainer variables. Add to the `personal-website-staging` stack; every one below reaches `chat`
    through `deploy/site.compose.yml` or is read from the environment by `ChatSettings`. Blank means
    the default. Owner-only values are set in Portainer, never in the repo.
@@ -269,8 +265,8 @@ in the repo, a chat, or this file.
    | --- | --- |
    | `ANTHROPIC_API_KEY` | owner-only: the `personal-website-staging` key (production key at cutover) |
    | `CHAT_SECRET` | owner-only: `openssl rand -hex 32`; signs challenges and visitor ids |
-   | `CHAT_KNOWLEDGE_HOST_DIR` | host path from step 3 (required) |
-   | `CHAT_KNOWLEDGE_DIR` | fixed by compose to `/app/content/knowledge`; do not set |
+   | `CHAT_KNOWLEDGE_KEY_FILE` | optional (blank means `/home/bogdan/.ssh/career_knowledge_ro`) |
+   | `CHAT_KNOWLEDGE_DIR` | fixed by compose to the git-sync checkout; do not set |
    | `LANGFUSE_PUBLIC_KEY` | owner-only |
    | `LANGFUSE_SECRET_KEY` | owner-only |
    | `LANGFUSE_BASE_URL` | optional (blank means `https://us.cloud.langfuse.com`) |

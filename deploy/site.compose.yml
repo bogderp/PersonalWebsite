@@ -70,7 +70,9 @@ services:
       CHAT_MODEL: ${CHAT_MODEL:-}
       CHAT_DAILY_SPEND_CAP: ${CHAT_DAILY_SPEND_CAP:-}
       CHAT_MONTHLY_SPEND_CAP: ${CHAT_MONTHLY_SPEND_CAP:-}
-      CHAT_KNOWLEDGE_DIR: /app/content/knowledge
+      # Knowledge comes from the git-sync checkout; copy and ask.yaml stay in the image.
+      CHAT_KNOWLEDGE_DIR: /knowledge/sync/current/public
+      CHAT_CONTENT_DIR: /app/content
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
@@ -84,8 +86,10 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - chat-data:/data
-      # The export lives in a private repo; the host clone is mounted over the image's copy.
-      - ${CHAT_KNOWLEDGE_HOST_DIR:?set CHAT_KNOWLEDGE_HOST_DIR}:/app/content/knowledge:ro
+      - knowledge-sync-data:/knowledge:ro
+    depends_on:
+      knowledge-sync:
+        condition: service_started
     healthcheck:
       test:
         - CMD
@@ -98,6 +102,40 @@ services:
       retries: 3
     logging: *logging
 
+  # Pulls the private knowledge repo into the knowledge-sync volume; chat re-reads it on change.
+  # uid 1000 owns the deploy key (mode 600); gid 65533 can write the fresh volume. Root is a
+  # subdir because git refuses a repo in /git itself (owned by 65533).
+  knowledge-sync:
+    image: registry.k8s.io/git-sync/git-sync:v4.8.1@sha256:6eabb33faf08810811756f364a8e2ec9a3a2622363352e469f7bef78cc2294f5
+    restart: unless-stopped
+    mem_limit: 64m
+    user: "1000:65533"
+    environment:
+      GITSYNC_REPO: git@github.com:bogderp/career-knowledge.git
+      GITSYNC_REF: main
+      GITSYNC_ROOT: /git/sync
+      GITSYNC_LINK: current
+      GITSYNC_PERIOD: 60s
+      GITSYNC_DEPTH: "1"
+      GITSYNC_SSH_KEY_FILE: /etc/git-secret/ssh
+      GITSYNC_SSH_KNOWN_HOSTS_FILE: /etc/git-secret/known_hosts
+    volumes:
+      - knowledge-sync-data:/git
+      - ${CHAT_KNOWLEDGE_KEY_FILE:-/home/bogdan/.ssh/career_knowledge_ro}:/etc/git-secret/ssh:ro
+    configs:
+      - source: github_known_hosts
+        target: /etc/git-secret/known_hosts
+    logging: *logging
+
+# GitHub's published SSH host keys (api.github.com/meta); git-sync verifies against them.
+configs:
+  github_known_hosts:
+    content: |
+      github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+      github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+      github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+
 volumes:
   api-data:
   chat-data:
+  knowledge-sync-data:

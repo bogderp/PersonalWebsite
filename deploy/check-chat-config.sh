@@ -13,7 +13,7 @@ limits=deploy/nginx/chat-limits.conf
 sites=(deploy/nginx/bogdan.pozderca.com.conf deploy/nginx/soap.pozderca.com.conf)
 
 # Dummy values only satisfy the required-variable guards.
-export IMAGE_TAG=check WEB_PORT=8081 SITE_ENV=local CHAT_KNOWLEDGE_HOST_DIR=/tmp
+export IMAGE_TAG=check WEB_PORT=8081 SITE_ENV=local
 docker compose -f "$compose" config -q || fail "$compose does not validate"
 cfg="$(docker compose -f "$compose" config --format json)"
 py() { python3 -c "import json,sys; c=json.load(sys.stdin)['services']; $1" <<<"$cfg"; }
@@ -31,11 +31,15 @@ py "sys.exit(c['chat']['restart']!='unless-stopped' or 'com.centurylinklabs.watc
 py "sys.exit('api/chat/status' not in str(c['chat']['healthcheck']))" || fail "chat healthcheck is not /api/chat/status"
 py "v=c['chat']['volumes']; sys.exit(not any(x.get('source')=='chat-data' and x['target']=='/data' for x in v))" \
   || fail "chat-data is not mounted at /data"
-py "v=c['chat']['volumes']; sys.exit(not any(x['target']=='/app/content/knowledge' and x.get('read_only') for x in v))" \
-  || fail "knowledge is not bind-mounted read-only at /app/content/knowledge"
+py "v=c['chat']['volumes']; sys.exit(not any(x.get('source')=='knowledge-sync-data' and x['target']=='/knowledge' and x.get('read_only') for x in v))" \
+  || fail "chat does not mount the knowledge-sync volume read-only at /knowledge"
+py "sys.exit('knowledge-sync' not in c['chat']['depends_on'] or 'knowledge-sync' not in c)" || fail "chat does not depend on knowledge-sync"
+py "e=c['knowledge-sync']['environment']; sys.exit(not e['GITSYNC_REPO'].startswith('git@') or 'GITSYNC_SSH_KNOWN_HOSTS_FILE' not in e or '@sha256:' not in c['knowledge-sync']['image'])" \
+  || fail "knowledge-sync repo, known_hosts or image digest"
+grep -q CHAT_KNOWLEDGE_HOST_DIR "$compose" && fail "compose still needs CHAT_KNOWLEDGE_HOST_DIR"
 env_need='SITE_ENV PUBLIC_HOST CHAT_MODEL CHAT_DAILY_SPEND_CAP CHAT_MONTHLY_SPEND_CAP CHAT_KNOWLEDGE_DIR LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_BASE_URL CHAT_SECRET CHAT_POW_BITS CONTACT_TO SMTP_HOST'
 for v in $env_need; do py "sys.exit('$v' not in c['chat']['environment'])" || fail "chat lacks env $v"; done
-pass "compose: chat service, key moved off api, read-only knowledge mount"
+pass "compose: chat service, key moved off api, knowledge-sync sidecar"
 
 grep -qE 'chat:[[:space:]]*$' compose.dev.yml || fail "compose.dev.yml has no chat service"
 docker compose -f compose.dev.yml config --services | grep -qx chat || fail "compose.dev.yml does not list chat"
