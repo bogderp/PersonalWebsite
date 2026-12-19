@@ -6,6 +6,10 @@ COPY chat/pyproject.toml chat/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY chat/app ./app
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
+# Private files (spoilers) stay out: an rm in the final stage would still ship them in a lower layer.
+ARG CONTENT_SET=example
+COPY content/${CONTENT_SET}/ /content/
+RUN rm -f /content/*.private.yaml
 
 FROM python:3.15-slim-trixie
 ARG CONTENT_SET=example
@@ -16,7 +20,7 @@ RUN groupadd --system --gid 999 app \
     && mkdir /data && chown app:app /data
 WORKDIR /app
 COPY --from=build /app /app
-COPY content/${CONTENT_SET}/ /app/content/
+COPY --from=build /content/ /app/content/
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

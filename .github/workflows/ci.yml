@@ -288,6 +288,13 @@ jobs:
           tags: ghcr.io/bogderp/site-chat:ci
           cache-from: type=gha,scope=chat
           cache-to: type=gha,scope=chat,mode=max
+      # The images are public; private content (spoilers) must never be in them.
+      - name: No private files in api or chat
+        run: |
+          for img in site-api site-chat; do
+            docker run --rm --entrypoint python "ghcr.io/bogderp/$img:ci" -c \
+              "import glob, sys; f = glob.glob('/app/content/**/*.private.*', recursive=True); print('$img', f or 'clean'); sys.exit(bool(f))"
+          done
       - name: Smoke test
         env:
           IMAGE_TAG: ci
