@@ -6,7 +6,7 @@ import { chatStatusBody, stubStatus } from "./helpers/api";
 
 const set = process.env.CONTENT_SET ?? "example";
 const copyFile = fileURLToPath(new URL(`../../${process.env.CONTENT_DIR ?? "../content"}/${set}/ask-agent.yaml`, import.meta.url));
-const { status } = parse(readFileSync(copyFile, "utf8")) as { status: Record<"available" | "site_limit" | "unavailable", string> };
+const { status } = parse(readFileSync(copyFile, "utf8")) as { status: Record<"available" | "visitor_limit" | "site_limit" | "unavailable", string> };
 
 const flat = (s: string) => s.trim().replace(/\s+/g, " ");
 
@@ -14,7 +14,7 @@ test.describe("home agent status @both", () => {
   test.describe("with reduced motion", () => {
     test.use({ reducedMotion: "reduce" });
 
-    for (const state of ["available", "site_limit", "unavailable"] as const) {
+    for (const state of ["available", "visitor_limit", "site_limit", "unavailable"] as const) {
       test(`shows the ${state} line`, async ({ page }) => {
         await stubStatus(page);
         await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state } }));
@@ -22,7 +22,9 @@ test.describe("home agent status @both", () => {
         const line = page.locator("p.api-status .line");
         await expect(line).toContainText(flat(status[state]));
         await expect(page.locator("p.api-status")).not.toHaveAttribute("data-pending", "");
-        await expect(page.locator("p.api-status a[href='#contact']")).toHaveCount(state === "available" ? 0 : 1);
+        await expect(page.locator("p.api-status a[href='#contact']")).toHaveCount(state === "visitor_limit" || state === "site_limit" ? 1 : 0);
+        await expect(page.locator("p.api-status")).toHaveAttribute("data-state", state);
+        await expect(page.locator("p.api-status .dot")).toHaveAttribute("aria-hidden", "true");
       });
     }
 
@@ -66,7 +68,7 @@ test.describe("home agent status @both", () => {
 
 test("the reach link on /me opens the contact dialog @both", async ({ page }) => {
   await stubStatus(page);
-  await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state: "unavailable" } }));
+  await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state: "visitor_limit" } }));
   await page.goto("/me");
   // Neither content set puts an ask beat on /me yet; the test arms itself when one does.
   test.skip((await page.locator("p.api-status").count()) === 0, "no ask beat on /me in this set");

@@ -95,6 +95,13 @@ test("a site_limit status offers no input @both", async ({ page }) => {
   await expect(root.getByLabel(copy.chat.placeholder)).toBeHidden();
 });
 
+test("a visitor_limit status offers no input and shows the visitor line @both", async ({ page }) => {
+  await page.route("**/api/chat/status", (r) => r.fulfill({ json: { ...chatStatusBody, state: "visitor_limit" } }));
+  const root = await openChat(page);
+  await expect(root.getByText(copy.status.visitor_limit)).toBeVisible();
+  await expect(root.getByLabel(copy.chat.placeholder)).toBeHidden();
+});
+
 test.describe("with JavaScript off", () => {
   test.use({ javaScriptEnabled: false });
 

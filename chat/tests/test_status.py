@@ -97,3 +97,67 @@ def test_status_site_limit_after_provider_spend_block(tmp_path):
     deps, client = make(tmp_path)
     deps.ledger.block_provider(time.time() + 3600)
     assert state(client) == "site_limit"
+
+
+def _count(deps, key):
+    with deps.store.immediate() as con:
+        return con.execute(
+            "SELECT COALESCE(SUM(n), 0) FROM counters WHERE key = ?", (key,)
+        ).fetchone()[0]
+
+
+def _visitor_for_testclient(deps):
+    from app.visitor import visitor_key
+
+    return visitor_key("testclient", deps.secret)
+
+
+def _set(deps, key, n):
+    with deps.store.immediate() as con:
+        con.execute(
+            "INSERT INTO counters (key, window, n) VALUES (?, ?, ?)", (key, day_of(time.time()), n)
+        )
+
+
+def test_status_visitor_limit_when_conversations_used_up(tmp_path):
+    deps, client = make(tmp_path, chat_convs_per_visitor_day=2)
+    v = _visitor_for_testclient(deps)
+    _set(deps, f"conv:{v}", 1)
+    assert state(client) == "available"
+    with deps.store.immediate() as con:
+        con.execute("UPDATE counters SET n = 2 WHERE key = ?", (f"conv:{v}",))
+    assert state(client) == "visitor_limit"
+
+
+def test_status_visitor_limit_when_message_cap_hit(tmp_path):
+    deps, client = make(tmp_path, chat_msgs_per_visitor_day=5)
+    _set(deps, f"msg:{_visitor_for_testclient(deps)}", 5)
+    assert state(client) == "visitor_limit"
+
+
+def test_status_visitor_limit_is_per_visitor(tmp_path):
+    deps, client = make(tmp_path, chat_convs_per_visitor_day=1)
+    _set(deps, "conv:someone-else", 1)
+    assert state(client) == "available"
+
+
+def test_status_site_limit_beats_visitor_limit(tmp_path):
+    deps, client = make(tmp_path, chat_convs_per_visitor_day=1, chat_reqs_global_day=1)
+    _set(deps, f"conv:{_visitor_for_testclient(deps)}", 1)
+    _set(deps, "req:global", 1)
+    assert state(client) == "site_limit"
+
+
+def test_status_unavailable_beats_visitor_limit(tmp_path):
+    deps, client = make(tmp_path, model=False, chat_convs_per_visitor_day=1)
+    _set(deps, f"conv:{_visitor_for_testclient(deps)}", 1)
+    assert state(client) == "unavailable"
+
+
+def test_status_get_consumes_nothing(tmp_path):
+    deps, client = make(tmp_path)
+    for _ in range(5):
+        client.get("/api/chat/status")
+    with deps.store.immediate() as con:
+        assert con.execute("SELECT COUNT(*) FROM counters").fetchone()[0] == 0
+        assert con.execute("SELECT COUNT(*) FROM conversations").fetchone()[0] == 0
